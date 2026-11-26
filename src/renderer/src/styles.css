@@ -28285,3 +28285,12 @@ html[data-color-mode='dark']
   background: var(--accent-strong);
   color: #ffffff;
 }
+
+/* v1.0.12 · header controls share one spacing step: 8px between every control */
+.library-header {
+  column-gap: 8px;
+}
+
+.library-header__actions {
+  margin-left: 0;
+}

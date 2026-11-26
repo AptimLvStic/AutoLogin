@@ -27143,3 +27143,822 @@ html[data-color-mode='dark'] .themed-select__menu {
 .manual-step-row .themed-select__trigger {
   padding: 0 10px;
 }
+/* 1.0.12 · 表头「+」与标签条上的「新建数据库 / 库列表」 */
+.library-header__add {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid var(--accent);
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  box-shadow: 0 4px 10px color-mix(in srgb, var(--accent) 20%, transparent);
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    transform 160ms ease;
+}
+
+.library-header__add:hover {
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
+}
+
+.library-header__add:active {
+  transform: translateY(1px);
+}
+
+.account-tabs__create-slot {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-self: center;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.account-tabs__create,
+.account-tabs__library {
+  display: inline-flex;
+  width: 32px;
+  height: 38px;
+  flex: 0 0 32px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--line));
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--card));
+  color: var(--accent-strong);
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
+}
+
+.account-tabs__create:hover:not(:disabled),
+.account-tabs__library:hover,
+.account-tabs__library[aria-expanded='true'] {
+  border-color: color-mix(in srgb, var(--accent) 62%, var(--line));
+  background: color-mix(in srgb, var(--accent) 18%, var(--card));
+  color: var(--accent-strong);
+}
+
+.account-tabs__create:disabled {
+  cursor: not-allowed;
+  opacity: 0.58;
+}
+
+/* 1.0.12 · 标签条库列表 */
+.db-library {
+  position: fixed;
+  z-index: 2400;
+  display: flex;
+  width: 372px;
+  max-height: min(460px, calc(100vh - 96px));
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--line-strong) 60%, transparent);
+  border-radius: 14px;
+  background: var(--surface-raised);
+  box-shadow:
+    0 18px 44px rgba(17, 22, 32, 0.18),
+    0 2px 6px rgba(17, 22, 32, 0.08);
+  color: var(--ink);
+  animation: fade-in 120ms ease;
+}
+
+html[data-color-mode='dark'] .db-library {
+  box-shadow:
+    0 22px 52px rgba(0, 0, 0, 0.56),
+    0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+.db-library__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px 9px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
+}
+
+.db-library__head span {
+  color: var(--ink);
+  font-family: var(--font-cn);
+  font-size: calc(12.5px * var(--font-scale, 1));
+  font-weight: 650;
+}
+
+.db-library__head small {
+  color: var(--muted-light);
+  font-size: calc(10.5px * var(--font-scale, 1));
+}
+
+.db-library__scroll {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
+  padding: 8px;
+  scrollbar-gutter: stable;
+}
+
+.db-library__label {
+  padding: 6px 8px 4px;
+  color: var(--muted-light);
+  font-family: var(--font-cn);
+  font-size: calc(10px * var(--font-scale, 1));
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.db-library__row {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 10px;
+}
+
+.db-library__row:hover,
+.db-library__row.is-expanded {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.db-library__row-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.db-library__row-open {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 6px 8px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.db-library__row.is-missing .db-library__row-open {
+  opacity: 0.72;
+}
+
+.db-library__mark {
+  display: inline-grid;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  place-items: center;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 12%, var(--card));
+  color: var(--accent-strong);
+  font-family: var(--font-cn);
+  font-size: calc(12px * var(--font-scale, 1));
+  font-weight: 650;
+}
+
+.db-library__mark.is-kdbx {
+  background: color-mix(in srgb, var(--ink) 8%, var(--card));
+  color: var(--ink);
+}
+
+.db-library__row-text {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.db-library__row-text strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: calc(12.5px * var(--font-scale, 1));
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.db-library__pin-mark {
+  flex: 0 0 auto;
+  color: var(--accent-strong);
+}
+
+.db-library__row-text small {
+  overflow: hidden;
+  color: var(--muted-light);
+  font-size: calc(10.5px * var(--font-scale, 1));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.db-library__badge {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  color: var(--accent-strong);
+  font-size: calc(9.5px * var(--font-scale, 1));
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.db-library__badge.is-missing {
+  background: color-mix(in srgb, #d14343 13%, transparent);
+  color: #b23434;
+}
+
+html[data-color-mode='dark'] .db-library__badge.is-missing {
+  color: #ff9b9b;
+}
+
+.db-library__row-more {
+  display: inline-grid;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  place-items: center;
+  margin-right: 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted-light);
+  cursor: pointer;
+  opacity: 0;
+}
+
+.db-library__row:hover .db-library__row-more,
+.db-library__row.is-expanded .db-library__row-more,
+.db-library__row-more:focus-visible {
+  opacity: 1;
+}
+
+.db-library__row-more:hover {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink);
+}
+
+.db-library__row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 2px 8px 8px;
+}
+
+.db-library__row-actions button {
+  padding: 4px 8px;
+  border: 1px solid color-mix(in srgb, var(--line-strong) 40%, transparent);
+  border-radius: 7px;
+  background: var(--card);
+  color: var(--muted);
+  font-size: calc(10.5px * var(--font-scale, 1));
+  cursor: pointer;
+}
+
+.db-library__row-actions button:hover {
+  border-color: color-mix(in srgb, var(--accent) 46%, transparent);
+  color: var(--accent-strong);
+}
+
+.db-library__empty {
+  margin: 12px 10px;
+  color: var(--muted-light);
+  font-size: calc(11.5px * var(--font-scale, 1));
+  line-height: 1.6;
+}
+
+.db-library__foot {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 72%, transparent);
+  background: color-mix(in srgb, var(--ink) 2%, transparent);
+}
+
+.db-library__foot button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: calc(11.5px * var(--font-scale, 1));
+  text-align: left;
+  cursor: pointer;
+}
+
+.db-library__foot button > span {
+  flex: 1 1 auto;
+}
+
+.db-library__foot button kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--card);
+  color: var(--muted-light);
+  font-size: calc(9.5px * var(--font-scale, 1));
+}
+
+.db-library__foot button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--accent-strong);
+}
+
+.db-library__foot button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* 1.0.12 · 录制步骤「粘贴凭据」来源：主题化下拉放进 input-shell */
+.input-shell .manual-step-row__source-select {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+/* 触发器本身就是那个 select：类挂在 button 上，不是它的祖先，别再写成后代选择器。 */
+.input-shell .manual-step-row__source-select.themed-select__trigger {
+  height: 34px;
+  padding: 0 2px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: calc(13px * var(--font-scale, 1));
+}
+
+/* input-shell 里的下拉一律去掉按钮外壳，边框由外层 input-shell 负责。 */
+.input-shell .themed-select__trigger {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+}
+
+.input-shell .manual-step-row__source-select .themed-select__chevron {
+  color: var(--muted);
+}
+
+/* 1.0.12 · filter-control 的下拉：字号/颜色跟 filter-control 对齐（themed-select 基础块用 font:inherit 会重置 font-size） */
+.filter-control.themed-select__trigger {
+  color: var(--ink-soft);
+  font-size: calc(11px * var(--font-scale, 1));
+}
+
+/* 启动页库列表（方案「数据库打开流程重构」原型 B） */
+.db-shelf {
+  display: flex;
+  width: min(560px, 100%);
+  flex-direction: column;
+  gap: 9px;
+  margin: 18px auto 0;
+  text-align: left;
+}
+
+.db-shelf__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 2px;
+  color: var(--muted);
+  font-size: calc(11.5px * var(--font-scale, 1));
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.db-shelf__head-side {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.db-shelf__head small {
+  color: var(--muted-light);
+  font-size: calc(10.5px * var(--font-scale, 1));
+  font-weight: 500;
+}
+
+.db-shelf__refresh {
+  display: inline-grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted-light);
+  cursor: pointer;
+}
+
+.db-shelf__refresh:hover {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink);
+}
+
+.db-shelf__last {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  padding: 0 2px;
+  color: var(--muted);
+  font-size: calc(11.5px * var(--font-scale, 1));
+}
+
+.db-shelf__last strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.db-shelf__last span {
+  color: var(--muted-light);
+}
+
+.db-shelf__list {
+  display: flex;
+  max-height: 268px;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  padding: 1px;
+  scrollbar-gutter: stable;
+}
+
+.db-shelf__card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 4%, transparent);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.db-shelf__card:hover {
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--line));
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.db-shelf__card.is-open {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--line));
+}
+
+.db-shelf__card.is-missing {
+  border-color: color-mix(in srgb, #d14343 26%, var(--line));
+}
+
+.db-shelf__card-main {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 11px;
+  padding: 11px 13px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+}
+
+.db-shelf__card-main:disabled {
+  cursor: progress;
+}
+
+.db-shelf__mark {
+  display: inline-grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  place-items: center;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface-raised));
+  color: var(--accent-strong);
+  font-family: var(--font-cn);
+  font-size: calc(13px * var(--font-scale, 1));
+  font-weight: 650;
+}
+
+.db-shelf__mark.is-kdbx {
+  background: color-mix(in srgb, var(--ink) 9%, var(--surface-raised));
+  color: var(--ink);
+}
+
+.db-shelf__text {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.db-shelf__name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  font-size: calc(13px * var(--font-scale, 1));
+}
+
+.db-shelf__name strong {
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: 620;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.db-shelf__pin {
+  flex: 0 0 auto;
+  color: var(--accent-strong);
+}
+
+.db-shelf__text small {
+  overflow: hidden;
+  color: var(--muted-light);
+  font-size: calc(10.5px * var(--font-scale, 1));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.db-shelf__missing-hint {
+  color: color-mix(in srgb, #b23434 82%, var(--muted));
+}
+
+html[data-color-mode='dark'] .db-shelf__missing-hint {
+  color: #ff9b9b;
+}
+
+.db-shelf__badge {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  color: var(--accent-strong);
+  font-size: calc(9.5px * var(--font-scale, 1));
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.db-shelf__badge.is-missing {
+  background: color-mix(in srgb, #d14343 13%, transparent);
+  color: #b23434;
+}
+
+html[data-color-mode='dark'] .db-shelf__badge.is-missing {
+  color: #ff9b9b;
+}
+
+.db-shelf__chevron {
+  flex: 0 0 auto;
+  color: var(--muted-light);
+}
+
+.db-shelf__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 0 13px 11px;
+}
+
+.db-shelf__actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: calc(11px * var(--font-scale, 1));
+  cursor: pointer;
+}
+
+.db-shelf__actions button:hover {
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--line));
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  color: var(--accent-strong);
+}
+
+.db-shelf__foot {
+  margin: 0;
+  padding: 0 2px;
+  color: var(--muted-light);
+  font-size: calc(11px * var(--font-scale, 1));
+  text-align: center;
+}
+
+.db-shelf__hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 0;
+  padding: 14px 16px;
+  border: 1px dashed color-mix(in srgb, var(--ink) 14%, transparent);
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: calc(11.5px * var(--font-scale, 1));
+  text-align: center;
+}
+
+/* 设置 · 数据库（方案「数据库打开流程重构」原型 C） */
+.settings-db-settings__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.settings-db-settings__head strong {
+  display: block;
+  color: var(--ink);
+  font-size: calc(14px * var(--font-scale, 1));
+  font-weight: 620;
+}
+
+.settings-db-settings__head small {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: calc(11px * var(--font-scale, 1));
+}
+
+.settings-db-settings__head-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+}
+
+.settings-db-settings__empty {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: calc(11.5px * var(--font-scale, 1));
+}
+
+.settings-db-settings__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.settings-db-settings__row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface-raised);
+}
+
+.settings-db-settings__row.is-missing {
+  border-color: color-mix(in srgb, #d14343 26%, var(--line));
+}
+
+.settings-db-settings__mark {
+  display: inline-grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  place-items: center;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface-raised));
+  color: var(--accent-strong);
+  font-family: var(--font-cn);
+  font-size: calc(12.5px * var(--font-scale, 1));
+  font-weight: 650;
+}
+
+.settings-db-settings__mark.is-kdbx {
+  background: color-mix(in srgb, var(--ink) 9%, var(--surface-raised));
+  color: var(--ink);
+}
+
+.settings-db-settings__text {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-db-settings__name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  font-size: calc(13px * var(--font-scale, 1));
+}
+
+.settings-db-settings__name strong {
+  overflow: hidden;
+  color: var(--ink);
+  font-weight: 620;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-db-settings__pin {
+  flex: 0 0 auto;
+  color: var(--accent-strong);
+}
+
+.settings-db-settings__text small {
+  overflow: hidden;
+  color: var(--muted-light);
+  font-size: calc(10.5px * var(--font-scale, 1));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-db-settings__badge {
+  flex: 0 0 auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  color: var(--accent-strong);
+  font-size: calc(9.5px * var(--font-scale, 1));
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.settings-db-settings__badge.is-quiet {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--muted);
+}
+
+.settings-db-settings__badge.is-missing {
+  background: color-mix(in srgb, #d14343 13%, transparent);
+  color: #b23434;
+}
+
+html[data-color-mode='dark'] .settings-db-settings__badge.is-missing {
+  color: #ff9b9b;
+}
+
+.settings-db-settings__actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+  color: var(--muted-light);
+}
+
+.settings-db-settings__actions button {
+  display: inline-grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.settings-db-settings__actions button:hover {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  color: var(--accent-strong);
+}
+
+.settings-db-settings__directory {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 12px 0 0;
+  color: var(--muted-light);
+  font-size: calc(10.5px * var(--font-scale, 1));
+  word-break: break-all;
+}
+
+/* 设置 · 数据库：两个开关行之间的分隔（基础 .switch-row 不带边框） */
+.settings-db-settings__switch-card .switch-row + .switch-row {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}

@@ -268,6 +268,8 @@ describe('VaultManager', () => {
       accountCopyShortcut: 'Ctrl+C',
       defaultLoginBrowser: 'builtin',
       pureBrowserMode: true,
+      restoreLastDatabase: true,
+      keepClosedDatabases: true,
       customTheme: {
         background: '#EEF2F3',
         surface: '#F8FAFA',

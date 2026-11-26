@@ -70,6 +70,7 @@ import {
   type LoginBatchState,
   type LoginBrowser,
   type LoginStrategy,
+  type LocalDatabaseOpenSelection,
   type LoginViewState,
   type RecipeStep,
   type SelectorTestResult,
@@ -94,6 +95,8 @@ import { AccountDrawer } from './AccountDrawer'
 import { AccountInsights, type InsightLibrary } from './AccountInsights'
 import { AccountTabs } from './AccountTabs'
 import { AccountTransferControls } from './AccountTransferControls'
+import { DatabaseLibraryMenu } from './DatabaseLibraryMenu'
+import { DatabaseShelf } from './DatabaseShelf'
 import { AppLogsPage } from './AppLogsPage'
 import { ExportDialog } from './ExportDialog'
 import { BrowserWorkspace } from './BrowserWorkspace'
@@ -494,11 +497,15 @@ export function LibraryScreen({
   const { tr, language, formatDate } = useI18n()
   const [tabs, setTabs] = useState<AccountTab[]>([])
   const [accountTabId, setAccountTabId] = useState(() => {
+    // 「启动时恢复上次打开的数据库」关掉时不采用上次的标签页，回落到默认库。
+    if (settings.restoreLastDatabase === false) return ''
     const stored = window.localStorage.getItem(ACCOUNT_ACTIVE_TAB_STORAGE_KEY)
     return stored?.trim() || ''
   })
-  const [bookmarkTabId, setBookmarkTabId] = useState(
-    () => window.localStorage.getItem(BOOKMARK_ACTIVE_TAB_STORAGE_KEY)?.trim() || ''
+  const [bookmarkTabId, setBookmarkTabId] = useState(() =>
+    settings.restoreLastDatabase === false
+      ? ''
+      : window.localStorage.getItem(BOOKMARK_ACTIVE_TAB_STORAGE_KEY)?.trim() || ''
   )
   const [importResult, setImportResult] = useState<DataImportResult | null>(null)
   const [createDatabaseOpen, setCreateDatabaseOpen] = useState(false)
@@ -725,6 +732,11 @@ export function LibraryScreen({
   const [renameTabTarget, setRenameTabTarget] = useState<AccountTab | null>(null)
   const [renameTabValue, setRenameTabValue] = useState('')
   const [tabBusy, setTabBusy] = useState(false)
+  const [databaseOpenRequest, setDatabaseOpenRequest] = useState(0)
+  const [openSelectionRequest, setOpenSelectionRequest] = useState<{
+    nonce: number
+    selection: LocalDatabaseOpenSelection
+  } | null>(null)
   const [missingTabFileTarget, setMissingTabFileTarget] =
     useState<AccountTab | null>(null)
   const [restoringAccountId, setRestoringAccountId] = useState<string | null>(null)
@@ -5443,6 +5455,39 @@ export function LibraryScreen({
                 activeTabId={activeTabId}
                 bookmarkMode={view === 'bookmarks'}
                 busy={tabBusy}
+                createControl={
+                  view === 'accounts' ? (
+                    <>
+                      <button
+                        type="button"
+                        className="account-tabs__create"
+                        onClick={() => void createTab('local')}
+                        disabled={tabBusy}
+                        aria-label={tr('新建数据库', 'New database', '新增資料庫')}
+                        title={tr('新建数据库', 'New database', '新增資料庫')}
+                      >
+                        {tabBusy ? (
+                          <LoaderCircle size={15} className="spin" />
+                        ) : (
+                          <Plus size={15} />
+                        )}
+                      </button>
+                      <DatabaseLibraryMenu
+                        creating={tabBusy}
+                        onCreate={() => void createTab('local')}
+                        onOpenFile={() => setDatabaseOpenRequest((value) => value + 1)}
+                        onSwitchTab={(tabId) => {
+                          const target = tabs.find((tab) => tab.id === tabId)
+                          if (target) void selectTab(target)
+                        }}
+                        onOpenSelection={(selection) =>
+                          setOpenSelectionRequest({ nonce: Date.now(), selection })
+                        }
+                        notify={notify}
+                      />
+                    </>
+                  ) : undefined
+                }
                 onSelect={(tab) => void selectTab(tab)}
                 onOpenMenu={openTabMenu}
                 onClose={(tab, anchor) => openTabClosePrompt(tab, anchor)}
@@ -5523,23 +5568,6 @@ export function LibraryScreen({
                     )}
                     {!activeTabLocked && (
                     <>
-                    <button
-                      type="button"
-                      className="account-tabs__add account-tabs__add--labelled"
-                      onClick={() => setDrawer({ mode: 'create' })}
-                      aria-label={
-                        view === 'bookmarks'
-                          ? tr('添加书签', 'Add bookmark', '新增書籤')
-                          : tr('添加账号', 'Add account', '新增帳號')
-                      }
-                    >
-                      <Plus size={15} />
-                      <span>
-                        {view === 'bookmarks'
-                          ? tr('添加书签', 'Add bookmark', '新增書籤')
-                          : tr('添加账号', 'Add account', '新增帳號')}
-                      </span>
-                    </button>
                     {view === 'accounts' && (
                       <AccountTransferControls
                         tabId={activeTabId}
@@ -5547,6 +5575,7 @@ export function LibraryScreen({
                           await createTab('local')
                         }}
                         creatingTab={tabBusy}
+                        openDatabaseRequest={databaseOpenRequest}
                         onImported={(result) => void handleDataImported(result)}
                         onExportRecords={() => {
                           setExportRecordsOnly(false)
@@ -5581,6 +5610,13 @@ export function LibraryScreen({
                   await createTab(view === 'bookmarks' ? 'bookmarks' : 'local')
                 }}
                 onImported={(result) => void handleDataImported(result)}
+                onSwitchTab={(tabId) => {
+                  const target = tabs.find((tab) => tab.id === tabId)
+                  if (target) void selectTab(target)
+                }}
+                onOpenSelection={(selection) =>
+                  setOpenSelectionRequest({ nonce: Date.now(), selection })
+                }
                 notify={notify}
               />
             ) : activeTabLocked && activeTab ? (
@@ -6101,6 +6137,23 @@ export function LibraryScreen({
                   </span>
                 </div>
                 <div className="library-header__actions">
+                  <button
+                    type="button"
+                    className="library-header__add"
+                    onClick={() => setDrawer({ mode: 'create' })}
+                    aria-label={
+                      view === 'bookmarks'
+                        ? tr('添加书签', 'Add bookmark', '新增書籤')
+                        : tr('添加账号', 'Add account', '新增帳號')
+                    }
+                    title={
+                      view === 'bookmarks'
+                        ? tr('添加书签', 'Add bookmark', '新增書籤')
+                        : tr('添加账号', 'Add account', '新增帳號')
+                    }
+                  >
+                    <Plus size={16} />
+                  </button>
                   {view === 'accounts' && statusFilterVisible && (
                     <div className="account-status-filter">
                       <button
@@ -7313,6 +7366,16 @@ export function LibraryScreen({
           }}
         />
       )}
+      <AccountTransferControls
+        tabId={activeTabId}
+        renderControls={false}
+        openSelectionRequest={openSelectionRequest}
+        onCreateTab={async () => {
+          await createTab('local')
+        }}
+        onImported={(result) => void handleDataImported(result)}
+        notify={notify}
+      />
       {isAccountCollectionView &&
         !showDatabaseEmptyState &&
         !accountEditorOpen &&
@@ -8138,14 +8201,6 @@ function DatabaseLockedState({
         <button
           type="button"
           className="button button--ghost button--small"
-          onClick={onCreate}
-        >
-          <Plus size={14} />
-          {tr('新建数据库', 'New database', '新增資料庫')}
-        </button>
-        <button
-          type="button"
-          className="button button--ghost button--small"
           onClick={() => setOpenDatabaseRequest((value) => value + 1)}
           disabled={openingDatabase}
           aria-busy={openingDatabase}
@@ -8178,12 +8233,18 @@ function DatabaseWorkspaceEmptyState({
   creating,
   onCreate,
   onImported,
+  onSwitchTab,
+  onOpenSelection,
   notify
 }: {
   bookmarkMode?: boolean
   creating: boolean
   onCreate: () => Promise<void>
   onImported: (result: DataImportResult) => void
+  /** 点启动页的库卡片：已经在标签条上的直接切过去。 */
+  onSwitchTab: (tabId: string) => void
+  /** 外部库要密码：交给上层弹解锁框。 */
+  onOpenSelection: (selection: LocalDatabaseOpenSelection) => void
   notify: Notify
 }): React.JSX.Element {
   const { tr } = useI18n()
@@ -8240,6 +8301,14 @@ function DatabaseWorkspaceEmptyState({
               '所有資料庫分頁都已關閉。建立本機資料庫，或選擇既有的 AutoLogin、KDBX 檔案繼續。'
             )}
       </p>
+      {!bookmarkMode && (
+        <DatabaseShelf
+          onOpenFile={() => setOpenDatabaseRequest((value) => value + 1)}
+          onSwitchTab={onSwitchTab}
+          onOpenSelection={onOpenSelection}
+          notify={notify}
+        />
+      )}
       <div className="library-database-empty-state__actions">
         <button
           type="button"
@@ -8283,7 +8352,7 @@ function DatabaseWorkspaceEmptyState({
             )}
             {openingDatabase
               ? tr('正在打开…', 'Opening…', '正在開啟…')
-              : tr('打开本地数据库', 'Open local database', '開啟本機資料庫')}
+              : tr('打开其他文件…', 'Open another file…', '開啟其他檔案…')}
           </button>
         )}
       </div>

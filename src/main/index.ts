@@ -124,6 +124,8 @@ import type {
   CredentialHistoryReveal,
   CsvFileSelection,
   DatabaseInfo,
+  DatabaseLibrary,
+  DatabaseLibraryEntry,
   DatabaseShelf,
   DatabaseShelfEntry,
   DataImportResult,
@@ -179,6 +181,7 @@ import type {
   VaultStatus
 } from '@shared/types'
 import { BackupManager } from './backups'
+import { DatabaseIndex } from './database-index'
 import { generateTotp, normalizeOtpSecret } from './totp'
 import {
   appendAppLog,
@@ -290,6 +293,7 @@ const embeddedBrowserController = new EmbeddedBrowserController((tabs) => {
 let iconFetchAbortController: AbortController | null = null
 let vault: VaultManager
 let backupManager: BackupManager
+let databaseIndex: DatabaseIndex | null = null
 let sessionIndex: SessionIndex
 let clipboardClearTimer: NodeJS.Timeout | null = null
 let configDirectory = ''
@@ -409,6 +413,7 @@ app.whenReady().then(() => {
     callback(false)
   })
   configDirectory = app.getPath('userData')
+  databaseIndex = new DatabaseIndex(configDirectory)
   dataLocationPointerDirectory =
     allowDevelopmentOverrides && process.env.AUTOLOGIN_DATA_LOCATION_POINTER_DIR
       ? resolve(process.env.AUTOLOGIN_DATA_LOCATION_POINTER_DIR)
@@ -955,6 +960,12 @@ function registerIpc(): void {
       await restoreKdbxTabFromCopy(kdbxTab, parsed.data.password)
     }
     const status = await vault.unlockTab(parsed.data.tabId, parsed.data.password)
+    if (kdbxTab && kdbxTab.source !== 'bookmarks') {
+      rememberRecentDatabase(
+        tabDatabasePath(kdbxTab),
+        kdbxTab.source === 'kdbx' ? 'kdbx' : 'autologin'
+      )
+    }
     if (kdbxTab?.source === 'kdbx') {
       const rowCount = vault
         .requireData()
@@ -1078,6 +1089,13 @@ function registerIpc(): void {
       await vault.adoptTabKey(tab.id, parsed.data.password)
       pendingNewDatabaseTabIds.add(tab.id)
       syncTabSnapshotFiles(vault.requireData(), [tab.id])
+    }
+    if (tab.source !== 'bookmarks') {
+      // 新建的库立刻进库列表，否则固定/最近打开里看不到刚建的库。
+      rememberRecentDatabase(
+        tabDatabasePath(tab),
+        tab.source === 'kdbx' ? 'kdbx' : 'autologin'
+      )
     }
     return tab
   })
@@ -2484,8 +2502,10 @@ function registerIpc(): void {
     if (!mainWindow) return null
     cleanExpiredDatabaseSelections()
     const selection = await dialog.showOpenDialog(mainWindow, {
-      title: '打开本地数据库',
+      title: '打开数据库（.autologin / .kdbx）',
       buttonLabel: '打开数据库',
+      // 固定从应用数据目录起步，避免对话框记成上次翻到的无关位置
+      ...(existsSync(dataDirectory) ? { defaultPath: dataDirectory } : {}),
       properties: ['openFile'],
       filters: [
         {
@@ -2515,17 +2535,26 @@ function registerIpc(): void {
     assertTrustedSender(event)
     return scanDatabaseShelf()
   })
+  ipcMain.handle('data:database-library', (event): DatabaseLibrary => {
+    assertTrustedSender(event)
+    return buildDatabaseLibrary()
+  })
+  ipcMain.handle('data:pin-database', (event, payload: unknown): DatabaseLibrary => {
+    assertTrustedSender(event)
+    const input = payload as { path?: unknown; pinned?: unknown }
+    if (typeof input?.path !== 'string' || !input.path.trim()) {
+      throw new Error('缺少数据库路径')
+    }
+    databaseIndex?.setPinned(input.path.trim(), input.pinned === true)
+    return buildDatabaseLibrary()
+  })
   ipcMain.handle('data:forget-recent-database', (event, payload: unknown): void => {
     assertTrustedSender(event)
     const input = payload as { path?: unknown }
     if (typeof input?.path !== 'string' || !input.path.trim()) {
       throw new Error('缺少数据库路径')
     }
-    const normalized = resolve(input.path.trim()).toLocaleLowerCase()
-    const rest = recentDatabaseRecords().filter(
-      (entry) => resolve(entry.path).toLocaleLowerCase() !== normalized
-    )
-    vault.updateSettings({ recentDatabases: rest.slice(0, RECENT_DATABASE_LIMIT) })
+    forgetDatabaseFromLibrary(input.path.trim())
   })
   ipcMain.handle(
     'data:import-database',
@@ -4850,6 +4879,11 @@ async function deleteAccountTab(tabId: string): Promise<void> {
     category: 'data',
     message: `标签页已关闭：${tab.name}`
   })
+  // 设置里关掉「关闭标签后仍保留在列表中」时，关闭标签就从库索引移除记录；
+  // 只动列表，磁盘上的数据库文件不动。
+  if (tab.source !== 'bookmarks' && vault.getSettings().keepClosedDatabases === false) {
+    forgetDatabaseFromLibrary(resolve(tabDatabasePath(tab)))
+  }
 }
 
 async function purgeAccountTab(tabId: string): Promise<void> {
@@ -5201,7 +5235,8 @@ function ensureOpenedDatabaseFileStored(
 
 const RECENT_DATABASE_LIMIT = 8
 
-function recentDatabaseRecords(): RecentDatabaseRecord[] {
+/** 旧版「最近打开」：存在加密 vault 的 settings 里，只在解锁后可读。 */
+function legacyRecentDatabaseRecords(): RecentDatabaseRecord[] {
   try {
     return vault.getSettings().recentDatabases ?? []
   } catch {
@@ -5210,8 +5245,36 @@ function recentDatabaseRecords(): RecentDatabaseRecord[] {
   }
 }
 
+/** 从库列表移除一条记录：索引与旧字段同时清，否则 buildDatabaseLibrary 的 merge 会把它加回来。 */
+function forgetDatabaseFromLibrary(filePath: string): void {
+  const normalized = resolve(filePath).toLocaleLowerCase()
+  databaseIndex?.forget(filePath)
+  try {
+    if (vault.peekData()) {
+      const rest = legacyRecentDatabaseRecords().filter(
+        (entry) => resolve(entry.path).toLocaleLowerCase() !== normalized
+      )
+      vault.updateSettings({ recentDatabases: rest.slice(0, RECENT_DATABASE_LIMIT) })
+    }
+  } catch {
+    // 旧字段只是兼容层
+  }
+}
+
+function recentDatabaseRecords(): RecentDatabaseRecord[] {
+  const records = databaseIndex?.records()
+  if (records && records.length > 0) {
+    return records.map((record) => ({
+      path: record.path,
+      name: record.name,
+      kind: record.kind,
+      lastOpenedAt: record.lastOpenedAt
+    }))
+  }
+  return legacyRecentDatabaseRecords()
+}
+
 function rememberRecentDatabase(filePath: string, kind: LocalDatabaseKind): void {
-  if (!vault.peekData()) return
   const resolvedPath = resolve(filePath)
   const normalized = resolvedPath.toLocaleLowerCase()
   const record: RecentDatabaseRecord = {
@@ -5220,12 +5283,85 @@ function rememberRecentDatabase(filePath: string, kind: LocalDatabaseKind): void
     kind,
     lastOpenedAt: new Date().toISOString()
   }
-  const rest = recentDatabaseRecords().filter(
-    (entry) => entry.path.toLocaleLowerCase() !== normalized
-  )
-  vault.updateSettings({
-    recentDatabases: [record, ...rest].slice(0, RECENT_DATABASE_LIMIT)
+  // 索引写在 userData 里，不再等 vault 解锁：冷启动打开外部库也要被记住。
+  databaseIndex?.remember(record)
+  try {
+    if (vault.peekData()) {
+      const rest = legacyRecentDatabaseRecords().filter(
+        (entry) => entry.path.toLocaleLowerCase() !== normalized
+      )
+      vault.updateSettings({
+        recentDatabases: [record, ...rest].slice(0, RECENT_DATABASE_LIMIT)
+      })
+    }
+  } catch {
+    // 旧字段只是兼容层，写失败不影响打开
+  }
+}
+
+/** 库列表：索引 + 当前打开的标签合并，按固定优先、最近打开排序。 */
+function buildDatabaseLibrary(): DatabaseLibrary {
+  const data = vault.peekData()
+  if (data) {
+    // 老标签（本次改动之前建的库）没有索引记录，补进去，固定/最近打开才有得可操作。
+    databaseIndex?.merge(
+      data.tabs
+        .filter((tab) => tab.source !== 'bookmarks' && !tab.hidden)
+        .map((tab) => ({
+          path: resolve(tabDatabasePath(tab)),
+          name: tab.name,
+          kind: (tab.source === 'kdbx' ? 'kdbx' : 'autologin') as LocalDatabaseKind,
+          lastOpenedAt: tab.updatedAt ?? tab.createdAt
+        }))
+    )
+  }
+  databaseIndex?.merge(legacyRecentDatabaseRecords())
+  const openTabs = openTabsByDatabasePath(false)
+  const entries = new Map<string, DatabaseLibraryEntry>()
+  for (const record of databaseIndex?.records() ?? []) {
+    const key = resolve(record.path).toLocaleLowerCase()
+    const openTab = openTabs.get(key)
+    entries.set(key, {
+      path: record.path,
+      name: record.name,
+      kind: record.kind,
+      lastOpenedAt: record.lastOpenedAt,
+      pinned: record.pinned,
+      exists: existsSync(record.path),
+      ...(openTab ? { openTabId: openTab.id } : {})
+    })
+  }
+  if (data) {
+    for (const tab of data.tabs) {
+      if (tab.source === 'bookmarks' || tab.hidden) continue
+      const path = resolve(tabDatabasePath(tab))
+      const key = path.toLocaleLowerCase()
+      const existing = entries.get(key)
+      if (existing) {
+        if (!existing.openTabId) existing.openTabId = tab.id
+        continue
+      }
+      entries.set(key, {
+        path,
+        name: tab.name,
+        kind: tab.source === 'kdbx' ? 'kdbx' : 'autologin',
+        lastOpenedAt: tab.updatedAt ?? tab.createdAt,
+        pinned: false,
+        exists: existsSync(path),
+        openTabId: tab.id
+      })
+    }
+  }
+  const list = [...entries.values()]
+  list.sort((left, right) => {
+    if (left.pinned !== right.pinned) return left.pinned ? -1 : 1
+    return right.lastOpenedAt.localeCompare(left.lastOpenedAt)
   })
+  return {
+    directory: dataDirectory,
+    ...(databaseIndex?.lastOpenedPath() ? { lastOpenedPath: databaseIndex.lastOpenedPath() } : {}),
+    entries: list
+  }
 }
 
 function databaseKindForPath(filePath: string): LocalDatabaseKind | null {

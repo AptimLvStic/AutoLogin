@@ -143,6 +143,8 @@ describe('shared input schemas', () => {
       recordingDraftDirectory: '',
       defaultLoginBrowser: 'builtin',
       pureBrowserMode: true,
+      restoreLastDatabase: true,
+      keepClosedDatabases: true,
       groupOrder: [],
       groupOrders: {},
       recentDatabases: []

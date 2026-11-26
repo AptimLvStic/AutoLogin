@@ -191,39 +191,44 @@ export function ManualStepEditor({
                 {step.type === 'paste' && (
                   <span className="input-shell manual-step-row__key-field">
                     <ClipboardPaste size={15} />
-                    <select
-                      className="select-control"
-                      aria-label={tr(
+                    <ThemedSelect
+                      className="manual-step-row__source-select"
+                      ariaLabel={tr(
                         `步骤 ${index + 1} 粘贴来源`,
                         `Step ${index + 1} paste source`,
                         `步驟 ${index + 1} 貼上來源`
                       )}
                       value={step.source}
                       disabled={disabled}
-                      onChange={(event) =>
+                      options={[
+                        {
+                          value: 'username',
+                          label: tr('保险库用户名', 'Vault username', '保險庫使用者名稱')
+                        },
+                        {
+                          value: 'password',
+                          label: tr('保险库密码', 'Vault password', '保險庫密碼')
+                        },
+                        {
+                          value: 'literal',
+                          label: tr(
+                            '其他文本（需人工）',
+                            'Other text (manual)',
+                            '其他文字（需人工）'
+                          )
+                        }
+                      ]}
+                      onChange={(value) =>
                         updateStep(step.id, (current) =>
                           current.type === 'paste'
                             ? {
                                 ...current,
-                                source: event.target.value as
-                                  | 'username'
-                                  | 'password'
-                                  | 'literal'
+                                source: value as 'username' | 'password' | 'literal'
                               }
                             : current
                         )
                       }
-                    >
-                      <option value="username">
-                        {tr('保险库用户名', 'Vault username', '保險庫使用者名稱')}
-                      </option>
-                      <option value="password">
-                        {tr('保险库密码', 'Vault password', '保險庫密碼')}
-                      </option>
-                      <option value="literal">
-                        {tr('其他文本（需人工）', 'Other text (manual)', '其他文字（需人工）')}
-                      </option>
-                    </select>
+                    />
                   </span>
                 )}
                 {step.type === 'press' && (

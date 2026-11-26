@@ -54,6 +54,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   recordingDraftDirectory: '',
   defaultLoginBrowser: 'builtin',
   pureBrowserMode: true,
+  restoreLastDatabase: true,
+  keepClosedDatabases: true,
   groupOrder: [],
   groupOrders: {},
   recentDatabases: []

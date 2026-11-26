@@ -169,6 +169,10 @@ export interface AppSettings {
   recordingDraftDirectory: string
   defaultLoginBrowser: LoginBrowser
   pureBrowserMode: boolean
+  /** 启动时恢复上次打开的数据库，只恢复到解锁框，不跳过密码。 */
+  restoreLastDatabase: boolean
+  /** 关闭标签后仍保留在库列表中（关闭 = 从标签条移除，记录保留）。 */
+  keepClosedDatabases: boolean
   groupOrder: string[]
   groupOrders: Record<string, string[]>
   recentDatabases: RecentDatabaseRecord[]
@@ -886,6 +890,24 @@ export interface DatabaseShelf {
   recent: RecentDatabaseEntry[]
 }
 
+/** 库列表条目：库索引（databases.json）与当前打开的标签合并后的结果。 */
+export interface DatabaseLibraryEntry {
+  path: string
+  name: string
+  kind: LocalDatabaseKind
+  lastOpenedAt: string
+  pinned: boolean
+  exists: boolean
+  openTabId?: string
+}
+
+/** 标签条「库列表」与设置·数据库页共用的数据。 */
+export interface DatabaseLibrary {
+  directory: string
+  lastOpenedPath?: string
+  entries: DatabaseLibraryEntry[]
+}
+
 export interface AutologinImportInput {
   token: string
   password: string
@@ -1233,6 +1255,8 @@ export interface AutologinApi {
     openDatabasePath: (path: string) => Promise<LocalDatabaseOpenSelection | null>
     databaseShelf: () => Promise<DatabaseShelf>
     forgetRecentDatabase: (path: string) => Promise<void>
+  databaseLibrary: () => Promise<DatabaseLibrary>
+  pinDatabase: (input: { path: string; pinned: boolean }) => Promise<DatabaseLibrary>
     importDatabase: (
       input: LocalDatabaseImportInput
     ) => Promise<LocalDatabaseImportResult>

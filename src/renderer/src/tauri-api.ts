@@ -379,7 +379,10 @@ const api: AutologinApi = {
     chooseDatabase: () => call('data:choose-database'),
     openDatabasePath: (path: string) => call('data:open-database-path', { path }),
     databaseShelf: () => call('data:database-shelf'),
-  forgetRecentDatabase: (path: string) => call('data:forget-recent-database', { path }),
+    databaseLibrary: () => call('data:database-library'),
+    pinDatabase: (input: { path: string; pinned: boolean }) =>
+      call('data:pin-database', input),
+    forgetRecentDatabase: (path: string) => call('data:forget-recent-database', { path }),
     importDatabase: (input) => call('data:import-database', input),
     chooseKdbx: () => call('data:choose-kdbx'),
     importKdbx: (input) => call('data:import-kdbx', input),

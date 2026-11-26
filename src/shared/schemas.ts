@@ -365,6 +365,8 @@ export const appSettingsSchema = z.object({
   recordingDraftDirectory: z.string().trim().max(4096).default(''),
   defaultLoginBrowser: z.enum(LOGIN_BROWSERS).default('builtin'),
   pureBrowserMode: z.boolean().default(true),
+  restoreLastDatabase: z.boolean().default(true),
+  keepClosedDatabases: z.boolean().default(true),
   groupOrder: groupOrderSchema.default([]),
   groupOrders: z.record(z.string(), groupOrderSchema).default({}),
   recentDatabases: z
@@ -398,6 +400,8 @@ export const appSettingsPatchSchema = z
     recordingDraftDirectory: z.string().trim().max(4096).optional(),
     defaultLoginBrowser: z.enum(LOGIN_BROWSERS).optional(),
     pureBrowserMode: z.boolean().optional(),
+    restoreLastDatabase: z.boolean().optional(),
+    keepClosedDatabases: z.boolean().optional(),
     groupOrder: groupOrderSchema.optional(),
     groupOrders: z.record(z.string(), groupOrderSchema).optional()
   })

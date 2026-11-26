@@ -64,6 +64,7 @@ import { InfoTip } from './InfoTip'
 import { PasswordStrength } from './PasswordStrength'
 import { DatabasePasswordDialog } from './DatabasePasswordDialog'
 import { IdentityManager } from './IdentityManager'
+import { DatabaseSettings } from './DatabaseSettings'
 import { UpdateProgress } from './UpdateDialog'
 import { LoadingSpinner } from './LoadingSpinner'
 import { ThemedSelect } from './ThemedSelect'
@@ -72,6 +73,7 @@ export type SettingsModule =
   | 'general'
   | 'network'
   | 'accounts'
+  | 'databases'
   | 'security'
   | 'data'
   | 'about'
@@ -1206,6 +1208,7 @@ export function SettingsPage({
     ['general', tr('通用配置', 'General', '一般設定')],
     ['network', tr('网络代理', 'Network proxy', '網路代理')],
     ['accounts', tr('账号管理', 'Accounts', '帳號管理')],
+    ['databases', tr('数据库', 'Databases', '資料庫')],
     ['security', tr('安全与隐私', 'Security & privacy', '安全性與隱私')],
     ['data', tr('数据与备份', 'Data & backups', '資料與備份')],
     ['about', tr('关于与更新', 'About & updates', '關於與更新')]
@@ -2092,6 +2095,24 @@ export function SettingsPage({
             <div className="settings-card">
               <IdentityManager tabId={activeTabId} notify={notify} />
             </div>
+          </SettingsPanel>
+        )}
+
+        {module === 'databases' && (
+          <SettingsPanel
+            icon={<Database size={18} />}
+            title={tr('数据库', 'Databases', '資料庫')}
+            description={tr(
+              '管理标签条与启动页里出现的库：固定、移除、在文件夹中查看，并决定启动时是否恢复上次的库。',
+              'Manage the databases shown in the tab bar and start screen: pin, remove, reveal on disk, and decide whether to restore the last one.',
+              '管理標籤條與啟動頁裡出現的資料庫：固定、移除、在資料夾中檢視，並決定啟動時是否恢復上次的資料庫。'
+            )}
+          >
+            <DatabaseSettings
+              settings={settings}
+              onSettingsChange={onSettingsChange}
+              notify={notify}
+            />
           </SettingsPanel>
         )}
 

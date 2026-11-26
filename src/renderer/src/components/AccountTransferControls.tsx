@@ -1,10 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import type { Notify } from './Toast'
 import {
-  Database,
   Download,
-  FolderOpen,
   FileDown,
   FileSpreadsheet,
   Import,
@@ -12,21 +9,17 @@ import {
   LoaderCircle,
   LockKeyhole,
   MoreHorizontal,
-  Plus,
   Upload
 } from 'lucide-react'
 import type {
   AutologinSelection,
   CsvFileSelection,
   CsvImportMode,
-  DatabaseShelf,
-  DatabaseShelfEntry,
   DataImportResult,
   FileOperationResult,
   ImportPreview,
   KdbxSelection,
-  LocalDatabaseOpenSelection,
-  RecentDatabaseEntry
+  LocalDatabaseOpenSelection
 } from '@shared/types'
 import { useI18n } from '../i18n'
 import { LoadingSpinner } from './LoadingSpinner'
@@ -44,6 +37,7 @@ export function AccountTransferControls({
   onExportRecords,
   renderControls = true,
   openDatabaseRequest = 0,
+  openSelectionRequest = null,
   onDatabaseBusyChange,
   creatingTab = false
 }: {
@@ -54,6 +48,11 @@ export function AccountTransferControls({
   onExportRecords?: () => void
   renderControls?: boolean
   openDatabaseRequest?: number
+  /** 上层（标签条库列表）已经拿到选择结果，这里只需要弹密码框。 */
+  openSelectionRequest?: {
+    nonce: number
+    selection: LocalDatabaseOpenSelection
+  } | null
   onDatabaseBusyChange?: (busy: boolean) => void
   creatingTab?: boolean
 }): React.JSX.Element {
@@ -70,13 +69,6 @@ export function AccountTransferControls({
   const [autologinPassword, setAutologinPassword] = useState('')
   const [autologinError, setAutologinError] = useState('')
   const [autologinBusy, setAutologinBusy] = useState(false)
-  const [shelf, setShelf] = useState<DatabaseShelf | null>(null)
-  const [shelfBusy, setShelfBusy] = useState(false)
-  const [recentMenu, setRecentMenu] = useState<{
-    entry: RecentDatabaseEntry
-    x: number
-    y: number
-  } | null>(null)
   const [importPreview, setImportPreview] = useState<ImportPreview | null>(null)
   const [importPreviewBusy, setImportPreviewBusy] = useState(false)
   const [csvSelection, setCsvSelection] = useState<CsvFileSelection | null>(null)
@@ -119,42 +111,10 @@ export function AccountTransferControls({
   }, [openDatabaseRequest])
 
   useEffect(() => {
-    if (!recentMenu) return
-    const close = (event: PointerEvent): void => {
-      const target = event.target as HTMLElement | null
-      if (target?.closest('.account-import-menu__db-menu')) return
-      setRecentMenu(null)
-    }
-    const onKey = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setRecentMenu(null)
-    }
-    window.addEventListener('pointerdown', close, true)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('pointerdown', close, true)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [recentMenu])
-
-  useEffect(() => {
-    if (!menuOpen) return
-    let cancelled = false
-    setShelfBusy(true)
-    void window.autologin.data
-      .databaseShelf()
-      .then((next) => {
-        if (!cancelled) setShelf(next)
-      })
-      .catch(() => {
-        if (!cancelled) setShelf(null)
-      })
-      .finally(() => {
-        if (!cancelled) setShelfBusy(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [menuOpen])
+    if (!openSelectionRequest) return
+    setMenuOpen(false)
+    handleOpenSelection(openSelectionRequest.selection)
+  }, [openSelectionRequest?.nonce])
 
   useEffect(() => {
     if (!menuOpen) return
@@ -313,76 +273,6 @@ export function AccountTransferControls({
     setAutologinPassword('')
     setAutologinError('')
   }
-
-  async function openShelfEntry(entry: DatabaseShelfEntry | RecentDatabaseEntry): Promise<void> {
-    if (shelfBusy) return
-    if ('exists' in entry && !entry.exists) {
-      // 最近记录里的文件已失效：转系统对话框重新定位
-      setMenuOpen(false)
-      await chooseDatabase()
-      return
-    }
-    setMenuOpen(false)
-    setShelfBusy(true)
-    try {
-      const selection = await window.autologin.data.openDatabasePath(entry.path)
-      if (!selection) return
-      handleOpenSelection(selection)
-    } catch (error) {
-      notify(
-        'error',
-        error instanceof Error
-          ? error.message
-          : tr('打开数据库失败', 'Could not open the database.', '開啟資料庫失敗')
-      )
-    } finally {
-      setShelfBusy(false)
-    }
-  }
-
-  async function forgetRecentEntry(entry: RecentDatabaseEntry): Promise<void> {
-    setRecentMenu(null)
-    try {
-      await window.autologin.data.forgetRecentDatabase(entry.path)
-      setShelf(await window.autologin.data.databaseShelf())
-      notify(
-        'success',
-        tr(
-          '已从「最近打开」移除，磁盘文件未删除',
-          'Removed from recent. The file was not deleted.',
-          '已從「最近開啟」移除，磁碟檔案未刪除'
-        )
-      )
-    } catch (error) {
-      notify(
-        'error',
-        error instanceof Error
-          ? error.message
-          : tr('移除记录失败', 'Could not remove the entry.', '移除記錄失敗')
-      )
-    }
-  }
-
-  function formatShelfSize(bytes: number): string {
-    if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-    if (bytes >= 1024) return `${Math.round(bytes / 1024)} KB`
-    return `${bytes} B`
-  }
-
-  function formatShelfTime(value: string | undefined): string {
-    if (!value) return ''
-    const time = Date.parse(value)
-    if (Number.isNaN(time)) return ''
-    const date = new Date(time)
-    const pad = (input: number): string => String(input).padStart(2, '0')
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
-  }
-
-  const shelfEntries = shelf?.entries ?? []
-  const shelfPaths = new Set(shelfEntries.map((entry) => entry.path.toLocaleLowerCase()))
-  const recentOnly = (shelf?.recent ?? []).filter(
-    (entry) => !shelfPaths.has(entry.path.toLocaleLowerCase())
-  )
 
   async function importKdbx(event: React.FormEvent): Promise<void> {
     event.preventDefault()
@@ -567,90 +457,6 @@ export function AccountTransferControls({
             </button>
             {menuOpen && (
               <div className="account-import-menu account-more-menu" role="menu">
-                <span className="account-import-menu__label">
-                  {tr('数据库', 'Database', '資料庫')}
-                </span>
-                {shelfEntries.slice(0, 5).map((entry) => (
-                  <button
-                    key={entry.path}
-                    type="button"
-                    role="menuitem"
-                    className="account-import-menu__db"
-                    title={entry.path}
-                    onClick={() => void openShelfEntry(entry)}
-                  >
-                    <Database size={15} />
-                    <span className="account-import-menu__db-main">
-                      <strong>{entry.name}</strong>
-                      <small>
-                        {formatShelfSize(entry.sizeBytes)}
-                        {entry.modifiedAt ? ` · ${formatShelfTime(entry.modifiedAt)}` : ''}
-                      </small>
-                    </span>
-                    {entry.openTabId ? (
-                      <span className="account-import-menu__db-badge">
-                        {tr('已打开', 'Open', '已開啟')}
-                      </span>
-                    ) : entry.closed ? (
-                      <span className="account-import-menu__db-badge is-closed">
-                        {tr('已关闭', 'Closed', '已關閉')}
-                      </span>
-                    ) : null}
-                  </button>
-                ))}
-                {recentOnly.slice(0, 3).map((entry) => (
-                  <button
-                    key={entry.path}
-                    type="button"
-                    role="menuitem"
-                    className={`account-import-menu__db${entry.exists ? '' : ' is-missing'}`}
-                    title={entry.path}
-                    onClick={() => void openShelfEntry(entry)}
-                    onContextMenu={(event) => {
-                      event.preventDefault()
-                      setRecentMenu({
-                        entry,
-                        x: event.clientX,
-                        y: event.clientY
-                      })
-                    }}
-                  >
-                    <Database size={15} />
-                    <span className="account-import-menu__db-main">
-                      <strong>{entry.name}</strong>
-                      <small>{entry.exists ? entry.path : tr('文件已移动，点击重新定位', 'File moved — click to locate', '檔案已移動，點擊重新定位')}</small>
-                    </span>
-                    {!entry.exists && (
-                      <span className="account-import-menu__db-badge is-missing">
-                        {tr('文件已移动', 'Moved', '已移動')}
-                      </span>
-                    )}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false)
-                    void onCreateTab()
-                  }}
-                >
-                  <Plus size={15} />
-                  <span>
-                    {tr('新增本地数据库', 'New local database', '新增本機資料庫')}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => void chooseDatabase()}
-                >
-                  <FolderOpen size={15} />
-                  <span>
-                    {tr('打开其他数据库…', 'Open another database…', '開啟其他資料庫…')}
-                  </span>
-                </button>
-                <span className="account-import-menu__divider" aria-hidden="true" />
                 <span className="account-import-menu__label">
                   {tr('导入', 'Import', '匯入')}
                 </span>
@@ -1056,23 +862,6 @@ export function AccountTransferControls({
         </Modal>
       )}
 
-      {recentMenu &&
-        createPortal(
-          <div
-            className="account-import-menu__db-menu"
-            role="menu"
-            style={{ left: recentMenu.x, top: recentMenu.y }}
-          >
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => void forgetRecentEntry(recentMenu.entry)}
-            >
-              {tr('从「最近打开」移除', 'Remove from recent', '從「最近開啟」移除')}
-            </button>
-          </div>,
-          document.body
-        )}
     </>
   )
 }

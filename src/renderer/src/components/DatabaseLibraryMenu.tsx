@@ -5,10 +5,8 @@ import {
   Database,
   FolderOpen,
   FolderSearch,
-  LoaderCircle,
   Pin,
   PinOff,
-  Plus,
   RotateCcw,
   Trash2
 } from 'lucide-react'
@@ -16,9 +14,6 @@ import type { DatabaseLibrary, DatabaseLibraryEntry, LocalDatabaseOpenSelection 
 import { useI18n } from '../i18n'
 
 interface DatabaseLibraryMenuProps {
-  /** 正在新建数据库（服务器端 tabs:create 进行中）。 */
-  creating: boolean
-  onCreate: () => void
   /** 打开系统文件对话框选一个外部库。 */
   onOpenFile: () => void
   /** 点击一个已经在标签条上的库：切过去，不重复打开。 */
@@ -37,11 +32,9 @@ interface DatabaseLibraryMenuProps {
  * 标签条右侧的库列表（方案「数据库打开流程重构」原型 A）。
  *
  * 点开的是「库」，不是文件对话框：固定区 → 最近打开 → 失效项就地处理 →
- * 「打开其他文件…」→「新建数据库」。文件对话框降级成列表里的一项。
+ * 「打开其他数据库…」入口。文件对话框降级成列表里的一项；新建数据库由标签条上的「+」负责。
  */
 export function DatabaseLibraryMenu({
-  creating,
-  onCreate,
   onOpenFile,
   onSwitchTab,
   onOpenSelection,
@@ -344,7 +337,7 @@ export function DatabaseLibraryMenu({
               )}
               {entries.length === 0 && !busy && (
                 <p className="db-library__empty">
-                  {tr('还没有记录。新建一个库，或打开其他文件。', 'Nothing here yet. Create a database or open a file.', '還沒有記錄。新增資料庫，或開啟其他檔案。')}
+                  {tr('还没有记录。新建一个库，或打开其他数据库。', 'Nothing here yet. Create a database or open a file.', '還沒有記錄。新增資料庫，或開啟其他檔案。')}
                 </p>
               )}
             </div>
@@ -357,24 +350,23 @@ export function DatabaseLibraryMenu({
                 }}
               >
                 <FolderOpen size={15} />
-                <span>{tr('打开其他文件…', 'Open another file…', '開啟其他檔案…')}</span>
+                <span>{tr('打开其他数据库', 'Open another database', '開啟其他資料庫')}</span>
                 <kbd>Ctrl O</kbd>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setOpen(false)
-                  onCreate()
-                }}
-                disabled={creating}
-              >
-                {creating ? <LoaderCircle size={15} className="spin" /> : <Plus size={15} />}
-                <span>{tr('新建数据库', 'New database', '新增資料庫')}</span>
               </button>
               {library && (
                 <button
                   type="button"
-                  onClick={() => void window.autologin.data.revealExportPath(library.directory)}
+                  onClick={() => {
+                    setOpen(false)
+                    void window.autologin.app.openDataLocation().catch((error: unknown) => {
+                      notify(
+                        'error',
+                        error instanceof Error
+                          ? error.message
+                          : tr('无法打开数据目录', 'Could not open the data folder.', '無法開啟資料目錄')
+                      )
+                    })
+                  }}
                 >
                   <Database size={15} />
                   <span>{tr('数据目录', 'Data folder', '資料目錄')}</span>

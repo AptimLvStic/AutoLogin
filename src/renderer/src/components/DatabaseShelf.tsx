@@ -252,7 +252,7 @@ export function DatabaseShelf({
       </div>
       <p className="db-shelf__foot">
         {tr(
-          '打开其他文件…（首次打开某个库时才用它）',
+          '打开其他数据库…（首次打开某个库时才用它）',
           'Open another file… (only needed the first time)',
           '開啟其他檔案…（首次開啟某個庫時才用它）'
         )}

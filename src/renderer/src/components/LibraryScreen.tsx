@@ -5496,8 +5496,6 @@ export function LibraryScreen({
                   open={libraryMenuOpen}
                   onOpenChange={setLibraryMenuOpen}
                   anchorRef={databaseMoreButtonRef}
-                  creating={tabBusy}
-                  onCreate={() => void createTab('local')}
                   onOpenFile={() => setDatabaseOpenRequest((value) => value + 1)}
                   onSwitchTab={(tabId) => {
                     const target = tabs.find((tab) => tab.id === tabId)
@@ -8329,7 +8327,7 @@ function DatabaseWorkspaceEmptyState({
             )}
             {openingDatabase
               ? tr('正在打开…', 'Opening…', '正在開啟…')
-              : tr('打开其他文件…', 'Open another file…', '開啟其他檔案…')}
+              : tr('打开其他数据库', 'Open another database', '開啟其他資料庫')}
           </button>
         )}
       </div>

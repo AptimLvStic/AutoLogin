@@ -28006,7 +28006,7 @@ html[data-color-mode='dark'] .settings-db-settings__badge.is-missing {
   }
 }
 
-/* v1.0.12 · keep the tab-strip action and header search on the same toolbar spec */
+/* v1.0.12 · new-database action matches the header toolbar buttons */
 .account-tabs__tool.account-tabs__create {
   height: 32px;
   gap: 6px;
@@ -28029,57 +28029,6 @@ html[data-color-mode='dark'] .settings-db-settings__badge.is-missing {
   border-color: var(--line);
   background: var(--card);
   color: var(--muted);
-}
-
-.library-header .library-header__search,
-.library-header .library-header__search.is-expanded {
-  height: 32px;
-  min-height: 32px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--card);
-  color: var(--muted);
-}
-
-.library-header .library-header__search:not(.is-expanded) {
-  width: 32px;
-  min-width: 32px;
-  flex: 0 0 32px;
-  padding: 0;
-}
-
-.library-header .library-header__search:not(.is-expanded):hover,
-.library-header .library-header__search.is-expanded:hover {
-  border-color: color-mix(in srgb, var(--accent) 30%, var(--line));
-}
-
-.library-header .library-header__search:hover .search-field__toggle {
-  color: var(--accent-strong);
-}
-
-.library-header .library-header__search .search-field__toggle {
-  width: 26px;
-  height: 26px;
-  color: inherit;
-}
-
-.library-header .library-header__search input {
-  height: 28px;
-  font-size: calc(12px * var(--font-scale, 1));
-}
-
-.library-header .library-header__search.is-expanded {
-  width: clamp(200px, 22vw, 300px);
-  padding: 0 10px;
-  border-color: color-mix(in srgb, var(--line-strong) 48%, var(--line));
-}
-
-.library-header .library-header__search.is-expanded:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--line));
-}
-
-.library-header .library-header__search kbd {
-  font-size: calc(10px * var(--font-scale, 1));
 }
 
 @media (max-width: 1180px) {

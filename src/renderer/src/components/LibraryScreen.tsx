@@ -5438,7 +5438,7 @@ export function LibraryScreen({
           }${view === 'trash' ? ' library-content-scroll--trash' : ''
           }${view === 'browser' ? ' library-content-scroll--browser' : ''
           }${view === 'insights' ? ' library-content-scroll--insights' : ''
-          }`}
+          }${activeTabLocked ? ' library-content-scroll--locked' : ''}`}
         >
           {isAccountCollectionView && (
             <div className="account-workspace">

@@ -28347,3 +28347,14 @@ html[data-color-mode='dark'] .library-header .library-header__search:not(.is-exp
   background: rgba(255, 255, 255, 0.07);
   color: var(--ink);
 }
+
+/* 锁定占位屏与标签条同色，去掉灰白断层 */
+.library-content-scroll--locked,
+.library-content-scroll--locked .account-workspace {
+  background: var(--card);
+}
+
+html[data-color-mode='dark'] .library-content-scroll--locked .account-workspace {
+  background: var(--card);
+}
+

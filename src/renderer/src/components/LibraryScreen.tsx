@@ -91,7 +91,7 @@ import {
 } from '@shared/tags'
 import { useI18n } from '../i18n'
 import { AccountDrawer } from './AccountDrawer'
-import { AccountInsights } from './AccountInsights'
+import { AccountInsights, type InsightLibrary } from './AccountInsights'
 import { AccountTabs } from './AccountTabs'
 import { AccountTransferControls } from './AccountTransferControls'
 import { AppLogsPage } from './AppLogsPage'
@@ -542,6 +542,21 @@ export function LibraryScreen({
     () => allAccounts.filter((account) => account.tabId === activeTabId),
     [activeTabId, allAccounts]
   )
+  // 统计页的数据库切换器：列出全部未隐藏的库（含书签库），锁定状态取自 vault 状态。
+  const insightLibraries = useMemo<InsightLibrary[]>(
+    () =>
+      tabs
+        .filter((tab) => !tab.hidden)
+        .map((tab) => ({
+          id: tab.id,
+          name: tab.name,
+          color: tab.color,
+          source: tab.source,
+          locked: lockedTabIds.has(tab.id),
+          ...(tab.databaseFileName ? { fileName: tab.databaseFileName } : {})
+        })),
+    [lockedTabIds, tabs]
+  )
   const sites = useMemo(
     () => allSites.filter((site) => site.tabId === activeTabId),
     [activeTabId, allSites]
@@ -708,7 +723,6 @@ export function LibraryScreen({
     top: number
   } | null>(null)
   const [renameTabTarget, setRenameTabTarget] = useState<AccountTab | null>(null)
-  const [changePasswordTab, setChangePasswordTab] = useState<AccountTab | null>(null)
   const [renameTabValue, setRenameTabValue] = useState('')
   const [tabBusy, setTabBusy] = useState(false)
   const [missingTabFileTarget, setMissingTabFileTarget] =
@@ -4491,20 +4505,6 @@ export function LibraryScreen({
                 {tr('锁定数据库', 'Lock database', '鎖定資料庫')}
               </button>
             )}
-          {tabMenu.tab.source !== 'bookmarks' && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                const target = tabMenu.tab
-                setTabMenu(null)
-                setChangePasswordTab(target)
-              }}
-            >
-              <KeyRound size={14} />
-              {tr('更改密码', 'Change password', '變更密碼')}
-            </button>
-          )}
           <div className="account-context-menu__divider" aria-hidden="true" />
           <button
             type="button"
@@ -6712,6 +6712,15 @@ export function LibraryScreen({
             <AccountInsights
               accounts={allAccounts.filter((item) => !bookmarkTabIds.has(item.tabId))}
               bookmarks={bookmarkAccounts}
+              libraries={insightLibraries}
+              activeLibraryId={activeTabId}
+              onSelectLibrary={(tabId) => {
+                const tab = tabs.find((item) => item.id === tabId)
+                if (!tab) return
+                if (tab.source === 'bookmarks') setBookmarkTabId(tabId)
+                else setAccountTabId(tabId)
+              }}
+              onUnlockLibrary={onUnlockTab}
               onOpenAccount={(account) => setDrawer({ mode: 'edit', accountId: account.id })}
               onExportReport={(list) => {
                 setExportRecordsOnly(true)
@@ -7263,30 +7272,6 @@ export function LibraryScreen({
             setExportRecordsOnly(false)
           }}
           notify={notify}
-        />
-      )}
-      {changePasswordTab && (
-        <DatabasePasswordDialog
-          mode="change"
-          databaseName={changePasswordTab.name}
-          onClose={() => setChangePasswordTab(null)}
-          onSubmit={async ({ currentPassword, nextPassword }) => {
-            const name = changePasswordTab.name
-            await window.autologin.vault.changeTabPassword({
-              tabId: changePasswordTab.id,
-              currentPassword: currentPassword ?? '',
-              nextPassword
-            })
-            setChangePasswordTab(null)
-            notify(
-              'success',
-              tr(
-                `「${name}」的密码已更新`,
-                `Password updated for "${name}".`,
-                `「${name}」的密碼已更新`
-              )
-            )
-          }}
         />
       )}
       {createDatabaseOpen && (

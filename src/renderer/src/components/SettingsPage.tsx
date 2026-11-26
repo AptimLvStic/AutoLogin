@@ -138,6 +138,20 @@ export function SettingsPage({
   notify: Notify
 }): React.JSX.Element {
   const { tr, formatDate } = useI18n()
+
+  /** 「最后修改」用相对说法，和数据库卡片上的其它信息一样一眼能读懂。 */
+  function formatModifiedAt(value: string | undefined): string {
+    if (!value) return '—'
+    const date = new Date(value)
+    if (Number.isNaN(date.getTime())) return '—'
+    const startOfDay = (input: Date): number =>
+      new Date(input.getFullYear(), input.getMonth(), input.getDate()).getTime()
+    const days = Math.round((startOfDay(new Date()) - startOfDay(date)) / 86_400_000)
+    const time = date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
+    if (days === 0) return tr(`今天 ${time}`, `Today ${time}`, `今天 ${time}`)
+    if (days === 1) return tr(`昨天 ${time}`, `Yesterday ${time}`, `昨天 ${time}`)
+    return formatDate(value, { dateStyle: 'medium', timeStyle: 'short' })
+  }
   const [autoLock, setAutoLock] = useState<AutoLockMinutes>(settings.autoLockMinutes)
   const [databases, setDatabases] = useState<DatabaseInfo[] | null>(null)
   const [databasesError, setDatabasesError] = useState('')
@@ -1862,22 +1876,13 @@ export function SettingsPage({
                             <dd>
                               {tab.source === 'kdbx'
                                 ? 'KeePass KDBX · AES-256'
-                                : tr(
-                                    'AES-256 · Argon2id 派生',
-                                    'AES-256 · Argon2id',
-                                    'AES-256 · Argon2id 衍生'
-                                  )}
+                                : 'AES-256 · Argon2id'}
                             </dd>
                           </div>
                           <div>
                             <dt>{tr('最后修改', 'Last modified', '最後修改')}</dt>
                             <dd>
-                              {tab.modifiedAt
-                                ? formatDate(tab.modifiedAt, {
-                                    dateStyle: 'medium',
-                                    timeStyle: 'short'
-                                  })
-                                : '—'}
+                              {formatModifiedAt(tab.modifiedAt)}
                             </dd>
                           </div>
                         </dl>
@@ -1893,7 +1898,7 @@ export function SettingsPage({
                           ) : (
                             canChangePassword && (
                               <button
-                                className="button button--soft button--small"
+                                className="button button--primary button--small"
                                 onClick={() =>
                                   editor ? setPasswordEditor(null) : openPasswordEditor(tab)
                                 }
@@ -2021,7 +2026,7 @@ export function SettingsPage({
                             </p>
                             <div className="settings-inline-actions">
                               <button
-                                className="button button--soft button--small"
+                                className="button button--primary button--small"
                                 type="submit"
                                 disabled={
                                   editor.busy ||

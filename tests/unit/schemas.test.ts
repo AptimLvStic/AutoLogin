@@ -144,7 +144,8 @@ describe('shared input schemas', () => {
       defaultLoginBrowser: 'builtin',
       pureBrowserMode: true,
       groupOrder: [],
-      groupOrders: {}
+      groupOrders: {},
+      recentDatabases: []
     })
   })
 

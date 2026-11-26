@@ -366,7 +366,18 @@ export const appSettingsSchema = z.object({
   defaultLoginBrowser: z.enum(LOGIN_BROWSERS).default('builtin'),
   pureBrowserMode: z.boolean().default(true),
   groupOrder: groupOrderSchema.default([]),
-  groupOrders: z.record(z.string(), groupOrderSchema).default({})
+  groupOrders: z.record(z.string(), groupOrderSchema).default({}),
+  recentDatabases: z
+    .array(
+      z.object({
+        path: z.string().trim().min(1).max(4096),
+        name: z.string().trim().min(1).max(200),
+        kind: z.enum(['autologin', 'kdbx']),
+        lastOpenedAt: z.string().trim().min(1).max(40)
+      })
+    )
+    .max(24)
+    .default([])
 })
 
 export const appSettingsPatchSchema = z

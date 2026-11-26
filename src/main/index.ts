@@ -17,6 +17,7 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   renameSync,
   rmSync,
   statSync,
@@ -123,6 +124,8 @@ import type {
   CredentialHistoryReveal,
   CsvFileSelection,
   DatabaseInfo,
+  DatabaseShelf,
+  DatabaseShelfEntry,
   DataImportResult,
   DataExportFormat,
   DataLocationChoiceResult,
@@ -149,6 +152,8 @@ import type {
   LocalDatabaseImportResult,
   LocalDatabaseKind,
   LocalDatabaseOpenSelection,
+  RecentDatabaseEntry,
+  RecentDatabaseRecord,
   LoginLogEntry,
   LoginLogDeleteResult,
   LoginLogQuery,
@@ -2493,47 +2498,34 @@ function registerIpc(): void {
     if (selection.canceled || !selectedPath) {
       return null
     }
-    const path = normalizeSelectedPath(selectedPath)
-    if (!existsSync(path)) {
-      throw new Error('所选数据库文件已被移动或删除，请重新选择')
+    return openDatabaseFile(normalizeSelectedPath(selectedPath))
+  })
+  ipcMain.handle(
+    'data:open-database-path',
+    async (event, payload: unknown): Promise<LocalDatabaseOpenSelection | null> => {
+      assertTrustedSender(event)
+      const input = payload as { path?: unknown }
+      if (typeof input?.path !== 'string' || !input.path.trim()) {
+        throw new Error('缺少数据库路径')
+      }
+      return openDatabaseFile(input.path.trim())
     }
-    purgeMissingDatabaseTabs(true)
-    const normalizedPath = path.toLocaleLowerCase()
-    const kind: LocalDatabaseKind = normalizedPath.endsWith('.kdbx')
-      ? 'kdbx'
-      : normalizedPath.endsWith('.autologin')
-        ? 'autologin'
-        : (() => {
-            throw new Error('请选择 .autologin 或 .kdbx 格式的本地数据库')
-          })()
-    const fileName = basename(path)
-    const existing = findExistingDatabaseTab(path, kind)
-    if (existing) {
-      const result = activateExistingDatabaseTab(existing, kind, fileName)
-      appendAppLog(dataDirectory, {
-        level: 'info',
-        category: 'data',
-        message: `已打开数据库：${existing.name}`,
-        details: fileName
-      })
-      return result
+  )
+  ipcMain.handle('data:database-shelf', (event): DatabaseShelf => {
+    assertTrustedSender(event)
+    return scanDatabaseShelf()
+  })
+  ipcMain.handle('data:forget-recent-database', (event, payload: unknown): void => {
+    assertTrustedSender(event)
+    const input = payload as { path?: unknown }
+    if (typeof input?.path !== 'string' || !input.path.trim()) {
+      throw new Error('缺少数据库路径')
     }
-    const stats = statSync(path)
-    const token = randomUUID()
-    pendingDatabaseSelections.set(token, {
-      kind,
-      path,
-      fileName,
-      size: stats.size,
-      expiresAt: Date.now() + 10 * 60 * 1000
-    })
-    const fileSelection: LocalDatabaseFileSelection = {
-      kind,
-      token,
-      fileName,
-      size: stats.size
-    }
-    return fileSelection
+    const normalized = resolve(input.path.trim()).toLocaleLowerCase()
+    const rest = recentDatabaseRecords().filter(
+      (entry) => resolve(entry.path).toLocaleLowerCase() !== normalized
+    )
+    vault.updateSettings({ recentDatabases: rest.slice(0, RECENT_DATABASE_LIMIT) })
   })
   ipcMain.handle(
     'data:import-database',
@@ -2612,6 +2604,12 @@ function registerIpc(): void {
           }
         )
         pendingDatabaseSelections.delete(parsed.data.token)
+        const importedTab = vault
+          .requireData()
+          .tabs.find((tab) => tab.id === result.tabId)
+        if (importedTab) {
+          rememberRecentDatabase(tabDatabasePath(importedTab), selection.kind)
+        }
         appendImportLog(result, selection.fileName)
         return result
       } catch (error) {
@@ -5199,6 +5197,155 @@ function ensureOpenedDatabaseFileStored(
   } else {
     copyFileSync(sourcePath, targetPath)
   }
+}
+
+const RECENT_DATABASE_LIMIT = 8
+
+function recentDatabaseRecords(): RecentDatabaseRecord[] {
+  try {
+    return vault.getSettings().recentDatabases ?? []
+  } catch {
+    // 旧版数据或未加载时当作没有记录
+    return []
+  }
+}
+
+function rememberRecentDatabase(filePath: string, kind: LocalDatabaseKind): void {
+  if (!vault.peekData()) return
+  const resolvedPath = resolve(filePath)
+  const normalized = resolvedPath.toLocaleLowerCase()
+  const record: RecentDatabaseRecord = {
+    path: resolvedPath,
+    name: databaseNameFromFileName(basename(resolvedPath)),
+    kind,
+    lastOpenedAt: new Date().toISOString()
+  }
+  const rest = recentDatabaseRecords().filter(
+    (entry) => entry.path.toLocaleLowerCase() !== normalized
+  )
+  vault.updateSettings({
+    recentDatabases: [record, ...rest].slice(0, RECENT_DATABASE_LIMIT)
+  })
+}
+
+function databaseKindForPath(filePath: string): LocalDatabaseKind | null {
+  const lower = filePath.toLocaleLowerCase()
+  if (lower.endsWith('.kdbx')) return 'kdbx'
+  if (lower.endsWith('.autologin')) return 'autologin'
+  return null
+}
+
+function openTabsByDatabasePath(
+  includeHidden = false
+): Map<string, AccountTab> {
+  const map = new Map<string, AccountTab>()
+  const data = vault.peekData()
+  if (!data) return map
+  for (const tab of data.tabs) {
+    if (tab.source === 'bookmarks') continue
+    if (tab.hidden && !includeHidden) continue
+    for (const candidate of [tabDatabasePath(tab), legacyTabDatabasePath(tab)]) {
+      map.set(resolve(candidate).toLocaleLowerCase(), tab)
+    }
+  }
+  return map
+}
+
+function scanDatabaseShelf(): DatabaseShelf {
+  const root = join(dataDirectory, 'tabs')
+  const openTabs = openTabsByDatabasePath()
+  const closedTabs = new Map<string, AccountTab>()
+  const allTabs = openTabsByDatabasePath(true)
+  for (const [key, tab] of allTabs) {
+    if (!openTabs.has(key)) closedTabs.set(key, tab)
+  }
+  const entries: DatabaseShelfEntry[] = []
+  for (const folder of ['kdbx', 'autologin'] as const) {
+    const directory = join(root, folder)
+    let fileNames: string[] = []
+    try {
+      fileNames = readdirSync(directory)
+    } catch {
+      continue
+    }
+    for (const fileName of fileNames) {
+      const kind = databaseKindForPath(fileName)
+      if (!kind) continue
+      const filePath = join(directory, fileName)
+      let stats
+      try {
+        stats = statSync(filePath)
+      } catch {
+        continue
+      }
+      if (!stats.isFile()) continue
+      const normalizedPath = resolve(filePath).toLocaleLowerCase()
+      const openTab = openTabs.get(normalizedPath)
+      const closedTab = closedTabs.get(normalizedPath)
+      entries.push({
+        path: filePath,
+        name: databaseNameFromFileName(fileName),
+        kind,
+        sizeBytes: stats.size,
+        modifiedAt: stats.mtime.toISOString(),
+        ...(openTab ? { openTabId: openTab.id } : {}),
+        ...(closedTab ? { closed: true } : {})
+      })
+    }
+  }
+  entries.sort((left, right) => {
+    if (Boolean(left.openTabId) !== Boolean(right.openTabId)) {
+      return left.openTabId ? -1 : 1
+    }
+    return right.modifiedAt.localeCompare(left.modifiedAt)
+  })
+  const recent: RecentDatabaseEntry[] = recentDatabaseRecords().map((entry) => {
+    const openTab = openTabs.get(resolve(entry.path).toLocaleLowerCase())
+    return {
+      ...entry,
+      exists: existsSync(entry.path),
+      ...(openTab ? { openTabId: openTab.id } : {})
+    }
+  })
+  return { directory: root, entries, recent }
+}
+
+async function openDatabaseFile(
+  filePath: string
+): Promise<LocalDatabaseOpenSelection> {
+  const kind = databaseKindForPath(filePath)
+  if (!kind) {
+    throw new Error('请选择 .autologin 或 .kdbx 格式的本地数据库')
+  }
+  const path = resolve(filePath)
+  if (!existsSync(path)) {
+    throw new Error('数据库文件已被移动或删除，请重新定位')
+  }
+  purgeMissingDatabaseTabs(true)
+  const fileName = basename(path)
+  const existing = findExistingDatabaseTab(path, kind)
+  if (existing) {
+    const result = activateExistingDatabaseTab(existing, kind, fileName)
+    appendAppLog(dataDirectory, {
+      level: 'info',
+      category: 'data',
+      message: `已打开数据库：${existing.name}`,
+      details: fileName
+    })
+    rememberRecentDatabase(path, kind)
+    return result
+  }
+  const stats = statSync(path)
+  const token = randomUUID()
+  pendingDatabaseSelections.set(token, {
+    kind,
+    path,
+    fileName,
+    size: stats.size,
+    expiresAt: Date.now() + 10 * 60 * 1000
+  })
+  rememberRecentDatabase(path, kind)
+  return { kind, token, fileName, size: stats.size }
 }
 
 function findExistingDatabaseTab(

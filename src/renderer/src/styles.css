@@ -26837,3 +26837,101 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
   background: var(--surface);
   cursor: pointer;
 }
+
+/* 数据库书架：更多菜单里的库条目（书架 + 最近打开） */
+.account-more-menu .account-import-menu__db {
+  align-items: center;
+  gap: 9px;
+  height: auto;
+  min-height: 46px;
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.account-more-menu .account-import-menu__db > svg {
+  flex: 0 0 auto;
+  color: var(--ink-muted);
+}
+
+.account-import-menu__db-main {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.account-import-menu__db-main strong {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-import-menu__db-main small {
+  overflow: hidden;
+  color: var(--ink-muted);
+  font-size: 10.5px;
+  letter-spacing: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-import-menu__db-badge {
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent-strong);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.account-more-menu .account-import-menu__db.is-missing {
+  color: var(--ink-muted);
+}
+
+.account-import-menu__db-badge.is-missing {
+  background: color-mix(in srgb, var(--danger, #d94848) 14%, transparent);
+  color: var(--danger, #d94848);
+}
+
+.account-more-menu .account-import-menu__db.is-missing .account-import-menu__db-main strong {
+  color: var(--ink-muted);
+}
+
+/* 书架：已关闭标记与「最近打开」的右键菜单 */
+.account-import-menu__db-badge.is-closed {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink-muted);
+}
+
+.account-import-menu__db-menu {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  min-width: 168px;
+  padding: 5px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-md);
+}
+
+.account-import-menu__db-menu > button {
+  height: 32px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.account-import-menu__db-menu > button:hover {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+}

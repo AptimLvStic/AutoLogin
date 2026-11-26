@@ -55,7 +55,8 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   defaultLoginBrowser: 'builtin',
   pureBrowserMode: true,
   groupOrder: [],
-  groupOrders: {}
+  groupOrders: {},
+  recentDatabases: []
 }
 
 export function interfaceScaleActualToDisplay(actualScale: number): number {

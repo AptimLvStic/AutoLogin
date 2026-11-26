@@ -285,7 +285,8 @@ describe('VaultManager', () => {
       },
       recordingDraftDirectory: '',
       groupOrder: [],
-      groupOrders: {}
+      groupOrders: {},
+      recentDatabases: []
     })
   })
 

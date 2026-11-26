@@ -171,6 +171,7 @@ export interface AppSettings {
   pureBrowserMode: boolean
   groupOrder: string[]
   groupOrders: Record<string, string[]>
+  recentDatabases: RecentDatabaseRecord[]
 }
 
 export type AppSettingsPatch = Partial<AppSettings>
@@ -854,6 +855,37 @@ export type LocalDatabaseOpenSelection =
   | LocalDatabaseFileSelection
   | ExistingDatabaseSelection
 
+/** 「最近打开」记录：只存路径与元数据，不存密码。 */
+export interface RecentDatabaseRecord {
+  path: string
+  name: string
+  kind: LocalDatabaseKind
+  lastOpenedAt: string
+}
+
+/** 本机数据库书架条目（扫描 tabs/kdbx 与 tabs/autologin 得到）。 */
+export interface DatabaseShelfEntry {
+  path: string
+  name: string
+  kind: LocalDatabaseKind
+  sizeBytes: number
+  modifiedAt: string
+  openTabId?: string
+  /** 标签已关闭但文件仍在：列表里标注「已关闭」，点击即可重新打开。 */
+  closed?: boolean
+}
+
+export interface RecentDatabaseEntry extends RecentDatabaseRecord {
+  exists: boolean
+  openTabId?: string
+}
+
+export interface DatabaseShelf {
+  directory: string
+  entries: DatabaseShelfEntry[]
+  recent: RecentDatabaseEntry[]
+}
+
 export interface AutologinImportInput {
   token: string
   password: string
@@ -1198,6 +1230,9 @@ export interface AutologinApi {
     chooseCsv: (input: CsvImportInput) => Promise<CsvFileSelection | null>
     importCsv: (input: CsvImportSelectionInput) => Promise<ImportPreview | null>
     chooseDatabase: () => Promise<LocalDatabaseOpenSelection | null>
+    openDatabasePath: (path: string) => Promise<LocalDatabaseOpenSelection | null>
+    databaseShelf: () => Promise<DatabaseShelf>
+    forgetRecentDatabase: (path: string) => Promise<void>
     importDatabase: (
       input: LocalDatabaseImportInput
     ) => Promise<LocalDatabaseImportResult>

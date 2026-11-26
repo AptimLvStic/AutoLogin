@@ -217,8 +217,8 @@ export default function App(): React.JSX.Element {
       if (!cancelled) {
         setLoginState(null)
         setBatchState(null)
-        setAccounts([])
-        setSites([])
+        // 自动锁定同样只影响需要密码的数据库；书签明文库的数据要留在界面上。
+        void loadData().catch(() => undefined)
         void refreshVaultStatus().catch(() => undefined)
       }
     })
@@ -232,7 +232,7 @@ export default function App(): React.JSX.Element {
       unsubscribeLocked()
       unsubscribeBatch()
     }
-  }, [bootstrap, notify, refreshVaultStatus])
+  }, [bootstrap, loadData, notify, refreshVaultStatus])
 
   useEffect(() => {
     let cancelled = false
@@ -504,8 +504,8 @@ export default function App(): React.JSX.Element {
     setVaultStatus(status)
     setLoginState(null)
     setBatchState(null)
-    setAccounts([])
-    setSites([])
+    // 锁定只关掉需要密码的数据库；书签库是明文库，重新读一次数据让它们继续可见。
+    await loadData()
   }
 
   async function unlockTabPassword(tabId: string, password: string): Promise<void> {

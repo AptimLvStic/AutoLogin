@@ -737,6 +737,8 @@ export function LibraryScreen({
     nonce: number
     selection: LocalDatabaseOpenSelection
   } | null>(null)
+  const [libraryMenuOpen, setLibraryMenuOpen] = useState(false)
+  const databaseMoreButtonRef = useRef<HTMLButtonElement | null>(null)
   const [missingTabFileTarget, setMissingTabFileTarget] =
     useState<AccountTab | null>(null)
   const [restoringAccountId, setRestoringAccountId] = useState<string | null>(null)
@@ -5450,44 +5452,12 @@ export function LibraryScreen({
           {isAccountCollectionView && (
             <div className="account-workspace">
             {!showDatabaseEmptyState && (
+              <>
               <AccountTabs
                 tabs={visibleTabs}
                 activeTabId={activeTabId}
                 bookmarkMode={view === 'bookmarks'}
                 busy={tabBusy}
-                createControl={
-                  view === 'accounts' ? (
-                    <>
-                      <button
-                        type="button"
-                        className="account-tabs__create"
-                        onClick={() => void createTab('local')}
-                        disabled={tabBusy}
-                        aria-label={tr('新建数据库', 'New database', '新增資料庫')}
-                        title={tr('新建数据库', 'New database', '新增資料庫')}
-                      >
-                        {tabBusy ? (
-                          <LoaderCircle size={15} className="spin" />
-                        ) : (
-                          <Plus size={15} />
-                        )}
-                      </button>
-                      <DatabaseLibraryMenu
-                        creating={tabBusy}
-                        onCreate={() => void createTab('local')}
-                        onOpenFile={() => setDatabaseOpenRequest((value) => value + 1)}
-                        onSwitchTab={(tabId) => {
-                          const target = tabs.find((tab) => tab.id === tabId)
-                          if (target) void selectTab(target)
-                        }}
-                        onOpenSelection={(selection) =>
-                          setOpenSelectionRequest({ nonce: Date.now(), selection })
-                        }
-                        notify={notify}
-                      />
-                    </>
-                  ) : undefined
-                }
                 onSelect={(tab) => void selectTab(tab)}
                 onOpenMenu={openTabMenu}
                 onClose={(tab, anchor) => openTabClosePrompt(tab, anchor)}
@@ -5566,8 +5536,6 @@ export function LibraryScreen({
                       )}
                     </div>
                     )}
-                    {!activeTabLocked && (
-                    <>
                     {view === 'accounts' && (
                       <AccountTransferControls
                         tabId={activeTabId}
@@ -5582,10 +5550,16 @@ export function LibraryScreen({
                           setExportTargets(null)
                           setExportOpen(true)
                         }}
+                        moreButtonRef={databaseMoreButtonRef}
+                        onCreateDatabase={() => {
+                          void createTab('local')
+                        }}
+                        onOpenLibrary={() => setLibraryMenuOpen(true)}
+                        tabLocked={activeTabLocked}
                         notify={notify}
                       />
                     )}
-                    {view === 'bookmarks' && (
+                    {view === 'bookmarks' && !activeTabLocked && (
                       <BookmarkTransferControls
                         tabId={activeTabId}
                         creating={tabBusy}
@@ -5596,11 +5570,28 @@ export function LibraryScreen({
                         notify={notify}
                       />
                     )}
-                    </>
-                    )}
                   </>
                 }
               />
+              {view === 'accounts' && (
+                <DatabaseLibraryMenu
+                  open={libraryMenuOpen}
+                  onOpenChange={setLibraryMenuOpen}
+                  anchorRef={databaseMoreButtonRef}
+                  creating={tabBusy}
+                  onCreate={() => void createTab('local')}
+                  onOpenFile={() => setDatabaseOpenRequest((value) => value + 1)}
+                  onSwitchTab={(tabId) => {
+                    const target = tabs.find((tab) => tab.id === tabId)
+                    if (target) void selectTab(target)
+                  }}
+                  onOpenSelection={(selection) =>
+                    setOpenSelectionRequest({ nonce: Date.now(), selection })
+                  }
+                  notify={notify}
+                />
+              )}
+              </>
             )}
             {showDatabaseEmptyState ? (
               <DatabaseWorkspaceEmptyState

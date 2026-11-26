@@ -9,7 +9,6 @@ interface AccountTabsProps {
   bookmarkMode: boolean
   busy: boolean
   controls: ReactNode
-  createControl?: ReactNode
   onSelect: (tab: AccountTab) => void
   onOpenMenu: (event: MouseEvent<HTMLElement>, tab: AccountTab) => void
   onClose: (tab: AccountTab, anchor: DOMRect) => void
@@ -21,7 +20,6 @@ export const AccountTabs = memo(function AccountTabs({
   bookmarkMode,
   busy,
   controls,
-  createControl,
   onSelect,
   onOpenMenu,
   onClose
@@ -97,9 +95,6 @@ export const AccountTabs = memo(function AccountTabs({
           </div>
         ))}
       </div>
-      {createControl && (
-        <div className="account-tabs__create-slot">{createControl}</div>
-      )}
       {controls && (
         <>
           <span className="account-tabs__toolbar-divider" aria-hidden="true" />

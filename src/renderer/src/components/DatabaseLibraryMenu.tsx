@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import {
   ChevronDown,
@@ -26,6 +26,11 @@ interface DatabaseLibraryMenuProps {
   /** 打开外部文件后拿到的选择结果，交给上层弹出密码框。 */
   onOpenSelection: (selection: LocalDatabaseOpenSelection) => void
   notify: (kind: 'success' | 'error' | 'info', message: string) => void
+  /** 受控模式：由上层决定展开状态（例如「…」菜单里的「库列表…」）。 */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
+  /** 受控模式下把面板锚定到外部的「…」按钮，自身不再渲染箭头按钮。 */
+  anchorRef?: RefObject<HTMLElement | null>
 }
 
 /**
@@ -40,10 +45,22 @@ export function DatabaseLibraryMenu({
   onOpenFile,
   onSwitchTab,
   onOpenSelection,
-  notify
+  notify,
+  open: controlledOpen,
+  onOpenChange,
+  anchorRef
 }: DatabaseLibraryMenuProps): React.JSX.Element {
   const { tr } = useI18n()
-  const [open, setOpen] = useState(false)
+  const [internalOpen, setInternalOpen] = useState(false)
+  const controlled = controlledOpen !== undefined
+  const open = controlled ? controlledOpen : internalOpen
+  const setOpen = useCallback(
+    (next: boolean) => {
+      if (controlled) onOpenChange?.(next)
+      else setInternalOpen(next)
+    },
+    [controlled, onOpenChange]
+  )
   const [library, setLibrary] = useState<DatabaseLibrary | null>(null)
   const [busy, setBusy] = useState(false)
   const [rowMenu, setRowMenu] = useState<string | null>(null)
@@ -76,14 +93,15 @@ export function DatabaseLibraryMenu({
   useEffect(() => {
     if (!open) return
     function place(): void {
-      const rect = triggerRef.current?.getBoundingClientRect()
+      const rect = (anchorRef?.current ?? triggerRef.current)?.getBoundingClientRect()
       if (!rect) return
       setAnchor({ top: rect.bottom + 8, right: Math.max(12, window.innerWidth - rect.right) })
     }
     place()
     function onPointerDown(event: PointerEvent): void {
       const target = event.target as Node
-      if (menuRef.current?.contains(target) || triggerRef.current?.contains(target)) return
+      if (menuRef.current?.contains(target)) return
+      if (!controlled && triggerRef.current?.contains(target)) return
       setOpen(false)
       setRowMenu(null)
     }
@@ -94,7 +112,7 @@ export function DatabaseLibraryMenu({
         return
       }
       setOpen(false)
-      triggerRef.current?.focus()
+      ;(anchorRef?.current ?? triggerRef.current)?.focus()
     }
     window.addEventListener('resize', place)
     window.addEventListener('scroll', place, true)
@@ -106,7 +124,7 @@ export function DatabaseLibraryMenu({
       document.removeEventListener('pointerdown', onPointerDown)
       document.removeEventListener('keydown', onKeyDown, true)
     }
-  }, [open, rowMenu])
+  }, [open, rowMenu, controlled, anchorRef])
 
   async function openEntry(entry: DatabaseLibraryEntry): Promise<void> {
     if (entry.openTabId) {
@@ -275,22 +293,24 @@ export function DatabaseLibraryMenu({
 
   return (
     <>
-      <button
-        ref={triggerRef}
-        type="button"
-        className="account-tabs__library"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
-        onClick={() => {
-          setOpen((current) => !current)
-          setRowMenu(null)
-        }}
-        aria-label={tr('库列表', 'Database list', '資料庫清單')}
-        title={tr('库列表：新建或切换数据库', 'Databases: create or switch', '資料庫清單：新增或切換資料庫')}
-      >
-        <ChevronDown size={15} />
-      </button>
+      {!controlled && (
+        <button
+          ref={triggerRef}
+          type="button"
+          className="account-tabs__library"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          aria-controls={open ? menuId : undefined}
+          onClick={() => {
+            setOpen(!open)
+            setRowMenu(null)
+          }}
+          aria-label={tr('库列表', 'Database list', '資料庫清單')}
+          title={tr('库列表：新建或切换数据库', 'Databases: create or switch', '資料庫清單：新增或切換資料庫')}
+        >
+          <ChevronDown size={15} />
+        </button>
+      )}
       {open &&
         createPortal(
           <div

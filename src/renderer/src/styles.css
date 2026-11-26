@@ -27173,48 +27173,6 @@ html[data-color-mode='dark'] .themed-select__menu {
   transform: translateY(1px);
 }
 
-.account-tabs__create-slot {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-self: center;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 4px;
-}
-
-.account-tabs__create,
-.account-tabs__library {
-  display: inline-flex;
-  width: 32px;
-  height: 38px;
-  flex: 0 0 32px;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 1px solid color-mix(in srgb, var(--accent) 34%, var(--line));
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--accent) 10%, var(--card));
-  color: var(--accent-strong);
-  cursor: pointer;
-  transition:
-    background-color 160ms ease,
-    border-color 160ms ease,
-    color 160ms ease;
-}
-
-.account-tabs__create:hover:not(:disabled),
-.account-tabs__library:hover,
-.account-tabs__library[aria-expanded='true'] {
-  border-color: color-mix(in srgb, var(--accent) 62%, var(--line));
-  background: color-mix(in srgb, var(--accent) 18%, var(--card));
-  color: var(--accent-strong);
-}
-
-.account-tabs__create:disabled {
-  cursor: not-allowed;
-  opacity: 0.58;
-}
-
 /* 1.0.12 · 标签条库列表 */
 .db-library {
   position: fixed;

@@ -488,7 +488,8 @@ export function buildImportPreview(
   parsed: ParsedImport,
   source: ImportPreview['source'],
   fileName: string,
-  token: string
+  token: string,
+  options: { createsDatabase?: boolean } = {}
 ): ImportPreview {
   const candidates = parsed.candidates.map((candidate, index) => ({
     index,
@@ -514,7 +515,8 @@ export function buildImportPreview(
     blockedCount: parsed.skipped,
     candidates,
     skipDetails: [...parsed.skipDetails],
-    warnings: [...parsed.warnings]
+    warnings: [...parsed.warnings],
+    createsDatabase: options.createsDatabase ?? false
   }
 }
 

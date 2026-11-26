@@ -855,11 +855,15 @@ export interface ImportPreview {
   candidates: ImportPreviewCandidate[]
   skipDetails: ImportSkipDetail[]
   warnings: string[]
+  /** 提交后是否会新建一个数据库（新建时必须同时提供它的密码）。 */
+  createsDatabase: boolean
 }
 
 export interface ImportCommitInput {
   token: string
   selectedIndexes: number[]
+  /** 新建数据库时用户设置的密码；KDBX 导入沿用原文件密码。 */
+  databasePassword?: string
 }
 
 export interface ImportPreviewCancelInput {

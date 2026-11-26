@@ -331,6 +331,7 @@ const pendingImportPreviews = new Map<
     mode: 'current' | 'new'
     currentTabId?: string
     sourcePath?: string
+    tabPassword?: string
     expiresAt: number
   }
 >()
@@ -344,6 +345,7 @@ function stageImportPreview(input: {
   mode: 'current' | 'new'
   currentTabId?: string
   sourcePath?: string
+  tabPassword?: string
 }): ImportPreview {
   cleanExpiredImportPreviews()
   const token = randomUUID()
@@ -351,7 +353,9 @@ function stageImportPreview(input: {
     ...input,
     expiresAt: Date.now() + IMPORT_PREVIEW_TTL_MS
   })
-  return buildImportPreview(input.parsed, input.source, input.fileName, token)
+  return buildImportPreview(input.parsed, input.source, input.fileName, token, {
+    createsDatabase: input.mode === 'new'
+  })
 }
 
 function cleanExpiredImportPreviews(): void {
@@ -926,7 +930,40 @@ function registerIpc(): void {
     if (!parsed.success) {
       throw new Error(firstIssue(parsed.error))
     }
+    const kdbxTab = vault.peekTab(parsed.data.tabId)
+    // 没有载荷时 unlockTab 会直接报错，先从本地副本把数据读回来并建立密钥。
+    if (kdbxTab?.source === 'kdbx' && !vault.tabHasStoredData(kdbxTab.id)) {
+      await restoreKdbxTabFromCopy(kdbxTab, parsed.data.password)
+    }
     const status = await vault.unlockTab(parsed.data.tabId, parsed.data.password)
+    if (kdbxTab?.source === 'kdbx') {
+      const rowCount = vault
+        .requireData()
+        .accounts.filter((account) => account.tabId === kdbxTab.id).length
+      // 每个库只自动恢复一次：用户清空后不应该每次解锁都被副本填满。
+      if (rowCount === 0 && !vault.tabRecovered(kdbxTab.id)) {
+        try {
+          const restored = await restoreKdbxTabFromCopy(kdbxTab, parsed.data.password)
+          if (restored.accountsCreated > 0) {
+            appendAppLog(dataDirectory, {
+              level: 'warning',
+              category: 'data',
+              message: `已从 KDBX 副本恢复数据库：${kdbxTab.name}`,
+              details: `恢复 ${restored.accountsCreated} 个账号、${restored.sitesCreated} 个站点`
+            })
+          }
+        } catch (error) {
+          appendAppLog(dataDirectory, {
+            level: 'error',
+            category: 'data',
+            message: `KDBX 数据恢复失败：${kdbxTab.name}`,
+            details: sanitizeLogDetails(
+              error instanceof Error ? error.message : String(error)
+            )
+          })
+        }
+      }
+    }
     ensureLoginManagers()
     applyInterfaceScale(vault.getSettings().interfaceScale)
     sessionIndex.replace(vault.requireData().accounts.map((account) => account.id))
@@ -1019,7 +1056,7 @@ function registerIpc(): void {
     }
     const tab = createAccountTab(parsed.data)
     if (tab.source !== 'bookmarks' && parsed.data?.password) {
-      await vault.unlockTab(tab.id, parsed.data.password)
+      await vault.adoptTabKey(tab.id, parsed.data.password)
       pendingNewDatabaseTabIds.add(tab.id)
       syncTabSnapshotFiles(vault.requireData(), [tab.id])
     }
@@ -2461,12 +2498,13 @@ function registerIpc(): void {
             source: 'kdbx',
             fileName: selection.fileName,
             mode: 'new',
-            sourcePath: databasePath
+            sourcePath: databasePath,
+            tabPassword: parsed.data.password
           })
           pendingDatabaseSelections.delete(parsed.data.token)
           return preview
         }
-        const result = applyAutologinImport(
+        const result = await applyAutologinImport(
           await vault.readEncryptedSnapshot(
             databasePath,
             parsed.data.password
@@ -2474,7 +2512,8 @@ function registerIpc(): void {
           {
             fileName: selection.fileName,
             sourcePath: databasePath,
-            exactFileName: true
+            exactFileName: true,
+            tabPassword: parsed.data.password
           }
         )
         pendingDatabaseSelections.delete(parsed.data.token)
@@ -2551,7 +2590,8 @@ function registerIpc(): void {
           source: 'kdbx',
           fileName: selection.fileName,
           mode: 'new',
-          sourcePath: databasePath
+          sourcePath: databasePath,
+          tabPassword: parsed.data.password
         })
       } catch (error) {
         appendImportFailureLog('KDBX 数据库', selection.fileName, error)
@@ -2616,10 +2656,11 @@ function registerIpc(): void {
         databasePath,
         parsed.data.password
       )
-      const result = applyAutologinImport(imported, {
+      const result = await applyAutologinImport(imported, {
         fileName: selection.fileName,
         sourcePath: databasePath,
-        exactFileName: true
+        exactFileName: true,
+        tabPassword: parsed.data.password
       })
       pendingAutologinSelections.delete(parsed.data.token)
       appendImportLog(result, selection.fileName)
@@ -2639,7 +2680,7 @@ function registerIpc(): void {
     if (selection.canceled || !path) return null
     try {
       const parsed = await parseBookmarksImport(path)
-      const result = applyDataImport(parsed, 'bookmarks', basename(path))
+      const result = await applyDataImport(parsed, 'bookmarks', basename(path))
       appendImportLog(result, basename(path))
       return result
     } catch (error) {
@@ -2668,13 +2709,22 @@ function registerIpc(): void {
         throw new Error('请至少选择一条要导入的记录')
       }
       try {
-        const result = applyDataImport(
+        const pendingPassword =
+          pending.tabPassword ??
+          (pending.mode === 'new' ? parsed.data.databasePassword : undefined)
+        if (pending.mode === 'new' && !pendingPassword) {
+          throw new Error('请先为新的数据库设置密码')
+        }
+        const result = await applyDataImport(
           { ...pending.parsed, candidates },
           pending.source,
           pending.fileName,
           pending.mode,
           pending.currentTabId,
-          pending.sourcePath ? { sourcePath: pending.sourcePath } : undefined
+          {
+            ...(pending.sourcePath ? { sourcePath: pending.sourcePath } : {}),
+            ...(pendingPassword ? { tabPassword: pendingPassword } : {})
+          }
         )
         pendingImportPreviews.delete(parsed.data.token)
         appendImportLog(result, pending.fileName)
@@ -4579,14 +4629,14 @@ function buildAccountTab(
   return tab
 }
 
-function applyDataImport(
+async function applyDataImport(
   parsed: ParsedImport,
   source: 'csv' | 'kdbx' | 'bookmarks',
   fileName: string,
   mode: 'current' | 'new' = 'new',
   currentTabId?: string,
-  options: { sourcePath?: string } = {}
-): DataImportResult {
+  options: { sourcePath?: string; tabPassword?: string } = {}
+): Promise<DataImportResult> {
   const data = vault.requireData()
   const sourceColors: Record<typeof source, string> = {
     csv: '#0E7567',
@@ -4617,6 +4667,10 @@ function applyDataImport(
   if (!targetTab) {
     throw new Error('当前数据库不存在，无法导入 CSV')
   }
+  // 新库必须先有一把密钥，否则导入的行在 vault.save() 时会因为没有 tabKey 被整份丢弃。
+  if (mode === 'new' && targetTab.source !== 'bookmarks' && !options.tabPassword) {
+    throw new Error('请先为新的数据库设置密码')
+  }
   if (mode === 'new') staged.tabs.push(targetTab)
   const merged = mergeImportedLogins(staged, source, parsed, targetTab.id)
   if (mode === 'new' && options.sourcePath) {
@@ -4629,19 +4683,52 @@ function applyDataImport(
   data.groupDefinitions = merged.data.groupDefinitions
   data.settings.groupOrders = merged.data.settings.groupOrders
   data.settings.groupOrder = merged.data.settings.groupOrder
+  if (mode === 'new' && options.tabPassword && targetTab.source !== 'bookmarks') {
+    await vault.adoptTabKey(targetTab.id, options.tabPassword)
+  }
   vault.save()
   sessionIndex.replace(data.accounts.map((account) => account.id))
   return merged.result
 }
 
-function applyAutologinImport(
+/**
+ * 用本地保存的 .kdbx 副本重新读出这个数据库的行，并为它建立密钥。
+ * 用于两种情况：早期版本导入后从未建立密钥（行被丢弃），或载荷是空壳。
+ */
+async function restoreKdbxTabFromCopy(
+  tab: AccountTab,
+  password: string
+): Promise<DataImportResult> {
+  const databasePath = tabDatabasePath(tab)
+  if (!existsSync(databasePath)) {
+    throw new Error('这个数据库的本地副本已丢失；请重新导入原 KDBX 文件')
+  }
+  const parsed = await parseKdbxImport(databasePath, password)
+  if (!vault.peekData()) {
+    vault.initShell()
+  }
+  const data = vault.requireData()
+  const merged = mergeImportedLogins(data, 'kdbx', parsed, tab.id)
+  repairGroupDefinitions(merged.data)
+  data.sites = merged.data.sites
+  data.accounts = merged.data.accounts
+  data.groupDefinitions = merged.data.groupDefinitions
+  data.settings.groupOrders = merged.data.settings.groupOrders
+  data.settings.groupOrder = merged.data.settings.groupOrder
+  await vault.adoptTabKey(tab.id, password)
+  sessionIndex.replace(data.accounts.map((account) => account.id))
+  return merged.result
+}
+
+async function applyAutologinImport(
   imported: VaultData,
   options: {
     fileName?: string
     sourcePath?: string
     exactFileName?: boolean
+    tabPassword?: string
   } = {}
-): DataImportResult {
+): Promise<DataImportResult> {
   const data = vault.requireData()
   const existingTabIds = new Set(data.tabs.map((tab) => tab.id))
   const preferredTabName =
@@ -4671,6 +4758,13 @@ function applyAutologinImport(
   data.groupDefinitions = merged.data.groupDefinitions
   data.settings.groupOrders = merged.data.settings.groupOrders
   data.settings.groupOrder = merged.data.settings.groupOrder
+  // 打开 .autologin 配置时新建的库同样需要密钥，否则行会在 save() 时被丢弃。
+  if (options.tabPassword) {
+    for (const tab of data.tabs) {
+      if (tab.source === 'bookmarks' || existingTabIds.has(tab.id)) continue
+      await vault.adoptTabKey(tab.id, options.tabPassword)
+    }
+  }
   vault.save()
   sessionIndex.replace(data.accounts.map((account) => account.id))
   return merged.result

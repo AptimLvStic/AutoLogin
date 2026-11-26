@@ -373,13 +373,17 @@ export function AccountTransferControls({
     }
   }
 
-  async function commitImport(selectedIndexes: number[]): Promise<void> {
+  async function commitImport(
+    selectedIndexes: number[],
+    databasePassword?: string
+  ): Promise<void> {
     if (!importPreview || importPreviewBusy) return
     setImportPreviewBusy(true)
     try {
       const result = await window.autologin.data.commitImport({
         token: importPreview.token,
-        selectedIndexes
+        selectedIndexes,
+        ...(databasePassword ? { databasePassword } : {})
       })
       setImportPreview(null)
       acceptImport(result)

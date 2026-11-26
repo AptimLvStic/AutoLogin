@@ -66,6 +66,11 @@ async function openDemoTab(manager: VaultManager): Promise<void> {
     data.tabs.push({ ...DEMO_TAB })
     manager.save()
   }
+  if (!manager.tabHasStoredData('local')) {
+    // 新建数据库：密钥来自创建时设置的密码，不再靠“解锁”顺带造一把。
+    await manager.adoptTabKey('local', DATABASE_PASSWORD)
+    return
+  }
   await manager.unlockTab('local', DATABASE_PASSWORD)
 }
 
@@ -336,5 +341,52 @@ describe('VaultManager', () => {
     expect(() =>
       manager.writeTabSnapshot(snapshotPath, 'local', manager.requireData())
     ).toThrowError(VaultError)
+  })
+
+  it('adopts a database key so freshly imported rows survive a restart', async () => {
+    const { manager, directory } = createManager()
+    await manager.create()
+    manager.requireData().tabs.push({ ...DEMO_TAB, name: 'KeePass 导入', source: 'kdbx' })
+    manager.save()
+
+    // 导入路径：行先写进内存，这时还没有这个库的密钥。
+    addDemoAccount(manager)
+    expect(manager.requireData().accounts).toHaveLength(1)
+    await manager.adoptTabKey('local', DATABASE_PASSWORD)
+    manager.lock()
+
+    await manager.unlockTab('local', DATABASE_PASSWORD)
+    expect(manager.requireData().accounts[0]?.username).toBe('tester@example.test')
+    expect(readFileSync(join(directory, 'vault.json'), 'utf8')).not.toContain(
+      'never-write-this-in-plaintext'
+    )
+  })
+
+  it('refuses to unlock a database that has no encrypted payload yet', async () => {
+    const { manager } = createManager()
+    await manager.create()
+    manager.requireData().tabs.push({ ...DEMO_TAB })
+    manager.save()
+    manager.lock()
+
+    await expect(manager.unlockTab('local', DATABASE_PASSWORD)).rejects.toMatchObject({
+      code: 'INVALID'
+    })
+    expect(manager.status().tabs).toEqual([{ id: 'local', locked: true }])
+  })
+
+  it('remembers databases that were already restored from their file copy', async () => {
+    const { manager, directory } = createManager()
+    await manager.create()
+    manager.requireData().tabs.push({ ...DEMO_TAB, source: 'kdbx' })
+    manager.save()
+    expect(manager.tabRecovered('local')).toBe(false)
+
+    await manager.adoptTabKey('local', DATABASE_PASSWORD)
+    expect(manager.tabRecovered('local')).toBe(true)
+    expect(readFileSync(join(directory, 'vault.json'), 'utf8')).toContain('"recoveredTabs"')
+
+    const fresh = new VaultManager(directory, () => undefined)
+    expect(fresh.tabRecovered('local')).toBe(true)
   })
 })

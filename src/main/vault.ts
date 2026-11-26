@@ -98,6 +98,11 @@ interface VaultShell {
   settings: AppSettings
   favoriteGroups: string[]
   tabBlobs: Record<string, string>
+  /**
+   * 已经尝试过「从本地 KDBX 副本恢复」的库。恢复只做一次：
+   * 否则用户把某个库清空后，每次解锁都会被副本重新填满。
+   */
+  recoveredTabs: Record<string, string>
   /** 书签标签页没有密码，内容以明文保存在外壳里。 */
   plain: TabSlice
 }
@@ -209,6 +214,10 @@ export class VaultManager {
         favoriteGroups: Array.isArray(raw.favoriteGroups) ? raw.favoriteGroups : [],
         tabBlobs:
           raw.tabBlobs && typeof raw.tabBlobs === 'object' ? { ...raw.tabBlobs } : {},
+        recoveredTabs:
+          raw.recoveredTabs && typeof raw.recoveredTabs === 'object'
+            ? { ...raw.recoveredTabs }
+            : {},
         plain: {
           sites: Array.isArray(raw.plain?.sites) ? raw.plain.sites : [],
           accounts: Array.isArray(raw.plain?.accounts) ? raw.plain.accounts : [],
@@ -228,6 +237,12 @@ export class VaultManager {
     }
   }
 
+  /** 只读外壳里的标签页：没解锁也能拿到 source / 名称这类元信息。 */
+  peekTab(tabId: string): AccountTab | null {
+    this.initShell()
+    return this.shell?.tabs.find((item) => item.id === tabId) ?? null
+  }
+
   isTabLocked(tabId: string): boolean {
     const tab = this.shell?.tabs.find((item) => item.id === tabId)
     if (!tab) return true
@@ -245,6 +260,7 @@ export class VaultManager {
       settings: structuredClone(DEFAULT_APP_SETTINGS),
       favoriteGroups: [],
       tabBlobs: {},
+      recoveredTabs: {},
       plain: { sites: [], accounts: [], groupDefinitions: [], deletedAccounts: [] }
     }
     this.tabKeys.clear()
@@ -293,6 +309,7 @@ export class VaultManager {
       settings: data.settings,
       favoriteGroups: data.favoriteGroups,
       tabBlobs,
+      recoveredTabs: {},
       plain: this.plainSlice(data)
     }
     this.writeShellFile(shell, false)
@@ -349,11 +366,12 @@ export class VaultManager {
     }
     const existing = shell.tabBlobs[tabId]
     if (!existing) {
-      const salt = randomBytes(SALT_LENGTH)
-      const key = await deriveKey(password, salt)
-      this.tabKeys.set(tabId, { key, salt })
-      this.save()
-      return this.status()
+      // 没有载荷时不能凭空派生一把密钥：那样“解锁”出来的是一份空数据库，
+      // 下次保存还会把这个空壳写成该库的真实内容（历史上 KDBX 导入丢失数据的成因之一）。
+      throw new VaultError(
+        '这个数据库还没有可解锁的数据；请删除后重新创建，或重新导入原文件',
+        'INVALID'
+      )
     }
     const envelope = parseEnvelope(existing, 'autologin-vault')
     const decrypted = await decryptEnvelope(envelope, password)
@@ -365,6 +383,50 @@ export class VaultManager {
     this.mergeSlice(tabId, slice)
     this.scheduleLock()
     return this.status()
+  }
+
+  /**
+   * 为新建（或导入）的数据库建立第一把密钥，并把内存里的行写成它的加密载荷。
+   * 导入路径必须先调用这里，否则这些行在下次 persistShell() 时会因为没有密钥被丢弃。
+   */
+  async adoptTabKey(tabId: string, password: string): Promise<VaultStatus> {
+    const shell = this.requireShell()
+    const tab = shell.tabs.find((item) => item.id === tabId)
+    if (!tab) {
+      throw new VaultError('数据库不存在', 'INVALID')
+    }
+    if (tab.source === 'bookmarks') {
+      return this.status()
+    }
+    if (!this.data) {
+      this.assembleData()
+    }
+    const salt = randomBytes(SALT_LENGTH)
+    const key = await deriveKey(password, salt)
+    this.tabKeys.set(tabId, { key, salt })
+    // 有了密钥、行也在内存里，就不需要再从 KDBX 副本恢复这个库了。
+    shell.recoveredTabs[tabId] = new Date().toISOString()
+    this.scheduleLock()
+    this.save()
+    return this.status()
+  }
+
+  /** 这个标签页是否已经有加密载荷（只有有载荷的库才谈得上“解锁”）。 */
+  tabHasStoredData(tabId: string): boolean {
+    this.initShell()
+    return Boolean(this.shell?.tabBlobs[tabId])
+  }
+
+  /** 是否已经为这个库做过一次「从 KDBX 副本恢复」。 */
+  tabRecovered(tabId: string): boolean {
+    this.initShell()
+    return Boolean(this.shell?.recoveredTabs[tabId])
+  }
+
+  markTabRecovered(tabId: string): void {
+    const shell = this.requireShell()
+    shell.recoveredTabs[tabId] = new Date().toISOString()
+    this.save()
   }
 
   async verifyTabPassword(tabId: string, password: string): Promise<boolean> {
@@ -579,6 +641,7 @@ export class VaultManager {
       settings: data.settings,
       favoriteGroups: data.favoriteGroups,
       tabBlobs,
+      recoveredTabs: shell.recoveredTabs,
       plain: this.plainSlice(data)
     }
     this.writeShellFile(next, true)

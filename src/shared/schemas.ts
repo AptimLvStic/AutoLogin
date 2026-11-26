@@ -735,7 +735,8 @@ export const importCommitInputSchema = z
       .refine(
         (indexes) => new Set(indexes).size === indexes.length,
         '导入条目不能重复'
-      )
+      ),
+    databasePassword: databasePasswordSchema.optional()
   })
   .strict()
 

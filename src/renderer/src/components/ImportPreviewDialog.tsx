@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { CircleAlert, Import, LoaderCircle } from 'lucide-react'
+import { CircleAlert, Import, KeyRound, LoaderCircle } from 'lucide-react'
 import type {
   ImportMissingField,
   ImportPreview,
@@ -17,7 +17,7 @@ export function ImportPreviewDialog({
   preview: ImportPreview
   busy: boolean
   onClose: () => void
-  onConfirm: (selectedIndexes: number[]) => Promise<void>
+  onConfirm: (selectedIndexes: number[], databasePassword?: string) => Promise<void>
 }): React.JSX.Element {
   const { tr } = useI18n()
   const [selected, setSelected] = useState<Set<number>>(
@@ -48,6 +48,17 @@ export function ImportPreviewDialog({
   const allSelectableSelected =
     selectableCandidates.length > 0 &&
     selectableSelectedCount === selectableCandidates.length
+  // CSV / 书签导入到新数据库时，需要当场给这个库设置密码；KDBX 沿用原文件密码。
+  const needsDatabasePassword = preview.createsDatabase && preview.source !== 'kdbx'
+  const [databasePassword, setDatabasePassword] = useState('')
+  const [databasePasswordConfirm, setDatabasePasswordConfirm] = useState('')
+  const databasePasswordTooShort =
+    databasePassword.length > 0 && databasePassword.length < 10
+  const databasePasswordMismatch =
+    databasePasswordConfirm.length > 0 && databasePassword !== databasePasswordConfirm
+  const databasePasswordReady =
+    !needsDatabasePassword ||
+    (databasePassword.length >= 10 && databasePassword === databasePasswordConfirm)
 
   function toggleCandidate(index: number, checked: boolean): void {
     setSelected((current) => {
@@ -192,6 +203,59 @@ export function ImportPreviewDialog({
           </details>
         )}
 
+        {needsDatabasePassword && (
+          <div className="import-preview__db-password">
+            <p className="form-hint">
+              {tr(
+                '这次导入会新建一个数据库，请为它设置密码。密码只在本机校验，忘记后无法恢复；书签数据库不需要密码。',
+                'This import creates a new database, so set its password. It is verified on this device only and cannot be recovered if forgotten.',
+                '這次匯入會建立新的資料庫，請為它設定密碼。密碼只在本機驗證，忘記後無法復原。'
+              )}
+            </p>
+            <label className="field">
+              <span className="field__label">
+                {tr('数据库密码', 'Database password', '資料庫密碼')}
+              </span>
+              <span className="input-shell">
+                <KeyRound size={16} />
+                <input
+                  type="password"
+                  value={databasePassword}
+                  onChange={(event) => setDatabasePassword(event.target.value)}
+                  autoComplete="new-password"
+                  placeholder={tr('至少 10 个字符', 'At least 10 characters', '至少 10 個字元')}
+                  disabled={busy}
+                />
+              </span>
+            </label>
+            <label className="field">
+              <span className="field__label">
+                {tr('确认密码', 'Confirm password', '確認密碼')}
+              </span>
+              <span className="input-shell">
+                <KeyRound size={16} />
+                <input
+                  type="password"
+                  value={databasePasswordConfirm}
+                  onChange={(event) => setDatabasePasswordConfirm(event.target.value)}
+                  autoComplete="new-password"
+                  disabled={busy}
+                />
+              </span>
+            </label>
+            {databasePasswordTooShort && (
+              <p className="form-error">
+                {tr('数据库密码至少需要 10 个字符', 'The database password needs at least 10 characters', '資料庫密碼至少需要 10 個字元')}
+              </p>
+            )}
+            {databasePasswordMismatch && (
+              <p className="form-error">
+                {tr('两次输入的密码不一致', 'The passwords do not match', '兩次輸入的密碼不一致')}
+              </p>
+            )}
+          </div>
+        )}
+
         <div className="modal-actions">
           <button
             type="button"
@@ -205,9 +269,12 @@ export function ImportPreviewDialog({
             type="button"
             className={`button button--primary${busy ? ' is-loading' : ''}`}
             onClick={() =>
-              void onConfirm([...selected].sort((left, right) => left - right))
+              void onConfirm(
+                [...selected].sort((left, right) => left - right),
+                needsDatabasePassword ? databasePassword : undefined
+              )
             }
-            disabled={busy || selected.size === 0}
+            disabled={busy || selected.size === 0 || !databasePasswordReady}
             aria-busy={busy}
           >
             {busy ? <LoaderCircle size={15} className="spin" /> : <Import size={15} />}

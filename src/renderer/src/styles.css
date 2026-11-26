@@ -25998,3 +25998,14 @@ html[data-color-mode='dark'] .settings-db__badge {
 .modal-panel {
   overscroll-behavior: contain;
 }
+
+/* 2026-11-26 导入预览：新建数据库时在这里要密码 */
+.import-preview__db-password {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.import-preview__db-password .form-hint { margin: 0; }

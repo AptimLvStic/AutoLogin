@@ -573,7 +573,7 @@ export function LibraryScreen({
   const sidebarCollapsed = true
   const [rowEntryEnabled, setRowEntryEnabled] = useState(true)
   const [search, setSearch] = useState('')
-  const [searchExpanded, setSearchExpanded] = useState(true)
+  const [searchExpanded, setSearchExpanded] = useState(false)
   const [statusFilter, setStatusFilter] = useState<Set<AccountFilterTag>>(
     () => new Set()
   )

@@ -26935,3 +26935,78 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
 .account-import-menu__db-menu > button:hover {
   background: color-mix(in srgb, var(--ink) 7%, transparent);
 }
+
+/* 2026-11-26 统计页第三轮：白底上的层次感 —— 卡片留白、主操作实心、筛选态更明确 */
+.account-insights .insights-scope,
+.account-insights .insights-kpi,
+.account-insights .insights-bucket,
+.account-insights .insights-search,
+.account-insights .insights-sort select,
+.account-insights .insights-tabs,
+.account-insights .insights-empty {
+  background: var(--surface-raised);
+}
+.account-insights .insights-kpi {
+  border-color: var(--line);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.account-insights .insights-kpi:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 4%, var(--surface-raised));
+}
+.account-insights .insights-kpi strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.account-insights .insights-kpi.is-active {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface-raised));
+}
+.account-insights .insights-kpi.is-active strong {
+  color: var(--accent-strong);
+}
+.account-insights .insights-kpi:disabled {
+  box-shadow: none;
+  opacity: 0.66;
+}
+/* 主操作：导出报表 / 导出统计改用实心强调色，白底上不再是一颗灰按钮 */
+.account-insights .insights-actions > .button {
+  border-color: transparent;
+  background: var(--accent);
+  color: #ffffff;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 28%, transparent);
+}
+.account-insights .insights-actions > .button:hover:not(:disabled) {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--accent) 88%, #101018);
+  color: #ffffff;
+}
+.account-insights .insights-actions > .button:disabled {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink-faint);
+  box-shadow: none;
+}
+.account-insights .insights-bucket__head {
+  background: color-mix(in srgb, var(--ink) 3%, transparent);
+}
+.account-insights .insights-row:hover {
+  background: color-mix(in srgb, var(--accent) 7%, transparent);
+}
+html[data-color-mode='dark'] .account-insights .insights-actions > .button {
+  color: #14161d;
+}
+html[data-color-mode='dark'] .account-insights .insights-actions > .button:hover:not(:disabled) {
+  color: #14161d;
+  background: color-mix(in srgb, var(--accent) 88%, #ffffff);
+}
+html[data-color-mode='dark'] .account-insights .insights-kpi {
+  box-shadow: none;
+}
+
+/* 1.0.12 · insights scope badge: unlocked reads as a positive accent chip */
+.account-insights .insights-scope .insights-badge.is-quiet {
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  color: var(--accent-strong);
+}
+html[data-color-mode='dark'] .account-insights .insights-scope .insights-badge.is-quiet {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: #c3c9ff;
+}

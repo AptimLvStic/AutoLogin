@@ -4311,8 +4311,8 @@ export function LibraryScreen({
             <button
               className={`sidebar-nav__item${view === 'insights' ? ' is-active' : ''}`}
               onClick={() => switchView('insights')}
-              aria-label={tr('账号统计', 'Account insights', '帳號統計')}
-              title={tr('账号统计', 'Account insights', '帳號統計')}
+              aria-label={tr('统计', 'Insights', '統計')}
+              title={tr('统计', 'Insights', '統計')}
             >
               <BarChart3 size={17} />
               <span>{tr('统计', 'Insights', '統計')}</span>

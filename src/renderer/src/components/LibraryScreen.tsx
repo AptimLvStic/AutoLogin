@@ -573,7 +573,7 @@ export function LibraryScreen({
   const sidebarCollapsed = true
   const [rowEntryEnabled, setRowEntryEnabled] = useState(true)
   const [search, setSearch] = useState('')
-  const [searchExpanded, setSearchExpanded] = useState(false)
+  const [searchExpanded, setSearchExpanded] = useState(true)
   const [statusFilter, setStatusFilter] = useState<Set<AccountFilterTag>>(
     () => new Set()
   )
@@ -1095,10 +1095,6 @@ export function LibraryScreen({
       )
     )
   }, [accountStatusTags, baseFilteredAccounts, statusFilter, view])
-  const recordedAccountCount = useMemo(
-    () => filteredAccounts.filter((account) => workflowStepCount(account) > 0).length,
-    [filteredAccounts]
-  )
 
   const accountPageCount = Math.max(
     1,
@@ -1297,7 +1293,6 @@ export function LibraryScreen({
     let cancelled = false
     setGroupFilter(null)
     setSearch('')
-    setSearchExpanded(false)
     setSelectedIds(new Set())
     selectionAnchorRef.current = null
     setDrawer(null)
@@ -1480,21 +1475,6 @@ export function LibraryScreen({
       window.removeEventListener('blur', closeMenu)
     }
   }, [groupMenu])
-
-  useEffect(() => {
-    if (!searchExpanded) return
-    const closeOnOutsidePointer = (event: PointerEvent): void => {
-      if (
-        !search &&
-        event.target instanceof Node &&
-        !searchContainerRef.current?.contains(event.target)
-      ) {
-        setSearchExpanded(false)
-      }
-    }
-    document.addEventListener('pointerdown', closeOnOutsidePointer)
-    return () => document.removeEventListener('pointerdown', closeOnOutsidePointer)
-  }, [search, searchExpanded])
 
   useEffect(() => {
     if (view !== 'accounts' && statusFilter.size > 0) {
@@ -1842,7 +1822,6 @@ export function LibraryScreen({
     })
     setGroupFilter(result.groupPaths.find((path) => path.trim()) ?? null)
     setSearch('')
-    setSearchExpanded(false)
     setSelectedIds(new Set())
   }
 
@@ -1850,7 +1829,6 @@ export function LibraryScreen({
     setView(next)
     setDrawer(null)
     setSearch('')
-    setSearchExpanded(false)
     setGroupSearch('')
     setColumnMenuOpen(false)
     setGroupFilter(null)
@@ -2110,7 +2088,6 @@ export function LibraryScreen({
     setView('accounts')
     setGroupFilter(null)
     setSearch('')
-    setSearchExpanded(false)
     setSelectedIds(new Set())
   }
 
@@ -2125,14 +2102,12 @@ export function LibraryScreen({
     // 点当前分组再点一次＝取消筛选，回到“全部账号”。
     setGroupFilter((current) => (current === group.key ? null : group.key))
     setSearch('')
-    setSearchExpanded(false)
     setSelectedIds(new Set())
   }
 
   function chooseAllAccountsFromTree(): void {
     setGroupFilter(null)
     setSearch('')
-    setSearchExpanded(false)
     setSelectedIds(new Set())
     toggleAccountGroupTree()
   }
@@ -2165,7 +2140,6 @@ export function LibraryScreen({
     setView('settings')
     setSettingsModule(next)
     setSearch('')
-    setSearchExpanded(false)
     setSelectedIds(new Set())
   }
 
@@ -5480,79 +5454,6 @@ export function LibraryScreen({
                 onClose={(tab, anchor) => openTabClosePrompt(tab, anchor)}
                 controls={
                   <>
-                    {!activeTabLocked && (
-                    <div
-                      ref={searchContainerRef}
-                      className={`account-tabs__search search-field search-field--expandable${
-                        searchExpanded ? ' is-expanded' : ''
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        className="search-field__toggle"
-                        onClick={() => {
-                          if (searchExpanded && !search) {
-                            setSearchExpanded(false)
-                            searchRef.current?.blur()
-                            return
-                          }
-                          setSearchExpanded(true)
-                          window.requestAnimationFrame(() => searchRef.current?.focus())
-                        }}
-                        aria-label={
-                          searchExpanded
-                            ? tr('收起搜索', 'Collapse search', '收合搜尋')
-                            : tr('展开搜索', 'Expand search', '展開搜尋')
-                        }
-                        aria-expanded={searchExpanded}
-                      >
-                        <Search size={16} />
-                      </button>
-                      <input
-                        ref={searchRef}
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
-                        onFocus={() => setSearchExpanded(true)}
-                        data-app-search
-                        data-app-search-priority={20}
-                        aria-keyshortcuts="Control+F"
-                        placeholder={tr(
-                          view === 'bookmarks'
-                            ? '搜索书签、用户名或分组'
-                            : '搜索站点、账号、用户名或分组',
-                          view === 'bookmarks'
-                            ? 'Search bookmarks, usernames or groups'
-                            : 'Search sites, accounts, usernames or groups',
-                          view === 'bookmarks'
-                            ? '搜尋書籤、使用者名稱或分組'
-                            : '搜尋站點、帳號、使用者名稱或分組'
-                        )}
-                        aria-label={tr('搜索账号', 'Search accounts', '搜尋帳號')}
-                        tabIndex={searchExpanded ? 0 : -1}
-                        onKeyDown={(event) => {
-                          if (event.key !== 'Escape') return
-                          if (search) {
-                            setSearch('')
-                          } else {
-                            setSearchExpanded(false)
-                            event.currentTarget.blur()
-                          }
-                        }}
-                      />
-                      {search ? (
-                        <span className="search-field__count" role="status">
-                          {tr(
-                            '找到 {match} / 共 {total}',
-                            '{match} of {total}',
-                            '找到 {match} / 共 {total}',
-                            { match: filteredAccounts.length, total: accounts.length }
-                          )}
-                        </span>
-                      ) : (
-                        <kbd aria-hidden="true">Ctrl F</kbd>
-                      )}
-                    </div>
-                    )}
                     {view === 'accounts' && (
                       <AccountTransferControls
                         tabId={activeTabId}
@@ -6130,19 +6031,79 @@ export function LibraryScreen({
                       )
                     })}
                   </nav>
-                  <span className="library-header__summary">
-                    {view === 'bookmarks'
-                      ? tr(
-                          `${filteredAccounts.length} 个书签 · ${recordedAccountCount} 个已配置流程`,
-                          `${filteredAccounts.length} bookmarks · ${recordedAccountCount} with saved flows`,
-                          `${filteredAccounts.length} 個書籤 · ${recordedAccountCount} 個已設定流程`
-                        )
-                      : tr(
-                          `${filteredAccounts.length} 个账号 · ${recordedAccountCount} 个已录制流程`,
-                          `${filteredAccounts.length} accounts · ${recordedAccountCount} with recorded flows`,
-                          `${filteredAccounts.length} 個帳號 · ${recordedAccountCount} 個已錄製流程`
+                  {!activeTabLocked && (
+                    <div
+                      ref={searchContainerRef}
+                      className={`library-header__search search-field search-field--expandable${
+                        searchExpanded ? ' is-expanded' : ''
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        className="search-field__toggle"
+                        onClick={() => {
+                          if (searchExpanded && !search) {
+                            setSearchExpanded(false)
+                            searchRef.current?.blur()
+                            return
+                          }
+                          setSearchExpanded(true)
+                          window.requestAnimationFrame(() => searchRef.current?.focus())
+                        }}
+                        aria-label={
+                          searchExpanded
+                            ? tr('收起搜索', 'Collapse search', '收合搜尋')
+                            : tr('展开搜索', 'Expand search', '展開搜尋')
+                        }
+                        aria-expanded={searchExpanded}
+                      >
+                        <Search size={16} />
+                      </button>
+                      <input
+                        ref={searchRef}
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
+                        onFocus={() => setSearchExpanded(true)}
+                        data-app-search
+                        data-app-search-priority={20}
+                        aria-keyshortcuts="Control+F"
+                        placeholder={tr(
+                          view === 'bookmarks'
+                            ? '搜索书签、用户名或分组'
+                            : '搜索站点、账号、用户名或分组',
+                          view === 'bookmarks'
+                            ? 'Search bookmarks, usernames or groups'
+                            : 'Search sites, accounts, usernames or groups',
+                          view === 'bookmarks'
+                            ? '搜尋書籤、使用者名稱或分組'
+                            : '搜尋站點、帳號、使用者名稱或分組'
                         )}
-                  </span>
+                        aria-label={tr('搜索账号', 'Search accounts', '搜尋帳號')}
+                        tabIndex={searchExpanded ? 0 : -1}
+                        onKeyDown={(event) => {
+                          if (event.key !== 'Escape') return
+                          if (search) {
+                            setSearch('')
+                          } else {
+                            setSearchExpanded(false)
+                            event.currentTarget.blur()
+                          }
+                        }}
+                      />
+                      {search ? (
+                        <span className="search-field__count" role="status">
+                          {tr(
+                            '找到 {match} / 共 {total}',
+                            '{match} of {total}',
+                            '找到 {match} / 共 {total}',
+                            { match: filteredAccounts.length, total: accounts.length }
+                          )}
+                        </span>
+                      ) : (
+                        <kbd aria-hidden="true">Ctrl F</kbd>
+                      )}
+                    </div>
+                  )}
                 </div>
                 <div className="library-header__actions">
                   <button
@@ -6697,7 +6658,6 @@ export function LibraryScreen({
                           className="button button--primary"
                           onClick={() => {
                             setSearch('')
-                            setSearchExpanded(false)
                             setGroupFilter(null)
                             setStatusFilter(new Set())
                             setAccountPage(1)

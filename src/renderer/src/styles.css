@@ -28344,3 +28344,17 @@ html[data-color-mode='dark'] .library-content-scroll--locked .account-workspace 
   background: var(--card);
 }
 
+
+/* 统计页锁定卡：与页面白底同一层，不再用灰底切一刀 */
+.account-insights .insights-locked {
+  background: var(--surface-raised);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+.account-insights .insights-locked__field .input-shell {
+  background: var(--workspace-bg);
+}
+
+html[data-color-mode='dark'] .account-insights .insights-locked {
+  box-shadow: none;
+}

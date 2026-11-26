@@ -27964,3 +27964,44 @@ html[data-color-mode='dark'] .settings-db-settings__badge.is-missing {
     display: none;
   }
 }
+
+
+/* v1.0.12 · visible new-database action in the tab strip */
+.account-tabs__tool.account-tabs__create {
+  width: auto;
+  height: 34px;
+  flex: 0 0 auto;
+  align-self: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 12px 0 10px;
+  border-radius: 9px;
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--card-border));
+  background: color-mix(in srgb, var(--accent) 8%, var(--card));
+  color: var(--accent-strong);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.account-tabs__tool.account-tabs__create:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 46%, var(--card-border));
+  background: color-mix(in srgb, var(--accent) 14%, var(--card));
+  color: var(--accent-strong);
+}
+
+.account-tabs__create-label {
+  line-height: 1;
+}
+
+@media (max-width: 1180px) {
+  .account-tabs__tool.account-tabs__create {
+    width: 34px;
+    flex-basis: 34px;
+    padding: 0;
+  }
+
+  .account-tabs__create-label {
+    display: none;
+  }
+}

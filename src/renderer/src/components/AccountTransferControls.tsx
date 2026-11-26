@@ -434,6 +434,23 @@ export function AccountTransferControls({
     <>
       {renderControls && (
         <div className="account-transfer-controls">
+          <button
+            type="button"
+            className="account-tabs__tool account-tabs__create"
+            onClick={() => onCreateDatabase?.()}
+            disabled={!onCreateDatabase || creatingTab}
+            aria-label={tr('新建数据库', 'New database', '新增資料庫')}
+            title={tr('新建数据库', 'New database', '新增資料庫')}
+          >
+            {creatingTab ? (
+              <LoaderCircle size={16} className="spin" />
+            ) : (
+              <Plus size={16} />
+            )}
+            <span className="account-tabs__create-label">
+              {tr('新建数据库', 'New database', '新增資料庫')}
+            </span>
+          </button>
           <div className="account-tabs__tool-group" ref={groupRef}>
             <button
               ref={moreButtonRef}

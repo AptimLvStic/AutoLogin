@@ -32,10 +32,9 @@ export interface InsightLibrary {
   fileName?: string
 }
 
-type Dataset = 'accounts' | 'bookmarks' | 'cross'
+type Dataset = 'accounts' | 'bookmarks'
 type SortId = 'risk' | 'recent' | 'name'
 type FilterId = string
-type HostKind = 'public' | 'internal' | 'invalid'
 
 interface AccountInsightsProps {
   accounts: AccountWithSite[]
@@ -77,14 +76,6 @@ interface Bucket {
   collapsedByDefault?: boolean
 }
 
-interface CrossRow {
-  host: string
-  kind: HostKind
-  accounts: AccountWithSite[]
-  bookmarks: AccountWithSite[]
-  inconsistent: boolean
-}
-
 interface Kpi {
   id: FilterId
   icon: LucideIcon
@@ -93,7 +84,7 @@ interface Kpi {
   hint: string
 }
 
-const DATASETS: Dataset[] = ['accounts', 'bookmarks', 'cross']
+const DATASETS: Dataset[] = ['accounts', 'bookmarks']
 const SORTS: SortId[] = ['risk', 'recent', 'name']
 const GENERIC_USERNAMES = new Set([
   'admin',
@@ -108,8 +99,8 @@ const GENERIC_USERNAMES = new Set([
 ])
 const DEFAULT_MEMORY: LibraryMemory = {
   dataset: 'accounts',
-  keywords: { accounts: '', bookmarks: '', cross: '' },
-  filters: { accounts: [], bookmarks: [], cross: [] },
+  keywords: { accounts: '', bookmarks: '' },
+  filters: { accounts: [], bookmarks: [] },
   sort: 'risk',
   bookmarkView: 'group',
   bucketOpen: {}
@@ -154,23 +145,6 @@ function hostOf(value: string | undefined): string {
   } catch {
     return ''
   }
-}
-
-function isIpv4(value: string): boolean {
-  const parts = value.split('.')
-  if (parts.length !== 4) return false
-  return parts.every((part) => /^\d{1,3}$/.test(part) && Number(part) <= 255)
-}
-
-function hostKind(host: string): HostKind {
-  if (!host) return 'invalid'
-  if (/\.\d/.test(host) && host.split('.').length > 4) return 'invalid'
-  if (host.split('.').every((part) => /^\d+$/.test(part)) && !isIpv4(host)) return 'invalid'
-  if (host === 'file://') return 'internal'
-  if (isIpv4(host)) return 'internal'
-  if (host.endsWith('.local')) return 'internal'
-  if (!host.includes('.')) return 'internal'
-  return 'public'
 }
 
 function bookmarkUrl(account: AccountWithSite): string {
@@ -371,52 +345,26 @@ export function AccountInsights({
     [bookmarkHosts]
   )
 
-  const crossRows = useMemo<CrossRow[]>(() => {
-    const byHost = new Map<string, CrossRow>()
-    const ensure = (host: string): CrossRow => {
-      const row =
-        byHost.get(host) ?? { host, kind: hostKind(host), accounts: [], bookmarks: [], inconsistent: false }
-      byHost.set(host, row)
-      return row
-    }
+  // 交叉数据集已经移除，但「凭证不一致」这项统计还要按域名把账号的用户名取出来比对。
+  const inconsistentBookmarkIds = useMemo(() => {
+    const accountNames = new Map<string, Set<string>>()
     for (const account of libraryAccounts) {
       const host = hostOf(account.site.startUrl)
       if (!host) continue
-      ensure(host).accounts.push(account)
+      const names = accountNames.get(host) ?? new Set<string>()
+      const name = normalizeIdentity(account.username)
+      if (name) names.add(name)
+      accountNames.set(host, names)
     }
+    const ids = new Set<string>()
     for (const bookmark of libraryBookmarks) {
-      const host = hostOf(bookmarkUrl(bookmark))
-      if (!host) continue
-      ensure(host).bookmarks.push(bookmark)
+      const names = accountNames.get(hostOf(bookmarkUrl(bookmark)))
+      if (!names || names.size === 0) continue
+      const name = normalizeIdentity(bookmark.username)
+      if (name ? !names.has(name) : !bookmark.needsSecret) ids.add(bookmark.id)
     }
-    for (const row of byHost.values()) {
-      const accountNames = new Set(
-        row.accounts.map((account) => normalizeIdentity(account.username)).filter(Boolean)
-      )
-      row.inconsistent = row.bookmarks.some(
-        (bookmark) =>
-          Boolean(bookmark.username) &&
-          accountNames.size > 0 &&
-          !accountNames.has(normalizeIdentity(bookmark.username))
-      )
-      if (!row.inconsistent && row.accounts.length > 0 && row.bookmarks.length > 0) {
-        row.inconsistent = row.bookmarks.some((bookmark) => !bookmark.username && !bookmark.needsSecret)
-      }
-    }
-    const order: Record<HostKind, number> = { public: 0, internal: 1, invalid: 2 }
-    return [...byHost.values()].sort(
-      (a, b) =>
-        order[a.kind] - order[b.kind] ||
-        Number(b.inconsistent) - Number(a.inconsistent) ||
-        b.accounts.length + b.bookmarks.length - (a.accounts.length + a.bookmarks.length) ||
-        a.host.localeCompare(b.host)
-    )
+    return ids
   }, [libraryAccounts, libraryBookmarks])
-
-  const inconsistentBookmarkIds = useMemo(
-    () => new Set(crossRows.filter((row) => row.inconsistent).flatMap((row) => row.bookmarks.map((item) => item.id))),
-    [crossRows]
-  )
 
   const counts = useMemo(() => {
     const missingCredential = libraryBookmarks.filter((item) => !hasCredential(item)).length
@@ -434,16 +382,9 @@ export function AccountInsights({
         sameHost: sameHostKeys.size,
         loginable,
         inconsistent: inconsistentBookmarkIds.size
-      },
-      cross: {
-        missingBookmark: crossRows.filter((row) => row.accounts.length > 0 && row.bookmarks.length === 0).length,
-        inconsistent: crossRows.filter((row) => row.inconsistent).length,
-        loginable: crossRows.filter((row) => row.bookmarks.some((item) => Boolean(item.username))).length,
-        internal: crossRows.filter((row) => row.kind !== 'public').length
       }
     }
   }, [
-    crossRows,
     duplicateAccounts.length,
     inconsistentBookmarkIds,
     libraryAccounts,
@@ -469,12 +410,6 @@ export function AccountInsights({
     loginable: (item) => Boolean(item.username),
     inconsistent: (item) => inconsistentBookmarkIds.has(item.id)
   }
-  const crossPredicates: Record<FilterId, (row: CrossRow) => boolean> = {
-    missingBookmark: (row) => row.accounts.length > 0 && row.bookmarks.length === 0,
-    inconsistent: (row) => row.inconsistent,
-    loginable: (row) => row.bookmarks.some((item) => Boolean(item.username)),
-    internal: (row) => row.kind !== 'public'
-  }
 
   const visibleAccounts = useMemo(() => {
     const base = libraryAccounts.filter((account) => matches(account, needle))
@@ -488,17 +423,6 @@ export function AccountInsights({
     return base.filter((bookmark) => activeFilters.some((id) => bookmarkPredicates[id]?.(bookmark) ?? false))
   }, [activeFilters, libraryBookmarks, needle, sameHostKeys, inconsistentBookmarkIds])
 
-  const visibleCross = useMemo(() => {
-    const base = crossRows.filter(
-      (row) =>
-        !needle ||
-        row.host.includes(needle) ||
-        row.accounts.some((item) => matches(item, needle)) ||
-        row.bookmarks.some((item) => matches(item, needle))
-    )
-    if (activeFilters.length === 0) return base
-    return base.filter((row) => activeFilters.some((id) => crossPredicates[id]?.(row) ?? false))
-  }, [activeFilters, crossRows, needle])
 
   const accountBuckets = useMemo<Bucket[]>(() => {
     if (activeFilters.length > 0) {
@@ -600,31 +524,6 @@ export function AccountInsights({
       .sort((a, b) => b.items.length - a.items.length)
   }, [memory.bookmarkView, sort, tr, visibleBookmarks])
 
-  const crossSections = useMemo(() => {
-    const publicRows = visibleCross.filter((row) => row.kind === 'public')
-    const internalRows = visibleCross.filter((row) => row.kind === 'internal')
-    const invalidRows = visibleCross.filter((row) => row.kind === 'invalid')
-    return [
-      {
-        id: 'public',
-        title: tr('域名', 'Domains', '網域'),
-        hint: tr('账号与书签按域名（去掉 www）归并', 'Accounts and bookmarks merged by host, www removed', '帳號與書籤按網域合併，去掉 www'),
-        rows: publicRows
-      },
-      {
-        id: 'internal',
-        title: tr('内网与 IP', 'Internal hosts', '內網與 IP'),
-        hint: tr('私有网段、.local 与纯 IP 地址', 'Private ranges, .local and raw IP addresses', '私有網段、.local 與純 IP 位址'),
-        rows: internalRows
-      },
-      {
-        id: 'invalid',
-        title: tr('无法解析', 'Unparseable hosts', '無法解析'),
-        hint: tr('形如 1.1.19.169.10 的非法主机名', 'Malformed host names such as 1.1.19.169.10', '形如 1.1.19.169.10 的非法主機名'),
-        rows: invalidRows
-      }
-    ].filter((section) => section.rows.length > 0)
-  }, [tr, visibleCross])
 
   const kpis: Kpi[] =
     dataset === 'accounts'
@@ -658,75 +557,44 @@ export function AccountInsights({
             hint: tr('密码可能已过期', 'May already be expired', '密碼可能已過期')
           }
         ]
-      : dataset === 'bookmarks'
-        ? [
-            {
-              id: 'missingCredential',
-              icon: KeyRound,
-              value: counts.bookmarks.missingCredential,
-              label: tr('缺凭证', 'No credentials', '缺憑證'),
-              hint: tr('没有用户名或密码', 'No username or password', '沒有使用者名稱或密碼')
-            },
-            {
-              id: 'hasNote',
-              icon: Bookmark,
-              value: counts.bookmarks.hasNote,
-              label: tr('有备注', 'With notes', '有備註'),
-              hint: tr('可用于检索', 'Searchable', '可用於檢索')
-            },
-            {
-              id: 'sameHost',
-              icon: Link2,
-              value: counts.bookmarks.sameHost,
-              label: tr('同域双存', 'Same host twice', '同域雙存'),
-              hint: tr('同一域名 ≥ 2 个书签', '2+ bookmarks on one host', '同一網域 ≥ 2 個書籤')
-            },
-            {
-              id: 'inconsistent',
-              icon: ShieldCheck,
-              value: counts.bookmarks.inconsistent,
-              label: tr('凭证不一致', 'Credentials differ', '憑證不一致'),
-              hint: tr('与账号用户名不同', 'Differs from the account', '與帳號使用者名稱不同')
-            }
-          ]
-        : [
-            {
-              id: 'missingBookmark',
-              icon: Bookmark,
-              value: counts.cross.missingBookmark,
-              label: tr('账号缺书签', 'No bookmark', '帳號缺書籤'),
-              hint: tr('有账号，没书签', 'Account without bookmark', '有帳號，沒書籤')
-            },
-            {
-              id: 'inconsistent',
-              icon: ShieldCheck,
-              value: counts.cross.inconsistent,
-              label: tr('凭证不一致', 'Credentials differ', '憑證不一致'),
-              hint: tr('书签与账号不一致', 'Bookmark differs from account', '書籤與帳號不一致')
-            },
-            {
-              id: 'loginable',
-              icon: KeyRound,
-              value: counts.cross.loginable,
-              label: tr('可从书签登录', 'Login from bookmark', '可從書籤登入'),
-              hint: tr('书签保存了用户名', 'Bookmark stores a username', '書籤儲存了使用者名稱')
-            },
-            {
-              id: 'internal',
-              icon: Globe2,
-              value: counts.cross.internal,
-              label: tr('内网与 IP', 'Internal hosts', '內網與 IP'),
-              hint: tr('私有网段、.local 或纯 IP', 'Private range, .local or raw IP', '私有網段、.local 或純 IP')
-            }
-          ]
+      : [
+          {
+            id: 'missingCredential',
+            icon: KeyRound,
+            value: counts.bookmarks.missingCredential,
+            label: tr('缺凭证', 'No credentials', '缺憑證'),
+            hint: tr('没有用户名或密码', 'No username or password', '沒有使用者名稱或密碼')
+          },
+          {
+            id: 'hasNote',
+            icon: Bookmark,
+            value: counts.bookmarks.hasNote,
+            label: tr('有备注', 'With notes', '有備註'),
+            hint: tr('可用于检索', 'Searchable', '可用於檢索')
+          },
+          {
+            id: 'sameHost',
+            icon: Link2,
+            value: counts.bookmarks.sameHost,
+            label: tr('同域双存', 'Same host twice', '同域雙存'),
+            hint: tr('同一域名 ≥ 2 个书签', '2+ bookmarks on one host', '同一網域 ≥ 2 個書籤')
+          },
+          {
+            id: 'inconsistent',
+            icon: ShieldCheck,
+            value: counts.bookmarks.inconsistent,
+            label: tr('凭证不一致', 'Credentials differ', '憑證不一致'),
+            hint: tr('与账号用户名不同', 'Differs from the account', '與帳號使用者名稱不同')
+          }
+        ]
 
   function filterLabel(id: FilterId): string {
     const found = kpis.find((item) => item.id === id)
     return found?.label ?? id
   }
 
-  const total = dataset === 'accounts' ? libraryAccounts.length : dataset === 'bookmarks' ? libraryBookmarks.length : crossRows.length
-  const found = dataset === 'accounts' ? visibleAccounts.length : dataset === 'bookmarks' ? visibleBookmarks.length : visibleCross.length
+  const total = dataset === 'accounts' ? libraryAccounts.length : libraryBookmarks.length
+  const found = dataset === 'accounts' ? visibleAccounts.length : visibleBookmarks.length
 
   function sourceLabel(library: InsightLibrary): string {
     switch (library.source) {
@@ -826,9 +694,7 @@ export function AccountInsights({
       const title =
         dataset === 'accounts'
           ? tr('账号统计', 'Account insights', '帳號統計')
-          : dataset === 'bookmarks'
-            ? tr('书签统计', 'Bookmark insights', '書籤統計')
-            : tr('账号与书签交叉统计', 'Cross insights', '帳號與書籤交叉統計')
+          : tr('书签统计', 'Bookmark insights', '書籤統計')
       const lines = [
         `# AutoLogin ${title}`,
         '',
@@ -836,19 +702,13 @@ export function AccountInsights({
         `导出时间：${new Date().toLocaleString()}`,
         dataset === 'accounts'
           ? `计数：${libraryAccounts.length} 个账号 / ${identities.length} 个身份`
-          : dataset === 'bookmarks'
-            ? `计数：${libraryBookmarks.length} 个书签 / ${bookmarkHosts.size} 个域名`
-            : `计数：${crossRows.length} 个域名`,
+          : `计数：${libraryBookmarks.length} 个书签 / ${bookmarkHosts.size} 个域名`,
         ''
       ]
       if (dataset === 'bookmarks') {
         lines.push('## 域名分布', '', '| 域名 | 书签数 |', '| --- | --- |')
         for (const [host, items] of [...bookmarkHosts.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 50))
           lines.push(`| ${host || '其他'} | ${items.length} |`)
-      } else {
-        lines.push('## 交叉情况', '', '| 域名 | 账号 | 书签 | 凭证不一致 |', '| --- | --- | --- | --- |')
-        for (const row of crossRows.slice(0, 50))
-          lines.push(`| ${row.host} | ${row.accounts.length} | ${row.bookmarks.length} | ${row.inconsistent ? '是' : ''} |`)
       }
       const safeName = current.name.replace(/[\\/:*?"<>|]/g, '-')
       const saved = await window.autologin.data.saveText({
@@ -1001,17 +861,11 @@ export function AccountInsights({
               `“${libraryName}” has no accounts yet.`,
               `「${libraryName}」裡還沒有帳號。`
             )
-          : dataset === 'bookmarks'
-            ? tr(
-                `「${libraryName}」里还没有书签。`,
-                `“${libraryName}” has no bookmarks yet.`,
-                `「${libraryName}」裡還沒有書籤。`
-              )
-            : tr(
-                `「${libraryName}」里还没有可交叉的域名，先添加账号或书签。`,
-                `“${libraryName}” has no hosts to cross yet — add an account or a bookmark first.`,
-                `「${libraryName}」裡還沒有可交叉的網域，先新增帳號或書籤。`
-              )
+          : tr(
+              `「${libraryName}」里还没有书签。`,
+              `“${libraryName}” has no bookmarks yet.`,
+              `「${libraryName}」裡還沒有書籤。`
+            )
 
   function renderEmpty(): React.JSX.Element {
     const hasFilter = activeFilters.length > 0
@@ -1057,6 +911,34 @@ export function AccountInsights({
           </div>
         )}
       </div>
+    )
+  }
+
+  // 书签库和账号库在下拉里分开列，避免四种来源混在一串里看不出区别。
+  const accountLibraries = libraries.filter((library) => library.source !== 'bookmarks')
+  const bookmarkLibraries = libraries.filter((library) => library.source === 'bookmarks')
+  const groupedLibraries = accountLibraries.length > 0 && bookmarkLibraries.length > 0
+
+  function renderLibraryOption(library: InsightLibrary): React.JSX.Element {
+    return (
+      <button
+        key={library.id}
+        type="button"
+        role="option"
+        aria-selected={library.id === libraryId}
+        className={`insights-scope__option${library.id === libraryId ? ' is-active' : ''}`}
+        onClick={() => chooseLibrary(library.id)}
+      >
+        <span className="insights-scope__dot" style={{ background: library.color }} />
+        <span className="insights-scope__option-main">
+          <strong>{library.name}</strong>
+          <small>
+            {sourceLabel(library)}
+            {library.fileName ? ` · ${library.fileName}` : ''}
+          </small>
+        </span>
+        {library.locked && <Lock size={12} />}
+      </button>
     )
   }
 
@@ -1116,26 +998,32 @@ export function AccountInsights({
                 onClick={() => setPickerOpen(false)}
               />
               <div className="insights-scope__menu" role="listbox" aria-label={tr('选择数据库', 'Choose a database', '選擇資料庫')}>
-                {libraries.map((library) => (
-                  <button
-                    key={library.id}
-                    type="button"
-                    role="option"
-                    aria-selected={library.id === libraryId}
-                    className={`insights-scope__option${library.id === libraryId ? ' is-active' : ''}`}
-                    onClick={() => chooseLibrary(library.id)}
-                  >
-                    <span className="insights-scope__dot" style={{ background: library.color }} />
-                    <span className="insights-scope__option-main">
-                      <strong>{library.name}</strong>
-                      <small>
-                        {sourceLabel(library)}
-                        {library.fileName ? ` · ${library.fileName}` : ''}
-                      </small>
-                    </span>
-                    {library.locked && <Lock size={12} />}
-                  </button>
-                ))}
+                {groupedLibraries ? (
+                  <>
+                    {accountLibraries.length > 0 && (
+                      <div
+                        className="insights-scope__section"
+                        role="group"
+                        aria-label={tr('账号与保险库', 'Accounts and vaults', '帳號與保險庫')}
+                      >
+                        <span className="insights-scope__group">{tr('账号与保险库', 'Accounts and vaults', '帳號與保險庫')}</span>
+                        {accountLibraries.map(renderLibraryOption)}
+                      </div>
+                    )}
+                    {bookmarkLibraries.length > 0 && (
+                      <div
+                        className="insights-scope__section"
+                        role="group"
+                        aria-label={tr('书签库', 'Bookmark libraries', '書籤庫')}
+                      >
+                        <span className="insights-scope__group">{tr('书签库', 'Bookmark libraries', '書籤庫')}</span>
+                        {bookmarkLibraries.map(renderLibraryOption)}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  libraries.map(renderLibraryOption)
+                )}
               </div>
             </>
           )}
@@ -1151,11 +1039,7 @@ export function AccountInsights({
                 className={dataset === id ? 'is-active' : ''}
                 onClick={() => patchMemory({ dataset: id })}
               >
-                {id === 'accounts'
-                  ? tr('账号', 'Accounts', '帳號')
-                  : id === 'bookmarks'
-                    ? tr('书签', 'Bookmarks', '書籤')
-                    : tr('交叉', 'Cross', '交叉')}
+                {id === 'accounts' ? tr('账号', 'Accounts', '帳號') : tr('书签', 'Bookmarks', '書籤')}
               </button>
             ))}
           </div>
@@ -1333,65 +1217,19 @@ export function AccountInsights({
         </div>
       )}
 
-      {current && !locked && dataset === 'cross' && (libraryAccounts.length > 0 || libraryBookmarks.length > 0) && (
-        <div className="insights-list">
-          {crossSections.length === 0 ? (
-            renderEmpty()
-          ) : (
-            crossSections.map((section) => (
-              <article className="insights-bucket insights-bucket--cross" key={section.id}>
-                <header className="insights-bucket__head">
-                  <span className="insights-bucket__toggle insights-bucket__toggle--static">
-                    <Globe2 size={15} className="insights-bucket__chevron" />
-                    <strong>{section.title}</strong>
-                    <span className="insights-bucket__count">{section.rows.length}</span>
-                  </span>
-                  <small>{section.hint}</small>
-                </header>
-                <div className="insights-bucket__rows">
-                  {section.rows.map((row) => (
-                    <div className="insights-cross-row" key={row.host}>
-                      <div className="insights-cross-row__host">
-                        <strong>
-                          <Highlight text={row.host} query={keyword} />
-                        </strong>
-                        <small>
-                          {tr(
-                            `${row.accounts.length} 个账号 · ${row.bookmarks.length} 个书签`,
-                            `${row.accounts.length} accounts · ${row.bookmarks.length} bookmarks`,
-                            `${row.accounts.length} 個帳號 · ${row.bookmarks.length} 個書籤`
-                          )}
-                        </small>
-                        {row.kind !== 'public' && (
-                          <span className="insights-badge is-muted">
-                            {row.kind === 'invalid' ? tr('无法解析', 'Unparseable', '無法解析') : tr('内网', 'Internal', '內網')}
-                          </span>
-                        )}
-                      </div>
-                      {row.inconsistent && <span className="insights-badge is-warning">{tr('凭证不一致', 'Credentials differ', '憑證不一致')}</span>}
-                      {row.accounts.length > 0 && row.bookmarks.length === 0 && (
-                        <span className="insights-badge is-muted">{tr('缺书签', 'No bookmark', '缺書籤')}</span>
-                      )}
-                      <div className="insights-cross-row__rows">
-                        {row.accounts.map(renderAccountRow)}
-                        {row.bookmarks.map(renderBookmarkRow)}
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </article>
-            ))
-          )}
-        </div>
-      )}
-
       <p className="account-insights__note">
         {current
-          ? tr(
-              `统计范围只限「${current.name}」：账号与书签按域名（去掉 www）归并，用户名相同才视为同一身份，不区分大小写。切换数据库会换成另一本账，不做跨库对比；导出的报表也只含该库的汇总与计数，不含密码。`,
-              `This view only covers “${current.name}”: accounts and bookmarks are merged by host (www removed), and identities match case-insensitively on username. Switching a database switches the ledger — no cross-database comparison, and exports contain that database's counts only, never passwords.`,
-              `統計範圍只限「${current.name}」：帳號與書籤按網域（去掉 www）合併，使用者名稱相同才視為同一身分，不分大小寫。切換資料庫會換成另一本帳，不做跨庫對比；匯出的報表也只含該庫的彙總與計數，不含密碼。`
-            )
+          ? dataset === 'accounts'
+            ? tr(
+                `统计范围只限「${current.name}」：账号按站点归并（去掉 www），用户名相同才视为同一身份，不区分大小写。切换数据库会换成另一本账，不做跨库对比；导出的报表也只含该库的汇总与计数，不含密码。`,
+                `This view only covers “${current.name}”: accounts are merged by host (www removed), and identities match case-insensitively on username. Switching a database switches the ledger — no cross-database comparison, and exports contain that database's counts only, never passwords.`,
+                `統計範圍只限「${current.name}」：帳號按站點合併（去掉 www），使用者名稱相同才視為同一身分，不分大小寫。切換資料庫會換成另一本帳，不做跨庫對比；匯出的報表也只含該庫的彙總與計數，不含密碼。`
+              )
+            : tr(
+                `统计范围只限「${current.name}」：书签按域名归并（去掉 www），同一域名下有多个书签时逐个列出。切换数据库会换成另一本账，不做跨库对比；导出的报表也只含该库的汇总与计数。`,
+                `This view only covers “${current.name}”: bookmarks are grouped by domain (www removed), and every bookmark under a domain is listed. Switching a database switches the ledger — no cross-database comparison, and exports contain that database's counts only.`,
+                `統計範圍只限「${current.name}」：書籤依網域歸併（去掉 www），同一網域下有多個書籤時逐個列出。切換資料庫會換成另一本帳，不做跨庫對比；匯出的報表也只含該庫的彙總與計數。`
+              )
           : tr(
               '打开一个数据库后，这里按数据库分别统计；不跨库合并，也不做跨库对比。',
               'Open a database first: insights are counted per database, never merged or compared across databases.',

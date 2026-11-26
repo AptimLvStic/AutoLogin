@@ -26426,3 +26426,151 @@ html[data-color-mode='dark'] .settings-db__badge {
 .insights-empty__actions .button {
   flex: 0 0 auto;
 }
+
+/* 2026-11-26 统计页第二轮：库切换器卡片化、书签库分组、交互控件加强 */
+.account-insights .insights-header {
+  align-items: center;
+}
+.account-insights .insights-scope {
+  gap: 11px;
+  padding: 9px 16px 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+.account-insights .insights-scope:hover {
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
+}
+.account-insights .insights-scope__picker {
+  gap: 8px;
+  padding: 4px 9px 4px 5px;
+  border-radius: 10px;
+  transition: background 150ms ease, color 150ms ease;
+}
+.account-insights .insights-scope__picker:hover {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  color: var(--accent-strong);
+}
+.account-insights .insights-scope__picker svg {
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  padding: 4px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink-soft);
+  transition: background 150ms ease, color 150ms ease;
+}
+.account-insights .insights-scope__picker:hover svg {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--accent-strong);
+}
+.account-insights .insights-scope__menu {
+  width: 318px;
+  max-width: calc(100vw - 32px);
+  padding: 8px;
+  gap: 4px;
+}
+.account-insights .insights-scope__section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.account-insights .insights-scope__section + .insights-scope__section {
+  margin-top: 2px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.account-insights .insights-scope__group {
+  padding: 2px 8px 3px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--ink-faint);
+}
+.account-insights .insights-kpi {
+  gap: 3px;
+  padding: 13px 15px;
+  border-radius: 13px;
+  transition: border-color 150ms ease, background 150ms ease, box-shadow 150ms ease, transform 150ms ease;
+}
+.account-insights .insights-kpi svg {
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  padding: 5px;
+  margin-bottom: 4px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent-strong);
+  transition: background 150ms ease, color 150ms ease;
+}
+.account-insights .insights-kpi strong {
+  font-size: 23px;
+  letter-spacing: -0.02em;
+}
+.account-insights .insights-kpi span {
+  font-weight: 600;
+  color: var(--ink);
+}
+.account-insights .insights-kpi:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--accent) 38%, var(--line));
+  box-shadow: var(--shadow-sm);
+  transform: translateY(-1px);
+}
+.account-insights .insights-kpi.is-active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.account-insights .insights-kpi.is-active svg {
+  background: var(--accent);
+  color: #ffffff;
+}
+.account-insights .insights-search {
+  border-color: var(--line-strong);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+.account-insights .insights-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+.account-insights .insights-sort select {
+  padding: 6px 9px;
+  border-color: var(--line-strong);
+  border-radius: 9px;
+  transition: border-color 150ms ease;
+}
+.account-insights .insights-sort select:hover {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+}
+.account-insights .insights-tabs {
+  border-color: var(--line-strong);
+  background: var(--surface);
+}
+.account-insights .insights-actions > .button {
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
+  color: var(--accent-strong);
+}
+.account-insights .insights-actions > .button:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.account-insights .insights-bucket__count {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent-strong);
+}
+.account-insights .insights-bucket__filter {
+  padding: 3px 10px;
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  color: var(--accent-strong);
+  font-weight: 600;
+  transition: background 150ms ease, border-color 150ms ease;
+}
+.account-insights .insights-bucket__filter:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}

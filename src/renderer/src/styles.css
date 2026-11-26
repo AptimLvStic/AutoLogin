@@ -28122,3 +28122,24 @@ html[data-color-mode='dark'] .library-header .library-header__search {
     display: none;
   }
 }
+
+/* v1.0.12 · header search keeps a flat surface on focus (no tinted border, no halo) */
+.library-header .library-header__search:focus-within {
+  border-color: var(--line);
+  box-shadow: none;
+}
+
+.library-header .library-header__search input:focus,
+.library-header .library-header__search input:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+.library-header .library-header__search .search-field__toggle:focus-visible {
+  outline: none;
+  box-shadow: none;
+}
+
+html[data-color-mode='dark'] .library-header .library-header__search:focus-within {
+  border-color: rgba(255, 255, 255, 0.12);
+}

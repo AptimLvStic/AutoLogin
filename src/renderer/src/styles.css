@@ -25710,20 +25710,6 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
   max-width: 520px;
 }
 
-.library-database-locked-state__aside {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 18px;
-  color: var(--muted);
-  font-size: calc(12px * var(--font-scale, 1));
-}
-
-.library-database-locked-state__aside .button {
-  margin-top: 0;
-}
 /* 2026-11-26 全局统一 tooltip：title 属性接管层（components/TooltipLayer.tsx） */
 .app-tooltip {
   position: fixed;

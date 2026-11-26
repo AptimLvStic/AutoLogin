@@ -8169,27 +8169,6 @@ function DatabaseLockedState({
         </button>
       </form>
       {error ? <p className="form-error">{error}</p> : null}
-      <div className="library-database-locked-state__aside">
-        <span>
-          {tr('或改用另一个数据库：', 'Or switch to another database:', '或改用另一個資料庫：')}
-        </span>
-        <button
-          type="button"
-          className="button button--ghost button--small"
-          onClick={() => setOpenDatabaseRequest((value) => value + 1)}
-          disabled={openingDatabase}
-          aria-busy={openingDatabase}
-        >
-          {openingDatabase ? (
-            <LoaderCircle size={14} className="spin" />
-          ) : (
-            <FolderOpen size={14} />
-          )}
-          {openingDatabase
-            ? tr('正在打开…', 'Opening…', '正在開啟…')
-            : tr('打开数据库', 'Open database', '開啟資料庫')}
-        </button>
-      </div>
       <AccountTransferControls
         tabId=""
         renderControls={false}

@@ -28294,3 +28294,56 @@ html[data-color-mode='dark']
 .library-header__actions {
   margin-left: 0;
 }
+
+/* v1.0.12 · every toolbar control hovers with the same light grey wash */
+.account-tabs__tool:hover:not(:disabled),
+.account-tabs__add:hover:not(:disabled) {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+
+.account-tabs__tool.account-tabs__create {
+  border-color: transparent;
+  background: transparent;
+}
+
+.account-tabs__tool.account-tabs__create:hover:not(:disabled),
+.account-tabs__tool.account-tabs__create[aria-expanded='true'] {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+
+.library-header__search:not(.is-expanded):hover,
+.library-header__actions .account-status-filter__button:hover,
+.library-header__refresh:hover:not(:disabled) {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+
+.library-header__actions .account-status-filter__button:hover .account-status-filter__badge {
+  color: #ffffff;
+}
+
+html[data-color-mode='dark'] .library-header__search:not(.is-expanded):hover,
+html[data-color-mode='dark'] .library-header__actions .account-status-filter__button:hover,
+html[data-color-mode='dark'] .library-header__refresh:hover:not(:disabled),
+html[data-color-mode='dark'] .account-tabs__tool:hover:not(:disabled) {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--ink);
+}
+
+.library-header .library-header__search:not(.is-expanded):hover {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+
+html[data-color-mode='dark'] .library-header .library-header__search:not(.is-expanded):hover {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--ink);
+}

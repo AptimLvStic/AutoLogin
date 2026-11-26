@@ -28352,7 +28352,12 @@ html[data-color-mode='dark'] .library-content-scroll--locked .account-workspace 
 }
 
 .account-insights .insights-locked__field .input-shell {
-  background: var(--workspace-bg);
+  background: var(--surface-raised);
+}
+
+.account-insights .insights-locked__field .input-shell:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 html[data-color-mode='dark'] .account-insights .insights-locked {

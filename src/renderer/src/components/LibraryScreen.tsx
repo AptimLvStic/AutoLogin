@@ -2243,9 +2243,26 @@ export function LibraryScreen({
     }
   }
 
+  /** 与主进程 nextLocalDatabaseName 一致：给新建对话框预填一个不重名的默认名称。 */
+  function suggestDatabaseName(): string {
+    let highest = 0
+    for (const tab of tabs) {
+      const name = tab.name.trim()
+      if (name === '本地数据库') {
+        highest = Math.max(highest, 1)
+        continue
+      }
+      const match = /^本地数据库\s*(\d+)$/.exec(name)
+      if (!match) continue
+      highest = Math.max(highest, Number(match[1]) || 0)
+    }
+    return highest === 0 ? '本地数据库' : `本地数据库${highest + 1}`
+  }
+
   async function createTab(
     source: 'local' | 'bookmarks' = 'local',
-    password?: string
+    password?: string,
+    name?: string
   ): Promise<AccountTab | null> {
     if (tabBusy) return null
     // 新数据库要先有自己的密码：先弹密码对话框，再带着密码创建。
@@ -2261,7 +2278,7 @@ export function LibraryScreen({
               name: tr('新书签标签', 'New bookmark tab', '新書籤標籤'),
               source
             }
-          : { source, password }
+          : { source, password, ...(name ? { name } : {}) }
       )
       setTabs((current) => [...current, tab])
       if (source === 'local') {
@@ -7346,11 +7363,15 @@ export function LibraryScreen({
       {createDatabaseOpen && (
         <DatabasePasswordDialog
           mode="create"
+          suggestedName={suggestDatabaseName()}
+          takenNames={tabs
+            .filter((tab) => tab.source !== 'bookmarks')
+            .map((tab) => tab.name)}
           onClose={() => {
             if (!tabBusy) setCreateDatabaseOpen(false)
           }}
-          onSubmit={async ({ nextPassword }) => {
-            const tab = await createTab('local', nextPassword)
+          onSubmit={async ({ nextPassword, name }) => {
+            const tab = await createTab('local', nextPassword, name)
             // 创建成功才关对话框；失败时 createTab 已经用 toast 说明原因，
             // 保留对话框让用户直接改密码重试。
             if (tab) setCreateDatabaseOpen(false)

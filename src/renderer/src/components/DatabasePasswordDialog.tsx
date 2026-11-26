@@ -1,5 +1,6 @@
-import { useState } from 'react'
-import { Eye, EyeOff, KeyRound, LoaderCircle } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Eye, EyeOff, KeyRound, LoaderCircle, PencilLine } from 'lucide-react'
+import { isDatabaseNameFileSafe } from '@shared/database-files'
 import { useI18n } from '../i18n'
 import { Modal } from './Modal'
 import { PasswordStrength } from './PasswordStrength'
@@ -15,36 +16,72 @@ export type DatabasePasswordMode = 'create' | 'unlock' | 'change'
 export function DatabasePasswordDialog({
   mode,
   databaseName,
+  suggestedName,
+  takenNames,
   onClose,
   onSubmit
 }: {
   mode: DatabasePasswordMode
   databaseName?: string
+  /** create：预先填好的数据库名称，可直接改。 */
+  suggestedName?: string
+  /** create：已在用的数据库名称，用来就地提示重名。 */
+  takenNames?: string[]
   onClose: () => void
   onSubmit: (payload: {
     currentPassword?: string
     nextPassword: string
+    /** create：用户最终确认的数据库名称。 */
+    name?: string
   }) => Promise<void>
 }): React.JSX.Element {
   const { tr } = useI18n()
+  const [name, setName] = useState(mode === 'create' ? (suggestedName ?? '') : '')
   const [currentPassword, setCurrentPassword] = useState('')
   const [nextPassword, setNextPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const nameRef = useRef<HTMLInputElement>(null)
+
+  // 新建数据库时把默认名称整段选中：想改名直接输入，不想改就保留建议值。
+  useEffect(() => {
+    if (mode !== 'create') return
+    const input = nameRef.current
+    if (!input) return
+    input.focus()
+    input.select()
+  }, [mode])
 
   const needsCurrent = mode === 'change'
   const needsConfirm = mode !== 'unlock'
+  const trimmedName = name.trim()
+  const nameIssue =
+    mode !== 'create' || trimmedName.length === 0
+      ? ''
+      : !isDatabaseNameFileSafe(trimmedName)
+        ? tr(
+            '数据库名称不能包含 < > : " / \\ | ? * 等字符',
+            'A database name cannot contain < > : " / \\ | ? *',
+            '資料庫名稱不能包含 < > : " / \\ | ? * 等字元'
+          )
+        : (takenNames ?? []).some(
+              (item) => item.trim().toLocaleLowerCase() === trimmedName.toLocaleLowerCase()
+            )
+          ? tr('这个名称已经用在另一个数据库上', 'Another database already uses this name', '這個名稱已經用在另一個資料庫上')
+          : ''
+  const nameValid = mode !== 'create' || (trimmedName.length > 0 && !nameIssue)
   const canSubmit =
     !busy &&
+    nameValid &&
     (!needsCurrent || currentPassword.length > 0) &&
     nextPassword.length >= 10 &&
     (!needsConfirm || nextPassword === confirmPassword)
 
   const title =
     mode === 'create'
-      ? tr('为数据库设置密码', 'Set a database password', '為資料庫設定密碼')
+      ? tr('新建数据库', 'New database', '新增資料庫')
       : mode === 'unlock'
         ? tr('解锁数据库', 'Unlock database', '解鎖資料庫')
         : tr('修改数据库密码', 'Change database password', '修改資料庫密碼')
@@ -76,7 +113,8 @@ export function DatabasePasswordDialog({
     try {
       await onSubmit({
         currentPassword: needsCurrent ? currentPassword : undefined,
-        nextPassword
+        nextPassword,
+        ...(mode === 'create' ? { name: trimmedName } : {})
       })
     } catch (reason) {
       setError(
@@ -92,7 +130,7 @@ export function DatabasePasswordDialog({
   return (
     <Modal
       title={title}
-      eyebrow="DATABASE PASSWORD"
+      eyebrow={mode === 'create' ? 'NEW DATABASE' : 'DATABASE PASSWORD'}
       width="480px"
       className="database-password-dialog"
       onClose={onClose}
@@ -102,6 +140,29 @@ export function DatabasePasswordDialog({
           {databaseName ? <strong>{databaseName} · </strong> : null}
           {description}
         </p>
+        {mode === 'create' && (
+          <label className={`field${nameIssue ? ' is-invalid' : ''}`}>
+            <span className="field__label">
+              {tr('数据库名称', 'Database name', '資料庫名稱')}
+            </span>
+            <span className="input-shell">
+              <PencilLine size={17} />
+              <input
+                ref={nameRef}
+                type="text"
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                data-autofocus
+                placeholder={tr('例如：工作库', 'For example: Work vault', '例如：工作庫')}
+                maxLength={40}
+                autoComplete="off"
+                spellCheck={false}
+                aria-invalid={Boolean(nameIssue)}
+              />
+            </span>
+            {nameIssue && <span className="field__error">{nameIssue}</span>}
+          </label>
+        )}
         {needsCurrent && (
           <label className="field">
             <span className="field__label">
@@ -150,7 +211,7 @@ export function DatabasePasswordDialog({
                   : tr('至少 10 个字符', 'At least 10 characters', '至少 10 個字元')
               }
               autoComplete={mode === 'unlock' ? 'current-password' : 'new-password'}
-              data-autofocus
+              data-autofocus={mode === 'create' ? undefined : true}
             />
             <button
               type="button"

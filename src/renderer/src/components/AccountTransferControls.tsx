@@ -497,18 +497,6 @@ export function AccountTransferControls({
                   role="menuitem"
                   onClick={() => {
                     setMenuOpen(false)
-                    onCreateDatabase?.()
-                  }}
-                  disabled={!onCreateDatabase || creatingTab}
-                >
-                  <Plus size={15} />
-                  <span>{tr('新建数据库', 'New database', '新增資料庫')}</span>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false)
                     onOpenLibrary?.()
                   }}
                   disabled={!onOpenLibrary}

@@ -28179,3 +28179,109 @@ html[data-color-mode='dark'] .library-header .library-header__search:focus-withi
     min-width: 32px;
   }
 }
+
+/* v1.0.12 · one row of identical 32×32 header controls: search · filter · refresh · add */
+.library-header__actions {
+  gap: 8px;
+}
+
+.library-header .library-header__search:not(.is-expanded) {
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  flex-basis: 32px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--muted);
+}
+
+.library-header .library-header__search:not(.is-expanded) .search-field__toggle {
+  width: 30px;
+  height: 30px;
+  flex-basis: 30px;
+  border-radius: 7px;
+  color: inherit;
+}
+
+.library-header .library-header__search:not(.is-expanded):hover {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--line));
+  background: var(--accent-pale);
+  color: var(--accent-strong);
+}
+
+html[data-color-mode='dark'] .library-header .library-header__search:not(.is-expanded) {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: var(--card);
+}
+
+.library-header__actions .account-status-filter__button {
+  position: relative;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  justify-content: center;
+  gap: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--muted);
+}
+
+.library-header__actions .account-status-filter__button > span:not(.account-status-filter__badge) {
+  display: none;
+}
+
+.library-header__actions .account-status-filter__button .account-status-filter__badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 3px;
+  border: 1px solid var(--card);
+  border-radius: 8px;
+  font-size: 9px;
+  line-height: 13px;
+  text-align: center;
+}
+
+.library-header__actions .account-status-filter__button:hover {
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--line));
+  background: var(--accent-pale);
+  color: var(--accent-strong);
+}
+
+.library-header__actions .account-status-filter__button.is-active,
+.library-header__actions .account-status-filter__button.is-attention {
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--line));
+  background: var(--accent-pale);
+  color: var(--accent-strong);
+}
+
+.library-header__add {
+  border-radius: 8px;
+}
+
+html[data-color-mode='dark']
+  .library-header__actions
+  .account-status-filter__button {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: var(--card);
+}
+
+.library-header__actions .account-status-filter__button .account-status-filter__badge {
+  border: 2px solid var(--card);
+  background: var(--accent);
+  color: #ffffff;
+  font-weight: 600;
+  line-height: 11px;
+}
+
+.library-header__actions .account-status-filter__button.is-active .account-status-filter__badge,
+.library-header__actions .account-status-filter__button.is-attention .account-status-filter__badge {
+  background: var(--accent-strong);
+  color: #ffffff;
+}

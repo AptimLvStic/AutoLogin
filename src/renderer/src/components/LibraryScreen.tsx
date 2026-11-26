@@ -6106,23 +6106,6 @@ export function LibraryScreen({
                   )}
                 </div>
                 <div className="library-header__actions">
-                  <button
-                    type="button"
-                    className="library-header__add"
-                    onClick={() => setDrawer({ mode: 'create' })}
-                    aria-label={
-                      view === 'bookmarks'
-                        ? tr('添加书签', 'Add bookmark', '新增書籤')
-                        : tr('添加账号', 'Add account', '新增帳號')
-                    }
-                    title={
-                      view === 'bookmarks'
-                        ? tr('添加书签', 'Add bookmark', '新增書籤')
-                        : tr('添加账号', 'Add account', '新增帳號')
-                    }
-                  >
-                    <Plus size={16} />
-                  </button>
                   {view === 'accounts' && statusFilterVisible && (
                     <div className="account-status-filter">
                       <button
@@ -6145,6 +6128,11 @@ export function LibraryScreen({
                           '按补全状态、录制状态和两步验证筛选',
                           'Filter by completion, recording and two-factor status',
                           '依補全狀態、錄製狀態與兩步驗證篩選'
+                        )}
+                        title={tr(
+                          '筛选',
+                          'Filter',
+                          '篩選'
                         )}
                       >
                         <SlidersHorizontal size={14} />
@@ -6244,6 +6232,23 @@ export function LibraryScreen({
                     ) : (
                       <RefreshCw size={15} />
                     )}
+                  </button>
+                  <button
+                    type="button"
+                    className="library-header__add"
+                    onClick={() => setDrawer({ mode: 'create' })}
+                    aria-label={
+                      view === 'bookmarks'
+                        ? tr('添加书签', 'Add bookmark', '新增書籤')
+                        : tr('添加账号', 'Add account', '新增帳號')
+                    }
+                    title={
+                      view === 'bookmarks'
+                        ? tr('添加书签', 'Add bookmark', '新增書籤')
+                        : tr('添加账号', 'Add account', '新增帳號')
+                    }
+                  >
+                    <Plus size={16} />
                   </button>
                 </div>
               </header>

@@ -1620,6 +1620,13 @@ export function LibraryScreen({
       ) {
         return
       }
+      // 点齿轮本身不在这里关：交给 click 里的开关逻辑，否则会出现「点了还是打开」。
+      if (
+        event.target instanceof Element &&
+        event.target.closest('.table-column-settings')
+      ) {
+        return
+      }
       setColumnMenuOpen(false)
     }
     const closeOnEscape = (event: KeyboardEvent): void => {
@@ -1776,6 +1783,18 @@ export function LibraryScreen({
     setGroupDefinitionState({ tabId: activeTabId, groups: nextGroups })
     setDeletedAccounts(nextDeleted)
   }
+
+  const refreshAllRef = useRef(refreshAll)
+  refreshAllRef.current = refreshAll
+
+  // 统一账号改动会同步到引用它的账号，设置页保存后广播这里重新拉取，避免编辑抽屉拿到旧用户名覆盖新值。
+  useEffect(() => {
+    function handleLibraryChanged(): void {
+      void refreshAllRef.current()
+    }
+    window.addEventListener('autologin:library-changed', handleLibraryChanged)
+    return () => window.removeEventListener('autologin:library-changed', handleLibraryChanged)
+  }, [])
 
   function handleDataImported(result: DataImportResult): void {
     if (
@@ -1980,6 +1999,11 @@ export function LibraryScreen({
   function openColumnMenuFromButton(event: React.MouseEvent<HTMLElement>): void {
     event.preventDefault()
     event.stopPropagation()
+    // 同一个齿轮再点一次要收起，形成开关式交互。
+    if (columnMenuOpen) {
+      setColumnMenuOpen(false)
+      return
+    }
     const rect = event.currentTarget.getBoundingClientRect()
     const menuWidth = 214
     const menuHeight = 386
@@ -5408,6 +5432,7 @@ export function LibraryScreen({
               : ''
           }${view === 'trash' ? ' library-content-scroll--trash' : ''
           }${view === 'browser' ? ' library-content-scroll--browser' : ''
+          }${view === 'insights' ? ' library-content-scroll--insights' : ''
           }`}
         >
           {isAccountCollectionView && (

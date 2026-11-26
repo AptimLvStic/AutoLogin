@@ -33,6 +33,11 @@ const CALL_LABELS: Record<string, string> = {
   'accounts:create': '创建账号',
   'accounts:update': '保存账号修改',
   'accounts:update-recipe': '保存录制步骤',
+  'identities:create': '创建统一账号',
+  'identities:update': '保存统一账号',
+  'identities:remove': '删除统一账号',
+  'identities:import': '导入统一账号',
+  'identities:apply': '改为引用统一账号',
   'login:start': '打开登录站点',
   'login:start-batch': '批量登录',
   'login:finish-recording': '保存录制流程',
@@ -272,6 +277,16 @@ const api: AutologinApi = {
     deleteRecipe: (accountId, recipeId) =>
       call('accounts:delete-recipe', accountId, recipeId),
     updateRecipe: (input) => call('accounts:update-recipe', input)
+  },
+  identities: {
+    list: (tabId) => call('identities:list', tabId),
+    candidates: (tabId) => call('identities:candidates', tabId),
+    reveal: (identityId) => call('identities:reveal', identityId),
+    create: (input) => call('identities:create', input),
+    update: (identityId, patch) => call('identities:update', identityId, patch),
+    remove: (identityId, mode) => call('identities:remove', identityId, { mode }),
+    importFrom: (input) => call('identities:import', input),
+    applyToAccounts: (input) => call('identities:apply', input)
   },
   login: {
     start: (input: LoginStartInput) => call('login:start', input),

@@ -207,6 +207,7 @@ describe('VaultManager', () => {
       ],
       groupDefinitions: [],
       deletedAccounts: [],
+      identities: [],
       favoriteGroups: [],
       settings: manager.getSettings()
     }

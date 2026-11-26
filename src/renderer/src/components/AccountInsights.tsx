@@ -50,7 +50,6 @@ interface AccountInsightsProps {
 }
 
 interface LibraryMemory {
-  dataset: Dataset
   keywords: Record<Dataset, string>
   filters: Record<Dataset, FilterId[]>
   sort: SortId
@@ -84,7 +83,6 @@ interface Kpi {
   hint: string
 }
 
-const DATASETS: Dataset[] = ['accounts', 'bookmarks']
 const SORTS: SortId[] = ['risk', 'recent', 'name']
 const GENERIC_USERNAMES = new Set([
   'admin',
@@ -98,7 +96,6 @@ const GENERIC_USERNAMES = new Set([
   '默认'
 ])
 const DEFAULT_MEMORY: LibraryMemory = {
-  dataset: 'accounts',
   keywords: { accounts: '', bookmarks: '' },
   filters: { accounts: [], bookmarks: [] },
   sort: 'risk',
@@ -231,8 +228,8 @@ export function AccountInsights({
   const locked = current?.locked ?? false
   const stored = libraryId ? memories[libraryId] : undefined
   const memory = stored ?? DEFAULT_MEMORY
-  // 第一次打开书签库时直接落在书签数据集，之后再尊重用户自己的选择。
-  const dataset: Dataset = stored?.dataset ?? (current?.source === 'bookmarks' ? 'bookmarks' : 'accounts')
+  // 数据集由库的来源决定：书签库只看书签，普通库只看账号。
+  const dataset: Dataset = current?.source === 'bookmarks' ? 'bookmarks' : 'accounts'
   const keyword = memory.keywords[dataset]
   const activeFilters = memory.filters[dataset]
   const sort = memory.sort
@@ -870,13 +867,8 @@ export function AccountInsights({
   function renderEmpty(): React.JSX.Element {
     const hasFilter = activeFilters.length > 0
     const hasKeyword = Boolean(keyword.trim())
-    const otherDataset: Dataset | null =
-      dataset === 'accounts' && libraryBookmarks.length > 0 && libraryAccounts.length === 0
-        ? 'bookmarks'
-        : dataset === 'bookmarks' && libraryAccounts.length > 0 && libraryBookmarks.length === 0
-          ? 'accounts'
-          : null
-    const showActions = hasFilter || hasKeyword || Boolean(otherDataset) || libraries.length > 1
+    // 数据集现在由当前库的来源决定，空态不再提供「切换到另一种数据」的入口，只能换库。
+    const showActions = hasFilter || hasKeyword || libraries.length > 1
     return (
       <div className="insights-empty">
         <p className="empty-hint">{emptyHint}</p>
@@ -890,17 +882,6 @@ export function AccountInsights({
             {hasKeyword && (
               <button type="button" className="button button--ghost button--small" onClick={() => setKeyword('')}>
                 {tr('清空搜索', 'Clear search', '清空搜尋')}
-              </button>
-            )}
-            {otherDataset && (
-              <button
-                type="button"
-                className="button button--ghost button--small"
-                onClick={() => patchMemory({ dataset: otherDataset })}
-              >
-                {otherDataset === 'bookmarks'
-                  ? tr('看看书签', 'See bookmarks', '看看書籤')
-                  : tr('看看账号', 'See accounts', '看看帳號')}
               </button>
             )}
             {libraries.length > 1 && (
@@ -1029,20 +1010,6 @@ export function AccountInsights({
           )}
         </div>
         <div className="insights-actions">
-          <div className="segmented-control insights-tabs" role="tablist" aria-label={tr('数据集', 'Dataset', '資料集')}>
-            {DATASETS.map((id) => (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={dataset === id}
-                className={dataset === id ? 'is-active' : ''}
-                onClick={() => patchMemory({ dataset: id })}
-              >
-                {id === 'accounts' ? tr('账号', 'Accounts', '帳號') : tr('书签', 'Bookmarks', '書籤')}
-              </button>
-            ))}
-          </div>
           <button
             type="button"
             className="button button--ghost button--small"

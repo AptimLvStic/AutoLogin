@@ -49,6 +49,7 @@ function vault(): VaultData {
     accounts: [],
     groupDefinitions: [],
     deletedAccounts: [],
+    identities: [],
     favoriteGroups: [],
     settings: structuredClone(DEFAULT_APP_SETTINGS)
   }

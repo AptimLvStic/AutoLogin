@@ -374,6 +374,8 @@ export interface Account {
   recipes?: AccountRecipe[]
   activeRecipeId?: string
   note?: string
+  /** 引用的统一账号（身份）；有值时用户名与密码由身份同步而来。 */
+  identityId?: string
   hasOtp?: boolean
   otpIssuer?: string
   otpConfig?: OtpConfig
@@ -417,6 +419,71 @@ export interface StoredAccount extends Account {
 export interface AccountWithSite extends Account {
   site: Site
   sharesPassword?: boolean
+}
+
+export type IdentityPlatform =
+  | 'google'
+  | 'github'
+  | 'apple'
+  | 'microsoft'
+  | 'feishu'
+  | 'custom'
+
+export interface ReusableIdentity {
+  id: string
+  tabId: string
+  platform: IdentityPlatform
+  platformName: string
+  username: string
+  password: string
+  enabled: boolean
+  createdAt: string
+  updatedAt: string
+  lastUsedAt?: string
+}
+
+export interface ReusableIdentityView extends Omit<ReusableIdentity, 'password'> {
+  referenceCount: number
+}
+
+export interface IdentityCreateInput {
+  tabId?: string
+  platform: IdentityPlatform
+  platformName?: string
+  username: string
+  password: string
+  enabled?: boolean
+}
+
+export interface IdentityUpdateInput {
+  platform?: IdentityPlatform
+  platformName?: string
+  username?: string
+  password?: string
+  enabled?: boolean
+}
+
+export interface IdentityImportCandidate {
+  username: string
+  password: string
+  platformName: string
+  siteName: string
+  accountIds: string[]
+  accountCount: number
+}
+
+export interface IdentityImportInput extends IdentityCreateInput {
+  accountIds?: string[]
+}
+
+export interface IdentityDeleteResult {
+  mode: 'keep' | 'remove'
+  affectedAccounts: number
+}
+
+export interface IdentityReferenceInput {
+  identityId: string
+  accountIds: string[]
 }
 
 export interface GroupDefinition {
@@ -466,6 +533,7 @@ export interface VaultData {
   accounts: StoredAccount[]
   groupDefinitions: GroupDefinition[]
   deletedAccounts: DeletedAccountRecord[]
+  identities: ReusableIdentity[]
   favoriteGroups: string[]
   settings: AppSettings
 }
@@ -1025,6 +1093,16 @@ export interface AutologinApi {
     setActiveRecipe: (accountId: string, recipeId?: string) => Promise<AccountWithSite>
     deleteRecipe: (accountId: string, recipeId: string) => Promise<AccountWithSite>
     updateRecipe: (input: AccountRecipeUpdateInput) => Promise<AccountWithSite>
+  }
+  identities: {
+    list: (tabId?: string) => Promise<ReusableIdentityView[]>
+    candidates: (tabId?: string) => Promise<IdentityImportCandidate[]>
+    reveal: (identityId: string) => Promise<PasswordReveal>
+    create: (input: IdentityCreateInput) => Promise<ReusableIdentityView>
+    update: (identityId: string, patch: IdentityUpdateInput) => Promise<ReusableIdentityView>
+    remove: (identityId: string, mode: 'keep' | 'remove') => Promise<IdentityDeleteResult>
+    importFrom: (input: IdentityImportInput) => Promise<ReusableIdentityView>
+    applyToAccounts: (input: IdentityReferenceInput) => Promise<AccountWithSite[]>
   }
   login: {
     start: (input: LoginStartInput) => Promise<LoginViewState>

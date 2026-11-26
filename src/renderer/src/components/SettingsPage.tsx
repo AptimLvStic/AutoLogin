@@ -22,7 +22,8 @@ import {
   Sun,
   Trash2,
   TriangleAlert,
-  Type
+  Type,
+  UserRound
 } from 'lucide-react'
 import {
   AUTO_LOCK_OPTIONS,
@@ -62,12 +63,14 @@ import { ConfirmDialog, Modal } from './Modal'
 import { InfoTip } from './InfoTip'
 import { PasswordStrength } from './PasswordStrength'
 import { DatabasePasswordDialog } from './DatabasePasswordDialog'
+import { IdentityManager } from './IdentityManager'
 import { UpdateProgress } from './UpdateDialog'
 import { LoadingSpinner } from './LoadingSpinner'
 
 export type SettingsModule =
   | 'general'
   | 'network'
+  | 'accounts'
   | 'security'
   | 'data'
   | 'about'
@@ -1201,6 +1204,7 @@ export function SettingsPage({
   const settingsModules: Array<[SettingsModule, string]> = [
     ['general', tr('通用配置', 'General', '一般設定')],
     ['network', tr('网络代理', 'Network proxy', '網路代理')],
+    ['accounts', tr('账号管理', 'Accounts', '帳號管理')],
     ['security', tr('安全与隐私', 'Security & privacy', '安全性與隱私')],
     ['data', tr('数据与备份', 'Data & backups', '資料與備份')],
     ['about', tr('关于与更新', 'About & updates', '關於與更新')]
@@ -2074,6 +2078,22 @@ export function SettingsPage({
                 <Trash2 size={15} />
                 {tr('清除全部数据', 'Clear all data', '清除全部資料')}
               </button>
+            </div>
+          </SettingsPanel>
+        )}
+
+        {module === 'accounts' && (
+          <SettingsPanel
+            icon={<UserRound size={18} />}
+            title={tr('账号管理', 'Accounts', '帳號管理')}
+            description={tr(
+              '统一账号跨站点复用一份凭据；引用它的账号不再复制密码。',
+              'Unified accounts share one credential across sites; referencing accounts no longer copy the password.',
+              '統一帳號跨站點重用一份憑證；引用它的帳號不再複製密碼。'
+            )}
+          >
+            <div className="settings-card">
+              <IdentityManager tabId={activeTabId} notify={notify} />
             </div>
           </SettingsPanel>
         )}

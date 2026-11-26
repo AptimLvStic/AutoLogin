@@ -112,6 +112,7 @@ type TabSlice = {
   accounts: VaultData['accounts']
   groupDefinitions: VaultData['groupDefinitions']
   deletedAccounts: VaultData['deletedAccounts']
+  identities: VaultData['identities']
 }
 
 function sliceForTab(data: VaultData, tabId: string): TabSlice {
@@ -119,7 +120,8 @@ function sliceForTab(data: VaultData, tabId: string): TabSlice {
     sites: data.sites.filter((item) => item.tabId === tabId),
     accounts: data.accounts.filter((item) => item.tabId === tabId),
     groupDefinitions: data.groupDefinitions.filter((item) => item.tabId === tabId),
-    deletedAccounts: data.deletedAccounts.filter((item) => item.tabId === tabId)
+    deletedAccounts: data.deletedAccounts.filter((item) => item.tabId === tabId),
+    identities: data.identities.filter((item) => item.tabId === tabId)
   }
 }
 
@@ -132,6 +134,7 @@ function parseTabSlice(raw: unknown, tab: AccountTab): TabSlice {
     accounts: Array.isArray(source.accounts) ? source.accounts : [],
     groupDefinitions: Array.isArray(source.groupDefinitions) ? source.groupDefinitions : [],
     deletedAccounts: Array.isArray(source.deletedAccounts) ? source.deletedAccounts : [],
+    identities: Array.isArray(source.identities) ? source.identities : [],
     favoriteGroups: [],
     settings: DEFAULT_APP_SETTINGS
   }
@@ -143,7 +146,8 @@ function parseTabSlice(raw: unknown, tab: AccountTab): TabSlice {
     sites: parsed.data.sites,
     accounts: parsed.data.accounts,
     groupDefinitions: parsed.data.groupDefinitions,
-    deletedAccounts: parsed.data.deletedAccounts
+    deletedAccounts: parsed.data.deletedAccounts,
+    identities: parsed.data.identities
   }
 }
 
@@ -226,7 +230,8 @@ export class VaultManager {
             : [],
           deletedAccounts: Array.isArray(raw.plain?.deletedAccounts)
             ? raw.plain.deletedAccounts
-            : []
+            : [],
+          identities: Array.isArray(raw.plain?.identities) ? raw.plain.identities : []
         }
       }
       this.assembleData()
@@ -261,7 +266,13 @@ export class VaultManager {
       favoriteGroups: [],
       tabBlobs: {},
       recoveredTabs: {},
-      plain: { sites: [], accounts: [], groupDefinitions: [], deletedAccounts: [] }
+      plain: {
+        sites: [],
+        accounts: [],
+        groupDefinitions: [],
+        deletedAccounts: [],
+        identities: []
+      }
     }
     this.tabKeys.clear()
     this.assembleData()
@@ -572,6 +583,7 @@ export class VaultManager {
       accounts: [...shell.plain.accounts],
       groupDefinitions: [...shell.plain.groupDefinitions],
       deletedAccounts: [...shell.plain.deletedAccounts],
+      identities: [...shell.plain.identities],
       favoriteGroups: shell.favoriteGroups,
       settings: shell.settings
     }
@@ -588,7 +600,8 @@ export class VaultManager {
       sites: pick(data.sites),
       accounts: pick(data.accounts),
       groupDefinitions: pick(data.groupDefinitions),
-      deletedAccounts: pick(data.deletedAccounts)
+      deletedAccounts: pick(data.deletedAccounts),
+      identities: pick(data.identities)
     }
   }
 
@@ -599,6 +612,7 @@ export class VaultManager {
     data.accounts = data.accounts.filter((item) => item.tabId !== tabId)
     data.groupDefinitions = data.groupDefinitions.filter((item) => item.tabId !== tabId)
     data.deletedAccounts = data.deletedAccounts.filter((item) => item.tabId !== tabId)
+    data.identities = data.identities.filter((item) => item.tabId !== tabId)
   }
 
   private mergeSlice(tabId: string, slice: TabSlice): void {
@@ -610,6 +624,7 @@ export class VaultManager {
       ...slice.groupDefinitions.map((item) => ({ ...item, tabId }))
     )
     data.deletedAccounts.push(...slice.deletedAccounts.map((item) => ({ ...item, tabId })))
+    data.identities.push(...slice.identities.map((item) => ({ ...item, tabId })))
   }
 
   private persistShell(): void {

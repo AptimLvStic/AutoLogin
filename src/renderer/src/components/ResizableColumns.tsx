@@ -261,6 +261,13 @@ export function useResizableColumns<Key extends string>({
       if (event.target instanceof Node && menuRef.current?.contains(event.target)) {
         return
       }
+      // 点齿轮本身不在这里关：交给 click 里的开关逻辑，否则会出现「点了还是打开」。
+      if (
+        event.target instanceof Element &&
+        event.target.closest('.table-column-settings')
+      ) {
+        return
+      }
       setMenuOpen(false)
     }
     const closeOnEscape = (event: KeyboardEvent): void => {
@@ -304,6 +311,11 @@ export function useResizableColumns<Key extends string>({
   function openMenuFromButton(event: React.MouseEvent<HTMLElement>): void {
     event.preventDefault()
     event.stopPropagation()
+    // 同一个齿轮再点一次要收起，形成开关式交互。
+    if (menuOpen) {
+      setMenuOpen(false)
+      return
+    }
     const rect = event.currentTarget.getBoundingClientRect()
     openMenuAt(rect.right - 224, rect.bottom + 6)
   }

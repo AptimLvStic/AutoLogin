@@ -2,6 +2,7 @@ import type {
   AccountTab,
   DeletedAccountRecord,
   GroupDefinition,
+  ReusableIdentity,
   Site,
   StoredAccount,
   VaultData
@@ -12,6 +13,7 @@ interface TabCollections {
   accounts: StoredAccount[]
   groupDefinitions: GroupDefinition[]
   deletedAccounts: DeletedAccountRecord[]
+  identities: ReusableIdentity[]
 }
 
 export type VaultDataByTab = ReadonlyMap<string, Readonly<TabCollections>>
@@ -25,7 +27,8 @@ export function indexVaultDataByTab(data: VaultData): VaultDataByTab {
       sites: [],
       accounts: [],
       groupDefinitions: [],
-      deletedAccounts: []
+      deletedAccounts: [],
+      identities: []
     }
     result.set(tabId, next)
     return next
@@ -40,6 +43,9 @@ export function indexVaultDataByTab(data: VaultData): VaultDataByTab {
   }
   for (const record of data.deletedAccounts) {
     collectionFor(record.tabId).deletedAccounts.push(record)
+  }
+  for (const identity of data.identities ?? []) {
+    collectionFor(identity.tabId).identities.push(identity)
   }
   return result
 }
@@ -57,6 +63,7 @@ export function buildTabSnapshot(
     accounts: collections?.accounts ?? [],
     groupDefinitions: collections?.groupDefinitions ?? [],
     deletedAccounts: collections?.deletedAccounts ?? [],
+    identities: collections?.identities ?? [],
     favoriteGroups: [],
     settings: {
       ...data.settings,

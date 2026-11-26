@@ -177,6 +177,29 @@ export const siteSchema = z.object({
   updatedAt: z.string()
 })
 
+export const identityPlatformSchema = z.enum([
+  'google',
+  'github',
+  'apple',
+  'microsoft',
+  'feishu',
+  'custom'
+])
+
+/** 统一账号（身份）：只存平台 + 用户名 + 密码，站点账号通过 identityId 引用它。 */
+export const reusableIdentitySchema = z.object({
+  id: idSchema,
+  tabId: tabIdSchema,
+  platform: identityPlatformSchema,
+  platformName: z.string().trim().min(1).max(40),
+  username: z.string().trim().min(1).max(320),
+  password: z.string().max(2048),
+  enabled: z.boolean().default(true),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  lastUsedAt: z.string().optional()
+})
+
 export const accountRecipeSchema = z.object({
   id: idSchema,
   name: z.string().trim().min(1).max(60),
@@ -209,6 +232,7 @@ export const storedAccountSchema = z.object({
   id: idSchema,
   tabId: tabIdSchema,
   siteId: idSchema,
+  identityId: idSchema.optional(),
   label: z.string().min(1).max(80),
   username: z.string().max(320),
   needsUsername: z.boolean().optional(),
@@ -399,6 +423,7 @@ export const vaultDataSchema = z.object({
     )
     .max(500)
     .default([]),
+  identities: z.array(reusableIdentitySchema).max(2000).default([]),
   favoriteGroups: z.array(groupPathSchema).default([]),
   settings: appSettingsSchema
 })
@@ -440,6 +465,7 @@ export const groupMoveInputSchema = z
 
 export const accountCreateInputSchema = z.object({
   siteId: idSchema,
+  identityId: idSchema.optional(),
   label: z.string().trim().min(1, '请输入账号名称').max(80),
   // Credentials are optional so entries can be created now and completed later.
   username: z.string().trim().max(320),
@@ -457,6 +483,8 @@ export const accountCreateInputSchema = z.object({
 
 export const accountUpdateInputSchema = z.object({
   label: z.string().trim().min(1).max(80).optional(),
+  // null 表示解除引用（把当前用户名密码留在账号自己身上）
+  identityId: idSchema.nullable().optional(),
   username: z.string().trim().max(320).optional(),
   password: z.string().max(2048).optional(),
   favorite: z.boolean().optional(),
@@ -470,6 +498,45 @@ export const accountUpdateInputSchema = z.object({
   otpIssuer: z.string().max(120).optional(),
   otpConfig: otpConfigSchema.optional()
 })
+
+export const identityCreateInputSchema = z.object({
+  tabId: tabIdSchema.optional(),
+  platform: identityPlatformSchema,
+  platformName: z.string().trim().min(1).max(40).optional(),
+  username: z.string().trim().min(1, '请输入统一账号的用户名').max(320),
+  password: z.string().max(2048),
+  enabled: z.boolean().optional()
+})
+
+export const identityUpdateInputSchema = z
+  .object({
+    platform: identityPlatformSchema.optional(),
+    platformName: z.string().trim().min(1).max(40).optional(),
+    username: z.string().trim().min(1, '请输入统一账号的用户名').max(320).optional(),
+    password: z.string().max(2048).optional(),
+    enabled: z.boolean().optional()
+  })
+  .strict()
+  .refine((value) => Object.keys(value).length > 0, { message: '至少需要更新一项' })
+
+export const identityRemoveInputSchema = z
+  .object({ mode: z.enum(['keep', 'remove']) })
+  .strict()
+
+export const identityImportInputSchema = identityCreateInputSchema.extend({
+  accountIds: z.array(idSchema).max(500).optional()
+})
+
+export const identityReferenceInputSchema = z
+  .object({
+    identityId: idSchema,
+    accountIds: z
+      .array(idSchema)
+      .min(1)
+      .max(500)
+      .refine((ids) => new Set(ids).size === ids.length, '账号标识不能重复')
+  })
+  .strict()
 
 export const accountRecipeUpdateInputSchema = z
   .object({

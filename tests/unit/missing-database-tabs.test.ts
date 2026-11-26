@@ -70,6 +70,7 @@ describe('missing database tab cleanup', () => {
       accounts: [],
       groupDefinitions: [],
       deletedAccounts: [],
+      identities: [],
       favoriteGroups: [],
       settings: DEFAULT_APP_SETTINGS
     }
@@ -119,6 +120,7 @@ describe('missing database tab cleanup', () => {
       accounts: [localAccount, kdbxAccount],
       groupDefinitions: [group],
       deletedAccounts: [deleted],
+      identities: [],
       favoriteGroups: [],
       settings: DEFAULT_APP_SETTINGS
     }

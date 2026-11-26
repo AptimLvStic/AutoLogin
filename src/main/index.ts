@@ -54,6 +54,11 @@ import {
   groupDeleteInputSchema,
   groupMoveInputSchema,
   groupRenameInputSchema,
+  identityCreateInputSchema,
+  identityImportInputSchema,
+  identityReferenceInputSchema,
+  identityRemoveInputSchema,
+  identityUpdateInputSchema,
   importCommitInputSchema,
   importPreviewCancelInputSchema,
   kdbxSelectionImportSchema,
@@ -131,6 +136,13 @@ import type {
   GroupMoveInput,
   GroupMoveResult,
   GroupRenameInput,
+  IdentityCreateInput,
+  IdentityDeleteResult,
+  IdentityImportCandidate,
+  IdentityImportInput,
+  IdentityPlatform,
+  IdentityReferenceInput,
+  IdentityUpdateInput,
   ImportPreview,
   KdbxSelection,
   LocalDatabaseFileSelection,
@@ -150,6 +162,8 @@ import type {
   ProxySettings,
   ProxyTestResult,
   RecipeStep,
+  ReusableIdentity,
+  ReusableIdentityView,
   SelectorTestInput,
   SelectorTestResult,
   Site,
@@ -1264,6 +1278,87 @@ function registerIpc(): void {
       details: `用户名：${safeLogValue(account.username)}`
     })
     return account
+  })
+  ipcMain.handle('identities:list', (event, tabId: unknown) => {
+    assertTrustedSender(event)
+    return listIdentities(requireOptionalTabId(tabId))
+  })
+  ipcMain.handle('identities:candidates', (event, tabId: unknown) => {
+    assertTrustedSender(event)
+    return listIdentityCandidates(requireOptionalTabId(tabId))
+  })
+  ipcMain.handle('identities:reveal', (event, identityId: unknown) => {
+    assertTrustedSender(event)
+    const identity = findIdentity(vault.requireData(), requireId(identityId))
+    return { username: identity.username, password: identity.password }
+  })
+  ipcMain.handle('identities:create', (event, payload: unknown) => {
+    assertTrustedSender(event)
+    const parsed = identityCreateInputSchema.safeParse(payload)
+    if (!parsed.success) throw new Error(firstIssue(parsed.error))
+    const identity = createIdentity(parsed.data)
+    appendAppLog(dataDirectory, {
+      level: 'success',
+      category: 'data',
+      message: `统一账号已创建：${identity.platformName}`,
+      details: `用户名：${safeLogValue(identity.username)}`
+    })
+    return identity
+  })
+  ipcMain.handle('identities:update', (event, identityId: unknown, payload: unknown) => {
+    assertTrustedSender(event)
+    const id = requireId(identityId)
+    const parsed = identityUpdateInputSchema.safeParse(payload)
+    if (!parsed.success) throw new Error(firstIssue(parsed.error))
+    const identity = updateIdentity(id, parsed.data)
+    appendAppLog(dataDirectory, {
+      level: 'success',
+      category: 'data',
+      message: `统一账号已更新：${identity.platformName}`,
+      details: `引用账号 ${identity.referenceCount} 个`
+    })
+    return identity
+  })
+  ipcMain.handle('identities:remove', (event, identityId: unknown, payload: unknown) => {
+    assertTrustedSender(event)
+    const id = requireId(identityId)
+    const parsed = identityRemoveInputSchema.safeParse(payload)
+    if (!parsed.success) throw new Error(firstIssue(parsed.error))
+    const result = removeIdentity(id, parsed.data.mode)
+    appendAppLog(dataDirectory, {
+      level: 'success',
+      category: 'data',
+      message:
+        result.mode === 'remove'
+          ? `统一账号已删除，${result.affectedAccounts} 个引用账号移入回收站`
+          : `统一账号已删除，${result.affectedAccounts} 个引用账号保留原密码`
+    })
+    return result
+  })
+  ipcMain.handle('identities:import', (event, payload: unknown) => {
+    assertTrustedSender(event)
+    const parsed = identityImportInputSchema.safeParse(payload)
+    if (!parsed.success) throw new Error(firstIssue(parsed.error))
+    const identity = importIdentity(parsed.data)
+    appendAppLog(dataDirectory, {
+      level: 'success',
+      category: 'data',
+      message: `统一账号已导入：${identity.platformName}`,
+      details: `用户名：${safeLogValue(identity.username)}`
+    })
+    return identity
+  })
+  ipcMain.handle('identities:apply', (event, payload: unknown) => {
+    assertTrustedSender(event)
+    const parsed = identityReferenceInputSchema.safeParse(payload)
+    if (!parsed.success) throw new Error(firstIssue(parsed.error))
+    const accounts = applyIdentityToAccounts(parsed.data)
+    appendAppLog(dataDirectory, {
+      level: 'success',
+      category: 'data',
+      message: `${accounts.length} 个账号已改为引用统一账号`
+    })
+    return accounts
   })
   ipcMain.handle('accounts:set-strategy-batch', (event, payload: unknown) => {
     assertTrustedSender(event)
@@ -3608,8 +3703,248 @@ function saveSite(input: SiteInput): Site {
   return structuredClone(site)
 }
 
+const IDENTITY_PLATFORM_NAMES: Record<IdentityPlatform, string> = {
+  google: 'Google',
+  github: 'GitHub',
+  apple: 'Apple',
+  microsoft: 'Microsoft',
+  feishu: '飞书',
+  custom: '自定义'
+}
+
+function resolveIdentityPlatformName(
+  platform: IdentityPlatform,
+  platformName?: string
+): string {
+  const custom = platformName?.trim()
+  if (custom) return custom.slice(0, 40)
+  if (platform === 'custom') {
+    throw new Error('请输入统一账号的平台名称')
+  }
+  return IDENTITY_PLATFORM_NAMES[platform]
+}
+
+function findIdentity(data: VaultData, identityId: string): ReusableIdentity {
+  const identity = data.identities.find((entry) => entry.id === identityId)
+  if (!identity) throw new Error('统一账号不存在')
+  return identity
+}
+
+function identityReferenceCount(data: VaultData, identityId: string): number {
+  return data.accounts.reduce(
+    (total, account) => (account.identityId === identityId ? total + 1 : total),
+    0
+  )
+}
+
+function toIdentityView(identity: ReusableIdentity, data: VaultData): ReusableIdentityView {
+  const { password: _password, ...rest } = identity
+  return {
+    ...structuredClone(rest),
+    referenceCount: identityReferenceCount(data, identity.id)
+  }
+}
+
+function identitySortKey(identity: ReusableIdentity): string {
+  return identity.lastUsedAt ?? identity.updatedAt
+}
+
+function listIdentities(tabId?: string): ReusableIdentityView[] {
+  const data = vault.requireData()
+  return data.identities
+    .filter((identity) => (tabId ? identity.tabId === tabId : true))
+    .slice()
+    .sort((a, b) => identitySortKey(b).localeCompare(identitySortKey(a)))
+    .map((identity) => toIdentityView(identity, data))
+}
+
+/** 身份改密/改用户名后，把所有引用账号同步过去（账号自己也存一份值，读密码路径无需改动）。 */
+function syncIdentityToAccounts(
+  data: VaultData,
+  identity: ReusableIdentity,
+  now: string
+): void {
+  for (const account of data.accounts) {
+    if (account.identityId !== identity.id) continue
+    if (
+      account.username === identity.username &&
+      account.password === identity.password
+    ) {
+      continue
+    }
+    recordCredentialSnapshot(account, now)
+    account.username = identity.username
+    account.password = identity.password
+    account.needsUsername = !identity.username
+    account.needsSecret = !identity.password
+    account.credentialUpdatedAt = now
+    account.updatedAt = now
+  }
+}
+
+function createIdentity(input: IdentityCreateInput): ReusableIdentityView {
+  const data = vault.requireData()
+  const tabId = input.tabId ?? DEFAULT_ACCOUNT_TAB_ID
+  const tab = data.tabs.find((entry) => entry.id === tabId)
+  if (!tab) throw new Error('数据库不存在')
+  if (tab.source === 'bookmarks') throw new Error('书签数据库不支持统一账号')
+  const platformName = resolveIdentityPlatformName(input.platform, input.platformName)
+  const username = input.username.trim()
+  if (!username) throw new Error('请输入统一账号的用户名')
+  const duplicate = data.identities.find(
+    (identity) =>
+      identity.tabId === tabId &&
+      identity.platformName === platformName &&
+      identity.username === username
+  )
+  if (duplicate) {
+    throw new Error(`统一账号已存在：${platformName} · ${username}`)
+  }
+  const now = new Date().toISOString()
+  const identity: ReusableIdentity = {
+    id: randomUUID(),
+    tabId,
+    platform: input.platform,
+    platformName,
+    username,
+    password: input.password,
+    enabled: input.enabled ?? true,
+    createdAt: now,
+    updatedAt: now
+  }
+  data.identities.push(identity)
+  vault.save()
+  return toIdentityView(identity, data)
+}
+
+function updateIdentity(
+  identityId: string,
+  patch: IdentityUpdateInput
+): ReusableIdentityView {
+  const data = vault.requireData()
+  const identity = findIdentity(data, identityId)
+  const now = new Date().toISOString()
+  if (patch.platform !== undefined || patch.platformName !== undefined) {
+    const platform = patch.platform ?? identity.platform
+    identity.platform = platform
+    identity.platformName = resolveIdentityPlatformName(
+      platform,
+      patch.platformName ?? identity.platformName
+    )
+  }
+  if (patch.username !== undefined) {
+    const username = patch.username.trim()
+    if (!username) throw new Error('请输入统一账号的用户名')
+    identity.username = username
+  }
+  if (patch.password !== undefined) identity.password = patch.password
+  if (patch.enabled !== undefined) identity.enabled = patch.enabled
+  identity.updatedAt = now
+  syncIdentityToAccounts(data, identity, now)
+  vault.save()
+  return toIdentityView(identity, data)
+}
+
+function removeIdentity(
+  identityId: string,
+  mode: 'keep' | 'remove'
+): IdentityDeleteResult {
+  const data = vault.requireData()
+  const identity = findIdentity(data, identityId)
+  const referenced = data.accounts.filter((account) => account.identityId === identity.id)
+  const now = new Date().toISOString()
+  if (mode === 'remove' && referenced.length) {
+    for (const account of referenced) {
+      account.identityId = undefined
+      account.updatedAt = now
+    }
+    moveAccountsToTrash(referenced.map((account) => account.id))
+  } else {
+    for (const account of referenced) {
+      account.identityId = undefined
+      account.updatedAt = now
+    }
+  }
+  data.identities = data.identities.filter((entry) => entry.id !== identity.id)
+  vault.save()
+  return { mode, affectedAccounts: referenced.length }
+}
+
+function listIdentityCandidates(tabId?: string): IdentityImportCandidate[] {
+  const data = vault.requireData()
+  const siteMap = new Map(data.sites.map((site) => [site.id, site]))
+  const groups = new Map<string, IdentityImportCandidate>()
+  for (const account of data.accounts) {
+    if (account.identityId) continue
+    if (tabId && account.tabId !== tabId) continue
+    const username = account.username.trim()
+    if (!username) continue
+    const site = siteMap.get(account.siteId)
+    const key = `${username}\u0000${account.password}`
+    const existing = groups.get(key)
+    if (existing) {
+      existing.accountIds.push(account.id)
+      existing.accountCount = existing.accountIds.length
+      continue
+    }
+    groups.set(key, {
+      username,
+      password: account.password,
+      platformName: site?.name?.trim() || username,
+      siteName: site?.name ?? '',
+      accountIds: [account.id],
+      accountCount: 1
+    })
+  }
+  return [...groups.values()].sort((a, b) => b.accountCount - a.accountCount)
+}
+
+function importIdentity(input: IdentityImportInput): ReusableIdentityView {
+  const view = createIdentity(input)
+  if (input.accountIds?.length) {
+    applyIdentityToAccounts({ identityId: view.id, accountIds: input.accountIds })
+  }
+  const data = vault.requireData()
+  return toIdentityView(findIdentity(data, view.id), data)
+}
+
+function applyIdentityToAccounts(input: IdentityReferenceInput): AccountWithSite[] {
+  const data = vault.requireData()
+  const identity = findIdentity(data, input.identityId)
+  if (!identity.enabled) throw new Error('统一账号已停用，不能新建引用')
+  const now = new Date().toISOString()
+  const sites = new Map(data.sites.map((site) => [site.id, site]))
+  const result: AccountWithSite[] = []
+  for (const accountId of input.accountIds) {
+    const account = data.accounts.find((entry) => entry.id === accountId)
+    if (!account) throw new Error('账号不存在')
+    if (account.tabId !== identity.tabId) {
+      throw new Error('不能跨数据库引用统一账号')
+    }
+    if (
+      account.username !== identity.username ||
+      account.password !== identity.password
+    ) {
+      recordCredentialSnapshot(account, now)
+    }
+    account.identityId = identity.id
+    account.username = identity.username
+    account.password = identity.password
+    account.needsUsername = !identity.username
+    account.needsSecret = !identity.password
+    account.credentialUpdatedAt = now
+    account.updatedAt = now
+    const site = sites.get(account.siteId)
+    if (site) result.push(toPublicAccount(account, site))
+  }
+  identity.lastUsedAt = now
+  vault.save()
+  return result
+}
+
 function createAccount(input: {
   siteId: string
+  identityId?: string
   label: string
   username: string
   password: string
@@ -3634,8 +3969,15 @@ function createAccount(input: {
   }
   const tab = data.tabs.find((entry) => entry.id === (site.tabId ?? DEFAULT_ACCOUNT_TAB_ID))
   const isBookmark = tab?.source === 'bookmarks'
-  const username = input.username.trim()
-  const password = input.password
+  const identity = input.identityId ? findIdentity(data, input.identityId) : undefined
+  if (identity) {
+    if (identity.tabId !== (site.tabId ?? DEFAULT_ACCOUNT_TAB_ID)) {
+      throw new Error('不能跨数据库引用统一账号')
+    }
+    if (!identity.enabled) throw new Error('统一账号已停用，不能新建引用')
+  }
+  const username = (identity?.username ?? input.username).trim()
+  const password = identity?.password ?? input.password
   const loginStrategy = input.loginStrategy ?? 'auto'
   const loginBrowser =
     input.loginBrowser ?? vault.getSettings().defaultLoginBrowser ?? 'builtin'
@@ -3652,6 +3994,7 @@ function createAccount(input: {
     id: randomUUID(),
     tabId: site.tabId,
     siteId: site.id,
+    identityId: identity?.id,
     label: site.name,
     username,
     needsUsername: !isBookmark && !username ? true : undefined,
@@ -3672,6 +4015,7 @@ function createAccount(input: {
     updatedAt: now
   }
   data.accounts.push(account)
+  if (identity) identity.lastUsedAt = now
   vault.save()
   sessionIndex.add(account.id)
   return toPublicAccount(account, site)
@@ -3798,6 +4142,7 @@ function updateAccount(
   accountId: string,
   patch: {
     label?: string
+    identityId?: string | null
     username?: string
     password?: string
     favorite?: boolean
@@ -3826,19 +4171,37 @@ function updateAccount(
     throw new Error('站点不存在')
   }
   const now = new Date().toISOString()
-  const nextUsername = patch.username !== undefined ? patch.username.trim() : account.username
-  const nextPassword = patch.password !== undefined ? patch.password : account.password
+  let nextUsername =
+    patch.username !== undefined ? patch.username.trim() : account.username
+  let nextPassword = patch.password !== undefined ? patch.password : account.password
+  let usernameTouched = patch.username !== undefined
+  let passwordTouched = patch.password !== undefined
+  if (patch.identityId === null) {
+    account.identityId = undefined
+  } else if (patch.identityId) {
+    const identity = findIdentity(data, patch.identityId)
+    if (identity.tabId !== account.tabId) {
+      throw new Error('不能跨数据库引用统一账号')
+    }
+    if (!identity.enabled) throw new Error('统一账号已停用，不能新建引用')
+    account.identityId = identity.id
+    identity.lastUsedAt = now
+    nextUsername = identity.username
+    nextPassword = identity.password
+    usernameTouched = true
+    passwordTouched = true
+  }
   if (nextUsername !== account.username || nextPassword !== account.password) {
     recordCredentialSnapshot(account, now)
     account.credentialUpdatedAt = now
   }
   if (patch.label !== undefined) account.label = patch.label.trim()
-  if (patch.username !== undefined) {
-    account.username = patch.username.trim()
+  if (usernameTouched) {
+    account.username = nextUsername
     account.needsUsername = !account.username
   }
-  if (patch.password !== undefined) {
-    account.password = patch.password
+  if (passwordTouched) {
+    account.password = nextPassword
     account.needsSecret = !account.password
   }
   if (patch.note !== undefined) account.note = patch.note.trim() || undefined
@@ -4280,6 +4643,7 @@ function toPublicAccount(account: StoredAccount, site: Site): AccountWithSite {
     recipes: structuredClone(account.recipes ?? []),
     activeRecipeId: account.activeRecipeId,
     note: account.note,
+    identityId: account.identityId,
     hasOtp: Boolean(account.otpSecret),
     otpIssuer: account.otpIssuer,
     lastUsedAt: account.lastUsedAt,

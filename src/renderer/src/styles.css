@@ -28143,3 +28143,39 @@ html[data-color-mode='dark'] .library-header .library-header__search {
 html[data-color-mode='dark'] .library-header .library-header__search:focus-within {
   border-color: rgba(255, 255, 255, 0.12);
 }
+
+/* v1.0.12 · the new-database control is an icon-only button without a frame */
+.account-tabs__tool.account-tabs__create {
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  justify-content: center;
+  gap: 0;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.account-tabs__tool.account-tabs__create:hover {
+  border-color: transparent;
+  background: var(--accent-pale);
+  color: var(--accent-strong);
+}
+
+.account-tabs__tool.account-tabs__create:disabled {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted-light);
+}
+
+.account-tabs__tool.account-tabs__create .account-tabs__create-label {
+  display: none;
+}
+
+@media (max-width: 1180px) {
+  .account-tabs__tool.account-tabs__create {
+    width: 32px;
+    min-width: 32px;
+  }
+}

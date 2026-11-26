@@ -75,6 +75,7 @@ import { CredentialHistoryDialog } from './CredentialHistoryDialog'
 import { PasswordGeneratorPopover } from './PasswordGenerator'
 import { SiteMark } from './SiteMark'
 import { Markdown } from './UpdateDialog'
+import { ThemedSelect } from './ThemedSelect'
 
 interface AccountDrawerProps {
   tabId: string
@@ -3567,27 +3568,22 @@ export function AccountDrawer({
                   >
                     <GripVertical size={14} />
                   </span>
-                  <select
+                  <ThemedSelect
                     className="filter-control manual-step-row__action"
-                    aria-label={tr(
+                    ariaLabel={tr(
                       `步骤 ${index + 1} 动作类型`,
                       `Step ${index + 1} action`,
                       `步驟 ${index + 1} 動作類型`
                     )}
                     value={step.type}
-                    onChange={(event) =>
-                      changeRecipeStepType(
-                        step.id,
-                        event.target.value as ManualStepAction
-                      )
+                    options={MANUAL_STEP_ACTIONS.map((action) => ({
+                      value: action,
+                      label: manualStepActionLabel(action, tr)
+                    }))}
+                    onChange={(value) =>
+                      changeRecipeStepType(step.id, value as ManualStepAction)
                     }
-                  >
-                    {MANUAL_STEP_ACTIONS.map((action) => (
-                      <option value={action} key={action}>
-                        {manualStepActionLabel(action, tr)}
-                      </option>
-                    ))}
-                  </select>
+                  />
                   <span className="manual-step-row__selector-cell">
                     <span className="input-shell">
                       <SlidersHorizontal size={15} />

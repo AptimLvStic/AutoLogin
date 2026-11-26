@@ -19,6 +19,7 @@ import type {
   SelectorSpec
 } from '@shared/types'
 import { useI18n } from '../i18n'
+import { ThemedSelect } from './ThemedSelect'
 
 export type ManualStepAction =
   | 'fillUsername'
@@ -136,30 +137,25 @@ export function ManualStepEditor({
               >
                 <GripVertical size={14} />
               </span>
-              <select
+              <ThemedSelect
                 className="filter-control manual-step-row__action"
-                aria-label={tr(
+                ariaLabel={tr(
                   `步骤 ${index + 1} 动作类型`,
                   `Step ${index + 1} action`,
                   `步驟 ${index + 1} 動作類型`
                 )}
                 value={step.type}
                 disabled={disabled}
-                onChange={(event) =>
+                options={MANUAL_STEP_ACTIONS.map((action) => ({
+                  value: action,
+                  label: manualStepActionLabel(action, tr)
+                }))}
+                onChange={(value) =>
                   updateStep(step.id, (current) =>
-                    changeManualStepType(
-                      current,
-                      event.target.value as ManualStepAction
-                    )
+                    changeManualStepType(current, value as ManualStepAction)
                   )
                 }
-              >
-                {MANUAL_STEP_ACTIONS.map((action) => (
-                  <option value={action} key={action}>
-                    {manualStepActionLabel(action, tr)}
-                  </option>
-                ))}
-              </select>
+              />
               <span className="manual-step-row__selector-cell">
                 {step.type === 'acceptCertWarning' ? (
                   <span className="manual-step-row__fixed-step">

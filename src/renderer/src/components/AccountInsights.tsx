@@ -21,6 +21,7 @@ import type { AccountTabSource, AccountWithSite } from '@shared/types'
 import { useI18n } from '../i18n'
 import { fileToastActions } from '../toast-actions'
 import { SiteMark } from './SiteMark'
+import { ThemedSelect } from './ThemedSelect'
 import type { Notify } from './Toast'
 
 export interface InsightLibrary {
@@ -1085,24 +1086,23 @@ export function AccountInsights({
               </button>
             </div>
           )}
-          <label className="insights-sort">
+          <div className="insights-sort">
             <span>{tr('排序', 'Sort', '排序')}</span>
-            <select
+            <ThemedSelect
               value={sort}
-              onChange={(event) => patchMemory({ sort: event.target.value as SortId })}
-              aria-label={tr('排序方式', 'Sort order', '排序方式')}
-            >
-              {SORTS.map((id) => (
-                <option key={id} value={id}>
-                  {id === 'risk'
+              ariaLabel={tr('排序方式', 'Sort order', '排序方式')}
+              options={SORTS.map((id) => ({
+                value: id,
+                label:
+                  id === 'risk'
                     ? tr('风险优先', 'Risk first', '風險優先')
                     : id === 'recent'
                       ? tr('最近使用', 'Recently used', '最近使用')
-                      : tr('名称', 'Name', '名稱')}
-                </option>
-              ))}
-            </select>
-          </label>
+                      : tr('名称', 'Name', '名稱')
+              }))}
+              onChange={(value) => patchMemory({ sort: value as SortId })}
+            />
+          </div>
         </div>
       </div>
 

@@ -8,6 +8,7 @@ import type {
 import type { Notify } from './Toast'
 import { useI18n } from '../i18n'
 import { Modal } from './Modal'
+import { ThemedSelect } from './ThemedSelect'
 
 const PLATFORM_OPTIONS: Array<{ value: IdentityPlatform; label: string }> = [
   { value: 'google', label: 'Google' },
@@ -354,23 +355,19 @@ export function IdentityManager({
           width="520px"
         >
           <form className="identity-form" onSubmit={(event) => void submitEditor(event)}>
-            <label className="field">
+            <div className="field">
               <span className="field__label">{tr('平台', 'Platform', '平台')}</span>
               <span className="select-shell">
-                <select
+                <ThemedSelect
                   value={editor.platform}
-                  onChange={(event) =>
-                    setEditor({ ...editor, platform: event.target.value as IdentityPlatform })
+                  options={PLATFORM_OPTIONS}
+                  ariaLabel={tr('平台', 'Platform', '平台')}
+                  onChange={(value) =>
+                    setEditor({ ...editor, platform: value as IdentityPlatform })
                   }
-                >
-                  {PLATFORM_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
+                />
               </span>
-            </label>
+            </div>
             {editor.platform === 'custom' && (
               <label className="field">
                 <span className="field__label">{tr('平台名称', 'Platform name', '平台名稱')}</span>

@@ -27010,3 +27010,136 @@ html[data-color-mode='dark'] .account-insights .insights-scope .insights-badge.i
   background: color-mix(in srgb, var(--accent) 20%, transparent);
   color: #c3c9ff;
 }
+
+/* 1.0.12 · themed select: native <select> popups are OS-drawn (always white), so
+   dropdowns that live inside themed surfaces use this button + portal listbox. */
+.themed-select__trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+}
+
+.themed-select__trigger:disabled {
+  cursor: default;
+}
+
+.themed-select__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.themed-select__chevron {
+  flex: 0 0 auto;
+  color: var(--muted);
+  transition: transform 150ms ease;
+}
+
+.themed-select__trigger[aria-expanded='true'] .themed-select__chevron {
+  transform: rotate(180deg);
+}
+
+.select-shell .themed-select__trigger {
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-size: calc(13px * var(--font-scale, 1));
+}
+
+.themed-select__menu {
+  position: fixed;
+  z-index: 260;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  max-height: 264px;
+  overflow: auto;
+  border: 1px solid color-mix(in srgb, var(--line-strong) 60%, transparent);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  box-shadow:
+    0 12px 30px color-mix(in srgb, var(--ink) 16%, transparent),
+    0 2px 6px color-mix(in srgb, var(--ink) 8%, transparent);
+  animation: fade-in 120ms ease both;
+}
+
+.themed-select__option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: calc(13px * var(--font-scale, 1));
+  text-align: left;
+  cursor: pointer;
+}
+
+.themed-select__option:hover,
+.themed-select__option:focus-visible {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  outline: none;
+}
+
+.themed-select__option[aria-selected='true'] {
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+
+.themed-select__option-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.themed-select__check {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+html[data-color-mode='dark'] .themed-select__menu {
+  box-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.5),
+    0 2px 6px rgba(0, 0, 0, 0.32);
+}
+
+/* 统计页排序：沿用原来的 select 外观，改成主题化下拉后由触发器承担同样的盒子样式 */
+.account-insights .insights-sort .themed-select__trigger {
+  width: auto;
+  padding: 6px 9px;
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  background: var(--surface-raised);
+  color: var(--ink);
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: border-color 150ms ease;
+}
+
+.account-insights .insights-sort .themed-select__trigger:hover {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+}
+
+.account-insights .insights-sort .themed-select__chevron {
+  color: var(--ink-muted);
+}
+
+.manual-step-row .themed-select__trigger {
+  padding: 0 10px;
+}

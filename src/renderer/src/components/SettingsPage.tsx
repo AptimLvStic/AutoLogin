@@ -66,6 +66,7 @@ import { DatabasePasswordDialog } from './DatabasePasswordDialog'
 import { IdentityManager } from './IdentityManager'
 import { UpdateProgress } from './UpdateDialog'
 import { LoadingSpinner } from './LoadingSpinner'
+import { ThemedSelect } from './ThemedSelect'
 
 export type SettingsModule =
   | 'general'
@@ -1639,26 +1640,22 @@ export function SettingsPage({
               </div>
 
               <div className={`proxy-fields${proxy.mode === 'system' ? ' is-disabled' : ''}`}>
-                <label className="field">
+                <div className="field">
                   <span className="field__label">{tr('协议', 'Protocol', '協定')}</span>
-                  <select
+                  <ThemedSelect
                     className="select-control"
+                    ariaLabel={tr('协议', 'Protocol', '協定')}
                     value={proxy.protocol}
-                    onChange={(event) =>
-                      updateProxy(
-                        'protocol',
-                        event.target.value as ProxySettings['protocol']
-                      )
+                    onChange={(value) =>
+                      updateProxy('protocol', value as ProxySettings['protocol'])
                     }
                     disabled={proxy.mode === 'system'}
-                  >
-                    {PROXY_PROTOCOLS.map((protocol) => (
-                      <option key={protocol} value={protocol}>
-                        {protocol.toUpperCase()}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                    options={PROXY_PROTOCOLS.map((protocol) => ({
+                      value: protocol,
+                      label: protocol.toUpperCase()
+                    }))}
+                  />
+                </div>
                 <label className="field">
                   <span className="field__label">{tr('服务器', 'Host', '伺服器')}</span>
                   <input

@@ -185,7 +185,7 @@ describe('shared input schemas', () => {
   it('accepts partial settings updates and rejects invalid scale values', () => {
     expect(appSettingsPatchSchema.safeParse({ interfaceScale: 115 }).success).toBe(true)
     expect(appSettingsPatchSchema.safeParse({ colorMode: 'system' }).success).toBe(true)
-    for (const fontSizeScale of [80, 100, 125, 150]) {
+    for (const fontSizeScale of [90, 100, 120]) {
       expect(appSettingsPatchSchema.safeParse({ fontSizeScale }).success).toBe(true)
     }
     expect(appSettingsPatchSchema.safeParse({ trashRetentionDays: 15 }).success).toBe(true)
@@ -208,7 +208,7 @@ describe('shared input schemas', () => {
       }).success
     ).toBe(true)
     expect(appSettingsPatchSchema.safeParse({ interfaceScale: 111 }).success).toBe(false)
-    expect(appSettingsPatchSchema.safeParse({ fontSizeScale: 110 }).success).toBe(false)
+    expect(appSettingsPatchSchema.safeParse({ fontSizeScale: 125 }).success).toBe(false)
     expect(appSettingsPatchSchema.safeParse({ fontSizeScale: 101 }).success).toBe(false)
     expect(
       appSettingsPatchSchema.safeParse({

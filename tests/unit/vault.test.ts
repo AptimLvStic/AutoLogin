@@ -271,7 +271,7 @@ describe('VaultManager', () => {
     manager.updateSettings({
       themePreset: 'custom',
       interfaceScale: 115,
-      fontSizeScale: 125
+      fontSizeScale: 120
     })
     manager.updateSettings({
       customTheme: {
@@ -289,7 +289,7 @@ describe('VaultManager', () => {
       language: 'zh-CN',
       themePreset: 'custom',
       interfaceScale: 115,
-      fontSizeScale: 125,
+      fontSizeScale: 120,
       accountCopyShortcutEnabled: false,
       accountCopyShortcut: 'Ctrl+C',
       defaultLoginBrowser: 'builtin',

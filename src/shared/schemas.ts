@@ -9,7 +9,9 @@ import {
   CREDENTIAL_HISTORY_MAX_ENTRIES,
   DEFAULT_ACCOUNT_TAB_ID,
   DEFAULT_PROXY_TEST_URL,
-  FONT_SIZE_SCALE_OPTIONS,
+  FONT_SIZE_SCALE_MAX,
+  FONT_SIZE_SCALE_MIN,
+  FONT_SIZE_SCALE_STEP,
   GROUP_NAME_MAX_LENGTH,
   GROUP_PATH_MAX_LENGTH,
   DEFAULT_TRASH_RETENTION_DAYS,
@@ -297,12 +299,12 @@ const interfaceScaleSchema = z
   .max(INTERFACE_SCALE_MAX)
   .multipleOf(5)
 
-const fontSizeScaleSchema = z.union([
-  z.literal(FONT_SIZE_SCALE_OPTIONS[0]),
-  z.literal(FONT_SIZE_SCALE_OPTIONS[1]),
-  z.literal(FONT_SIZE_SCALE_OPTIONS[2]),
-  z.literal(FONT_SIZE_SCALE_OPTIONS[3])
-])
+const fontSizeScaleSchema = z
+  .number()
+  .int()
+  .min(FONT_SIZE_SCALE_MIN)
+  .max(FONT_SIZE_SCALE_MAX)
+  .multipleOf(FONT_SIZE_SCALE_STEP)
 
 const groupOrderSchema = z
   .array(groupPathSchema)

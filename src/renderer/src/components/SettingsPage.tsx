@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { Notify } from './Toast'
 import {
   ArchiveRestore,
@@ -29,7 +30,9 @@ import {
 import {
   AUTO_LOCK_OPTIONS,
   DEFAULT_PROXY_TEST_URL,
-  FONT_SIZE_SCALE_OPTIONS,
+  FONT_SIZE_SCALE_MAX,
+  FONT_SIZE_SCALE_MIN,
+  FONT_SIZE_SCALE_STEP,
   INTERFACE_SCALE_STEP,
   PROXY_PROTOCOLS,
   type AboutInfo,
@@ -194,6 +197,12 @@ export function SettingsPage({
   const [privacyOpen, setPrivacyOpen] = useState(false)
   const [openingPrivacyFile, setOpeningPrivacyFile] = useState(false)
   const privacyRef = useRef<HTMLDivElement | null>(null)
+  const privacyPopoverRef = useRef<HTMLDivElement | null>(null)
+  const [privacyAnchor, setPrivacyAnchor] = useState<{
+    left: number
+    top: number
+    placement: 'below' | 'above'
+  } | null>(null)
   const [restoreLocationOpen, setRestoreLocationOpen] = useState(false)
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null)
   const [checkingUpdates, setCheckingUpdates] = useState(false)
@@ -216,6 +225,7 @@ export function SettingsPage({
   const [restoringBackup, setRestoringBackup] = useState(false)
   const [resettingSettings, setResettingSettings] = useState(false)
   const scaleSaveTimer = useRef<number | null>(null)
+  const fontSizeSaveTimer = useRef<number | null>(null)
   const [saveStates, setSaveStates] = useState<
     Record<string, { phase: SettingSavePhase; message?: string }>
   >({})
@@ -268,6 +278,7 @@ export function SettingsPage({
   useEffect(() => {
     return () => {
       if (scaleSaveTimer.current) window.clearTimeout(scaleSaveTimer.current)
+      if (fontSizeSaveTimer.current) window.clearTimeout(fontSizeSaveTimer.current)
       for (const timer of Object.values(saveTimers.current)) {
         window.clearTimeout(timer)
       }
@@ -365,6 +376,14 @@ export function SettingsPage({
     }, 260)
   }
 
+  function scheduleFontSizeSave(value: number): void {
+    setFontSizeScale(value)
+    if (fontSizeSaveTimer.current) window.clearTimeout(fontSizeSaveTimer.current)
+    fontSizeSaveTimer.current = window.setTimeout(() => {
+      void saveAppearance({ fontSizeScale: value })
+    }, 260)
+  }
+
   async function changeFontSize(value: number): Promise<void> {
     setFontSizeScale(value)
     const saved = await saveInstant({ fontSizeScale: value })
@@ -425,6 +444,10 @@ export function SettingsPage({
       window.clearTimeout(scaleSaveTimer.current)
       scaleSaveTimer.current = null
     }
+    if (fontSizeSaveTimer.current) {
+      window.clearTimeout(fontSizeSaveTimer.current)
+      fontSizeSaveTimer.current = null
+    }
     setAutoLock(DEFAULT_APP_SETTINGS.autoLockMinutes)
     setInterfaceScale(interfaceScaleActualToDisplay(DEFAULT_APP_SETTINGS.interfaceScale))
     setFontSizeScale(DEFAULT_APP_SETTINGS.fontSizeScale)
@@ -483,7 +506,10 @@ export function SettingsPage({
   useEffect(() => {
     if (!privacyOpen) return
     const onPointerDown = (event: PointerEvent): void => {
-      if (event.target instanceof Node && privacyRef.current?.contains(event.target)) return
+      if (event.target instanceof Node) {
+        if (privacyRef.current?.contains(event.target)) return
+        if (privacyPopoverRef.current?.contains(event.target)) return
+      }
       setPrivacyOpen(false)
     }
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -496,6 +522,50 @@ export function SettingsPage({
       document.removeEventListener('keydown', onKeyDown)
     }
   }, [privacyOpen])
+
+  // 隐私气泡用 portal 挂到 body 上做 fixed 定位：不会被卡片裁切，也不参与页面排版。
+  useLayoutEffect(() => {
+    if (!privacyOpen) {
+      setPrivacyAnchor(null)
+      return
+    }
+    const reposition = (): void => {
+      const trigger = privacyRef.current?.querySelector<HTMLElement>('.settings-privacy__trigger')
+      if (!trigger) return
+      const rect = trigger.getBoundingClientRect()
+      const width = Math.min(360, window.innerWidth - 32)
+      const left = Math.min(
+        Math.max(12, rect.left),
+        Math.max(12, window.innerWidth - width - 12)
+      )
+      const height = privacyPopoverRef.current?.offsetHeight || 190
+      const fitsBelow = rect.bottom + 11 + height + 12 <= window.innerHeight
+      setPrivacyAnchor({
+        left,
+        top: fitsBelow ? rect.bottom + 11 : rect.top - height - 11,
+        placement: fitsBelow ? 'below' : 'above'
+      })
+    }
+    reposition()
+    const scroller = document.querySelector('.settings-page__body')
+    window.addEventListener('resize', reposition)
+    scroller?.addEventListener('scroll', reposition, { passive: true })
+    return () => {
+      window.removeEventListener('resize', reposition)
+      scroller?.removeEventListener('scroll', reposition)
+    }
+  }, [privacyOpen])
+
+  // 气泡渲染完才知道真实高度：向上弹时按实测高度再校一次位置。
+  useLayoutEffect(() => {
+    if (!privacyOpen || !privacyAnchor || privacyAnchor.placement !== 'above') return
+    const popover = privacyPopoverRef.current
+    const trigger = privacyRef.current?.querySelector<HTMLElement>('.settings-privacy__trigger')
+    if (!popover || !trigger) return
+    const top = trigger.getBoundingClientRect().top - popover.offsetHeight - 11
+    if (Math.abs(privacyAnchor.top - top) < 1) return
+    setPrivacyAnchor((prev) => (prev && prev.placement === 'above' ? { ...prev, top } : prev))
+  }, [privacyOpen, privacyAnchor])
 
   function openPasswordEditor(tab: DatabaseInfo): void {
     setPasswordEditor({
@@ -1268,44 +1338,59 @@ export function SettingsPage({
               '控制自動鎖定、介面比例和全域預設設定。'
             )}
           >
-            <div className="settings-card">
-              <SettingsCardHeading
-                icon={<LockKeyhole size={17} />}
-                title={tr('自动锁定', 'Auto-lock', '自動鎖定')}
-                tip={tr(
-                  '应用闲置后隐藏保险库内容，网站会话会保留。',
-                  'Hide vault contents after inactivity while keeping website sessions.',
-                  '應用程式閒置後隱藏保險庫內容，網站工作階段會保留。'
+            <SettingsDomainCard
+              icon={<ShieldCheck size={16} />}
+              title={tr('安全', 'Security', '安全')}
+              description={tr(
+                '没人操作时自动把内容藏起来，网页登录状态不受影响。',
+                'Hide vault contents when idle; website logins stay signed in.',
+                '沒人操作時自動把內容藏起來，網頁登入狀態不受影響。'
+              )}
+            >
+              <SettingsRow
+                label={tr('自动锁定', 'Auto-lock', '自動鎖定')}
+                hint={tr(
+                  '闲置多久后锁定。锁定只隐藏内容，不退出网站。',
+                  'How long to wait before locking. Locking only hides content.',
+                  '閒置多久後鎖定。鎖定只隱藏內容，不登出網站。'
                 )}
-              />
-              <div className="segmented-control segmented-control--wide">
-                {AUTO_LOCK_OPTIONS.map((minutes) => (
-                  <button
-                    key={minutes}
-                    type="button"
-                    className={autoLock === minutes ? 'is-active' : ''}
-                    onClick={() => void changeAutoLock(minutes)}
-                  >
-                    {tr(`${minutes} 分钟`, `${minutes} min`, `${minutes} 分鐘`)}
-                  </button>
-                ))}
-              </div>
-            </div>
+              >
+                <div
+                  className="segmented-control"
+                  role="group"
+                  aria-label={tr('自动锁定', 'Auto-lock', '自動鎖定')}
+                >
+                  {AUTO_LOCK_OPTIONS.map((minutes) => (
+                    <button
+                      key={minutes}
+                      type="button"
+                      className={autoLock === minutes ? 'is-active' : ''}
+                      onClick={() => void changeAutoLock(minutes)}
+                    >
+                      {tr(`${minutes} 分钟`, `${minutes} min`, `${minutes} 分鐘`)}
+                    </button>
+                  ))}
+                </div>
+              </SettingsRow>
+            </SettingsDomainCard>
 
-            <div className="settings-card settings-card--browser-launch">
-              <SettingsCardHeading
-                icon={<Monitor size={17} />}
-                title={tr('浏览器启动方式', 'Browser launch', '瀏覽器啟動方式')}
-                tip={tr(
-                  '新建和导入账号默认继承这里的登录方式；纯净模式会屏蔽扩展与崩溃恢复气泡。若某些站点必须依赖扩展登录，可关闭纯净模式，配置清洗仍会清除崩溃恢复状态。',
-                  'New and imported accounts inherit this browser choice. Pure mode hides extensions and crash-restore prompts; turn it off if a site depends on extensions, and config cleanup still clears crash state.',
-                  '新建和匯入帳號預設繼承這裡的登入方式；純淨模式會封鎖擴充功能與當機還原提示。若某些站點必須依賴擴充功能登入，可關閉純淨模式，設定清洗仍會清除當機還原狀態。'
+            <SettingsDomainCard
+              icon={<Monitor size={16} />}
+              title={tr('浏览器', 'Browser', '瀏覽器')}
+              description={tr(
+                '新建和导入账号时，默认用什么方式登录。',
+                'The default way to sign in for new and imported accounts.',
+                '新建和匯入帳號時，預設用什麼方式登入。'
+              )}
+            >
+              <SettingsRow
+                label={tr('默认登录方式', 'Default browser', '預設登入方式')}
+                hint={tr(
+                  '内嵌的不用切窗口；独立的能用已装好的扩展。',
+                  'Built-in stays in the window; standalone can use installed extensions.',
+                  '內嵌的不需要切換視窗；獨立的能用已安裝的擴充功能。'
                 )}
-              />
-              <div className="settings-control-row">
-                <span className="settings-control-row__label">
-                  {tr('默认登录方式', 'Default browser', '預設登入方式')}
-                </span>
+              >
                 <div
                   className="segmented-control"
                   role="group"
@@ -1318,7 +1403,7 @@ export function SettingsPage({
                     }
                     onClick={() => void changeDefaultLoginBrowser('builtin')}
                   >
-                    {tr('内置浏览器', 'Built-in', '內建瀏覽器')}
+                    {tr('内嵌浏览器', 'Built-in', '內嵌瀏覽器')}
                   </button>
                   <button
                     type="button"
@@ -1332,18 +1417,15 @@ export function SettingsPage({
                     {tr('独立浏览器', 'Standalone', '獨立瀏覽器')}
                   </button>
                 </div>
-              </div>
-              <div className="switch-row switch-row--isolated">
-                <span>
-                  <strong>{tr('纯净浏览器模式', 'Pure browser mode', '純淨瀏覽器模式')}</strong>
-                  <small>
-                    {tr(
-                      '关闭扩展、组件后台页、翻译弹层与崩溃恢复提示；每次启动前会清洗外部浏览器配置。',
-                      'Disable extensions, component background pages, translate prompts and crash-restore bubbles; the external profile is sanitized before launch.',
-                      '關閉擴充功能、元件背景頁、翻譯提示與當機還原提示；每次啟動前會清洗外部瀏覽器設定。'
-                    )}
-                  </small>
-                </span>
+              </SettingsRow>
+              <SettingsRow
+                label={tr('纯净浏览器模式', 'Pure browser mode', '純淨瀏覽器模式')}
+                hint={tr(
+                  '关闭扩展、后台组件、翻译弹窗与崩溃恢复提示。个别站点必须靠扩展登录时才需要关掉。',
+                  'Turns off extensions, background components, translate prompts and crash-restore bubbles. Only switch it off when a site requires extensions.',
+                  '關閉擴充功能、背景元件、翻譯提示與當機還原提示。只有個別站點必須靠擴充功能登入時才需要關掉。'
+                )}
+              >
                 <label className="switch-row__hit">
                   <input
                     type="checkbox"
@@ -1355,25 +1437,42 @@ export function SettingsPage({
                   />
                   <span className="switch" aria-hidden="true" />
                 </label>
-              </div>
-            </div>
+              </SettingsRow>
+            </SettingsDomainCard>
 
-            <div className="settings-card">
-              <div className="settings-control-row">
-                <span className="settings-control-row__label">
-                  {tr('外观', 'Appearance', '外觀')}
-                </span>
+            <SettingsDomainCard
+              icon={<Sun size={16} />}
+              title={tr('外观', 'Appearance', '外觀')}
+              description={tr(
+                '主题、语言、界面缩放和文字大小都在这里。',
+                'Theme, language, interface scale and text size.',
+                '主題、語言、介面縮放和文字大小都在這裡。'
+              )}
+              footer={
+                <p className="settings-note">
+                  <Info size={14} />
+                  <span>
+                    {tr(
+                      '两个滑块的区别：界面缩放会带着输入框、按钮一起变大；文字大小只放大文字。想把界面整体放大用上面的。',
+                      'Difference: interface scale grows inputs and buttons too; text size enlarges text only. Use the upper slider to make the whole app bigger.',
+                      '兩個滑桿的差別：介面縮放會連輸入框、按鈕一起變大；文字大小只放大文字。想放大整個介面請用上面那個。'
+                    )}
+                  </span>
+                </p>
+              }
+            >
+              <SettingsRow label={tr('主题', 'Theme', '主題')}>
                 <div
                   className="segmented-control"
                   role="group"
-                  aria-label={tr('外观', 'Appearance', '外觀')}
+                  aria-label={tr('主题', 'Theme', '主題')}
                 >
                   <button
                     type="button"
                     className={settings.colorMode === 'light' ? 'is-active' : ''}
                     onClick={() => void changeColorMode('light')}
                   >
-                    <Sun size={14} />
+                    <Sun size={13} />
                     {tr('亮色', 'Light', '亮色')}
                   </button>
                   <button
@@ -1381,7 +1480,7 @@ export function SettingsPage({
                     className={settings.colorMode === 'dark' ? 'is-active' : ''}
                     onClick={() => void changeColorMode('dark')}
                   >
-                    <Moon size={14} />
+                    <Moon size={13} />
                     {tr('暗色', 'Dark', '暗色')}
                   </button>
                   <button
@@ -1389,143 +1488,130 @@ export function SettingsPage({
                     className={settings.colorMode === 'system' ? 'is-active' : ''}
                     onClick={() => void changeColorMode('system')}
                   >
-                    <Monitor size={14} />
+                    <Monitor size={13} />
                     {tr('跟随系统', 'Follow system', '跟隨系統')}
                   </button>
                 </div>
-              </div>
-              <div className="settings-control-row">
-                <span className="settings-control-row__label">
-                  <Languages size={14} /> {tr('界面语言', 'Language', '介面語言')}
-                </span>
-                <div
-                  className="segmented-control segmented-control--language"
-                  role="group"
-                  aria-label={tr('界面语言', 'Language', '介面語言')}
-                >
-                  {(
-                    [
-                      ['zh-CN', '简体中文'],
-                      ['en', 'English'],
-                      ['zh-TW', '繁體中文']
-                    ] as Array<[AppLanguage, string]>
-                  ).map(([value, label]) => (
-                    <button
-                      key={value}
-                      type="button"
-                      className={settings.language === value ? 'is-active' : ''}
-                      onClick={() => void changeLanguage(value)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            <div className="settings-card">
-              <SettingsCardHeading
-                icon={<RefreshCw size={17} />}
-                title={tr('界面比例', 'Interface scale', '介面比例')}
-                tip={tr(
-                  '按当前窗口调整界面缩放，默认 100%；可在 70% 至 115% 之间调整。',
-                  'Adjust interface scale for this window. Default is 100%; adjustable from 70% to 115%.',
-                  '依目前視窗調整介面縮放，預設為 100%；可在 70% 至 115% 之間調整。'
-                )}
-              />
-              <div className="scale-control">
-                <input
-                  type="range"
-                  min={INTERFACE_SCALE_DISPLAY_MIN}
-                  max={INTERFACE_SCALE_DISPLAY_MAX}
-                  step={INTERFACE_SCALE_STEP}
-                  value={interfaceScale}
-                  onChange={(event) => scheduleScaleSave(Number(event.target.value))}
-                  aria-label={tr('界面比例', 'Interface scale', '介面比例')}
+              </SettingsRow>
+              <SettingsRow label={tr('界面语言', 'Language', '介面語言')}>
+                <ThemedSelect
+                  className="settings-row__select"
+                  ariaLabel={tr('界面语言', 'Language', '介面語言')}
+                  value={settings.language}
+                  onChange={(value) => void changeLanguage(value as AppLanguage)}
+                  options={[
+                    { value: 'zh-CN', label: '简体中文' },
+                    { value: 'en', label: 'English' },
+                    { value: 'zh-TW', label: '繁體中文' }
+                  ]}
                 />
-                <strong>{interfaceScale}%</strong>
-              </div>
-              <div className="settings-inline-actions settings-inline-actions--between">
-                <button
-                  type="button"
-                  className="reset-setting-button"
-                  onClick={() => void resetScale()}
-                >
-                  <RotateCcw size={14} />
-                  {tr('恢复默认比例', 'Reset scale', '恢復預設比例')}
-                </button>
-              </div>
-            </div>
-
-            <div className="settings-card settings-card--font-size">
-              <SettingsCardHeading
-                icon={<Type size={17} />}
-                title={tr('文字大小', 'Text size', '文字大小')}
-                tip={tr(
-                  '选择界面文字的显示比例，不改变窗口和控件的整体尺寸；可在 90% 至 120% 之间调整。',
-                  'Choose the interface text size without resizing the layout; adjustable from 90% to 120%.',
-                  '選擇介面文字的顯示比例，不改變視窗和控件的整體尺寸；可在 90% 至 120% 之間調整。'
+              </SettingsRow>
+              <SettingsRow
+                label={tr('界面缩放', 'Interface scale', '介面縮放')}
+                hint={tr(
+                  '整体放大窗口与控件。范围 70%–115%。',
+                  'Scales the whole window and its controls. Range 70%–115%.',
+                  '整體放大視窗與控制項。範圍 70%–115%。'
                 )}
-              />
-              <div
-                className="font-size-selector"
-                role="group"
-                aria-label={tr('文字大小', 'Text size', '文字大小')}
               >
-                {FONT_SIZE_SCALE_OPTIONS.map((value) => (
-                  <button
-                    key={value}
-                    type="button"
-                    className={fontSizeScale === value ? 'is-active' : ''}
-                    aria-pressed={fontSizeScale === value}
-                    onClick={() => void changeFontSize(value)}
-                  >
-                    {value}%
-                  </button>
-                ))}
-              </div>
-              <div className="settings-inline-actions settings-inline-actions--between">
+                <div className="settings-slider">
+                  <input
+                    className="settings-slider__range"
+                    type="range"
+                    min={INTERFACE_SCALE_DISPLAY_MIN}
+                    max={INTERFACE_SCALE_DISPLAY_MAX}
+                    step={INTERFACE_SCALE_STEP}
+                    value={interfaceScale}
+                    onChange={(event) =>
+                      scheduleScaleSave(Number(event.target.value))
+                    }
+                    aria-label={tr('界面缩放', 'Interface scale', '介面縮放')}
+                  />
+                  <output className="settings-slider__value">{interfaceScale}%</output>
+                </div>
                 <button
                   type="button"
-                  className="reset-setting-button"
-                  onClick={() => void resetFontSize()}
+                  className="settings-reset-icon"
+                  onClick={() => void resetScale()}
+                  title={tr('恢复默认缩放', 'Reset scale', '恢復預設縮放')}
+                  aria-label={tr('恢复默认缩放', 'Reset scale', '恢復預設縮放')}
                 >
-                  <RotateCcw size={14} />
-                  {tr('恢复默认字体大小', 'Reset font size', '恢復預設字體大小')}
+                  <RotateCcw size={13} />
                 </button>
-              </div>
-            </div>
-
-            <div className="settings-card settings-card--shortcut">
-              <SettingsCardHeading
-                icon={<Keyboard size={17} />}
-                title={tr('快捷键', 'Keyboard shortcuts', '快捷鍵')}
-                tip={tr(
-                  '集中管理 AutoLogin 内部快捷键，默认不占用系统按键，后续快捷操作也会在这里统一配置。复制后按 Ctrl+V 粘贴账号副本，该功能与普通文本复制相互独立。',
-                  'Manage AutoLogin shortcuts in one place; system keys remain available by default. After copying, press Ctrl+V to paste account copies, which is separate from normal text copying.',
-                  '集中管理 AutoLogin 內部快捷鍵，預設不佔用系統按鍵，後續快捷操作也會在這裡統一設定。複製後按 Ctrl+V 貼上帳號副本，此功能與一般文字複製相互獨立。'
+              </SettingsRow>
+              <SettingsRow
+                label={tr('文字大小', 'Text size', '文字大小')}
+                hint={tr(
+                  '只改文字，不改窗口尺寸。范围 90%–120%。',
+                  'Scales text only, not the layout. Range 90%–120%.',
+                  '只改文字，不改視窗尺寸。範圍 90%–120%。'
                 )}
-              />
-              <label className="switch-row shortcut-enable-row">
-                <span>
-                  <strong>{tr('启用 AutoLogin 内部快捷键', 'Enable AutoLogin shortcuts', '啟用 AutoLogin 內部快捷鍵')}</strong>
-                  <small>
-                    {tr(
-                      '默认关闭；开启后可统一配置各快捷操作，当前可用功能为复制账号',
-                      'Disabled by default. Enable it to manage shortcut actions here; account copy is currently available.',
-                      '預設關閉；開啟後可統一設定各快捷操作，目前可用功能為複製帳號'
-                    )}
-                  </small>
-                </span>
-                <input
-                  type="checkbox"
-                  checked={settings.accountCopyShortcutEnabled}
-                  onChange={(event) => void updateCopyShortcut(event.target.checked)}
-                />
-                <span className="switch" aria-hidden="true" />
-              </label>
-              <label className="shortcut-capture-row">
-                <span>{tr('复制账号', 'Copy accounts', '複製帳號')}</span>
+              >
+                <div className="settings-slider">
+                  <input
+                    className="settings-slider__range"
+                    type="range"
+                    min={FONT_SIZE_SCALE_MIN}
+                    max={FONT_SIZE_SCALE_MAX}
+                    step={FONT_SIZE_SCALE_STEP}
+                    value={fontSizeScale}
+                    onChange={(event) =>
+                      scheduleFontSizeSave(Number(event.target.value))
+                    }
+                    aria-label={tr('文字大小', 'Text size', '文字大小')}
+                  />
+                  <output className="settings-slider__value">{fontSizeScale}%</output>
+                </div>
+                <button
+                  type="button"
+                  className="settings-reset-icon"
+                  onClick={() => void resetFontSize()}
+                  title={tr('恢复默认文字大小', 'Reset text size', '恢復預設文字大小')}
+                  aria-label={tr('恢复默认文字大小', 'Reset text size', '恢復預設文字大小')}
+                >
+                  <RotateCcw size={13} />
+                </button>
+              </SettingsRow>
+            </SettingsDomainCard>
+
+            <SettingsDomainCard
+              icon={<Keyboard size={16} />}
+              title={tr('快捷键', 'Keyboard shortcuts', '快速鍵')}
+              description={tr(
+                '只管 AutoLogin 内部，不占用系统快捷键。',
+                'Only inside AutoLogin; system shortcuts stay untouched.',
+                '只管 AutoLogin 內部，不佔用系統快速鍵。'
+              )}
+            >
+              <SettingsRow
+                label={tr('启用内部快捷键', 'Enable shortcuts', '啟用內部快速鍵')}
+                hint={tr(
+                  '默认关闭。开启后下面各项才生效。',
+                  'Off by default. The copy row below only works when this is on.',
+                  '預設關閉。開啟後下面各項才生效。'
+                )}
+              >
+                <label className="switch-row__hit">
+                  <input
+                    type="checkbox"
+                    checked={settings.accountCopyShortcutEnabled}
+                    onChange={(event) =>
+                      void updateCopyShortcut(event.target.checked)
+                    }
+                    aria-label={tr('启用内部快捷键', 'Enable shortcuts', '啟用內部快速鍵')}
+                  />
+                  <span className="switch" aria-hidden="true" />
+                </label>
+              </SettingsRow>
+              <SettingsRow
+                label={tr('复制账号', 'Copy accounts', '複製帳號')}
+                hint={tr(
+                  '复制后按 Ctrl+V 粘贴账号密码。',
+                  'After copying, press Ctrl+V to paste accounts.',
+                  '複製後按 Ctrl+V 貼上帳號密碼。'
+                )}
+                dimmed={!settings.accountCopyShortcutEnabled}
+              >
                 <input
                   className="shortcut-capture-input"
                   value={displayKeyboardShortcut(settings.accountCopyShortcut)}
@@ -1533,24 +1619,24 @@ export function SettingsPage({
                   disabled={!settings.accountCopyShortcutEnabled}
                   onKeyDown={(event) => void captureCopyShortcut(event)}
                   onFocus={(event) => event.currentTarget.select()}
-                  aria-label={tr('账号复制快捷键', 'Account copy shortcut', '帳號複製快捷鍵')}
+                  aria-label={tr('账号复制快捷键', 'Account copy shortcut', '帳號複製快速鍵')}
                   title={tr(
                     '点击后按下新的组合键',
                     'Click and press a new key combination',
                     '點擊後按下新的組合鍵'
                   )}
                 />
-              </label>
-            </div>
+              </SettingsRow>
+            </SettingsDomainCard>
 
             <div className="settings-card settings-card--split">
               <div>
                 <h4>{tr('重置默认配置', 'Reset defaults', '重設預設設定')}</h4>
                 <p>
                   {tr(
-                    '恢复 defalut 亮色主题、简体中文、100% 比例、100% 字体、10 分钟锁定和直连网络。',
-                    'Restore the light defalut theme, Simplified Chinese, 100% scale, 100% font size, 10-minute lock and direct networking.',
-                    '恢復 defalut 亮色主題、簡體中文、100% 比例、100% 字體、10 分鐘鎖定和直連網路。'
+                    '恢复亮色主题、简体中文、100% 界面缩放、100% 文字大小、10 分钟自动锁定和直连网络。',
+                    'Restore the light theme, Simplified Chinese, 100% interface scale, 100% text size, a 10-minute auto-lock and direct networking.',
+                    '恢復亮色主題、簡體中文、100% 介面縮放、100% 文字大小、10 分鐘自動鎖定和直連網路。'
                   )}
                 </p>
               </div>
@@ -2505,12 +2591,22 @@ export function SettingsPage({
                   <ShieldCheck size={13} />
                   {tr('隐私说明', 'Privacy notice', '隱私說明')}
                 </button>
-                {privacyOpen ? (
-                  <div
-                    className="settings-privacy__popover"
-                    role="dialog"
-                    aria-label={tr('隐私说明', 'Privacy notice', '隱私說明')}
-                  >
+                {privacyOpen && privacyAnchor
+                  ? createPortal(
+                      <div
+                        className="settings-privacy__popover"
+                        role="dialog"
+                        aria-label={tr('隐私说明', 'Privacy notice', '隱私說明')}
+                        ref={privacyPopoverRef}
+                        data-placement={privacyAnchor.placement}
+                        style={{
+                          position: 'fixed',
+                          left: privacyAnchor.left,
+                          top: privacyAnchor.top,
+                          width: 'min(360px, calc(100vw - 32px))',
+                          zIndex: 2000
+                        }}
+                      >
                     <div className="settings-privacy__head">
                       <span className="settings-privacy__badge">
                         <ShieldCheck size={15} />
@@ -2546,8 +2642,10 @@ export function SettingsPage({
                         {tr('知道了', 'Got it', '知道了')}
                       </button>
                     </div>
-                  </div>
-                ) : null}
+                      </div>,
+                      document.body
+                    )
+                  : null}
               </div>
             </div>
 
@@ -3010,6 +3108,50 @@ function SettingSaveHint({
       <i aria-hidden="true" />
       {text}
     </span>
+  )
+}
+
+function SettingsDomainCard({
+  icon,
+  title,
+  description,
+  footer,
+  children
+}: {
+  icon: React.ReactNode
+  title: string
+  description: string
+  footer?: React.ReactNode
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <section className="settings-card settings-card--domain">
+      <SettingsCardHeading icon={icon} title={title} description={description} />
+      <div className="settings-domain__rows">{children}</div>
+      {footer ? <div className="settings-domain__footer">{footer}</div> : null}
+    </section>
+  )
+}
+
+function SettingsRow({
+  label,
+  hint,
+  dimmed,
+  children
+}: {
+  label: string
+  hint?: string
+  dimmed?: boolean
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <div className={`settings-row${dimmed ? ' settings-row--disabled' : ''}`}>
+      <div className="settings-row__label">
+        <strong>{label}</strong>
+        {hint ? <small>{hint}</small> : null}
+      </div>
+      <div className="settings-row__control">{children}</div>
+    </div>
   )
 }
 

@@ -28724,25 +28724,19 @@ html[data-color-mode='dark'] .account-tabs__library[aria-expanded='true'] {
   margin-left: auto;
 }
 
-/* 卡片带 transform，各自是独立层叠上下文：气泡所在卡片要抬到后续卡片之上。 */
-.settings-card:has(.settings-privacy__popover) {
-  position: relative;
-  z-index: 2;
-}
-
 /* 「隐私说明」改为应用内气泡卡片，替代原生 Windows 消息框。 */
 .settings-privacy {
   position: relative;
   display: inline-flex;
 }
 
+/* 气泡通过 portal 挂到 body 上，坐标由 JS 写入 inline style。 */
 .settings-privacy__popover {
-  position: absolute;
-  z-index: 60;
-  top: calc(100% + 11px);
-  left: 0;
+  position: fixed;
+  z-index: 2000;
   display: grid;
-  width: min(360px, calc(100vw - 64px));
+  grid-template-columns: minmax(0, 1fr);
+  width: min(360px, calc(100vw - 32px));
   gap: 10px;
   padding: 14px 16px 12px;
   border: 1px solid color-mix(in srgb, var(--line-strong) 58%, transparent);
@@ -28760,13 +28754,23 @@ html[data-color-mode='dark'] .account-tabs__library[aria-expanded='true'] {
   position: absolute;
   top: -6px;
   left: 22px;
+  border-top: 1px solid color-mix(in srgb, var(--line-strong) 58%, transparent);
   width: 11px;
   height: 11px;
-  border-top: 1px solid color-mix(in srgb, var(--line-strong) 58%, transparent);
   border-left: 1px solid color-mix(in srgb, var(--line-strong) 58%, transparent);
   border-radius: 2px 0 0 0;
   background: var(--surface-raised);
   transform: rotate(45deg);
+}
+
+.settings-privacy__popover[data-placement='above']::before {
+  top: auto;
+  bottom: -6px;
+  border-top: 0;
+  border-left: 0;
+  border-right: 1px solid color-mix(in srgb, var(--line-strong) 58%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--line-strong) 58%, transparent);
+  border-radius: 0 0 2px 0;
 }
 
 @keyframes settings-privacy-pop {
@@ -28785,6 +28789,7 @@ html[data-color-mode='dark'] .account-tabs__library[aria-expanded='true'] {
   align-items: center;
   gap: 9px;
   grid-template-columns: 26px minmax(0, 1fr) auto;
+  min-width: 0;
 }
 
 .settings-privacy__head strong {
@@ -28848,4 +28853,333 @@ html[data-color-mode='dark'] .account-tabs__library[aria-expanded='true'] {
 .settings-privacy__trigger[aria-expanded='true'],
 .settings-privacy__trigger[aria-expanded='true']:hover {
   color: var(--accent-strong);
+}
+
+/* ------------------------------------------------------------------
+   2026-11-27 设置页布局重构：卡片浮起来、一张卡一件事、控件走右侧一条轴。
+   页面底色用 --workspace-bg（与卡片不同色），卡片自带 1px 边与极浅投影。
+   ------------------------------------------------------------------ */
+.settings-page--controlled .settings-page__body,
+.settings-page--controlled .settings-panel,
+.settings-page--controlled .settings-panel__body,
+.library-content-scroll--settings {
+  background: var(--workspace-bg, var(--canvas));
+}
+
+.settings-page--controlled .settings-page__sticky {
+  background: var(--workspace-bg, var(--canvas));
+}
+
+.settings-page--controlled .settings-tabs {
+  border-color: var(--card-border);
+  background: var(--card);
+  box-shadow: 0 1px 2px rgba(20, 25, 40, 0.04);
+}
+
+.settings-page--controlled .settings-tabs button.is-active {
+  background: color-mix(in srgb, var(--accent) 12%, var(--card));
+  box-shadow: none;
+  color: var(--accent-strong);
+}
+
+.settings-page--controlled .settings-panel__body {
+  width: 100%;
+  max-width: 860px;
+  gap: 12px;
+  margin: 0 auto;
+}
+
+/* 一张卡 = 一件事：标题 + 副标固定在上，行之间只有 1px 分隔线。 */
+.settings-page--controlled .settings-card--domain {
+  padding: 0;
+  overflow: hidden;
+  border-radius: 11px;
+  box-shadow: 0 1px 2px rgba(20, 25, 40, 0.04);
+}
+
+html[data-color-mode='dark'] .settings-page--controlled .settings-card--domain {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.32);
+}
+
+.settings-page--controlled .settings-card--domain .settings-card__heading {
+  align-items: center;
+  gap: 8px;
+  padding: 12px 18px 10px;
+  border-bottom: 1px solid var(--content-divider);
+}
+
+.settings-page--controlled .settings-card--domain .settings-card__heading > svg {
+  margin-top: 0;
+}
+
+.settings-page--controlled .settings-card--domain .settings-card__heading h4 {
+  font-weight: var(--weight-semi);
+}
+
+.settings-page--controlled .settings-card--domain .settings-card__heading p {
+  max-width: none;
+  margin-top: 2px;
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: 1.5;
+}
+
+.settings-page--controlled .settings-domain__rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-page--controlled .settings-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 52px;
+  padding: 10px 18px;
+  border-top: 1px solid var(--content-divider);
+}
+
+.settings-page--controlled .settings-domain__rows > .settings-row:first-child {
+  border-top: 0;
+}
+
+.settings-page--controlled .settings-row__label {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.settings-page--controlled .settings-row__label strong {
+  color: var(--ink);
+  font-size: calc(var(--text-body) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+}
+
+.settings-page--controlled .settings-row__label small {
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+
+/* 右侧一条轴：所有控件右缘对齐卡片内边距。 */
+.settings-page--controlled .settings-row__control {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.settings-page--controlled .settings-row--disabled {
+  opacity: 0.4;
+  pointer-events: none;
+}
+
+.settings-page--controlled .settings-domain__footer {
+  padding: 10px 18px 12px;
+  border-top: 1px solid var(--content-divider);
+}
+
+.settings-page--controlled .settings-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: 1.55;
+}
+
+.settings-page--controlled .settings-note > svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: color-mix(in srgb, var(--ink) 38%, transparent);
+}
+
+.settings-page--controlled .settings-note span {
+  min-width: 0;
+}
+
+/* 分段控件：选中态改白底 + 1px 投影 + 加粗，紫色只留给主动作。 */
+.settings-page--controlled .segmented-control {
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ink) 5%, var(--card));
+}
+
+.settings-page--controlled .segmented-control button {
+  min-height: 26px;
+  padding: 0 11px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-weight: var(--weight-medium);
+}
+
+.settings-page--controlled .segmented-control button.is-active {
+  background: var(--card);
+  box-shadow: 0 1px 2px rgba(20, 25, 40, 0.14);
+  color: var(--ink);
+  font-weight: var(--weight-semi);
+}
+
+.settings-page--controlled .segmented-control button.is-active:hover:not(:disabled) {
+  background: var(--card);
+  color: var(--ink);
+}
+
+.settings-page--controlled .segmented-control button:not(.is-active):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  color: var(--ink);
+}
+
+html[data-color-mode='dark'] .settings-page--controlled .segmented-control {
+  background: color-mix(in srgb, #fff 7%, var(--card));
+}
+
+html[data-color-mode='dark'] .settings-page--controlled .segmented-control button.is-active {
+  background: color-mix(in srgb, #fff 16%, var(--card));
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+html[data-color-mode='dark'] .settings-page--controlled .segmented-control button.is-active:hover:not(:disabled) {
+  background: color-mix(in srgb, #fff 20%, var(--card));
+}
+
+/* 连续量 = 滑块 + 数值；数值等宽右对齐，重置收成图标。 */
+.settings-page--controlled .settings-slider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.settings-page--controlled .settings-slider__range {
+  width: 200px;
+  height: 16px;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.settings-page--controlled .settings-slider__range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 13%, var(--card));
+}
+
+.settings-page--controlled .settings-slider__range::-webkit-slider-thumb {
+  width: 14px;
+  height: 14px;
+  margin-top: -5px;
+  border: 0;
+  border-radius: 50%;
+  appearance: none;
+  background: var(--ink);
+  box-shadow: 0 1px 3px rgba(20, 25, 40, 0.28);
+}
+
+.settings-page--controlled .settings-slider__range:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.settings-page--controlled .settings-slider__value {
+  min-width: 38px;
+  color: var(--ink);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-semi);
+  text-align: right;
+}
+
+.settings-page--controlled .settings-reset-icon {
+  display: inline-flex;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+.settings-page--controlled .settings-reset-icon:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+
+.settings-page--controlled .settings-reset-icon:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* 离散枚举 = 下拉。 */
+.settings-page--controlled .settings-row__select {
+  width: auto;
+  min-height: 28px;
+  padding: 0 6px 0 10px;
+  border-radius: 7px;
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+/* 开关：原生 checkbox 藏起来，只留 .switch 本体可点。 */
+.settings-page--controlled .settings-row__control .switch-row__hit input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+/* 开关选中态：这些开关没有 .switch-row 祖先，补一份。 */
+.settings-page--controlled .switch-row__hit input:checked + .switch {
+  background: var(--accent);
+}
+
+.settings-page--controlled .switch-row__hit input:checked + .switch::after {
+  transform: translateX(15px);
+}
+
+.settings-page--controlled .switch-row__hit input:focus-visible + .switch {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* 快捷键行：键位片收成 128×28。 */
+.settings-page--controlled .settings-row .shortcut-capture-input {
+  width: 128px;
+  height: 28px;
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+/* 重置卡与域卡片同一套表面。 */
+.settings-page--controlled .settings-panel__body > .settings-card--split {
+  border-radius: 11px;
+  padding: 16px 18px;
+  box-shadow: 0 1px 2px rgba(20, 25, 40, 0.04);
+}
+
+/* 域卡片标题安静一点：图标走中性色，不用强调色。 */
+.settings-page--controlled .settings-card--domain .settings-card__heading > svg {
+  color: color-mix(in srgb, var(--ink) 52%, transparent);
+}
+
+/* 重置卡与域卡片用同一套字号层级。 */
+.settings-page--controlled .settings-panel__body > .settings-card--split h4 {
+  font-size: calc(var(--text-body) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+}
+
+.settings-page--controlled .settings-panel__body > .settings-card--split p {
+  margin-top: 2px;
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: 1.5;
 }

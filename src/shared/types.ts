@@ -13,7 +13,9 @@ export type AppLanguage = (typeof APP_LANGUAGES)[number]
 export const INTERFACE_SCALE_MIN = 80
 export const INTERFACE_SCALE_MAX = 125
 export const INTERFACE_SCALE_STEP = 5
-export const FONT_SIZE_SCALE_OPTIONS = [80, 100, 125, 150] as const
+export const FONT_SIZE_SCALE_MIN = 90
+export const FONT_SIZE_SCALE_MAX = 120
+export const FONT_SIZE_SCALE_STEP = 5
 
 export const PROXY_PROTOCOLS = ['http', 'https', 'socks5'] as const
 export type ProxyProtocol = (typeof PROXY_PROTOCOLS)[number]

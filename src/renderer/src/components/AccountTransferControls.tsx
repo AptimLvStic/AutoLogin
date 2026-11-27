@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import type { Notify } from './Toast'
 import {
-  Database,
   Download,
   FileDown,
   FileSpreadsheet,
@@ -44,7 +43,6 @@ export function AccountTransferControls({
   creatingTab = false,
   moreButtonRef,
   onCreateDatabase,
-  onOpenLibrary,
   tabLocked = false
 }: {
   tabId: string
@@ -65,9 +63,7 @@ export function AccountTransferControls({
   moreButtonRef?: RefObject<HTMLButtonElement | null>
   /** 菜单里的「新建数据库」。 */
   onCreateDatabase?: () => void
-  /** 菜单里的「库列表…」：由上层打开库列表下拉。 */
-  onOpenLibrary?: () => void
-  /** 当前数据库已锁定：只留新建与库列表，导入导出置灰。 */
+  /** 当前数据库已锁定：新建仍可用，导入导出置灰。 */
   tabLocked?: boolean
 }): React.JSX.Element {
   const { tr } = useI18n()
@@ -489,22 +485,6 @@ export function AccountTransferControls({
             </button>
             {menuOpen && (
               <div className="account-import-menu account-more-menu" role="menu">
-                <span className="account-import-menu__label">
-                  {tr('数据库', 'Databases', '資料庫')}
-                </span>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false)
-                    onOpenLibrary?.()
-                  }}
-                  disabled={!onOpenLibrary}
-                >
-                  <Database size={15} />
-                  <span>{tr('库列表…', 'Database list…', '資料庫清單…')}</span>
-                </button>
-                <span className="account-import-menu__divider" aria-hidden="true" />
                 <span className="account-import-menu__label">
                   {tr('导入', 'Import', '匯入')}
                 </span>

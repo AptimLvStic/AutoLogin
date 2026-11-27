@@ -737,7 +737,6 @@ export function LibraryScreen({
     nonce: number
     selection: LocalDatabaseOpenSelection
   } | null>(null)
-  const [libraryMenuOpen, setLibraryMenuOpen] = useState(false)
   const databaseMoreButtonRef = useRef<HTMLButtonElement | null>(null)
   const [missingTabFileTarget, setMissingTabFileTarget] =
     useState<AccountTab | null>(null)
@@ -5447,6 +5446,21 @@ export function LibraryScreen({
                 activeTabId={activeTabId}
                 bookmarkMode={view === 'bookmarks'}
                 busy={tabBusy}
+                leading={
+                  view === 'accounts' ? (
+                    <DatabaseLibraryMenu
+                      onOpenFile={() => setDatabaseOpenRequest((value) => value + 1)}
+                      onSwitchTab={(tabId) => {
+                        const target = tabs.find((tab) => tab.id === tabId)
+                        if (target) void selectTab(target)
+                      }}
+                      onOpenSelection={(selection) =>
+                        setOpenSelectionRequest({ nonce: Date.now(), selection })
+                      }
+                      notify={notify}
+                    />
+                  ) : null
+                }
                 onSelect={(tab) => void selectTab(tab)}
                 onOpenMenu={openTabMenu}
                 onClose={(tab, anchor) => openTabClosePrompt(tab, anchor)}
@@ -5470,7 +5484,6 @@ export function LibraryScreen({
                         onCreateDatabase={() => {
                           void createTab('local')
                         }}
-                        onOpenLibrary={() => setLibraryMenuOpen(true)}
                         tabLocked={activeTabLocked}
                         notify={notify}
                       />
@@ -5489,22 +5502,6 @@ export function LibraryScreen({
                   </>
                 }
               />
-              {view === 'accounts' && (
-                <DatabaseLibraryMenu
-                  open={libraryMenuOpen}
-                  onOpenChange={setLibraryMenuOpen}
-                  anchorRef={databaseMoreButtonRef}
-                  onOpenFile={() => setDatabaseOpenRequest((value) => value + 1)}
-                  onSwitchTab={(tabId) => {
-                    const target = tabs.find((tab) => tab.id === tabId)
-                    if (target) void selectTab(target)
-                  }}
-                  onOpenSelection={(selection) =>
-                    setOpenSelectionRequest({ nonce: Date.now(), selection })
-                  }
-                  notify={notify}
-                />
-              )}
               </>
             )}
             {showDatabaseEmptyState ? (

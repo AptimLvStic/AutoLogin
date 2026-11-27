@@ -28605,3 +28605,44 @@ html[data-color-mode='dark'] .insights-jump__button {
 html[data-color-mode='dark'] .insights-filters__menu {
   box-shadow: 0 18px 38px rgba(0, 0, 0, 0.52), 0 2px 6px rgba(0, 0, 0, 0.4);
 }
+
+/* 标签条最左端的库列表入口：V 形箭头，点击展开库列表。 */
+.account-tabs__leading {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  padding: 0 2px 0 6px;
+}
+
+.account-tabs__library {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.account-tabs__library:hover:not(:disabled),
+.account-tabs__library[aria-expanded='true'] {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+
+.account-tabs__library:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+html[data-color-mode='dark'] .account-tabs__library:hover:not(:disabled),
+html[data-color-mode='dark'] .account-tabs__library[aria-expanded='true'] {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.07);
+}

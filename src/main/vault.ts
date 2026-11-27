@@ -402,15 +402,19 @@ export class VaultManager {
    */
   async adoptTabKey(tabId: string, password: string): Promise<VaultStatus> {
     const shell = this.requireShell()
-    const tab = shell.tabs.find((item) => item.id === tabId)
+    if (!this.data) {
+      this.assembleData()
+    }
+    // 导入流程会先替换 data.tabs 再造密钥，此时外壳里的 tabs 还是旧数组；
+    // 两边都查一次，否则刚导入的库会被判成「数据库不存在」。
+    const tab =
+      shell.tabs.find((item) => item.id === tabId) ??
+      this.data?.tabs.find((item) => item.id === tabId)
     if (!tab) {
       throw new VaultError('数据库不存在', 'INVALID')
     }
     if (tab.source === 'bookmarks') {
       return this.status()
-    }
-    if (!this.data) {
-      this.assembleData()
     }
     const salt = randomBytes(SALT_LENGTH)
     const key = await deriveKey(password, salt)

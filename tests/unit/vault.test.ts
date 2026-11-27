@@ -106,6 +106,32 @@ describe('VaultManager', () => {
     expect(manager.status().tabs).toEqual([{ id: 'local', locked: false }])
   })
 
+  it('adopts a key for a tab that only exists in the freshly replaced tab list', async () => {
+    const { manager } = createManager()
+    await manager.create()
+    // 导入流程会先整体替换 data.tabs，此时外壳里还是旧数组，adoptTabKey 也必须能找到新库。
+    const imported = {
+      ...DEMO_TAB,
+      id: 'imported',
+      name: '导入的库',
+      createdAt: '2026-01-02T00:00:00.000Z',
+      updatedAt: '2026-01-02T00:00:00.000Z'
+    }
+    const data = manager.requireData()
+    data.tabs = [imported]
+    data.sites = []
+    data.accounts = []
+
+    await manager.adoptTabKey('imported', DATABASE_PASSWORD)
+
+    expect(manager.status().tabs).toEqual([{ id: 'imported', locked: false }])
+    expect(readFileSync(manager.path, 'utf8')).toContain('"imported"')
+
+    manager.lock()
+    await manager.unlockTab('imported', DATABASE_PASSWORD)
+    expect(manager.status().tabs).toEqual([{ id: 'imported', locked: false }])
+  })
+
   it('rejects a wrong database password', async () => {
     const { manager } = createManager()
     await manager.create()

@@ -17,6 +17,7 @@ import {
   copyFileSync,
   existsSync,
   mkdirSync,
+  readFileSync,
   readdirSync,
   renameSync,
   rmSync,
@@ -2637,7 +2638,11 @@ function registerIpc(): void {
           .requireData()
           .tabs.find((tab) => tab.id === result.tabId)
         if (importedTab) {
-          rememberRecentDatabase(tabDatabasePath(importedTab), selection.kind)
+          // 外部库被复制进数据目录后，列表里只记来源那条，避免同一个库出现两次。
+          rememberRecentDatabase(
+            importedTab.sourcePath ?? tabDatabasePath(importedTab),
+            selection.kind
+          )
         }
         appendImportLog(result, selection.fileName)
         return result
@@ -5074,6 +5079,10 @@ async function applyDataImport(
   }
   repairGroupDefinitions(merged.data)
   data.tabs = merged.data.tabs
+  if (mode === 'new' && options.sourcePath) {
+    const stored = data.tabs.find((tab) => tab.id === targetTab.id)
+    if (stored) stampDatabaseSource(stored, options.sourcePath)
+  }
   data.sites = merged.data.sites
   data.accounts = merged.data.accounts
   data.groupDefinitions = merged.data.groupDefinitions
@@ -5154,6 +5163,10 @@ async function applyAutologinImport(
   data.groupDefinitions = merged.data.groupDefinitions
   data.settings.groupOrders = merged.data.settings.groupOrders
   data.settings.groupOrder = merged.data.settings.groupOrder
+  if (options.sourcePath && targetTab) {
+    const stored = data.tabs.find((tab) => tab.id === targetTab.id)
+    if (stored) stampDatabaseSource(stored, options.sourcePath)
+  }
   // 打开 .autologin 配置时新建的库同样需要密钥，否则行会在 save() 时被丢弃。
   if (options.tabPassword) {
     for (const tab of data.tabs) {
@@ -5223,6 +5236,12 @@ function ensureOpenedDatabaseFileStored(
     return
   }
   if (existsSync(targetPath)) {
+    // 上一次导入可能中途失败，留下同名副本；内容一致时直接复用，别让用户卡在这里。
+    try {
+      if (readFileSync(sourcePath).equals(readFileSync(targetPath))) return
+    } catch {
+      // 读失败按「内容不同」处理，继续报错。
+    }
     throw new Error(`数据库文件“${databaseFileName}”已存在，未覆盖原文件`)
   }
   mkdirSync(dirname(targetPath), { recursive: true })
@@ -5231,6 +5250,14 @@ function ensureOpenedDatabaseFileStored(
   } else {
     copyFileSync(sourcePath, targetPath)
   }
+}
+
+/** 记录标签的来源文件；只认数据目录之外的外部文件（内部副本不需要再记一条）。 */
+function stampDatabaseSource(tab: AccountTab, sourcePath: string): void {
+  const tabsRoot = resolve(join(dataDirectory, 'tabs')).toLocaleLowerCase()
+  const normalized = resolve(sourcePath).toLocaleLowerCase()
+  if (normalized === tabsRoot || pathIsInside(tabsRoot, normalized)) return
+  tab.sourcePath = resolve(sourcePath)
 }
 
 const RECENT_DATABASE_LIMIT = 8
@@ -5303,10 +5330,18 @@ function rememberRecentDatabase(filePath: string, kind: LocalDatabaseKind): void
 function buildDatabaseLibrary(): DatabaseLibrary {
   const data = vault.peekData()
   if (data) {
+    // 从外部文件复制进来的库只该出现一次：清掉数据目录里副本那一条旧记录。
+    for (const tab of data.tabs) {
+      if (tab.source === 'bookmarks' || tab.hidden || !tab.sourcePath) continue
+      databaseIndex?.forget(tabDatabasePath(tab))
+      databaseIndex?.forget(legacyTabDatabasePath(tab))
+    }
     // 老标签（本次改动之前建的库）没有索引记录，补进去，固定/最近打开才有得可操作。
     databaseIndex?.merge(
       data.tabs
-        .filter((tab) => tab.source !== 'bookmarks' && !tab.hidden)
+        .filter(
+          (tab) => tab.source !== 'bookmarks' && !tab.hidden && !tab.sourcePath
+        )
         .map((tab) => ({
           path: resolve(tabDatabasePath(tab)),
           name: tab.name,
@@ -5334,7 +5369,10 @@ function buildDatabaseLibrary(): DatabaseLibrary {
   if (data) {
     for (const tab of data.tabs) {
       if (tab.source === 'bookmarks' || tab.hidden) continue
-      const path = resolve(tabDatabasePath(tab))
+      // 复制进数据目录的库用来源文件当路径：列表里仍然是「用户自己的那个文件」。
+      const path = tab.sourcePath
+        ? resolve(tab.sourcePath)
+        : resolve(tabDatabasePath(tab))
       const key = path.toLocaleLowerCase()
       const existing = entries.get(key)
       if (existing) {
@@ -5380,7 +5418,11 @@ function openTabsByDatabasePath(
   for (const tab of data.tabs) {
     if (tab.source === 'bookmarks') continue
     if (tab.hidden && !includeHidden) continue
-    for (const candidate of [tabDatabasePath(tab), legacyTabDatabasePath(tab)]) {
+    for (const candidate of [
+      tabDatabasePath(tab),
+      legacyTabDatabasePath(tab),
+      ...(tab.sourcePath ? [tab.sourcePath] : [])
+    ]) {
       map.set(resolve(candidate).toLocaleLowerCase(), tab)
     }
   }
@@ -5494,7 +5536,10 @@ function findExistingDatabaseTab(
     (tab) =>
       tabMatchesDatabaseKind(tab, kind) &&
       (resolve(tabDatabasePath(tab)).toLocaleLowerCase() === normalizedPath ||
-        resolve(legacyTabDatabasePath(tab)).toLocaleLowerCase() === normalizedPath)
+        resolve(legacyTabDatabasePath(tab)).toLocaleLowerCase() === normalizedPath ||
+        (tab.sourcePath
+          ? resolve(tab.sourcePath).toLocaleLowerCase() === normalizedPath
+          : false))
   )
   if (exact) return exact
 

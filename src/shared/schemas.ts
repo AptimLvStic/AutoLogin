@@ -91,6 +91,7 @@ export const accountTabSchema = z.object({
   color: tabColorSchema,
   source: z.enum(ACCOUNT_TAB_SOURCES),
   databaseFileName: tabDatabaseFileNameSchema.optional(),
+  sourcePath: z.string().min(1).optional(),
   hidden: z.boolean().default(false),
   createdAt: z.string(),
   updatedAt: z.string()

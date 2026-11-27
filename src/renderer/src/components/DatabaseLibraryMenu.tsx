@@ -21,15 +21,15 @@ interface DatabaseLibraryMenuProps {
   /** 打开外部文件后拿到的选择结果，交给上层弹出密码框。 */
   onOpenSelection: (selection: LocalDatabaseOpenSelection) => void
   notify: (kind: 'success' | 'error' | 'info', message: string) => void
-  /** 受控模式：由上层决定展开状态（例如「…」菜单里的「库列表…」）。 */
+  /** 受控模式：由上层决定展开状态（例如设置页或旧入口复用）。 */
   open?: boolean
   onOpenChange?: (open: boolean) => void
-  /** 受控模式下把面板锚定到外部的「…」按钮，自身不再渲染箭头按钮。 */
+  /** 受控模式下把面板锚定到外部按钮，自身不再渲染箭头按钮。 */
   anchorRef?: RefObject<HTMLElement | null>
 }
 
 /**
- * 标签条右侧的库列表（方案「数据库打开流程重构」原型 A）。
+ * 标签条最左侧的库列表入口（方案「数据库打开流程重构」原型 A）。
  *
  * 点开的是「库」，不是文件对话框：固定区 → 最近打开 → 失效项就地处理 →
  * 「打开其他数据库…」入口。文件对话框降级成列表里的一项；新建数据库由标签条上的「+」负责。
@@ -59,7 +59,10 @@ export function DatabaseLibraryMenu({
   const [rowMenu, setRowMenu] = useState<string | null>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
-  const [anchor, setAnchor] = useState({ top: 0, right: 0 })
+  const [anchor, setAnchor] = useState<{ top: number; left?: number; right?: number }>({
+    top: 0,
+    right: 0
+  })
   const menuId = useId()
 
   const load = useCallback(async (): Promise<void> => {
@@ -88,7 +91,15 @@ export function DatabaseLibraryMenu({
     function place(): void {
       const rect = (anchorRef?.current ?? triggerRef.current)?.getBoundingClientRect()
       if (!rect) return
-      setAnchor({ top: rect.bottom + 8, right: Math.max(12, window.innerWidth - rect.right) })
+      // 库列表按钮在标签条最左边，面板要向左对齐；右侧按钮（受控模式）继续右对齐。
+      if (rect.left < window.innerWidth / 2) {
+        setAnchor({
+          top: rect.bottom + 8,
+          left: Math.max(12, Math.min(rect.left, window.innerWidth - 12 - 372))
+        })
+      } else {
+        setAnchor({ top: rect.bottom + 8, right: Math.max(12, window.innerWidth - rect.right) })
+      }
     }
     place()
     function onPointerDown(event: PointerEvent): void {
@@ -312,7 +323,12 @@ export function DatabaseLibraryMenu({
             className="db-library"
             role="dialog"
             aria-label={tr('库列表', 'Database list', '資料庫清單')}
-            style={{ top: anchor.top, right: anchor.right }}
+            style={{
+              top: anchor.top,
+              ...(anchor.left !== undefined
+                ? { left: anchor.left }
+                : { right: anchor.right })
+            }}
           >
             <div className="db-library__head">
               <span>{tr('数据库', 'Databases', '資料庫')}</span>

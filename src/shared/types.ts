@@ -58,6 +58,8 @@ export interface AccountTab {
   color: string
   source: AccountTabSource
   databaseFileName?: string
+  /** 这个库是从哪个外部文件复制进数据目录的；库列表据此只显示外部那一条。 */
+  sourcePath?: string
   hidden: boolean
   createdAt: string
   updatedAt: string

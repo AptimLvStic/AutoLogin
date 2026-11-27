@@ -9,6 +9,8 @@ interface AccountTabsProps {
   bookmarkMode: boolean
   busy: boolean
   controls: ReactNode
+  /** 渲染在标签最左边的固定按钮（库列表入口）。 */
+  leading?: ReactNode
   onSelect: (tab: AccountTab) => void
   onOpenMenu: (event: MouseEvent<HTMLElement>, tab: AccountTab) => void
   onClose: (tab: AccountTab, anchor: DOMRect) => void
@@ -20,6 +22,7 @@ export const AccountTabs = memo(function AccountTabs({
   bookmarkMode,
   busy,
   controls,
+  leading,
   onSelect,
   onOpenMenu,
   onClose
@@ -36,6 +39,7 @@ export const AccountTabs = memo(function AccountTabs({
           : tr('账号标签页', 'Account tabs', '帳號標籤頁')
       }
     >
+      {leading && <div className="account-tabs__leading">{leading}</div>}
       <div className="account-tabs__scroll">
         {tabs.map((tab) => (
           <div

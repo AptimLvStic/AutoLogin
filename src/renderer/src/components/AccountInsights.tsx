@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { FormEvent } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import {
+  ArrowDown,
+  ArrowUp,
   ArrowUpRight,
   Bookmark,
   ChevronDown,
@@ -218,6 +221,7 @@ export function AccountInsights({
   const [unlockBusy, setUnlockBusy] = useState(false)
   const [unlockError, setUnlockError] = useState('')
   const scopeRef = useRef<HTMLDivElement | null>(null)
+  const [jump, setJump] = useState({ canScroll: false, atTop: true, atBottom: true })
 
   const fallbackId =
     libraries.find((library) => library.id === activeLibraryId)?.id ??
@@ -680,6 +684,36 @@ export function AccountInsights({
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
   }, [dataset, keyword, libraryId, pickerOpen])
+
+  // 右下角的「回到顶部 / 回到底部」：真正滚动的是外层的 .library-content-scroll。
+  useEffect(() => {
+    const found = document.querySelector('.library-content-scroll--insights') as HTMLElement | null
+    if (!found) return
+    const scroller: HTMLElement = found
+    function sync(): void {
+      const max = scroller.scrollHeight - scroller.clientHeight
+      setJump({
+        canScroll: max > 48,
+        atTop: scroller.scrollTop <= 8,
+        atBottom: scroller.scrollTop >= max - 8
+      })
+    }
+    sync()
+    scroller.addEventListener('scroll', sync, { passive: true })
+    const observer = new ResizeObserver(sync)
+    observer.observe(scroller)
+    if (scroller.firstElementChild) observer.observe(scroller.firstElementChild)
+    return () => {
+      scroller.removeEventListener('scroll', sync)
+      observer.disconnect()
+    }
+  }, [dataset, keyword, libraryId, locked])
+
+  function scrollInsights(to: 'top' | 'bottom'): void {
+    const scroller = document.querySelector('.library-content-scroll--insights') as HTMLElement | null
+    if (!scroller) return
+    scroller.scrollTo({ top: to === 'top' ? 0 : scroller.scrollHeight, behavior: 'smooth' })
+  }
 
   async function exportReport(): Promise<void> {
     if (exporting || !current) return
@@ -1203,6 +1237,36 @@ export function AccountInsights({
               '開啟一個資料庫後，這裡按資料庫分別統計；不跨庫合併，也不做跨庫對比。'
             )}
       </p>
+
+      {createPortal(
+        <div
+          className={`insights-jump${jump.canScroll ? '' : ' is-hidden'}`}
+          role="group"
+          aria-label={tr('页面跳转', 'Page jumps', '頁面跳轉')}
+        >
+          <button
+            type="button"
+            className="insights-jump__button"
+            onClick={() => scrollInsights('top')}
+            disabled={jump.atTop}
+            aria-label={tr('回到页面顶部', 'Back to top', '回到頁面頂部')}
+            title={tr('回到页面顶部', 'Back to top', '回到頁面頂部')}
+          >
+            <ArrowUp size={16} />
+          </button>
+          <button
+            type="button"
+            className="insights-jump__button"
+            onClick={() => scrollInsights('bottom')}
+            disabled={jump.atBottom}
+            aria-label={tr('跳到页面底部', 'Jump to bottom', '跳到頁面底部')}
+            title={tr('跳到页面底部', 'Jump to bottom', '跳到頁面底部')}
+          >
+            <ArrowDown size={16} />
+          </button>
+        </div>,
+        document.body
+      )}
     </section>
   )
 }

@@ -5569,7 +5569,6 @@ export function LibraryScreen({
                   <div className="account-subnav__groups-heading">
                     <span className="account-subnav__groups-heading-label">
                       <span>{tr('分组', 'Groups', '分組')}</span>
-                      <small>{namedGroups.length}</small>
                     </span>
                     <div
                       className="account-subnav__groups-heading-actions"
@@ -5623,7 +5622,6 @@ export function LibraryScreen({
                           ? tr('全部书签', 'All bookmarks', '全部書籤')
                           : tr('全部账号', 'All accounts', '全部帳號')}
                       </span>
-                      <small>{accounts.length}</small>
                       <span className="account-subnav__tree-chevron" aria-hidden="true">
                         {accountGroupTreeExpanded ? (
                           <ChevronDown size={14} />
@@ -5658,8 +5656,6 @@ export function LibraryScreen({
                             const displayCount = hasChildren
                               ? (groupTotals.get(group.actualName ?? '') ?? group.count)
                               : group.count
-                            const countLabel =
-                              hasChildren && displayCount === 0 ? '—' : String(displayCount)
                             return (
                               <div
                                 key={group.key}
@@ -5846,9 +5842,6 @@ export function LibraryScreen({
                                       {group.name}
                                     </span>
                                   </span>
-                                  <small className={hasChildren ? 'is-total' : undefined}>
-                                    {countLabel}
-                                  </small>
                                 </button>
                                 {hasChildren && (
                                   <button

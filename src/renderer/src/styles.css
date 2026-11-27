@@ -28363,3 +28363,53 @@ html[data-color-mode='dark'] .library-content-scroll--locked .account-workspace 
 html[data-color-mode='dark'] .account-insights .insights-locked {
   box-shadow: none;
 }
+
+/* 1.0.12 · insights scope header: drop the grey disc behind the chevron, give the
+   locked badge a conventional amber status colour, and keep the disabled export
+   button a hairline outline instead of a grey block on the white page. */
+.account-insights .insights-scope__picker svg {
+  width: auto;
+  height: auto;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink-muted);
+}
+.account-insights .insights-scope__picker:hover svg {
+  background: transparent;
+  color: var(--accent-strong);
+}
+.account-insights .insights-scope__picker:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  color: var(--ink);
+}
+.account-insights .insights-scope .insights-badge.is-muted {
+  background: color-mix(in srgb, #d97706 14%, transparent);
+  color: #b45309;
+}
+html[data-color-mode='dark'] .account-insights .insights-scope .insights-badge.is-muted {
+  background: color-mix(in srgb, #f59e0b 20%, transparent);
+  color: #fbbf24;
+}
+.account-insights .insights-actions > .button:disabled {
+  background: transparent;
+  border-color: var(--line);
+  color: var(--ink-faint);
+  box-shadow: none;
+}
+html[data-color-mode='dark'] .account-insights .insights-actions > .button:disabled {
+  border-color: rgba(255, 255, 255, 0.12);
+  color: var(--ink-faint);
+}
+
+/* 1.0.12 · ink-muted / ink-faint are referenced by ~53 rules in the insights and
+   export blocks but were never defined, so every one of them silently inherited
+   its parent colour. Give them real values so the text hierarchy is predictable. */
+:root {
+  --ink-muted: #6c727d;
+  --ink-faint: #8a909b;
+}
+html[data-color-mode='dark'] {
+  --ink-muted: #9ea4ae;
+  --ink-faint: #858b95;
+}

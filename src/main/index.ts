@@ -3168,33 +3168,31 @@ function registerIpc(): void {
       message: '所有本地数据已清除'
     })
   })
-  ipcMain.handle('app:open-privacy', async (event) => {
+  ipcMain.handle('app:open-privacy-file', async (event) => {
     assertTrustedSender(event)
-    if (!mainWindow) {
-      return
+    const privacyPath = findPrivacyFile()
+    if (!privacyPath) {
+      throw new Error('没有找到隐私说明文件')
     }
-    const result = await dialog.showMessageBox(mainWindow, {
-      type: 'info',
-      title: '隐私说明',
-      message: 'AutoLogin 采用本地优先设计',
-      detail:
-        '账号密码保存在本机加密保险库中，不会上传到 AutoLogin 服务器。应用不含遥测和广告追踪。网站会话由 Windows 用户级机制保护。',
-      buttons: ['知道了', '打开完整隐私说明'],
-      defaultId: 0,
-      cancelId: 0,
-      noLink: true
-    })
-    if (result.response === 1) {
-      const privacyPath = app.isPackaged
-        ? join(process.resourcesPath, 'PRIVACY.md')
-        : join(app.getAppPath(), 'PRIVACY.md')
-      const error = await shell.openPath(privacyPath)
-      if (error) {
-        throw new Error(`无法打开隐私说明：${error}`)
-      }
+    const error = await shell.openPath(privacyPath)
+    if (error) {
+      throw new Error(`无法打开隐私说明：${error}`)
     }
   })
 
+}
+
+function findPrivacyFile(): string | null {
+  const candidates = app.isPackaged
+    ? [join(process.resourcesPath, 'PRIVACY.md')]
+    : [
+        join(app.getAppPath(), 'PRIVACY.md'),
+        join(process.cwd(), 'PRIVACY.md'),
+        join(__dirname, '..', 'PRIVACY.md'),
+        join(__dirname, '..', '..', 'PRIVACY.md'),
+        join(__dirname, '..', '..', '..', 'PRIVACY.md')
+      ]
+  return candidates.find((candidate) => existsSync(candidate)) ?? null
 }
 
 function renameGroup(input: GroupRenameInput): void {

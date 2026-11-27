@@ -1235,7 +1235,7 @@ export interface AutologinApi {
       durationMs?: number
     }) => Promise<void>
     clearAllData: () => Promise<void>
-    openPrivacy: () => Promise<void>
+    openPrivacyFile: () => Promise<void>
   }
   network: {
     testProxy: (settings: ProxySettings) => Promise<ProxyTestResult>

@@ -23,7 +23,8 @@ import {
   Trash2,
   TriangleAlert,
   Type,
-  UserRound
+  UserRound,
+  X
 } from 'lucide-react'
 import {
   AUTO_LOCK_OPTIONS,
@@ -190,7 +191,9 @@ export function SettingsPage({
     useState(false)
   const [resettingBrowserProfile, setResettingBrowserProfile] = useState(false)
   const [restartingApp, setRestartingApp] = useState(false)
-  const [openingPrivacy, setOpeningPrivacy] = useState(false)
+  const [privacyOpen, setPrivacyOpen] = useState(false)
+  const [openingPrivacyFile, setOpeningPrivacyFile] = useState(false)
+  const privacyRef = useRef<HTMLDivElement | null>(null)
   const [restoreLocationOpen, setRestoreLocationOpen] = useState(false)
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null)
   const [checkingUpdates, setCheckingUpdates] = useState(false)
@@ -476,6 +479,23 @@ export function SettingsPage({
     if (module !== 'security') return
     void loadDatabases()
   }, [module])
+
+  useEffect(() => {
+    if (!privacyOpen) return
+    const onPointerDown = (event: PointerEvent): void => {
+      if (event.target instanceof Node && privacyRef.current?.contains(event.target)) return
+      setPrivacyOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setPrivacyOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [privacyOpen])
 
   function openPasswordEditor(tab: DatabaseInfo): void {
     setPasswordEditor({
@@ -1161,11 +1181,11 @@ export function SettingsPage({
     }
   }
 
-  async function openPrivacy(): Promise<void> {
-    if (openingPrivacy) return
-    setOpeningPrivacy(true)
+  async function openPrivacyFile(): Promise<void> {
+    if (openingPrivacyFile) return
+    setOpeningPrivacyFile(true)
     try {
-      await window.autologin.app.openPrivacy()
+      await window.autologin.app.openPrivacyFile()
     } catch (error) {
       notify(
         'error',
@@ -1174,7 +1194,7 @@ export function SettingsPage({
           : tr('无法打开隐私说明', 'Could not open the privacy notice.', '無法開啟隱私說明')
       )
     } finally {
-      setOpeningPrivacy(false)
+      setOpeningPrivacyFile(false)
     }
   }
 
@@ -2475,19 +2495,59 @@ export function SettingsPage({
                 <span>{tr('平台', 'Platform', '平台')}</span>
                 <strong>{about ? platformLabel(about.platform) : 'Windows'}</strong>
               </div>
-              <div className="settings-inline-actions">
+              <div className="settings-privacy" ref={privacyRef}>
                 <button
-                  className="text-button"
-                  onClick={() => void openPrivacy()}
-                  disabled={openingPrivacy}
+                  className="text-button settings-privacy__trigger"
+                  onClick={() => setPrivacyOpen((open) => !open)}
+                  aria-haspopup="dialog"
+                  aria-expanded={privacyOpen}
                 >
-                  {openingPrivacy ? (
-                    <LoaderCircle size={13} className="spin" />
-                  ) : null}
-                  {openingPrivacy
-                    ? tr('打开中…', 'Opening…', '開啟中…')
-                    : tr('隐私说明', 'Privacy', '隱私說明')}
+                  <ShieldCheck size={13} />
+                  {tr('隐私说明', 'Privacy notice', '隱私說明')}
                 </button>
+                {privacyOpen ? (
+                  <div
+                    className="settings-privacy__popover"
+                    role="dialog"
+                    aria-label={tr('隐私说明', 'Privacy notice', '隱私說明')}
+                  >
+                    <div className="settings-privacy__head">
+                      <span className="settings-privacy__badge">
+                        <ShieldCheck size={15} />
+                      </span>
+                      <strong>{tr('AutoLogin 采用本地优先设计', 'AutoLogin is local-first by design', 'AutoLogin 採用本機優先設計')}</strong>
+                      <button
+                        className="settings-privacy__close"
+                        onClick={() => setPrivacyOpen(false)}
+                        aria-label={tr('关闭', 'Close', '關閉')}
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                    <p className="settings-privacy__body">
+                      {tr(
+                        '账号密码保存在本机加密保险库中，不会上传到 AutoLogin 服务器。应用不含遥测和广告追踪。网站会话由 Windows 用户级机制保护。',
+                        'Accounts and passwords stay in the encrypted vault on this device and are never uploaded to an AutoLogin server. The app contains no telemetry or ad tracking. Website sessions are protected by Windows user-level mechanisms.',
+                        '帳號密碼保存在本機加密保險庫中，不會上傳到 AutoLogin 伺服器。應用程式不含遙測和廣告追蹤。網站工作階段由 Windows 使用者層級機制保護。'
+                      )}
+                    </p>
+                    <div className="settings-privacy__actions">
+                      <button
+                        className="text-button"
+                        onClick={() => void openPrivacyFile()}
+                        disabled={openingPrivacyFile}
+                      >
+                        {openingPrivacyFile ? <LoaderCircle size={13} className="spin" /> : null}
+                        {openingPrivacyFile
+                          ? tr('打开中…', 'Opening…', '開啟中…')
+                          : tr('打开完整隐私说明', 'Open the full notice', '開啟完整隱私說明')}
+                      </button>
+                      <button className="button button--primary" onClick={() => setPrivacyOpen(false)}>
+                        {tr('知道了', 'Got it', '知道了')}
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
               </div>
             </div>
 

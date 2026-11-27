@@ -362,7 +362,7 @@ const api: AutologinApi = {
     },
     reportUiFailure: (input) => call('app:report-ui-failure', input),
     clearAllData: () => call('app:clear-all-data'),
-    openPrivacy: () => call('app:open-privacy')
+    openPrivacyFile: () => call('app:open-privacy-file')
   },
   network: {
     testProxy: (settings) => call('network:test-proxy', settings)

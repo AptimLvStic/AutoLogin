@@ -213,13 +213,11 @@ export function AccountInsights({
   const { tr } = useI18n()
   const [selectedId, setSelectedId] = useState('')
   const [memories, setMemories] = useState<Record<string, LibraryMemory>>({})
-  const [pickerOpen, setPickerOpen] = useState(false)
   const [filterOpen, setFilterOpen] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [unlockPassword, setUnlockPassword] = useState('')
   const [unlockBusy, setUnlockBusy] = useState(false)
   const [unlockError, setUnlockError] = useState('')
-  const scopeRef = useRef<HTMLDivElement | null>(null)
   const filterRef = useRef<HTMLDivElement | null>(null)
   const [jump, setJump] = useState({ canScroll: false, towardsBottom: true })
 
@@ -612,7 +610,6 @@ export function AccountInsights({
 
   function chooseLibrary(id: string): void {
     setSelectedId(id)
-    setPickerOpen(false)
     setUnlockPassword('')
     setUnlockError('')
     onSelectLibrary?.(id)
@@ -633,24 +630,15 @@ export function AccountInsights({
     }
   }
 
-  // 键盘：J / K 在结果行之间移动，Esc 先关切库菜单再清搜索，Ctrl/⌘+K 切库。
+  // 键盘：J / K 在结果行之间移动，Esc 先关筛选再清搜索。
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
       const target = event.target as HTMLElement | null
       const editing = Boolean(target?.closest('input, textarea, select, [contenteditable="true"]'))
       const key = event.key.toLocaleLowerCase()
-      if ((event.ctrlKey || event.metaKey) && key === 'k') {
-        event.preventDefault()
-        setPickerOpen((value) => !value)
-        return
-      }
       if (event.key === 'Escape') {
         if (filterOpen) {
           setFilterOpen(false)
-          return
-        }
-        if (pickerOpen) {
-          setPickerOpen(false)
           return
         }
         if (keyword) {
@@ -671,7 +659,7 @@ export function AccountInsights({
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [dataset, filterOpen, keyword, libraryId, pickerOpen])
+  }, [dataset, filterOpen, keyword, libraryId])
 
   // 筛选浮层：点外部收起。
   useEffect(() => {
@@ -898,7 +886,7 @@ export function AccountInsights({
     const hasFilter = activeFilters.length > 0
     const hasKeyword = Boolean(keyword.trim())
     // 数据集现在由当前库的来源决定，空态不再提供「切换到另一种数据」的入口，只能换库。
-    const showActions = hasFilter || hasKeyword || libraries.length > 1
+    const showActions = hasFilter || hasKeyword
     return (
       <div className="insights-empty">
         <p className="empty-hint">{emptyHint}</p>
@@ -914,11 +902,6 @@ export function AccountInsights({
                 {tr('清空搜索', 'Clear search', '清空搜尋')}
               </button>
             )}
-            {libraries.length > 1 && (
-              <button type="button" className="button button--ghost button--small" onClick={() => setPickerOpen(true)}>
-                {tr('换个数据库', 'Switch database', '換個資料庫')}
-              </button>
-            )}
           </div>
         )}
       </div>
@@ -929,70 +912,6 @@ export function AccountInsights({
   const accountLibraries = libraries.filter((library) => library.source !== 'bookmarks')
   const bookmarkLibraries = libraries.filter((library) => library.source === 'bookmarks')
   const groupedLibraries = accountLibraries.length > 0 && bookmarkLibraries.length > 0
-
-  function renderLibraryOption(library: InsightLibrary): React.JSX.Element {
-    return (
-      <button
-        key={library.id}
-        type="button"
-        role="option"
-        aria-selected={library.id === libraryId}
-        className={`insights-scope__option${library.id === libraryId ? ' is-active' : ''}`}
-        onClick={() => chooseLibrary(library.id)}
-      >
-        <span className="insights-scope__dot" style={{ background: library.color }} />
-        <span className="insights-scope__option-main">
-          <strong>{library.name}</strong>
-          <small>
-            {sourceLabel(library)}
-            {library.fileName ? ` · ${library.fileName}` : ''}
-          </small>
-        </span>
-        {library.locked && <Lock size={12} />}
-      </button>
-    )
-  }
-
-  function renderScopeMenu(): React.JSX.Element {
-    return (
-      <>
-        <button
-          type="button"
-          className="insights-scope__backdrop"
-          aria-label={tr('关闭数据库列表', 'Close database list', '關閉資料庫列表')}
-          onClick={() => setPickerOpen(false)}
-        />
-        <div className="insights-scope__menu" role="listbox" aria-label={tr('选择数据库', 'Choose a database', '選擇資料庫')}>
-          {groupedLibraries ? (
-            <>
-              {accountLibraries.length > 0 && (
-                <div
-                  className="insights-scope__section"
-                  role="group"
-                  aria-label={tr('账号与保险库', 'Accounts and vaults', '帳號與保險庫')}
-                >
-                  <span className="insights-scope__group">{tr('账号与保险库', 'Accounts and vaults', '帳號與保險庫')}</span>
-                  {accountLibraries.map(renderLibraryOption)}
-                </div>
-              )}
-              {bookmarkLibraries.length > 0 && (
-                <div
-                  className="insights-scope__section"
-                  role="group"
-                  aria-label={tr('书签库', 'Bookmark libraries', '書籤庫')}
-                >
-                  <span className="insights-scope__group">{tr('书签库', 'Bookmark libraries', '書籤庫')}</span>
-                  {bookmarkLibraries.map(renderLibraryOption)}
-                </div>
-              )}
-            </>
-          ) : (
-            libraries.map(renderLibraryOption)
-          )}
-        </div>
-      </>
-    )
-  }
 
   function renderNavOption(library: InsightLibrary): React.JSX.Element {
     const active = library.id === libraryId
@@ -1084,7 +1003,6 @@ export function AccountInsights({
     )
   }
 
-  const scopeTitle = current ? current.name : tr('没有打开的数据库', 'No database open', '沒有開啟的資料庫')
   const exportLabel =
     dataset === 'accounts'
       ? tr('导出报表', 'Export report', '匯出報表')
@@ -1095,234 +1013,189 @@ export function AccountInsights({
       <div className="insights-layout">
         {renderLibraryNav()}
         <div className="insights-main">
-      <header className="insights-header">
-        <div className="insights-scope" ref={scopeRef}>
-          {current && (
-            <span className="insights-scope__mark" style={{ background: current.color }}>
-              {current.name.slice(0, 1).toLocaleUpperCase()}
-            </span>
-          )}
-          <div className="insights-scope__text">
-            <div className="insights-scope__line">
-              <button
-                type="button"
-                className="insights-scope__picker"
-                onClick={() => setPickerOpen((value) => !value)}
-                aria-haspopup="listbox"
-                aria-expanded={pickerOpen}
-                disabled={libraries.length === 0}
-              >
-                <strong>{scopeTitle}</strong>
-                <ChevronDown size={14} />
-              </button>
-              {current && (
-                <span className={`insights-badge ${locked ? 'is-muted' : 'is-quiet'}`}>
-                  {locked ? (
-                    <>
-                      <Lock size={11} />
-                      {tr('已锁定', 'Locked', '已鎖定')}
-                    </>
-                  ) : (
-                    tr('已解锁', 'Unlocked', '已解鎖')
-                  )}
-                </span>
-              )}
-            </div>
-            <small className="insights-scope__meta">
-              {current
-                ? [sourceLabel(current), current.fileName].filter(Boolean).join(' · ')
-                : tr('打开一个数据库后再看统计', 'Open a database to see insights', '開啟一個資料庫後再看統計')}
-            </small>
-          </div>
-          {pickerOpen && renderScopeMenu()}
-        </div>
-        <div className="insights-actions">
-          <button
-            type="button"
-            className="button button--ghost button--small"
-            onClick={() => void exportReport()}
-            disabled={exporting || locked || total === 0}
-          >
-            <Download size={14} />
-            {exportLabel}
-          </button>
-        </div>
-      </header>
-
-      <div className="insights-toolbar">
-        <label className="insights-search">
-          <Search size={15} />
-          <input
-            value={keyword}
-            onChange={(event) => setKeyword(event.target.value)}
-            placeholder={tr('只在本库内搜索站点、用户名、分组或备注', 'Search sites, usernames, groups or notes in this database', '只在本庫內搜尋站點、使用者名稱、分組或備註')}
-            aria-label={tr('在本库内搜索', 'Search this database', '在本庫內搜尋')}
-            disabled={locked}
-          />
-          <span>{locked ? '—' : tr(`找到 ${found} / 共 ${total}`, `${found} of ${total}`, `找到 ${found} / 共 ${total}`)}</span>
-        </label>
-        <div className="insights-toolbar__right">
-          <div className="insights-filters" ref={filterRef}>
-            <button
-              type="button"
-              className={`insights-filters__trigger${activeFilters.length > 0 ? ' is-active' : ''}`}
-              onClick={() => setFilterOpen((value) => !value)}
-              aria-haspopup="true"
-              aria-expanded={filterOpen}
-              disabled={locked}
-            >
-              <SlidersHorizontal size={14} />
-              {tr('筛选', 'Filter', '篩選')}
-              <ChevronDown size={13} />
-            </button>
-            {filterOpen && (
-              <>
+          <div className="insights-toolbar">
+            <label className="insights-search">
+              <Search size={15} />
+              <input
+                value={keyword}
+                onChange={(event) => setKeyword(event.target.value)}
+                placeholder={tr('只在本库内搜索站点、用户名、分组或备注', 'Search sites, usernames, groups or notes in this database', '只在本庫內搜尋站點、使用者名稱、分組或備註')}
+                aria-label={tr('在本库内搜索', 'Search this database', '在本庫內搜尋')}
+                disabled={locked}
+              />
+              <span>{locked ? '—' : tr(`找到 ${found} / 共 ${total}`, `${found} of ${total}`, `找到 ${found} / 共 ${total}`)}</span>
+            </label>
+            <div className="insights-toolbar__right">
+              <div className="insights-filters" ref={filterRef}>
                 <button
                   type="button"
-                  className="insights-filters__backdrop"
-                  aria-label={tr('关闭筛选', 'Close filters', '關閉篩選')}
-                  onClick={() => setFilterOpen(false)}
-                />
-                <div
-                  className="insights-filters__menu"
-                  role="group"
-                  aria-label={tr('按风险筛选', 'Filter by risk', '依風險篩選')}
+                  className={`insights-filters__trigger${activeFilters.length > 0 ? ' is-active' : ''}`}
+                  onClick={() => setFilterOpen((value) => !value)}
+                  aria-haspopup="true"
+                  aria-expanded={filterOpen}
+                  disabled={locked}
                 >
-                  <span className="insights-filters__heading">
-                    {dataset === 'accounts'
-                      ? tr('按风险筛选', 'Filter by risk', '依風險篩選')
-                      : tr('按情况筛选', 'Filter bookmarks', '依情況篩選')}
-                  </span>
-                  {kpis.map((item) => {
-                    const Icon = item.icon
-                    const active = activeFilters.includes(item.id)
-                    return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        role="selected"
-                        aria-checked={active}
-                        className={`insights-filters__row${active ? ' is-active' : ''}`}
-                        onClick={() => toggleFilter(item.id)}
-                        disabled={locked}
-                      >
-                        <span className="insights-filters__icon">
-                          <Icon size={14} />
-                        </span>
-                        <span className="insights-filters__text">
-                          <strong>{item.label}</strong>
-                          <small>{item.hint}</small>
-                        </span>
-                        <span className="insights-filters__value">{locked ? '—' : item.value}</span>
-                        {active && <Check size={14} />}
-                      </button>
-                    )
-                  })}
-                  {activeFilters.length > 0 && (
-                    <button type="button" className="insights-filters__clear" onClick={clearFilters}>
-                      {tr('清空筛选', 'Clear filters', '清空篩選')}
-                    </button>
-                  )}
-                </div>
-              </>
-            )}
+                  <SlidersHorizontal size={14} />
+                  {tr('筛选', 'Filter', '篩選')}
+                  <ChevronDown size={13} />
+                </button>
+                {filterOpen && (
+                  <>
+                    <button
+                      type="button"
+                      className="insights-filters__backdrop"
+                      aria-label={tr('关闭筛选', 'Close filters', '關閉篩選')}
+                      onClick={() => setFilterOpen(false)}
+                    />
+                    <div
+                      className="insights-filters__menu"
+                      role="group"
+                      aria-label={tr('按风险筛选', 'Filter by risk', '依風險篩選')}
+                    >
+                      <span className="insights-filters__heading">
+                        {dataset === 'accounts'
+                          ? tr('按风险筛选', 'Filter by risk', '依風險篩選')
+                          : tr('按情况筛选', 'Filter bookmarks', '依情況篩選')}
+                      </span>
+                      {kpis.map((item) => {
+                        const Icon = item.icon
+                        const active = activeFilters.includes(item.id)
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            role="selected"
+                            aria-checked={active}
+                            className={`insights-filters__row${active ? ' is-active' : ''}`}
+                            onClick={() => toggleFilter(item.id)}
+                            disabled={locked}
+                          >
+                            <span className="insights-filters__icon">
+                              <Icon size={14} />
+                            </span>
+                            <span className="insights-filters__text">
+                              <strong>{item.label}</strong>
+                              <small>{item.hint}</small>
+                            </span>
+                            <span className="insights-filters__value">{locked ? '—' : item.value}</span>
+                            {active && <Check size={14} />}
+                          </button>
+                        )
+                      })}
+                      {activeFilters.length > 0 && (
+                        <button type="button" className="insights-filters__clear" onClick={clearFilters}>
+                          {tr('清空筛选', 'Clear filters', '清空篩選')}
+                        </button>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+              <button
+                type="button"
+                className="button button--ghost button--small insights-toolbar__export"
+                onClick={() => void exportReport()}
+                disabled={exporting || locked || total === 0}
+              >
+                <Download size={14} />
+                {exportLabel}
+              </button>
+            </div>
           </div>
-        </div>
-      </div>
 
-      {activeFilters.length > 0 && (
-        <div className="insights-chips">
-          <span className="insights-chips__label">{tr('已选条件', 'Selected', '已選條件')}</span>
-          {activeFilters.map((id) => (
-            <button key={id} type="button" className="insights-chip" onClick={() => toggleFilter(id)}>
-              {filterLabel(id)}
-              <X size={12} />
-            </button>
-          ))}
-          <button type="button" className="insights-chip insights-chip--clear" onClick={clearFilters}>
-            {tr('清空筛选', 'Clear filters', '清空篩選')}
-          </button>
-        </div>
-      )}
-
-      {current && !locked && libraryAccounts.length === 0 && libraryBookmarks.length === 0 && (
-        <p className="empty-hint">
-          {tr(
-            `「${current.name}」里还没有账号或书签，先去账号页添加几个再回来看统计。`,
-            `“${current.name}” has no accounts or bookmarks yet — add some first.`,
-            `「${current.name}」裡還沒有帳號或書籤，先去帳號頁新增幾個再回來看統計。`
+          {activeFilters.length > 0 && (
+            <div className="insights-chips">
+              <span className="insights-chips__label">{tr('已选条件', 'Selected', '已選條件')}</span>
+              {activeFilters.map((id) => (
+                <button key={id} type="button" className="insights-chip" onClick={() => toggleFilter(id)}>
+                  {filterLabel(id)}
+                  <X size={12} />
+                </button>
+              ))}
+              <button type="button" className="insights-chip insights-chip--clear" onClick={clearFilters}>
+                {tr('清空筛选', 'Clear filters', '清空篩選')}
+              </button>
+            </div>
           )}
-        </p>
-      )}
 
-      {current && !locked && dataset === 'accounts' && (libraryAccounts.length > 0 || libraryBookmarks.length > 0) && (
-        <div className="insights-list">
-          {accountBuckets.length === 0 ? (
-            renderEmpty()
-          ) : (
-            accountBuckets.map((bucket) => renderBucket(bucket, renderAccountRow))
+          {current && !locked && libraryAccounts.length === 0 && libraryBookmarks.length === 0 && (
+            <p className="empty-hint">
+              {tr(
+                `「${current.name}」里还没有账号或书签，先去账号页添加几个再回来看统计。`,
+                `“${current.name}” has no accounts or bookmarks yet — add some first.`,
+                `「${current.name}」裡還沒有帳號或書籤，先去帳號頁新增幾個再回來看統計。`
+              )}
+            </p>
           )}
-        </div>
-      )}
 
-      {current && !locked && dataset === 'bookmarks' && (libraryAccounts.length > 0 || libraryBookmarks.length > 0) && (
-        <div className="insights-list">
-          {bookmarkBuckets.length === 0 ? (
-            renderEmpty()
-          ) : (
-            bookmarkBuckets.map((bucket) => renderBucket(bucket, renderBookmarkRow))
+          {current && !locked && dataset === 'accounts' && (libraryAccounts.length > 0 || libraryBookmarks.length > 0) && (
+            <div className="insights-list">
+              {accountBuckets.length === 0 ? (
+                renderEmpty()
+              ) : (
+                accountBuckets.map((bucket) => renderBucket(bucket, renderAccountRow))
+              )}
+            </div>
           )}
-        </div>
-      )}
 
-      <p className="account-insights__note">
-        {current
-          ? dataset === 'accounts'
-            ? tr(
-                `统计范围只限「${current.name}」：账号按站点归并（去掉 www），用户名相同才视为同一身份，不区分大小写。切换数据库会换成另一本账，不做跨库对比；导出的报表也只含该库的汇总与计数，不含密码。`,
-                `This view only covers “${current.name}”: accounts are merged by host (www removed), and identities match case-insensitively on username. Switching a database switches the ledger — no cross-database comparison, and exports contain that database's counts only, never passwords.`,
-                `統計範圍只限「${current.name}」：帳號按站點合併（去掉 www），使用者名稱相同才視為同一身分，不分大小寫。切換資料庫會換成另一本帳，不做跨庫對比；匯出的報表也只含該庫的彙總與計數，不含密碼。`
-              )
-            : tr(
-                `统计范围只限「${current.name}」：书签按域名归并（去掉 www），同一域名下有多个书签时逐个列出。切换数据库会换成另一本账，不做跨库对比；导出的报表也只含该库的汇总与计数。`,
-                `This view only covers “${current.name}”: bookmarks are grouped by domain (www removed), and every bookmark under a domain is listed. Switching a database switches the ledger — no cross-database comparison, and exports contain that database's counts only.`,
-                `統計範圍只限「${current.name}」：書籤依網域歸併（去掉 www），同一網域下有多個書籤時逐個列出。切換資料庫會換成另一本帳，不做跨庫對比；匯出的報表也只含該庫的彙總與計數。`
-              )
-          : tr(
-              '打开一个数据库后，这里按数据库分别统计；不跨库合并，也不做跨库对比。',
-              'Open a database first: insights are counted per database, never merged or compared across databases.',
-              '開啟一個資料庫後，這裡按資料庫分別統計；不跨庫合併，也不做跨庫對比。'
-            )}
-      </p>
+          {current && !locked && dataset === 'bookmarks' && (libraryAccounts.length > 0 || libraryBookmarks.length > 0) && (
+            <div className="insights-list">
+              {bookmarkBuckets.length === 0 ? (
+                renderEmpty()
+              ) : (
+                bookmarkBuckets.map((bucket) => renderBucket(bucket, renderBookmarkRow))
+              )}
+            </div>
+          )}
 
-      {createPortal(
-        <div
-          className={`insights-jump${jump.canScroll ? '' : ' is-hidden'}`}
-          role="group"
-          aria-label={tr('页面跳转', 'Page jump', '頁面跳轉')}
-        >
-          <button
-            type="button"
-            className="insights-jump__button"
-            onClick={() => scrollInsights(jump.towardsBottom ? 'bottom' : 'top')}
-            aria-label={
-              jump.towardsBottom
-                ? tr('跳到页面底部', 'Jump to bottom', '跳到頁面底部')
-                : tr('回到页面顶部', 'Back to top', '回到頁面頂部')
-            }
-            title={
-              jump.towardsBottom
-                ? tr('跳到页面底部', 'Jump to bottom', '跳到頁面底部')
-                : tr('回到页面顶部', 'Back to top', '回到頁面頂部')
-            }
-          >
-            <span className="insights-jump__icon" key={jump.towardsBottom ? 'down' : 'up'}>
-              {jump.towardsBottom ? <ArrowDown size={18} /> : <ArrowUp size={18} />}
-            </span>
-          </button>
-        </div>,
-        document.body
-      )}
+          <p className="account-insights__note">
+            {current
+              ? dataset === 'accounts'
+                ? tr(
+                    `统计范围只限「${current.name}」：账号按站点归并（去掉 www），用户名相同才视为同一身份，不区分大小写。切换数据库会换成另一本账，不做跨库对比；导出的报表也只含该库的汇总与计数，不含密码。`,
+                    `This view only covers “${current.name}”: accounts are merged by host (www removed), and identities match case-insensitively on username. Switching a database switches the ledger — no cross-database comparison, and exports contain that database's counts only, never passwords.`,
+                    `統計範圍只限「${current.name}」：帳號按站點合併（去掉 www），使用者名稱相同才視為同一身分，不分大小寫。切換資料庫會換成另一本帳，不做跨庫對比；匯出的報表也只含該庫的彙總與計數，不含密碼。`
+                  )
+                : tr(
+                    `统计范围只限「${current.name}」：书签按域名归并（去掉 www），同一域名下有多个书签时逐个列出。切换数据库会换成另一本账，不做跨库对比；导出的报表也只含该库的汇总与计数。`,
+                    `This view only covers “${current.name}”: bookmarks are grouped by domain (www removed), and every bookmark under a domain is listed. Switching a database switches the ledger — no cross-database comparison, and exports contain that database's counts only.`,
+                    `統計範圍只限「${current.name}」：書籤依網域歸併（去掉 www），同一網域下有多個書籤時逐個列出。切換資料庫會換成另一本帳，不做跨庫對比；匯出的報表也只含該庫的彙總與計數。`
+                  )
+              : tr(
+                  '打开一个数据库后，这里按数据库分别统计；不跨库合并，也不做跨库对比。',
+                  'Open a database first: insights are counted per database, never merged or compared across databases.',
+                  '開啟一個資料庫後，這裡按資料庫分別統計；不跨庫合併，也不做跨庫對比。'
+                )}
+          </p>
+
+          {createPortal(
+            <div
+              className={`insights-jump${jump.canScroll ? '' : ' is-hidden'}`}
+              role="group"
+              aria-label={tr('页面跳转', 'Page jump', '頁面跳轉')}
+            >
+              <button
+                type="button"
+                className="insights-jump__button"
+                onClick={() => scrollInsights(jump.towardsBottom ? 'bottom' : 'top')}
+                aria-label={
+                  jump.towardsBottom
+                    ? tr('跳到页面底部', 'Jump to bottom', '跳到頁面底部')
+                    : tr('回到页面顶部', 'Back to top', '回到頁面頂部')
+                }
+                title={
+                  jump.towardsBottom
+                    ? tr('跳到页面底部', 'Jump to bottom', '跳到頁面底部')
+                    : tr('回到页面顶部', 'Back to top', '回到頁面頂部')
+                }
+              >
+                <span className="insights-jump__icon" key={jump.towardsBottom ? 'down' : 'up'}>
+                  {jump.towardsBottom ? <ArrowDown size={18} /> : <ArrowUp size={18} />}
+                </span>
+              </button>
+            </div>,
+            document.body
+          )}
         </div>
       </div>
     </section>

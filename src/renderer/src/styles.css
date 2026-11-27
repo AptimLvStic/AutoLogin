@@ -28702,3 +28702,23 @@ html[data-color-mode='dark'] .account-tabs__library[aria-expanded='true'] {
 .sidebar.is-collapsed .sidebar-action {
   width: 100%;
 }
+
+/* 「锁定 / 设置」与上方导航按钮同宽同轴：容器原来固定 40px，图标比导航图标偏左 13px。 */
+.sidebar.is-collapsed .sidebar-actions {
+  width: 100%;
+}
+
+/* 悬停时文字颜色也和导航按钮保持一致（导航只是加深底色、不变字色）。 */
+.sidebar.is-collapsed .sidebar-actions .sidebar-action:hover {
+  color: var(--muted);
+}
+
+/* 选中态与导航一致：淡紫底 + 强调色（原来只有一层白底）。 */
+.sidebar.is-collapsed .sidebar-actions .sidebar-action.is-active {
+  background: var(--accent-pale);
+  color: var(--accent-strong);
+}
+
+.sidebar.is-collapsed .sidebar-actions .sidebar-action.is-active > svg {
+  color: var(--accent);
+}

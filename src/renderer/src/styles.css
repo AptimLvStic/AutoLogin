@@ -22647,18 +22647,27 @@ html.recording-hud-window #root {
   white-space: normal;
 }
 
+/* 2026-11-27 气泡改挂到 body（portal + fixed）：设置页每张卡片都有 transform，
+   形成各自的层叠上下文，absolute 气泡溢出卡片后会被下一张卡片盖住。
+   定位由 InfoTip.tsx 里算好的 left/top 内联给出，这里只管视觉。 */
 .info-tip__bubble {
-  position: absolute;
-  z-index: 80;
-  top: calc(100% + 6px);
-  left: 0;
+  position: fixed;
+  z-index: 3000;
   width: 220px;
   max-width: calc(100vw - 32px);
+  animation: info-tip-in 120ms ease both;
 }
 
-.info-tip__bubble.is-align-right {
-  right: 0;
-  left: auto;
+@keyframes info-tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 
 .settings-hint--danger {

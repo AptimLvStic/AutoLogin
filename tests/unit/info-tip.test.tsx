@@ -46,6 +46,11 @@ function renderTip(): HTMLButtonElement {
   return trigger
 }
 
+// 气泡挂在 document.body 上（portal），不在组件容器里，查询要走 document。
+function tooltip(): Element | null {
+  return document.querySelector('.info-tip__bubble[role="tooltip"]')
+}
+
 describe('InfoTip', () => {
   it('waits 300ms before showing details on hover', () => {
     vi.useFakeTimers()
@@ -55,14 +60,12 @@ describe('InfoTip', () => {
       fireEvent.mouseEnter(trigger)
       vi.advanceTimersByTime(299)
     })
-    expect(container.querySelector('[role="tooltip"]')).toBeNull()
+    expect(tooltip()).toBeNull()
 
     act(() => {
       vi.advanceTimersByTime(1)
     })
-    expect(container.querySelector('[role="tooltip"]')?.textContent).toBe(
-      '这段说明默认收起'
-    )
+    expect(tooltip()?.textContent).toBe('这段说明默认收起')
   })
 
   it('toggles from the question mark and closes on Escape', () => {
@@ -71,21 +74,21 @@ describe('InfoTip', () => {
     act(() => {
       fireEvent.click(trigger)
     })
-    expect(container.querySelector('[role="tooltip"]')).not.toBeNull()
+    expect(tooltip()).not.toBeNull()
 
     act(() => {
       fireEvent.click(trigger)
     })
-    expect(container.querySelector('[role="tooltip"]')).toBeNull()
+    expect(tooltip()).toBeNull()
 
     act(() => {
       fireEvent.click(trigger)
     })
-    expect(container.querySelector('[role="tooltip"]')).not.toBeNull()
+    expect(tooltip()).not.toBeNull()
 
     act(() => {
       fireEvent.keyDown(document, { key: 'Escape' })
     })
-    expect(container.querySelector('[role="tooltip"]')).toBeNull()
+    expect(tooltip()).toBeNull()
   })
 })

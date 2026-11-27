@@ -28678,3 +28678,27 @@ html[data-color-mode='dark'] .account-tabs__library[aria-expanded='true'] {
 .account-workspace .account-subnav__group-row .account-subnav__item--group {
   grid-template-columns: minmax(0, 1fr);
 }
+
+/* 侧栏图标栏放宽：「密码生成器」这类五字标签不再被截成「密码生…」，宽度随界面比例一起长。 */
+.app-shell:not(.is-account-editor),
+.app-shell.is-sidebar-collapsed:not(.is-account-editor) {
+  --sidebar-width: calc(32px + 56px * var(--font-scale, 1));
+  --sidebar-collapsed-width: calc(32px + 56px * var(--font-scale, 1));
+  grid-template-columns: var(--sidebar-collapsed-width) minmax(0, 1fr);
+}
+
+/* 标签条最左端的库列表按钮贴左侧，不再空出 24px 的凹陷。 */
+.account-workspace > .account-tabs,
+.account-workspace > .account-tabs:not(:has(.account-tab:first-child.is-active)) {
+  padding-left: 10px;
+}
+
+.account-tabs__leading {
+  padding: 0 2px 0 0;
+}
+
+/* 图标栏条目跟随栏宽（原来写死 58px，导致放宽后仍按 58px 排版、标签照样省略）。 */
+.sidebar.is-collapsed .sidebar-nav__item,
+.sidebar.is-collapsed .sidebar-action {
+  width: 100%;
+}

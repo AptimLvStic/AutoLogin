@@ -104,7 +104,6 @@ a {
   background: color-mix(in srgb, var(--accent) 20%, transparent);
 }
 
-
 :focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
@@ -1736,7 +1735,6 @@ p {
   background: color-mix(in srgb, var(--muted) 54%, transparent);
   background-clip: padding-box;
 }
-
 
 .library-header {
   display: flex;
@@ -5371,8 +5369,7 @@ p {
   font-size: calc(var(--text-body) * var(--font-scale, 1));
 }
 
-.input-shell--select .select-control option,
-.proxy-fields option {
+.input-shell--select .select-control option {
   background: var(--surface);
   color: var(--ink);
 }
@@ -6414,74 +6411,6 @@ p {
 .settings-card .settings-about-grid,
 .settings-card .settings-update-row {
   margin-top: 12px;
-}
-
-.proxy-switch-row {
-  min-height: 48px;
-}
-
-.proxy-fields {
-  display: grid;
-  grid-template-columns: 130px minmax(160px, 1fr) 100px;
-  gap: 10px;
-  margin-top: 13px;
-}
-
-.proxy-fields__wide {
-  grid-column: 1 / -1;
-}
-
-.proxy-fields .filter-control,
-.proxy-fields .select-control {
-  width: 100%;
-  min-height: 38px;
-}
-
-.proxy-fields .select-control {
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 9px;
-  outline: 0;
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
-  color: var(--ink-soft);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-}
-
-.proxy-fields :disabled {
-  opacity: 0.5;
-}
-
-.proxy-advanced-row {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 18px;
-  margin-top: 13px;
-  padding: 11px 12px;
-  border: 1px solid var(--content-divider);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--canvas) 34%, var(--card));
-}
-
-.proxy-advanced-row .field {
-  min-width: 0;
-  flex: 1;
-}
-
-.proxy-advanced-row__control {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 9px;
-}
-
-.proxy-advanced-row__control .filter-control {
-  min-height: 38px;
-}
-
-.proxy-advanced-row > .settings-hint {
-  max-width: 260px;
-  padding-bottom: 9px;
 }
 
 .proxy-test-result {
@@ -7557,19 +7486,6 @@ html[data-color-mode='dark'] .details-drawer {
   color: var(--muted);
   font-size: calc(var(--text-micro) * var(--font-scale, 1));
   line-height: 1.5;
-}
-
-.proxy-switch-row.is-disabled {
-  opacity: 0.62;
-}
-
-.proxy-fields.is-disabled {
-  opacity: 0.54;
-}
-
-.proxy-fields .filter-control,
-.proxy-fields .select-control {
-  background: var(--card);
 }
 
 .settings-password-form {
@@ -19733,7 +19649,6 @@ html[data-color-mode='dark'] .account-workspace .account-tab:not(.is-active) {
 .settings-page--controlled .settings-control-row__label,
 .settings-page--controlled .switch-row strong,
 .settings-page--controlled .shortcut-capture-row > span,
-.settings-page--controlled .proxy-mode-option strong,
 .settings-page--controlled .settings-location__badge,
 .settings-page--controlled .backup-row__identity strong,
 .settings-page--controlled .settings-update-status strong {
@@ -19745,7 +19660,6 @@ html[data-color-mode='dark'] .account-workspace .account-tab:not(.is-active) {
 .settings-page--controlled .settings-card--danger p,
 .settings-page--controlled .settings-hint,
 .settings-page--controlled .switch-row small,
-.settings-page--controlled .proxy-mode-option small,
 .settings-page--controlled .settings-about-grid span,
 .settings-page--controlled .settings-update-status small,
 .settings-page--controlled .backup-row__identity small,
@@ -19803,7 +19717,6 @@ html[data-color-mode='dark'] .account-workspace .account-tab:not(.is-active) {
 .settings-page--controlled .settings-panel__body > .settings-card:nth-child(7) {
   animation-delay: 270ms;
 }
-
 
 .settings-page--controlled .settings-card--split {
   align-items: center;
@@ -20825,6 +20738,39 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
     0 18px 46px rgba(31, 35, 40, 0.16),
     0 2px 8px rgba(31, 35, 40, 0.06);
   animation: popover-in 150ms ease both;
+}
+
+/* portal 面板：挂到 body 上，坐标由 PageActionMenu 内联给出（top 或 bottom + right）。
+   用 fixed 是为了不受滚动容器裁切，z-index 高于设置页浮层（2000）。 */
+.page-action-menu__panel--fixed {
+  position: fixed;
+  z-index: 2000;
+  top: auto;
+  right: auto;
+  bottom: auto;
+  animation: popover-in 150ms ease both;
+}
+
+.page-action-menu__panel--fixed[data-placement='up'] {
+  animation-name: popover-in-up;
+}
+
+@keyframes popover-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-action-menu__panel--fixed,
+  .page-action-menu__panel--fixed[data-placement='up'] {
+    animation: none;
+  }
 }
 
 .page-action-menu__panel > button {
@@ -23654,7 +23600,6 @@ body.is-dragging-group .account-subnav__group-grip:active {
   margin-left: auto;
 }
 
-
 /* 2026-11-24 账号抽屉：必填/选填标签与字段级就地校验。 */
 .field__badge {
   display: inline-flex;
@@ -24250,7 +24195,6 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
   font-size: calc(var(--text-title-s) * var(--font-scale, 1));
 }
 
-
 /* 1.0.9 · drawer breathing room */
 .account-drawer.account-editor-page {
   width: min(680px, calc(100vw - 64px));
@@ -24469,7 +24413,6 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
   font-weight: var(--weight-semi);
   box-shadow: 0 1px 2px rgba(16, 24, 40, .08);
 }
-
 
 /* 1.0.9 · identity-first insights */
 .account-insights__header {
@@ -25157,7 +25100,6 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
   stroke: var(--danger);
 }
 
-
 .account-otp-badge {
   display: inline-flex;
   align-items: center;
@@ -25182,7 +25124,6 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   outline: none;
 }
-
 
 /* Export records dialog */
 .export-dialog__formats {
@@ -25273,7 +25214,6 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
   padding: 14px 0 20px;
   background: var(--surface);
 }
-
 
 /* Insights datasets, filters and rows */
 .insights-kpi {
@@ -27436,7 +27376,6 @@ html[data-color-mode='dark'] .settings-db-settings__badge.is-missing {
   }
 }
 
-
 /* v1.0.12 · visible new-database action in the tab strip */
 .account-tabs__tool.account-tabs__create {
   width: auto;
@@ -27729,7 +27668,6 @@ html[data-color-mode='dark']
   background: var(--card);
 }
 
-
 /* v1.0.12 · header controls share one spacing step: 8px between every control */
 .library-header {
   column-gap: 8px;
@@ -27797,7 +27735,6 @@ html[data-color-mode='dark'] .library-header .library-header__search:not(.is-exp
 html[data-color-mode='dark'] .library-content-scroll--locked .account-workspace {
   background: var(--card);
 }
-
 
 /* 统计页锁定卡：与页面白底同一层，不再用灰底切一刀 */
 .account-insights .insights-locked {
@@ -29050,44 +28987,39 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
   background: var(--content-divider);
 }
 
-/* 菜单面板是 position:absolute，祖先的 overflow:hidden 会把它裁掉；
-   列表卡与行都放开裁切，行本身成为定位参照。 */
+/* 库多起来之后列表要能在卡内滚动：整页滚动 + 9 行铺满会把「重新定位 / 刷新」挤出屏幕。
+   ⋯ 面板已经 portal 到 body（position: fixed），不再需要 overflow: visible 给面板让路。 */
 .settings-db-settings__list {
-  overflow: visible;
+  max-height: min(52vh, 520px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  padding-right: 4px;
+}
+
+.settings-db-settings__list::-webkit-scrollbar {
+  width: 8px;
+}
+
+.settings-db-settings__list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.settings-db-settings__list::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 38%, transparent);
+  background-clip: padding-box;
+}
+
+.settings-db-settings__list:hover::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--muted) 58%, transparent);
+  background-clip: padding-box;
 }
 
 .settings-db-settings__row {
   position: relative;
-  overflow: visible;
-}
-
-/* 打开菜单的那一行压在同级行之上，避免面板被后面几行盖住。 */
-.settings-db-settings__row.is-menu-open {
-  z-index: 20;
-}
-
-/* 列表靠近视口底部时（DatabaseSettings 量过 rect 后加 is-menu-up）向上弹。 */
-.settings-db-settings__row.is-menu-up .page-action-menu__panel {
-  top: auto;
-  bottom: calc(100% + 6px);
-  animation-name: popover-in-up;
-}
-
-@keyframes popover-in-up {
-  from {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .settings-db-settings__row.is-menu-up .page-action-menu__panel {
-    animation: none;
-  }
 }
 
 /* 「已解锁」徽标用绿色系，和「已锁定」的灰色形成对比。 */
@@ -29296,52 +29228,6 @@ html[data-color-mode='dark'] .settings-db-settings__badge.is-open {
   }
 }
 
-/* 修正：.settings-db-settings__actions button 的 28×28 inline-grid 会被 ⋯ 面板里的
-   菜单项继承（它们是同一祖先的后代），结果图标和文字被挤成一列。这里把面板内的
-   按钮恢复成 PageActionMenu 原本的整行样式。 */
-.settings-db-settings__actions .page-action-menu__panel > button {
-  display: flex;
-  width: auto;
-  height: auto;
-  min-height: 32px;
-  min-width: 0;
-  place-items: normal;
-  justify-content: flex-start;
-  padding: 0 9px;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted);
-  text-align: left;
-  white-space: nowrap;
-}
-
-.settings-db-settings__actions .page-action-menu__panel > button:hover,
-.settings-db-settings__actions .page-action-menu__panel > button:focus-visible {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
-  color: var(--ink);
-}
-
-.settings-db-settings__actions .page-action-menu__panel > button.is-danger,
-.settings-db-settings__actions .page-action-menu__panel > button.is-danger:hover {
-  color: var(--danger);
-}
-
-.settings-db-settings__actions .page-action-menu__panel > button.is-danger:hover,
-.settings-db-settings__actions .page-action-menu__panel > button.is-danger:focus-visible {
-  background: var(--danger-soft);
-}
-
-.settings-db-settings__actions .page-action-menu__panel > button:disabled {
-  background: transparent;
-  color: var(--muted);
-  cursor: not-allowed;
-  opacity: 0.48;
-}
-
-.settings-db-settings__actions .page-action-menu__panel > button > svg {
-  flex: 0 0 auto;
-}
-
 /* 必填区在抽屉里仍按两列排（.account-editor-page 的单列规则只该作用于字段内部） */
 .account-drawer .account-form__section--required .account-form__grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -29524,4 +29410,75 @@ html[data-color-mode='dark'] .db-shelf__search {
 html[data-color-mode='dark'] .db-shelf__search:focus-within {
   border-color: color-mix(in srgb, var(--accent) 58%, transparent);
   background: rgba(255, 255, 255, 0.06);
+}
+
+/* 2026-11-28 代理卡改成域卡：控件收成一行一条，与上面的浏览器/外观/快捷键卡同一套行样式。 */
+.settings-page--controlled .proxy-card__server {
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) 88px;
+  gap: 6px;
+  width: 420px;
+}
+
+.settings-page--controlled .proxy-card__server .settings-row__select {
+  width: 100%;
+}
+
+.settings-page--controlled .proxy-card__input {
+  width: 420px;
+}
+
+.settings-page--controlled .proxy-card__url {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 26px;
+  align-items: center;
+  gap: 6px;
+  width: 420px;
+}
+
+.settings-page--controlled .proxy-card__footer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.settings-page--controlled .proxy-card__footer .proxy-test-result {
+  margin-top: 0;
+}
+
+.settings-page--controlled .proxy-card__footer-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+}
+
+.settings-page--controlled .proxy-card__footer-row .settings-hint {
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.settings-page--controlled .proxy-card__footer-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+}
+
+/* 窄窗：三件套不再并排，协议单独一行，地址与端口各占一半。 */
+@media (max-width: 900px) {
+  .settings-page--controlled .proxy-card__server {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .settings-page--controlled .proxy-card__server .settings-row__select {
+    grid-column: 1 / -1;
+  }
+
+  .settings-page--controlled .proxy-card__input,
+  .settings-page--controlled .proxy-card__url {
+    width: 100%;
+  }
 }

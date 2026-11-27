@@ -1322,11 +1322,11 @@ export function SettingsPage({
               </SettingsRow>
             </SettingsDomainCard>
 
-            <div className="settings-card proxy-card">
+            <section className="settings-card settings-card--domain proxy-card">
               <SettingsCardHeading
-                icon={<Network size={17} />}
+                icon={<Network size={16} />}
                 title={tr('代理模式', 'Proxy mode', '代理模式')}
-                tip={tr(
+                description={tr(
                   '跟随系统时会自动读取 Windows 当前代理设置；自定义代理只作用于 AutoLogin 与其启动的浏览器。',
                   'Follow system reads the current Windows proxy. A custom proxy applies only to AutoLogin and browsers it launches.',
                   '跟隨系統會自動讀取 Windows 目前代理設定；自訂代理只作用於 AutoLogin 與其啟動的瀏覽器。'
@@ -1344,94 +1344,102 @@ export function SettingsPage({
                   </span>
                 }
               />
-              <div className="proxy-mode-options" role="radiogroup" aria-label={tr('代理模式', 'Proxy mode', '代理模式')}>
-                <label className={`proxy-mode-option${proxy.mode === 'custom' ? ' is-active' : ''}`}>
-                  <input
-                    type="radio"
-                    name="proxy-mode"
-                    value="custom"
-                    checked={proxy.mode === 'custom'}
-                    onChange={() => updateProxy('mode', 'custom')}
-                  />
-                  <span>
-                    <strong>{tr('自定义代理', 'Custom proxy', '自訂代理')}</strong>
-                    <small>{tr('手动填写协议、服务器和端口', 'Enter protocol, host and port manually', '手動填寫協定、伺服器和連接埠')}</small>
+              <div className="settings-domain__rows">
+                <SettingsRow label={tr('代理模式', 'Proxy mode', '代理模式')}>
+                  <div
+                    className="segmented-control"
+                    role="group"
+                    aria-label={tr('代理模式', 'Proxy mode', '代理模式')}
+                  >
+                    <button
+                      type="button"
+                      className={proxy.mode === 'custom' ? 'is-active' : ''}
+                      onClick={() => updateProxy('mode', 'custom')}
+                    >
+                      {tr('自定义代理', 'Custom proxy', '自訂代理')}
+                    </button>
+                    <button
+                      type="button"
+                      className={proxy.mode === 'system' ? 'is-active' : ''}
+                      onClick={() => updateProxy('mode', 'system')}
+                    >
+                      {tr('跟随系统', 'Follow system', '跟隨系統')}
+                    </button>
+                  </div>
+                </SettingsRow>
+                <SettingsRow
+                  label={tr('代理服务器', 'Proxy server', '代理伺服器')}
+                  hint={tr(
+                    '协议、地址和端口。跟随系统时由操作系统决定。',
+                    'Protocol, host and port. Follow system decides them for you.',
+                    '協定、位址和連接埠。跟隨系統時由作業系統決定。'
+                  )}
+                  dimmed={proxy.mode === 'system'}
+                >
+                  <span className="proxy-card__server">
+                    <ThemedSelect
+                      className="settings-row__select"
+                      ariaLabel={tr('协议', 'Protocol', '協定')}
+                      value={proxy.protocol}
+                      onChange={(value) =>
+                        updateProxy('protocol', value as ProxySettings['protocol'])
+                      }
+                      disabled={proxy.mode === 'system'}
+                      options={PROXY_PROTOCOLS.map((protocol) => ({
+                        value: protocol,
+                        label: protocol.toUpperCase()
+                      }))}
+                    />
+                    <input
+                      className="filter-control"
+                      value={proxy.host}
+                      onChange={(event) => updateProxy('host', event.target.value)}
+                      placeholder="127.0.0.1"
+                      aria-label={tr('服务器', 'Host', '伺服器')}
+                      disabled={proxy.mode === 'system'}
+                      spellCheck={false}
+                    />
+                    <input
+                      className="filter-control"
+                      type="number"
+                      min={1}
+                      max={65535}
+                      value={proxy.port}
+                      onChange={(event) => updateProxy('port', Number(event.target.value))}
+                      aria-label={tr('端口', 'Port', '連接埠')}
+                      placeholder="8080"
+                      disabled={proxy.mode === 'system'}
+                    />
                   </span>
-                </label>
-                <label className={`proxy-mode-option${proxy.mode === 'system' ? ' is-active' : ''}`}>
+                </SettingsRow>
+                <SettingsRow
+                  label={tr('绕过代理', 'Bypass list', '略過代理')}
+                  hint={tr(
+                    '不走代理的地址，用逗号分隔。',
+                    'Addresses that skip the proxy, separated by commas.',
+                    '不走代理的位址，用逗號分隔。'
+                  )}
+                  dimmed={proxy.mode === 'system'}
+                >
                   <input
-                    type="radio"
-                    name="proxy-mode"
-                    value="system"
-                    checked={proxy.mode === 'system'}
-                    onChange={() => updateProxy('mode', 'system')}
-                  />
-                  <span>
-                    <strong>{tr('跟随系统', 'Follow system', '跟隨系統')}</strong>
-                    <small>{tr('自动使用操作系统网络代理', 'Use the operating system proxy automatically', '自動使用作業系統網路代理')}</small>
-                  </span>
-                </label>
-              </div>
-
-              <div className={`proxy-fields${proxy.mode === 'system' ? ' is-disabled' : ''}`}>
-                <div className="field">
-                  <span className="field__label">{tr('协议', 'Protocol', '協定')}</span>
-                  <ThemedSelect
-                    className="select-control"
-                    ariaLabel={tr('协议', 'Protocol', '協定')}
-                    value={proxy.protocol}
-                    onChange={(value) =>
-                      updateProxy('protocol', value as ProxySettings['protocol'])
-                    }
-                    disabled={proxy.mode === 'system'}
-                    options={PROXY_PROTOCOLS.map((protocol) => ({
-                      value: protocol,
-                      label: protocol.toUpperCase()
-                    }))}
-                  />
-                </div>
-                <label className="field">
-                  <span className="field__label">{tr('服务器', 'Host', '伺服器')}</span>
-                  <input
-                    className="filter-control"
-                    value={proxy.host}
-                    onChange={(event) => updateProxy('host', event.target.value)}
-                    placeholder="127.0.0.1"
-                    disabled={proxy.mode === 'system'}
-                    spellCheck={false}
-                  />
-                </label>
-                <label className="field">
-                  <span className="field__label">{tr('端口', 'Port', '連接埠')}</span>
-                  <input
-                    className="filter-control"
-                    type="number"
-                    min={1}
-                    max={65535}
-                    value={proxy.port}
-                    onChange={(event) => updateProxy('port', Number(event.target.value))}
-                    disabled={proxy.mode === 'system'}
-                  />
-                </label>
-                <label className="field proxy-fields__wide">
-                  <span className="field__label">{tr('绕过代理', 'Bypass list', '略過代理')}</span>
-                  <input
-                    className="filter-control"
+                    className="filter-control proxy-card__input"
                     value={proxy.bypassList}
                     onChange={(event) => updateProxy('bypassList', event.target.value)}
                     placeholder="localhost, 127.0.0.1, ::1"
+                    aria-label={tr('绕过代理', 'Bypass list', '略過代理')}
                     disabled={proxy.mode === 'system'}
                     spellCheck={false}
                   />
-                </label>
-              </div>
-
-              <div className="proxy-advanced-row">
-                <label className="field">
-                  <span className="field__label">
-                    {tr('高级配置 · 测试 URL', 'Advanced · Test URL', '進階設定 · 測試 URL')}
-                  </span>
-                  <span className="proxy-advanced-row__control">
+                </SettingsRow>
+                <SettingsRow
+                  label={tr('高级配置 · 测试地址', 'Advanced · Test URL', '進階設定 · 測試網址')}
+                  hint={tr(
+                    '此地址仅用于连通性测试，不受上方代理模式影响。',
+                    'This URL is only used for connectivity tests and is independent of proxy mode.',
+                    '此網址僅用於連線測試，不受上方代理模式影響。'
+                  )}
+                >
+                  <span className="proxy-card__url">
                     <input
                       className="filter-control"
                       type="url"
@@ -1443,79 +1451,69 @@ export function SettingsPage({
                     />
                     <button
                       type="button"
-                      className="text-button"
+                      className="settings-reset-icon"
                       onClick={() => updateProxy('testUrl', DEFAULT_PROXY_TEST_URL)}
+                      title={tr('恢复默认测试地址', 'Reset test URL', '恢復預設測試網址')}
+                      aria-label={tr('恢复默认测试地址', 'Reset test URL', '恢復預設測試網址')}
                     >
                       <RotateCcw size={13} />
-                      {tr('恢复默认', 'Reset', '恢復預設')}
                     </button>
                   </span>
-                </label>
-                <span className="settings-hint">
-                  {tr(
-                    '此地址仅用于连通性测试，不受上方代理模式影响。',
-                    'This URL is only used for connectivity tests and is independent of proxy mode.',
-                    '此網址僅用於連線測試，不受上方代理模式影響。'
-                  )}
-                </span>
+                </SettingsRow>
               </div>
-
-              <div className="settings-inline-actions">
-                <span className="settings-hint">
-                  {proxy.mode === 'system'
-                    ? tr(
-                        '将自动读取并应用 Windows/macOS 当前系统代理配置。',
-                        'The current Windows/macOS system proxy will be read and applied automatically.',
-                        '將自動讀取並套用 Windows/macOS 目前系統代理設定。'
-                      )
-                    : tr(
-                        '该配置不会修改 Windows 全局代理。',
-                        'This configuration does not change the Windows system proxy.',
-                        '此設定不會修改 Windows 全域代理。'
+              <div className="settings-domain__footer proxy-card__footer">
+                {proxyResult && (
+                  <div
+                    className={`proxy-test-result${proxyResult.ok ? ' is-success' : ' is-error'}`}
+                  >
+                    {proxyResult.ok ? <Check size={16} /> : <TriangleAlert size={16} />}
+                    <span>{proxyResult.message}</span>
+                  </div>
+                )}
+                <div className="proxy-card__footer-row">
+                  <span className="settings-hint">
+                    {proxy.mode === 'system'
+                      ? tr(
+                          '将自动读取并应用 Windows/macOS 当前系统代理配置。',
+                          'The current Windows/macOS system proxy will be read and applied automatically.',
+                          '將自動讀取並套用 Windows/macOS 目前系統代理設定。'
+                        )
+                      : tr(
+                          '该配置不会修改 Windows 全局代理。',
+                          'This configuration does not change the Windows system proxy.',
+                          '此設定不會修改 Windows 全域代理。'
+                        )}
+                  </span>
+                  <div className="proxy-card__footer-actions">
+                    <button
+                      className="button button--ghost button--small proxy-test-button"
+                      onClick={() => void testProxyConnection()}
+                      disabled={proxyTesting}
+                      aria-busy={proxyTesting}
+                    >
+                      {proxyTesting ? <LoadingSpinner /> : <Network size={15} />}
+                      {proxyTesting
+                        ? tr('测试中…', 'Testing…', '測試中…')
+                        : tr('测试连接', 'Test connection', '測試連線')}
+                    </button>
+                    <button
+                      className="button button--primary button--small"
+                      onClick={() => void saveProxy()}
+                      disabled={proxySaving}
+                    >
+                      {proxySaving ? (
+                        <LoaderCircle size={15} className="spin" />
+                      ) : (
+                        <Check size={15} />
                       )}
-                </span>
-                <div className="settings-inline-actions">
-                  <button
-                    className="button button--ghost proxy-test-button"
-                    onClick={() => void testProxyConnection()}
-                    disabled={proxyTesting}
-                    aria-busy={proxyTesting}
-                  >
-                    {proxyTesting ? (
-                      <LoadingSpinner />
-                    ) : (
-                      <Network size={15} />
-                    )}
-                    {proxyTesting
-                      ? tr('测试中…', 'Testing…', '測試中…')
-                      : tr('测试连接', 'Test connection', '測試連線')}
-                  </button>
-                  <button
-                    className="button button--primary"
-                    onClick={() => void saveProxy()}
-                    disabled={proxySaving}
-                  >
-                    {proxySaving ? (
-                      <LoaderCircle size={15} className="spin" />
-                    ) : (
-                      <Check size={15} />
-                    )}
-                    {proxySaving
-                      ? tr('保存中…', 'Saving…', '儲存中…')
-                      : tr('保存代理配置', 'Save proxy', '儲存代理設定')}
-                  </button>
+                      {proxySaving
+                        ? tr('保存中…', 'Saving…', '儲存中…')
+                        : tr('保存代理配置', 'Save proxy', '儲存代理設定')}
+                    </button>
+                  </div>
                 </div>
               </div>
-
-              {proxyResult && (
-                <div
-                  className={`proxy-test-result${proxyResult.ok ? ' is-success' : ' is-error'}`}
-                >
-                  {proxyResult.ok ? <Check size={16} /> : <TriangleAlert size={16} />}
-                  <span>{proxyResult.message}</span>
-                </div>
-              )}
-            </div>
+            </section>
 
             <div className="settings-card settings-card--split">
               <div>

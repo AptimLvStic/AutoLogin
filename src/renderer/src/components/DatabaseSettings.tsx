@@ -70,9 +70,6 @@ export function DatabaseSettings({
   const [unlockTarget, setUnlockTarget] = useState<DatabaseLibraryEntry | null>(null)
   const [removeTarget, setRemoveTarget] = useState<DatabaseLibraryEntry | null>(null)
   const [removing, setRemoving] = useState(false)
-  /** 列表底部的「⋯」面板会超出页面可视区，向上弹一份。每行的翻转由行内的探测决定。 */
-  const [flipUpPath, setFlipUpPath] = useState<string | null>(null)
-  const rowRefs = useRef(new Map<string, HTMLLIElement>())
   /** 库多起来之后列表要能搜：按名字与路径一起匹配，和标签条那个库列表一致。 */
   const [query, setQuery] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
@@ -263,24 +260,6 @@ export function DatabaseSettings({
     }
   }
 
-  /**
-   * PageActionMenu 的面板固定向下弹；列表靠底部时改为向上，否则会被设置页的滚动区裁掉。
-   * 打开前先量一次触发按钮的位置，距底边放不下面板就翻转。
-   */
-  function toggleMenu(entry: DatabaseLibraryEntry, next: boolean): void {
-    if (!next) {
-      setMenuPath(null)
-      return
-    }
-    const row = rowRefs.current.get(entry.path)
-    const trigger = row?.querySelector('.page-action-menu__trigger')
-    const rect = trigger?.getBoundingClientRect()
-    const panelHeight = 300
-    const fitsBelow = !rect || rect.bottom + panelHeight + 12 <= window.innerHeight
-    setFlipUpPath(fitsBelow ? null : entry.path)
-    setMenuPath(entry.path)
-  }
-
   const entries = library?.entries ?? []
   const keyword = query.trim().toLocaleLowerCase()
   // 名字和路径一起匹配：同名的库要靠路径区分。
@@ -398,17 +377,12 @@ export function DatabaseSettings({
               const loading = pending === entry.path
               const opened = Boolean(entry.openTabId)
               const locked = opened && entry.locked === true
-              const flipUp = flipUpPath === entry.path
               return (
                 <li
                   key={entry.path}
-                  ref={(node) => {
-                    if (node) rowRefs.current.set(entry.path, node)
-                    else rowRefs.current.delete(entry.path)
-                  }}
                   className={`settings-db-settings__row${missing ? ' is-missing' : ''}${
                     menuPath === entry.path ? ' is-menu-open' : ''
-                  }${flipUp ? ' is-menu-up' : ''}`}
+                  }`}
                 >
                   <span className={`settings-db-settings__mark is-${entry.kind}`}>
                     {entry.name.slice(0, 1).toLocaleUpperCase()}
@@ -450,7 +424,7 @@ export function DatabaseSettings({
                     {loading && <LoaderCircle size={14} className="spin" />}
                     <PageActionMenu
                       open={menuPath === entry.path}
-                      onOpenChange={(next) => toggleMenu(entry, next)}
+                      onOpenChange={(next) => setMenuPath(next ? entry.path : null)}
                       label={tr('数据库操作', 'Database actions', '資料庫操作')}
                       busy={loading}
                     >

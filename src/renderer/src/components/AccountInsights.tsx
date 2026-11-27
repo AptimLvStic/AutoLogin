@@ -953,6 +953,137 @@ export function AccountInsights({
     )
   }
 
+  function renderScopeMenu(): React.JSX.Element {
+    return (
+      <>
+        <button
+          type="button"
+          className="insights-scope__backdrop"
+          aria-label={tr('关闭数据库列表', 'Close database list', '關閉資料庫列表')}
+          onClick={() => setPickerOpen(false)}
+        />
+        <div className="insights-scope__menu" role="listbox" aria-label={tr('选择数据库', 'Choose a database', '選擇資料庫')}>
+          {groupedLibraries ? (
+            <>
+              {accountLibraries.length > 0 && (
+                <div
+                  className="insights-scope__section"
+                  role="group"
+                  aria-label={tr('账号与保险库', 'Accounts and vaults', '帳號與保險庫')}
+                >
+                  <span className="insights-scope__group">{tr('账号与保险库', 'Accounts and vaults', '帳號與保險庫')}</span>
+                  {accountLibraries.map(renderLibraryOption)}
+                </div>
+              )}
+              {bookmarkLibraries.length > 0 && (
+                <div
+                  className="insights-scope__section"
+                  role="group"
+                  aria-label={tr('书签库', 'Bookmark libraries', '書籤庫')}
+                >
+                  <span className="insights-scope__group">{tr('书签库', 'Bookmark libraries', '書籤庫')}</span>
+                  {bookmarkLibraries.map(renderLibraryOption)}
+                </div>
+              )}
+            </>
+          ) : (
+            libraries.map(renderLibraryOption)
+          )}
+        </div>
+      </>
+    )
+  }
+
+  function renderNavOption(library: InsightLibrary): React.JSX.Element {
+    const active = library.id === libraryId
+    return (
+      <button
+        key={library.id}
+        type="button"
+        className={`insights-nav__item${active ? ' is-active' : ''}`}
+        onClick={() => chooseLibrary(library.id)}
+        aria-current={active ? 'true' : undefined}
+        title={[library.name, sourceLabel(library), library.locked ? tr('已锁定', 'Locked', '已鎖定') : '']
+          .filter(Boolean)
+          .join(' · ')}
+      >
+        <span className="insights-nav__dot" style={{ background: library.color }} />
+        <span className="insights-nav__name">{library.name}</span>
+        {library.locked && <Lock size={12} />}
+      </button>
+    )
+  }
+
+  // 库列表放到页面左侧：锁定态下就是唯一的切库入口，解锁态下和顶部库卡并存。
+  function renderLibraryNav(): React.JSX.Element {
+    return (
+      <div className="insights-nav-shell">
+        <aside className="insights-nav" aria-label={tr('数据库', 'Databases', '資料庫')}>
+          <div className="insights-nav__heading">{tr('数据库', 'Databases', '資料庫')}</div>
+          <div className="insights-nav__list">
+            {groupedLibraries ? (
+              <>
+                <span className="insights-nav__group">{tr('账号与保险库', 'Accounts and vaults', '帳號與保險庫')}</span>
+                {accountLibraries.map(renderNavOption)}
+                <span className="insights-nav__group">{tr('书签库', 'Bookmark libraries', '書籤庫')}</span>
+                {bookmarkLibraries.map(renderNavOption)}
+              </>
+            ) : (
+              libraries.map(renderNavOption)
+            )}
+          </div>
+        </aside>
+      </div>
+    )
+  }
+
+  // 锁定态只做一件事：解锁。左侧照旧列出所有库（含未锁的书签库），右侧只留一张居中的解锁卡。
+  if (current && locked) {
+    return (
+      <section className="page-section account-insights account-insights--locked">
+        <div className="insights-layout">
+          {renderLibraryNav()}
+          <div className="insights-main">
+            <div className="insights-unlock">
+              <span className="insights-unlock__badge">
+                <Lock size={20} />
+              </span>
+              <h2 className="insights-unlock__title">
+                {tr(`「${current.name}」已锁定`, `“${current.name}” is locked`, `「${current.name}」已鎖定`)}
+              </h2>
+              <p className="insights-unlock__copy">
+                {tr(
+                  '输入这个库的密码就能看统计。锁定状态下不读任何数据，也不计入任何合计。',
+                  'Enter this database’s password to see its insights. While it is locked, nothing is read and it joins no total.',
+                  '輸入這個資料庫的密碼就能看統計。鎖定狀態下不讀任何資料，也不計入任何合計。'
+                )}
+              </p>
+              <form className="insights-unlock__form" onSubmit={(event) => void unlockLibrary(event)}>
+                <label className="insights-unlock__field">
+                  <span className="insights-unlock__label">{tr('数据库密码', 'Database password', '資料庫密碼')}</span>
+                  <span className="input-shell">
+                    <KeyRound size={15} />
+                    <input
+                      type="password"
+                      value={unlockPassword}
+                      onChange={(event) => setUnlockPassword(event.target.value)}
+                      autoComplete="current-password"
+                      placeholder={tr('输入这个数据库的密码', 'Password of this database', '輸入這個資料庫的密碼')}
+                    />
+                  </span>
+                </label>
+                <button className="button button--primary insights-unlock__submit" type="submit" disabled={unlockBusy || !unlockPassword}>
+                  {unlockBusy ? tr('解锁中…', 'Unlocking…', '解鎖中…') : tr('解锁并查看统计', 'Unlock and see insights', '解鎖並查看統計')}
+                </button>
+              </form>
+              {unlockError && <p className="form-error insights-unlock__error">{unlockError}</p>}
+            </div>
+          </div>
+        </div>
+      </section>
+    )
+  }
+
   const scopeTitle = current ? current.name : tr('没有打开的数据库', 'No database open', '沒有開啟的資料庫')
   const exportLabel =
     dataset === 'accounts'
@@ -961,6 +1092,9 @@ export function AccountInsights({
 
   return (
     <section className="page-section account-insights">
+      <div className="insights-layout">
+        {renderLibraryNav()}
+        <div className="insights-main">
       <header className="insights-header">
         <div className="insights-scope" ref={scopeRef}>
           {current && (
@@ -1000,44 +1134,7 @@ export function AccountInsights({
                 : tr('打开一个数据库后再看统计', 'Open a database to see insights', '開啟一個資料庫後再看統計')}
             </small>
           </div>
-          {pickerOpen && (
-            <>
-              <button
-                type="button"
-                className="insights-scope__backdrop"
-                aria-label={tr('关闭数据库列表', 'Close database list', '關閉資料庫列表')}
-                onClick={() => setPickerOpen(false)}
-              />
-              <div className="insights-scope__menu" role="listbox" aria-label={tr('选择数据库', 'Choose a database', '選擇資料庫')}>
-                {groupedLibraries ? (
-                  <>
-                    {accountLibraries.length > 0 && (
-                      <div
-                        className="insights-scope__section"
-                        role="group"
-                        aria-label={tr('账号与保险库', 'Accounts and vaults', '帳號與保險庫')}
-                      >
-                        <span className="insights-scope__group">{tr('账号与保险库', 'Accounts and vaults', '帳號與保險庫')}</span>
-                        {accountLibraries.map(renderLibraryOption)}
-                      </div>
-                    )}
-                    {bookmarkLibraries.length > 0 && (
-                      <div
-                        className="insights-scope__section"
-                        role="group"
-                        aria-label={tr('书签库', 'Bookmark libraries', '書籤庫')}
-                      >
-                        <span className="insights-scope__group">{tr('书签库', 'Bookmark libraries', '書籤庫')}</span>
-                        {bookmarkLibraries.map(renderLibraryOption)}
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  libraries.map(renderLibraryOption)
-                )}
-              </div>
-            </>
-          )}
+          {pickerOpen && renderScopeMenu()}
         </div>
         <div className="insights-actions">
           <button
@@ -1148,39 +1245,6 @@ export function AccountInsights({
         </div>
       )}
 
-      {current && locked && (
-        <form className="insights-locked" onSubmit={(event) => void unlockLibrary(event)}>
-          <span className="insights-locked__icon">
-            <Lock size={18} />
-          </span>
-          <strong>{tr(`「${current.name}」已锁定`, `“${current.name}” is locked`, `「${current.name}」已鎖定`)}</strong>
-          <p>
-            {tr(
-              '解锁后才能统计它的账号与书签。锁定的数据库不出数字、不读缓存，也不参与任何跨库合并。',
-              'Unlock it to count its accounts and bookmarks. A locked database shows no numbers, reads no cache and joins no cross-database merge.',
-              '解鎖後才能統計它的帳號與書籤。鎖定的資料庫不出數字、不讀快取，也不參與任何跨庫合併。'
-            )}
-          </p>
-          <label className="insights-locked__field">
-            <span className="field__label">{tr('数据库密码', 'Database password', '資料庫密碼')}</span>
-            <span className="input-shell">
-              <KeyRound size={15} />
-              <input
-                type="password"
-                value={unlockPassword}
-                onChange={(event) => setUnlockPassword(event.target.value)}
-                autoComplete="current-password"
-                placeholder={tr('输入这个数据库的密码', 'Password of this database', '輸入這個資料庫的密碼')}
-              />
-            </span>
-          </label>
-          {unlockError && <p className="form-error">{unlockError}</p>}
-          <button className="button button--primary" type="submit" disabled={unlockBusy || !unlockPassword}>
-            {unlockBusy ? tr('解锁中…', 'Unlocking…', '解鎖中…') : tr('解锁数据库', 'Unlock database', '解鎖資料庫')}
-          </button>
-        </form>
-      )}
-
       {current && !locked && libraryAccounts.length === 0 && libraryBookmarks.length === 0 && (
         <p className="empty-hint">
           {tr(
@@ -1259,6 +1323,8 @@ export function AccountInsights({
         </div>,
         document.body
       )}
+        </div>
+      </div>
     </section>
   )
 }

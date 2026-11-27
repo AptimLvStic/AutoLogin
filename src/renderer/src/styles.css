@@ -29183,3 +29183,219 @@ html[data-color-mode='dark'] .settings-page--controlled .segmented-control butto
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
   line-height: 1.5;
 }
+
+/* 2026-11-27 统计页：左侧库列表 + 锁定态只留一张居中解锁卡 */
+.account-insights {
+  min-height: 100%;
+}
+
+.insights-layout {
+  display: grid;
+  flex: 1 1 auto;
+  grid-template-columns: 208px minmax(0, 1fr);
+  gap: 20px;
+  min-height: 0;
+}
+
+.insights-nav-shell {
+  min-height: 100%;
+  border-right: 1px solid var(--content-divider);
+}
+
+.insights-nav {
+  position: sticky;
+  top: 0;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 14px 14px 0;
+}
+
+.insights-nav__heading {
+  display: flex;
+  min-height: 28px;
+  align-items: center;
+  padding: 0 9px;
+  color: var(--muted-light);
+  font-size: calc(var(--text-micro) * var(--font-scale, 1));
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.04em;
+}
+
+.insights-nav__list {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 2px;
+}
+
+.insights-nav__group {
+  padding: 10px 9px 3px;
+  color: var(--muted-light);
+  font-size: calc(var(--text-micro) * var(--font-scale, 1));
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.04em;
+}
+
+.insights-nav__item {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) 14px;
+  min-height: 36px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 9px;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  text-align: left;
+  transition:
+    background 160ms ease,
+    color 160ms ease;
+}
+
+.insights-nav__item:hover {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  color: var(--ink);
+}
+
+.insights-nav__item.is-active {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--ink);
+  font-weight: var(--weight-semi);
+}
+
+.insights-nav__item svg {
+  color: var(--muted-light);
+}
+
+.insights-nav__item.is-active svg {
+  color: var(--accent);
+}
+
+.insights-nav__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.insights-nav__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.insights-main {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 26px;
+}
+
+.account-insights.account-insights--locked .insights-main {
+  align-items: center;
+  justify-content: center;
+}
+
+.insights-unlock {
+  display: flex;
+  width: min(460px, 100%);
+  flex-direction: column;
+  align-items: center;
+  padding: 28px 28px 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface-raised);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 5%, transparent);
+  text-align: center;
+}
+
+html[data-color-mode='dark'] .insights-unlock {
+  box-shadow: none;
+}
+
+.insights-unlock__badge {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--accent) 11%, var(--surface-raised));
+  color: var(--accent-strong);
+}
+
+.insights-unlock__title {
+  margin: 14px 0 0;
+  color: var(--ink);
+  font-size: calc(var(--text-title-s) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+  line-height: var(--leading-snug);
+}
+
+.insights-unlock__copy {
+  max-width: 340px;
+  margin: 7px 0 0;
+  color: var(--ink-muted);
+  font-size: calc(var(--text-body) * var(--font-scale, 1));
+  line-height: var(--leading-normal);
+  text-wrap: pretty;
+}
+
+.insights-unlock__form {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.insights-unlock__field {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+
+.insights-unlock__label {
+  color: var(--ink-soft);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+}
+
+.insights-unlock .input-shell {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 11px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-raised);
+  color: var(--ink-faint);
+}
+
+.insights-unlock .input-shell:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.insights-unlock .input-shell input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: calc(var(--text-body) * var(--font-scale, 1));
+}
+
+.insights-unlock__submit {
+  width: 100%;
+  justify-content: center;
+}
+
+.insights-unlock__error {
+  margin: 10px 0 0;
+}

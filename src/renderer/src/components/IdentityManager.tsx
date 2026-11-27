@@ -7,6 +7,7 @@ import type {
 } from '@shared/types'
 import type { Notify } from './Toast'
 import { useI18n } from '../i18n'
+import { InfoTip } from './InfoTip'
 import { Modal } from './Modal'
 import { ThemedSelect } from './ThemedSelect'
 
@@ -272,14 +273,16 @@ export function IdentityManager({
     <div className="identity-manager">
       <div className="identity-manager__head">
         <div>
-          <h3>{tr('统一账号', 'Unified accounts', '統一帳號')}</h3>
-          <p>
-            {tr(
-              '跨站点复用一份凭据。账号引用统一账号时不再复制密码，改动会同步到所有引用它的账号。',
-              'Reuse one credential across sites. Referencing accounts do not copy the password, and edits sync to every account that references it.',
-              '跨站點重用一份憑證。帳號引用統一帳號時不再複製密碼，改動會同步到所有引用它的帳號。'
-            )}
-          </p>
+          <h3>
+            {tr('统一账号', 'Unified accounts', '統一帳號')}
+            <InfoTip>
+              {tr(
+                '跨站点复用一份凭据。账号引用统一账号时不再复制密码，改动会同步到所有引用它的账号。',
+                'Reuse one credential across sites. Referencing accounts do not copy the password, and edits sync to every account that references it.',
+                '跨站點重用一份憑證。帳號引用統一帳號時不再複製密碼，改動會同步到所有引用它的帳號。'
+              )}
+            </InfoTip>
+          </h3>
         </div>
         <div className="identity-manager__actions">
           <button type="button" className="button button--ghost button--small" onClick={() => void openImport()}>

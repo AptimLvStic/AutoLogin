@@ -1252,7 +1252,7 @@ export function SettingsPage({
               <SettingsCardHeading
                 icon={<LockKeyhole size={17} />}
                 title={tr('自动锁定', 'Auto-lock', '自動鎖定')}
-                description={tr(
+                tip={tr(
                   '应用闲置后隐藏保险库内容，网站会话会保留。',
                   'Hide vault contents after inactivity while keeping website sessions.',
                   '應用程式閒置後隱藏保險庫內容，網站工作階段會保留。'
@@ -1276,10 +1276,10 @@ export function SettingsPage({
               <SettingsCardHeading
                 icon={<Monitor size={17} />}
                 title={tr('浏览器启动方式', 'Browser launch', '瀏覽器啟動方式')}
-                description={tr(
-                  '新建和导入账号默认继承这里的登录方式；纯净模式会屏蔽扩展与崩溃恢复气泡。',
-                  'New and imported accounts inherit this browser choice. Pure mode hides extensions and crash-restore prompts.',
-                  '新建和匯入帳號預設繼承這裡的登入方式；純淨模式會封鎖擴充功能與當機還原提示。'
+                tip={tr(
+                  '新建和导入账号默认继承这里的登录方式；纯净模式会屏蔽扩展与崩溃恢复气泡。若某些站点必须依赖扩展登录，可关闭纯净模式，配置清洗仍会清除崩溃恢复状态。',
+                  'New and imported accounts inherit this browser choice. Pure mode hides extensions and crash-restore prompts; turn it off if a site depends on extensions, and config cleanup still clears crash state.',
+                  '新建和匯入帳號預設繼承這裡的登入方式；純淨模式會封鎖擴充功能與當機還原提示。若某些站點必須依賴擴充功能登入，可關閉純淨模式，設定清洗仍會清除當機還原狀態。'
                 )}
               />
               <div className="settings-control-row">
@@ -1336,13 +1336,6 @@ export function SettingsPage({
                   <span className="switch" aria-hidden="true" />
                 </label>
               </div>
-              <p className="settings-hint">
-                {tr(
-                  '若某些站点必须依赖扩展登录，可关闭纯净模式；配置清洗仍会清除崩溃恢复状态。',
-                  'Turn off pure mode if a site depends on extensions. Crash-state cleanup still runs.',
-                  '若某些站點必須依賴擴充功能登入，可關閉純淨模式；設定清洗仍會清除當機還原狀態。'
-                )}
-              </p>
             </div>
 
             <div className="settings-card">
@@ -1414,10 +1407,10 @@ export function SettingsPage({
               <SettingsCardHeading
                 icon={<RefreshCw size={17} />}
                 title={tr('界面比例', 'Interface scale', '介面比例')}
-                description={tr(
-                  '按当前窗口调整界面缩放，默认 100%。',
-                  'Adjust interface scale for this window. Default is 100%.',
-                  '依目前視窗調整介面縮放，預設為 100%。'
+                tip={tr(
+                  '按当前窗口调整界面缩放，默认 100%；可在 70% 至 115% 之间调整。',
+                  'Adjust interface scale for this window. Default is 100%; adjustable from 70% to 115%.',
+                  '依目前視窗調整介面縮放，預設為 100%；可在 70% 至 115% 之間調整。'
                 )}
               />
               <div className="scale-control">
@@ -1433,13 +1426,6 @@ export function SettingsPage({
                 <strong>{interfaceScale}%</strong>
               </div>
               <div className="settings-inline-actions settings-inline-actions--between">
-                <span className="settings-hint">
-                  {tr(
-                    '可在 70% 至 115% 之间调整',
-                    'Adjustable from 70% to 115%.',
-                    '可在 70% 至 115% 之間調整'
-                  )}
-                </span>
                 <button
                   type="button"
                   className="reset-setting-button"
@@ -1455,10 +1441,10 @@ export function SettingsPage({
               <SettingsCardHeading
                 icon={<Type size={17} />}
                 title={tr('文字大小', 'Text size', '文字大小')}
-                description={tr(
-                  '选择界面文字的显示比例，不改变窗口和控件的整体尺寸。',
-                  'Choose the interface text size without resizing the layout.',
-                  '選擇介面文字的顯示比例，不改變視窗和控件的整體尺寸。'
+                tip={tr(
+                  '选择界面文字的显示比例，不改变窗口和控件的整体尺寸；可在 90% 至 120% 之间调整。',
+                  'Choose the interface text size without resizing the layout; adjustable from 90% to 120%.',
+                  '選擇介面文字的顯示比例，不改變視窗和控件的整體尺寸；可在 90% 至 120% 之間調整。'
                 )}
               />
               <div
@@ -1479,13 +1465,6 @@ export function SettingsPage({
                 ))}
               </div>
               <div className="settings-inline-actions settings-inline-actions--between">
-                <span className="settings-hint">
-                  {tr(
-                    '可在 90% 至 120% 之间调整',
-                    'Adjustable from 90% to 120%.',
-                    '可在 90% 至 120% 之間調整'
-                  )}
-                </span>
                 <button
                   type="button"
                   className="reset-setting-button"
@@ -1501,10 +1480,10 @@ export function SettingsPage({
               <SettingsCardHeading
                 icon={<Keyboard size={17} />}
                 title={tr('快捷键', 'Keyboard shortcuts', '快捷鍵')}
-                description={tr(
-                  '集中管理 AutoLogin 内部快捷键。默认不占用系统按键，后续快捷操作也会在这里统一配置。',
-                  'Manage AutoLogin shortcuts in one place. System keys remain available by default, and future actions will use the same settings area.',
-                  '集中管理 AutoLogin 內部快捷鍵。預設不佔用系統按鍵，後續快捷操作也會在這裡統一設定。'
+                tip={tr(
+                  '集中管理 AutoLogin 内部快捷键，默认不占用系统按键，后续快捷操作也会在这里统一配置。复制后按 Ctrl+V 粘贴账号副本，该功能与普通文本复制相互独立。',
+                  'Manage AutoLogin shortcuts in one place; system keys remain available by default. After copying, press Ctrl+V to paste account copies, which is separate from normal text copying.',
+                  '集中管理 AutoLogin 內部快捷鍵，預設不佔用系統按鍵，後續快捷操作也會在這裡統一設定。複製後按 Ctrl+V 貼上帳號副本，此功能與一般文字複製相互獨立。'
                 )}
               />
               <label className="switch-row shortcut-enable-row">
@@ -1542,13 +1521,6 @@ export function SettingsPage({
                   )}
                 />
               </label>
-              <p className="settings-hint">
-                {tr(
-                  '复制后按 Ctrl+V 粘贴账号副本。该功能与普通文本复制相互独立。',
-                  'After copying, press Ctrl+V to paste account copies. This is separate from normal text copying.',
-                  '複製後按 Ctrl+V 貼上帳號副本。此功能與一般文字複製相互獨立。'
-                )}
-              </p>
             </div>
 
             <div className="settings-card settings-card--split">
@@ -1595,7 +1567,7 @@ export function SettingsPage({
               <SettingsCardHeading
                 icon={<Network size={17} />}
                 title={tr('代理模式', 'Proxy mode', '代理模式')}
-                description={tr(
+                tip={tr(
                   '跟随系统时会自动读取 Windows 当前代理设置；自定义代理只作用于 AutoLogin 与其启动的浏览器。',
                   'Follow system reads the current Windows proxy. A custom proxy applies only to AutoLogin and browsers it launches.',
                   '跟隨系統會自動讀取 Windows 目前代理設定；自訂代理只作用於 AutoLogin 與其啟動的瀏覽器。'
@@ -1802,7 +1774,7 @@ export function SettingsPage({
               <SettingsCardHeading
                 icon={<Database size={17} />}
                 title={tr('已打开的数据库', 'Open databases', '已開啟的資料庫')}
-                description={tr(
+                tip={tr(
                   '每个数据库使用自己的密码；在这里修改密码、导出备份或锁定数据库。',
                   'Each database keeps its own password; change it, export a backup or lock it here.',
                   '每個資料庫使用自己的密碼；在這裡修改密碼、匯出備份或鎖定資料庫。'
@@ -2491,7 +2463,7 @@ export function SettingsPage({
               <SettingsCardHeading
                 icon={<Info size={17} />}
                 title={tr('关于 AutoLogin', 'About AutoLogin', '關於 AutoLogin')}
-                description={tr(
+                tip={tr(
                   '本地优先的 Windows 登录入口管理工具。',
                   'A local-first login workspace for Windows.',
                   '本機優先的 Windows 登入入口管理工具。'

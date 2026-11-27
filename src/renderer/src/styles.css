@@ -26637,16 +26637,12 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
   flex-wrap: wrap;
 }
 .identity-manager__head h3 {
-  margin: 0 0 3px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
   font-size: calc(var(--text-title-s) * var(--font-scale, 1));
   font-weight: var(--weight-semi);
-}
-.identity-manager__head p {
-  margin: 0;
-  max-width: 640px;
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: 1.6;
-  color: var(--ink-muted);
 }
 .identity-manager__actions {
   display: flex;
@@ -28721,4 +28717,9 @@ html[data-color-mode='dark'] .account-tabs__library[aria-expanded='true'] {
 
 .sidebar.is-collapsed .sidebar-actions .sidebar-action.is-active > svg {
   color: var(--accent);
+}
+
+/* 设置页说明移入 Tooltip 后，只留一个重置按钮的行仍贴右。 */
+.settings-inline-actions--between > :only-child {
+  margin-left: auto;
 }

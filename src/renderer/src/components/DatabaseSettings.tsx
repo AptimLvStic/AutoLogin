@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { InfoTip } from './InfoTip'
 import {
   Database,
   FolderOpen,
@@ -140,7 +141,16 @@ export function DatabaseSettings({
       <div className="settings-card">
         <div className="settings-db-settings__head">
           <div>
-            <strong>{tr('数据库', 'Databases', '資料庫')}</strong>
+            <strong>
+              {tr('数据库', 'Databases', '資料庫')}
+              <InfoTip>
+                {tr(
+                  '这里的列表与标签条右侧的「库列表」是同一份数据，顺序一致。移除只从列表移除，不会删除文件。',
+                  'This list matches the tab bar database menu, in the same order. Removing an entry never deletes the file.',
+                  '這裡的清單與標籤條右側的「庫清單」是同一份資料，順序一致。移除只從清單移除，不會刪除檔案。'
+                )}
+              </InfoTip>
+            </strong>
             <small>
               {busy
                 ? tr('读取中…', 'Loading…', '讀取中…')
@@ -167,13 +177,6 @@ export function DatabaseSettings({
             </button>
           </div>
         </div>
-        <p className="settings-hint">
-          {tr(
-            '这里的列表与标签条右侧的「库列表」是同一份数据，顺序一致。移除只从列表移除，不会删除文件。',
-            'This list is the same one shown by the tab bar database menu, in the same order. Removing an entry never deletes the file.',
-            '這裡的清單與標籤條右側的「庫清單」是同一份資料，順序一致。移除只從清單移除，不會刪除檔案。'
-          )}
-        </p>
         {entries.length === 0 && !busy ? (
           <p className="settings-db-settings__empty">
             {tr(

@@ -221,7 +221,7 @@ export function AccountInsights({
   const [unlockError, setUnlockError] = useState('')
   const scopeRef = useRef<HTMLDivElement | null>(null)
   const filterRef = useRef<HTMLDivElement | null>(null)
-  const [jump, setJump] = useState({ canScroll: false, atTop: true, atBottom: true })
+  const [jump, setJump] = useState({ canScroll: false, towardsBottom: true })
 
   const fallbackId =
     libraries.find((library) => library.id === activeLibraryId)?.id ??
@@ -690,11 +690,8 @@ export function AccountInsights({
     const scroller: HTMLElement = found
     function sync(): void {
       const max = scroller.scrollHeight - scroller.clientHeight
-      setJump({
-        canScroll: max > 48,
-        atTop: scroller.scrollTop <= 8,
-        atBottom: scroller.scrollTop >= max - 8
-      })
+      const progress = max > 0 ? scroller.scrollTop / max : 1
+      setJump({ canScroll: max > 48, towardsBottom: progress < 0.5 })
     }
     sync()
     scroller.addEventListener('scroll', sync, { passive: true })
@@ -1239,27 +1236,26 @@ export function AccountInsights({
         <div
           className={`insights-jump${jump.canScroll ? '' : ' is-hidden'}`}
           role="group"
-          aria-label={tr('页面跳转', 'Page jumps', '頁面跳轉')}
+          aria-label={tr('页面跳转', 'Page jump', '頁面跳轉')}
         >
           <button
             type="button"
             className="insights-jump__button"
-            onClick={() => scrollInsights('top')}
-            disabled={jump.atTop}
-            aria-label={tr('回到页面顶部', 'Back to top', '回到頁面頂部')}
-            title={tr('回到页面顶部', 'Back to top', '回到頁面頂部')}
+            onClick={() => scrollInsights(jump.towardsBottom ? 'bottom' : 'top')}
+            aria-label={
+              jump.towardsBottom
+                ? tr('跳到页面底部', 'Jump to bottom', '跳到頁面底部')
+                : tr('回到页面顶部', 'Back to top', '回到頁面頂部')
+            }
+            title={
+              jump.towardsBottom
+                ? tr('跳到页面底部', 'Jump to bottom', '跳到頁面底部')
+                : tr('回到页面顶部', 'Back to top', '回到頁面頂部')
+            }
           >
-            <ArrowUp size={16} />
-          </button>
-          <button
-            type="button"
-            className="insights-jump__button"
-            onClick={() => scrollInsights('bottom')}
-            disabled={jump.atBottom}
-            aria-label={tr('跳到页面底部', 'Jump to bottom', '跳到頁面底部')}
-            title={tr('跳到页面底部', 'Jump to bottom', '跳到頁面底部')}
-          >
-            <ArrowDown size={16} />
+            <span className="insights-jump__icon" key={jump.towardsBottom ? 'down' : 'up'}>
+              {jump.towardsBottom ? <ArrowDown size={18} /> : <ArrowUp size={18} />}
+            </span>
           </button>
         </div>,
         document.body

@@ -2015,13 +2015,6 @@ export function AccountDrawer({
                       <span className="field__label">
                         {tr('登录地址', 'Sign-in URL', '登入網址')}
                         <span className="field__badge">{tr('选填', 'Optional', '選填')}</span>
-                        <small>
-                          {tr(
-                            '可留空，保存后会标记为待补全',
-                            'Optional; saved as needs review when empty',
-                            '可留空，儲存後會標記為待補全'
-                          )}
-                        </small>
                       </span>
                       <span className="input-shell">
                         <span className="protocol-mark">URL</span>
@@ -2246,19 +2239,6 @@ export function AccountDrawer({
                             ? tr('只读', 'Read-only', '唯讀')
                             : tr('选填', 'Optional', '選填')}
                         </span>
-                        <small>
-                          {identityChoice
-                            ? tr(
-                                '由统一账号提供',
-                                'Provided by the unified account',
-                                '由統一帳號提供'
-                              )
-                            : tr(
-                                '可留空，保存后会标记为待补全',
-                                'Optional; saved as needs review when empty',
-                                '可留空，儲存後會標記為待補全'
-                              )}
-                        </small>
                       </span>
                       <span className="input-shell">
                         <UserRound size={17} />

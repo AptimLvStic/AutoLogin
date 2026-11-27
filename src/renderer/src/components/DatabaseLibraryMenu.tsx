@@ -8,7 +8,9 @@ import {
   Pin,
   PinOff,
   RotateCcw,
-  Trash2
+  Search,
+  Trash2,
+  X
 } from 'lucide-react'
 import type { DatabaseLibrary, DatabaseLibraryEntry, LocalDatabaseOpenSelection } from '@shared/types'
 import { useI18n } from '../i18n'
@@ -57,8 +59,10 @@ export function DatabaseLibraryMenu({
   const [library, setLibrary] = useState<DatabaseLibrary | null>(null)
   const [busy, setBusy] = useState(false)
   const [rowMenu, setRowMenu] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
   const [anchor, setAnchor] = useState<{ top: number; left?: number; right?: number }>({
     top: 0,
     right: 0
@@ -86,6 +90,19 @@ export function DatabaseLibraryMenu({
     void load()
   }, [open, load])
 
+  // 关掉面板时清空关键词，下次打开回到完整列表。
+  useEffect(() => {
+    if (open) return
+    setQuery('')
+  }, [open])
+
+  // 打开后把焦点交给搜索框：面板的主要用途就是找一个库，直接开打。
+  useEffect(() => {
+    if (!open) return
+    const timer = window.setTimeout(() => searchRef.current?.focus(), 20)
+    return () => window.clearTimeout(timer)
+  }, [open])
+
   useEffect(() => {
     if (!open) return
     function place(): void {
@@ -110,13 +127,32 @@ export function DatabaseLibraryMenu({
       setRowMenu(null)
     }
     function onKeyDown(event: KeyboardEvent): void {
-      if (event.key !== 'Escape') return
-      if (rowMenu) {
-        setRowMenu(null)
+      if (event.key === 'Escape') {
+        if (rowMenu) {
+          setRowMenu(null)
+          return
+        }
+        // 有搜索词时先清空关键词，再按一次才关闭面板。
+        if (searchRef.current?.value) {
+          setQuery('')
+          searchRef.current.focus()
+          return
+        }
+        setOpen(false)
+        ;(anchorRef?.current ?? triggerRef.current)?.focus()
         return
       }
-      setOpen(false)
-      ;(anchorRef?.current ?? triggerRef.current)?.focus()
+      // 斜杠直接跳到搜索框（焦点不在输入框里时）。
+      if (event.key === '/') {
+        const active = document.activeElement
+        const typing =
+          active instanceof HTMLInputElement ||
+          active instanceof HTMLTextAreaElement ||
+          (active instanceof HTMLElement && active.isContentEditable)
+        if (typing) return
+        event.preventDefault()
+        searchRef.current?.focus()
+      }
     }
     window.addEventListener('resize', place)
     window.addEventListener('scroll', place, true)
@@ -292,8 +328,15 @@ export function DatabaseLibraryMenu({
   }
 
   const entries = library?.entries ?? []
-  const pinned = entries.filter((entry) => entry.pinned)
-  const recent = entries.filter((entry) => !entry.pinned)
+  const keyword = query.trim().toLocaleLowerCase()
+  // 搜索时按名字和路径一起匹配：路径里带库名的情况很常见（同名的不同目录）。
+  const matched = keyword
+    ? entries.filter((entry) =>
+        `${entry.name}\n${entry.path}`.toLocaleLowerCase().includes(keyword)
+      )
+    : entries
+  const pinned = matched.filter((entry) => entry.pinned)
+  const recent = matched.filter((entry) => !entry.pinned)
 
   return (
     <>
@@ -335,8 +378,36 @@ export function DatabaseLibraryMenu({
               <small>
                 {busy
                   ? tr('读取中…', 'Loading…', '讀取中…')
-                  : tr(`${entries.length} 个`, `${entries.length} total`, `${entries.length} 個`)}
+                  : keyword
+                    ? tr(`${matched.length} 个匹配`, `${matched.length} matched`, `${matched.length} 個符合`)
+                    : tr(`${entries.length} 个`, `${entries.length} total`, `${entries.length} 個`)}
               </small>
+            </div>
+            <div className="db-library__search">
+              <Search size={14} aria-hidden="true" />
+              <input
+                ref={searchRef}
+                type="text"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={tr('搜索数据库…', 'Search databases…', '搜尋資料庫…')}
+                aria-label={tr('搜索数据库', 'Search databases', '搜尋資料庫')}
+                spellCheck={false}
+                autoComplete="off"
+              />
+              {query.length > 0 && (
+                <button
+                  type="button"
+                  className="db-library__search-clear"
+                  aria-label={tr('清除搜索', 'Clear search', '清除搜尋')}
+                  onClick={() => {
+                    setQuery('')
+                    searchRef.current?.focus()
+                  }}
+                >
+                  <X size={13} />
+                </button>
+              )}
             </div>
             <div className="db-library__scroll">
               {pinned.length > 0 && (
@@ -354,6 +425,15 @@ export function DatabaseLibraryMenu({
               {entries.length === 0 && !busy && (
                 <p className="db-library__empty">
                   {tr('还没有记录。新建一个库，或打开其他数据库。', 'Nothing here yet. Create a database or open a file.', '還沒有記錄。新增資料庫，或開啟其他檔案。')}
+                </p>
+              )}
+              {entries.length > 0 && matched.length === 0 && !busy && (
+                <p className="db-library__empty">
+                  {tr(
+                    `没有找到匹配「${query.trim()}」的数据库`,
+                    `No database matches "${query.trim()}"`,
+                    `沒有找到符合「${query.trim()}」的資料庫`
+                  )}
                 </p>
               )}
             </div>

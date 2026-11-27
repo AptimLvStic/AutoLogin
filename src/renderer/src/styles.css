@@ -26910,6 +26910,75 @@ html[data-color-mode='dark'] .db-library {
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
 }
 
+/* 库列表搜索框：贴在标题下面，占位提示随面板一起出现在视线起点 */
+.db-library__search {
+  display: flex;
+  height: 32px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+  margin: 8px 8px 0;
+  padding: 0 9px;
+  border: 1px solid color-mix(in srgb, var(--line-strong) 42%, transparent);
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--ink) 3%, var(--card));
+  color: var(--muted-light);
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    background 120ms ease;
+}
+
+.db-library__search:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 52%, transparent);
+  background: var(--card);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent-strong);
+}
+
+.db-library__search input {
+  min-width: 0;
+  flex: 1 1 auto;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  outline: none;
+}
+
+.db-library__search input::placeholder {
+  color: var(--muted-light);
+}
+
+.db-library__search-clear {
+  display: inline-grid;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  place-items: center;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted-light);
+  cursor: pointer;
+}
+
+.db-library__search-clear:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+
+html[data-color-mode='dark'] .db-library__search {
+  border-color: rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+html[data-color-mode='dark'] .db-library__search:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 58%, transparent);
+  background: rgba(255, 255, 255, 0.06);
+}
+
 .db-library__scroll {
   display: flex;
   min-height: 0;

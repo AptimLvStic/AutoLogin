@@ -656,9 +656,6 @@ export function LibraryScreen({
     key: AccountColumnKey
     position: ColumnDropPosition
   } | null>(null)
-  const [accountGroupTreeExpanded, setAccountGroupTreeExpanded] = useState(
-    () => window.localStorage.getItem('autologin.account.groups.treeExpanded') !== '0'
-  )
   const [groupSearch, setGroupSearch] = useState('')
   const [collapsedGroupPaths, setCollapsedGroupPaths] = useState<Set<string>>(() => {
     try {
@@ -2102,13 +2099,6 @@ export function LibraryScreen({
     setSelectedIds(new Set())
   }
 
-  function chooseAllAccountsFromTree(): void {
-    setGroupFilter(null)
-    setSearch('')
-    setSelectedIds(new Set())
-    toggleAccountGroupTree()
-  }
-
   function chooseBookmarks(): void {
     const targetId =
       bookmarkTabs.find((tab) => tab.id === bookmarkTabId)?.id ??
@@ -2116,17 +2106,6 @@ export function LibraryScreen({
       ''
     setBookmarkTabId(targetId)
     switchView('bookmarks')
-  }
-
-  function toggleAccountGroupTree(): void {
-    setAccountGroupTreeExpanded((current) => {
-      const next = !current
-      window.localStorage.setItem(
-        'autologin.account.groups.treeExpanded',
-        next ? '1' : '0'
-      )
-      return next
-    })
   }
 
   function chooseLogView(next: 'loginLogs' | 'appLogs'): void {
@@ -5594,49 +5573,7 @@ export function LibraryScreen({
                       </button>
                     </div>
                   </div>
-                  <div className="account-subnav__all-row">
-                    <button
-                      type="button"
-                      className={`account-subnav__item account-subnav__all-button${
-                        groupFilter === null ? ' is-active' : ''
-                      }`}
-                      onClick={chooseAllAccountsFromTree}
-                      aria-expanded={accountGroupTreeExpanded}
-                      title={
-                        view === 'bookmarks'
-                          ? tr(
-                              '全部书签（展开或收起分组）',
-                              'All bookmarks (expand or collapse groups)',
-                              '全部書籤（展開或收合分組）'
-                            )
-                          : tr(
-                              '全部账号（展开或收起分组）',
-                              'All accounts (expand or collapse groups)',
-                              '全部帳號（展開或收合分組）'
-                            )
-                      }
-                    >
-                      <KeyRound size={15} />
-                      <span>
-                        {view === 'bookmarks'
-                          ? tr('全部书签', 'All bookmarks', '全部書籤')
-                          : tr('全部账号', 'All accounts', '全部帳號')}
-                      </span>
-                      <span className="account-subnav__tree-chevron" aria-hidden="true">
-                        {accountGroupTreeExpanded ? (
-                          <ChevronDown size={14} />
-                        ) : (
-                          <ChevronRight size={14} />
-                        )}
-                      </span>
-                    </button>
-                  </div>
-                  <div
-                    className={`account-subnav__groups-accordion${
-                      accountGroupTreeExpanded ? ' is-expanded' : ''
-                    }`}
-                    aria-hidden={!accountGroupTreeExpanded}
-                  >
+                  <div className="account-subnav__groups-accordion is-expanded">
                     <div className="account-subnav__groups-inner">
                       <section className="account-subnav__groups">
                         <div className="account-subnav__group-list">

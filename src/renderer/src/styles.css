@@ -9512,24 +9512,11 @@ html[data-color-mode='dark'] .sidebar-nav::-webkit-scrollbar-thumb {
   padding-right: 14px;
 }
 
-.account-subnav__all-row,
 .account-subnav__group-row {
   display: grid;
   min-width: 0;
   align-items: center;
   gap: 3px;
-}
-
-.account-subnav__all-row {
-  grid-template-columns: minmax(0, 1fr) 26px;
-}
-
-.account-subnav__all-button {
-  width: 100%;
-  min-width: 0;
-  grid-template-columns: 15px minmax(0, 1fr) auto 14px;
-  gap: 6px;
-  padding: 0 8px;
 }
 
 .account-subnav__group-row {
@@ -9558,7 +9545,6 @@ html[data-color-mode='dark'] .sidebar-nav::-webkit-scrollbar-thumb {
     color 160ms ease;
 }
 
-.account-subnav__all-row:hover .account-subnav__add-group,
 .account-subnav__group-row:hover .account-subnav__add-group,
 .account-subnav__add-group:focus-visible {
   opacity: 1;
@@ -10656,23 +10642,11 @@ body.is-resizing-account-subnav .library-view-layout--accounts {
   padding-left: 0;
 }
 
-.account-subnav__tree-chevron,
 .account-subnav__tree-spacer {
   display: inline-grid;
   width: 14px;
   height: 28px;
   place-items: center;
-}
-
-.account-subnav__tree-chevron {
-  color: var(--muted-light);
-  transition:
-    color 160ms ease,
-    opacity 160ms ease;
-}
-
-.account-subnav__item:hover .account-subnav__tree-chevron {
-  color: var(--muted);
 }
 
 .account-subnav-collapse-toggle {
@@ -12362,10 +12336,6 @@ body.is-resizing-account-column {
 
 .account-subnav__header {
   display: none;
-}
-
-.account-subnav__all-row {
-  min-height: 40px;
 }
 
 .account-subnav__groups-accordion.is-expanded {
@@ -14708,17 +14678,13 @@ html[data-color-mode='dark']
   text-align: center;
 }
 
-.account-subnav__all-row,
 .account-subnav__group-row,
-.account-subnav__all-button,
 .account-subnav__item--group {
   align-items: center;
 }
 
 .account-subnav__drag-handle,
 .account-subnav__item--group > small,
-.account-subnav__all-button > small,
-.account-subnav__tree-chevron,
 .account-subnav__tree-spacer,
 .account-subnav__add-group {
   align-self: center;
@@ -14728,13 +14694,11 @@ html[data-color-mode='dark']
   height: 30px;
 }
 
-.account-subnav__item--group,
-.account-subnav__all-button {
+.account-subnav__item--group {
   min-height: 36px;
 }
 
-.account-subnav__item--group > small,
-.account-subnav__all-button > small {
+.account-subnav__item--group > small {
   min-width: 22px;
   height: 22px;
   align-items: center;
@@ -14742,7 +14706,6 @@ html[data-color-mode='dark']
   line-height: 22px;
 }
 
-.account-subnav__tree-chevron,
 .account-subnav__tree-spacer {
   height: 30px;
 }
@@ -14782,13 +14745,8 @@ html[data-color-mode='dark']
   padding: 6px 10px 0 8px;
 }
 
-.account-subnav__all-row,
 .account-subnav__group-row {
   margin-block: 3px;
-}
-
-.account-subnav__all-button {
-  padding-inline: 10px;
 }
 
 .account-row > [data-column-key]::after {
@@ -14908,34 +14866,29 @@ button[aria-disabled='true'] {
   gap: 1px;
 }
 
-.account-subnav__all-row,
 .account-subnav__group-row {
   gap: 2px;
   margin-block: 1px;
 }
 
-.account-subnav__item--group,
-.account-subnav__all-button {
+.account-subnav__item--group {
   min-height: 32px;
   gap: 5px;
   padding-inline: 8px;
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
 }
 
-.account-subnav__item--group svg,
-.account-subnav__all-button svg {
+.account-subnav__item--group svg {
   width: 13px;
   height: 13px;
 }
 
 .account-subnav__drag-handle,
-.account-subnav__tree-chevron,
 .account-subnav__tree-spacer {
   height: 26px;
 }
 
-.account-subnav__item--group > small,
-.account-subnav__all-button > small {
+.account-subnav__item--group > small {
   min-width: 18px;
   height: 18px;
   font-size: calc(var(--text-micro) * var(--font-scale, 1));
@@ -15198,11 +15151,6 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
 
 .account-workspace .account-subnav {
   gap: 1px;
-}
-
-.account-workspace .account-subnav__all-row {
-  min-height: 32px;
-  margin-block: 0;
 }
 
 .account-workspace .account-subnav__group-row {
@@ -15468,31 +15416,18 @@ html[data-color-mode='dark'] .account-subnav__item.is-active small {
   pointer-events: none;
 }
 
-.account-subnav__all-row:hover .account-subnav__add-group,
 .account-subnav__group-row:hover .account-subnav__drag-handle,
 .account-subnav__group-row:hover .account-subnav__add-group,
 .account-subnav__group-row:focus-within .account-subnav__drag-handle,
 .account-subnav__group-row:focus-within .account-subnav__add-group,
 .account-subnav__group-row.is-dragging .account-subnav__drag-handle,
-.account-subnav__all-row .account-subnav__add-group:focus-visible,
 .account-subnav__group-row .account-subnav__add-group:focus-visible {
   opacity: 1;
   pointer-events: auto;
 }
 
-.account-workspace .account-subnav__item--group,
-.account-workspace .account-subnav__all-button {
+.account-workspace .account-subnav__item--group {
   min-height: 36px;
-}
-
-.account-workspace .account-subnav__all-row {
-  grid-template-columns: minmax(0, 1fr) 22px;
-  gap: 2px;
-}
-
-.account-workspace .account-subnav__all-button {
-  gap: 2px;
-  padding-inline: 6px;
 }
 
 .account-workspace .account-subnav__add-group {
@@ -15721,10 +15656,6 @@ body.is-resizing-table-column {
   font-size: calc(var(--text-micro) * var(--font-scale, 1));
 }
 
-.account-subnav__all-row {
-  align-items: center;
-}
-
 .account-list__header,
 .account-row {
   grid-template-columns: var(--account-columns-wide);
@@ -15790,13 +15721,6 @@ body.is-dragging-account-column {
 .account-workspace .account-subnav-shell .account-subnav {
   min-height: 0;
   padding: 16px 13px 0;
-}
-
-.account-subnav__all-row,
-.account-workspace .account-subnav__all-row {
-  min-height: 36px;
-  grid-template-columns: minmax(0, 1fr);
-  margin-block: 0;
 }
 
 .account-subnav__view-divider {
@@ -16546,34 +16470,6 @@ body.is-dragging-account-column {
   font-size: calc(var(--text-body) * var(--font-scale, 1));
 }
 
-.account-subnav__all-row,
-.account-workspace .account-subnav__all-row {
-  min-height: 40px;
-  margin: 0;
-}
-
-.account-subnav__all-button {
-  min-height: 40px;
-  grid-template-columns: 20px minmax(0, 1fr) auto 18px;
-  padding: 0 11px;
-  border-radius: 8px;
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
-}
-
-.account-subnav__all-button.is-active {
-  background: var(--accent-pale);
-  color: var(--accent-strong);
-}
-
-.account-subnav__all-button.is-active svg {
-  color: var(--accent);
-}
-
-.account-subnav__all-button::before {
-  display: none;
-}
-
 .account-subnav__view-divider {
   margin: 7px 6px 8px;
   background: color-mix(in srgb, var(--line) 78%, transparent);
@@ -16618,8 +16514,7 @@ body.is-dragging-account-column {
   box-shadow: none;
 }
 
-.account-subnav__item--group > small,
-.account-subnav__all-button > small {
+.account-subnav__item--group > small {
   min-width: auto;
   height: auto;
   padding: 0;
@@ -16630,7 +16525,6 @@ body.is-dragging-account-column {
   font-weight: var(--weight-medium);
 }
 
-.account-subnav__all-button.is-active > small,
 .account-subnav__item--group.is-active > small {
   background: transparent;
   color: var(--accent-strong);
@@ -19108,7 +19002,6 @@ html[data-color-mode='dark'] .account-workspace .account-tab:not(.is-active):hov
   background: rgba(255, 255, 255, 0.04);
 }
 
-html[data-color-mode='dark'] .account-subnav__all-button.is-active,
 html[data-color-mode='dark'] .account-subnav__item--group.is-active,
 html[data-color-mode='dark'] .account-row.is-selected {
   background: color-mix(in srgb, var(--accent) 15%, var(--card));
@@ -20075,23 +19968,12 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   padding-right: 34px;
 }
 
-.account-workspace .account-subnav__all-button {
-  grid-template-columns: 20px minmax(0, 1fr) auto 18px;
-  column-gap: 6px;
-  padding-right: 10px;
-}
-
-.account-workspace .account-subnav__all-row {
-  padding-right: 11px;
-}
-
 .account-workspace .account-subnav__item--group {
   grid-template-columns: minmax(0, 1fr) auto 18px;
   column-gap: 6px;
   padding-right: 10px;
 }
 
-.account-workspace .account-subnav__tree-chevron,
 .account-workspace .account-subnav__tree-spacer {
   justify-self: end;
 }
@@ -20101,7 +19983,6 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   text-align: right;
 }
 
-.account-workspace .account-subnav__all-button > small,
 .account-workspace .account-subnav__item--group > small {
   width: 100%;
   min-width: 0;
@@ -22710,15 +22591,6 @@ html.recording-hud-window #root {
   cursor: progress;
   opacity: 1;
   transform: none;
-}
-
-.account-workspace .account-subnav__all-row {
-  grid-template-columns: minmax(0, 1fr);
-  padding-right: 0;
-}
-
-.account-workspace .account-subnav__all-button {
-  padding-right: 10px;
 }
 
 .account-workspace .account-subnav__groups-heading {
@@ -25591,10 +25463,6 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
   margin-top: 6px;
   margin-bottom: 2px;
 }
-.account-subnav__all-row {
-  margin-bottom: 4px;
-}
-
 /* 导出成功提示里的「打开文件 / 打开文件夹」动作 */
 .toast__message {
   min-width: 0;
@@ -28270,10 +28138,6 @@ html[data-color-mode='dark'] .account-tabs__library[aria-expanded='true'] {
 }
 
 /* 分组栏不再显示数量：收掉数量列，图标 / 名称 / 箭头重新对齐 */
-.account-workspace .account-subnav__all-button {
-  grid-template-columns: 20px minmax(0, 1fr) 18px;
-}
-
 .account-workspace .account-subnav__group-row .account-subnav__item--group {
   grid-template-columns: minmax(0, 1fr);
 }

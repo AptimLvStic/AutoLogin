@@ -12,7 +12,9 @@ import {
   Pin,
   PinOff,
   RotateCcw,
-  Trash2
+  Search,
+  Trash2,
+  X
 } from 'lucide-react'
 import type { AppSettings, AppSettingsPatch, DatabaseLibrary, DatabaseLibraryEntry } from '@shared/types'
 import { useI18n } from '../i18n'
@@ -71,6 +73,9 @@ export function DatabaseSettings({
   /** 列表底部的「⋯」面板会超出页面可视区，向上弹一份。每行的翻转由行内的探测决定。 */
   const [flipUpPath, setFlipUpPath] = useState<string | null>(null)
   const rowRefs = useRef(new Map<string, HTMLLIElement>())
+  /** 库多起来之后列表要能搜：按名字与路径一起匹配，和标签条那个库列表一致。 */
+  const [query, setQuery] = useState('')
+  const searchRef = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async (): Promise<void> => {
     setBusy(true)
@@ -277,6 +282,13 @@ export function DatabaseSettings({
   }
 
   const entries = library?.entries ?? []
+  const keyword = query.trim().toLocaleLowerCase()
+  // 名字和路径一起匹配：同名的库要靠路径区分。
+  const matchedEntries = keyword
+    ? entries.filter((entry) =>
+        `${entry.name}\n${entry.path}`.toLocaleLowerCase().includes(keyword)
+      )
+    : entries
   const pinnedCount = entries.filter((entry) => entry.pinned).length
   const directory = library?.directory ?? ''
 
@@ -303,11 +315,17 @@ export function DatabaseSettings({
             <small>
               {busy
                 ? tr('读取中…', 'Loading…', '讀取中…')
-                : tr(
-                    `${entries.length} 个库 · ${pinnedCount} 个已固定`,
-                    `${entries.length} databases · ${pinnedCount} pinned`,
-                    `${entries.length} 個資料庫 · ${pinnedCount} 個已固定`
-                  )}
+                : keyword
+                  ? tr(
+                      `${matchedEntries.length} 个匹配`,
+                      `${matchedEntries.length} matched`,
+                      `${matchedEntries.length} 個符合`
+                    )
+                  : tr(
+                      `${entries.length} 个库 · ${pinnedCount} 个已固定`,
+                      `${entries.length} databases · ${pinnedCount} pinned`,
+                      `${entries.length} 個資料庫 · ${pinnedCount} 個已固定`
+                    )}
             </small>
           </div>
           <div className="settings-db-settings__head-actions">
@@ -326,6 +344,36 @@ export function DatabaseSettings({
             </button>
           </div>
         </div>
+        {entries.length > 0 && (
+          <div className="settings-db-settings__search">
+            <Search size={14} aria-hidden="true" />
+            <input
+              ref={searchRef}
+              type="text"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder={tr('搜索数据库…', 'Search databases…', '搜尋資料庫…')}
+              aria-label={tr('搜索数据库', 'Search databases', '搜尋資料庫')}
+              data-app-search
+              data-app-search-priority={15}
+              spellCheck={false}
+              autoComplete="off"
+            />
+            {query.length > 0 && (
+              <button
+                type="button"
+                className="settings-db-settings__search-clear"
+                aria-label={tr('清除搜索', 'Clear search', '清除搜尋')}
+                onClick={() => {
+                  setQuery('')
+                  searchRef.current?.focus()
+                }}
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
+        )}
         {entries.length === 0 && !busy ? (
           <p className="settings-db-settings__empty">
             {tr(
@@ -336,7 +384,16 @@ export function DatabaseSettings({
           </p>
         ) : (
           <ul className="settings-db-settings__list">
-            {entries.map((entry) => {
+            {keyword && matchedEntries.length === 0 && (
+              <li className="settings-db-settings__no-match">
+                {tr(
+                  `没有找到匹配「${query.trim()}」的数据库`,
+                  `No database matches "${query.trim()}"`,
+                  `沒有找到符合「${query.trim()}」的資料庫`
+                )}
+              </li>
+            )}
+            {matchedEntries.map((entry) => {
               const missing = !entry.exists
               const loading = pending === entry.path
               const opened = Boolean(entry.openTabId)

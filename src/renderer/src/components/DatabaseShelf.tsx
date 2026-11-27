@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ChevronRight,
   FolderOpen,
@@ -6,7 +6,9 @@ import {
   LoaderCircle,
   Pin,
   RotateCcw,
-  Trash2
+  Search,
+  Trash2,
+  X
 } from 'lucide-react'
 import type { DatabaseLibrary, DatabaseLibraryEntry, LocalDatabaseOpenSelection } from '@shared/types'
 import { useI18n } from '../i18n'
@@ -38,6 +40,8 @@ export function DatabaseShelf({
   const [library, setLibrary] = useState<DatabaseLibrary | null>(null)
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState<string | null>(null)
+  const [query, setQuery] = useState('')
+  const searchRef = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async (): Promise<void> => {
     setBusy(true)
@@ -133,6 +137,14 @@ export function DatabaseShelf({
     )
   }
 
+  const keyword = query.trim().toLocaleLowerCase()
+  // 名字和路径一起匹配：同名的库要靠路径区分。
+  const matched = keyword
+    ? entries.filter((entry) =>
+        `${entry.name}\n${entry.path}`.toLocaleLowerCase().includes(keyword)
+      )
+    : entries
+
   const lastEntry =
     entries.find((entry) => entry.path === library?.lastOpenedPath) ??
     entries
@@ -147,7 +159,9 @@ export function DatabaseShelf({
           <small>
             {busy
               ? tr('读取中…', 'Loading…', '讀取中…')
-              : tr(`${entries.length} 个`, `${entries.length} total`, `${entries.length} 個`)}
+              : keyword
+                ? tr(`${matched.length} 个匹配`, `${matched.length} matched`, `${matched.length} 個符合`)
+                : tr(`${entries.length} 个`, `${entries.length} total`, `${entries.length} 個`)}
           </small>
           <button
             type="button"
@@ -161,7 +175,35 @@ export function DatabaseShelf({
           </button>
         </div>
       </div>
-      {lastEntry?.lastOpenedAt && (
+      <div className="db-shelf__search">
+        <Search size={14} aria-hidden="true" />
+        <input
+          ref={searchRef}
+          type="text"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={tr('搜索数据库…', 'Search databases…', '搜尋資料庫…')}
+          aria-label={tr('搜索数据库', 'Search databases', '搜尋資料庫')}
+          data-app-search
+          data-app-search-priority={15}
+          spellCheck={false}
+          autoComplete="off"
+        />
+        {query.length > 0 && (
+          <button
+            type="button"
+            className="db-shelf__search-clear"
+            aria-label={tr('清除搜索', 'Clear search', '清除搜尋')}
+            onClick={() => {
+              setQuery('')
+              searchRef.current?.focus()
+            }}
+          >
+            <X size={13} />
+          </button>
+        )}
+      </div>
+      {!keyword && lastEntry?.lastOpenedAt && (
         <p className="db-shelf__last">
           {tr('上次用的是', 'Last used', '上次使用的是')}
           <strong>{lastEntry.name}</strong>
@@ -172,7 +214,16 @@ export function DatabaseShelf({
         </p>
       )}
       <div className="db-shelf__list">
-        {entries.map((entry) => {
+        {keyword && matched.length === 0 && (
+          <p className="db-shelf__no-match">
+            {tr(
+              `没有找到匹配「${query.trim()}」的数据库`,
+              `No database matches "${query.trim()}"`,
+              `沒有找到符合「${query.trim()}」的資料庫`
+            )}
+          </p>
+        )}
+        {matched.map((entry) => {
           const missing = !entry.exists
           const isOpen = Boolean(entry.openTabId)
           const loading = pending === entry.path

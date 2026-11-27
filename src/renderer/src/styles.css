@@ -29361,3 +29361,167 @@ html[data-color-mode='dark'] .settings-db-settings__badge.is-open {
 .account-drawer .account-form__section-body > .account-form__span-2 {
   grid-column: 1 / -1;
 }
+
+/* 设置 · 数据库：库多起来之后列表要能搜（与标签条的库列表同一套观感） */
+.settings-db-settings__search {
+  display: flex;
+  height: 34px;
+  align-items: center;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--line-strong) 42%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ink) 3%, var(--card));
+  color: var(--muted-light);
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    background 120ms ease;
+}
+
+.settings-db-settings__search:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 52%, transparent);
+  background: var(--card);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent-strong);
+}
+
+/* 搜索框占了一行，紧跟其后的列表不用再留 14px 的顶距 */
+.settings-db-settings__search + .settings-db-settings__list {
+  margin-top: 10px;
+}
+
+.settings-db-settings__search > svg {
+  flex: 0 0 auto;
+}
+
+.settings-db-settings__search input {
+  min-width: 0;
+  flex: 1 1 auto;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  outline: none;
+}
+
+.settings-db-settings__search input::placeholder {
+  color: var(--muted-light);
+}
+
+.settings-db-settings__search-clear {
+  display: inline-grid;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  place-items: center;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted-light);
+  cursor: pointer;
+}
+
+.settings-db-settings__search-clear:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+
+.settings-db-settings__no-match {
+  margin: 2px 0 0;
+  padding: 14px 2px;
+  color: var(--muted);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  text-align: center;
+}
+
+html[data-color-mode='dark'] .settings-db-settings__search {
+  border-color: rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+html[data-color-mode='dark'] .settings-db-settings__search:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 58%, transparent);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* 启动页库列表：库多起来之后同样能搜（观感与设置页、标签条那两处一致） */
+.db-shelf__search {
+  display: flex;
+  height: 34px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--line-strong) 42%, transparent);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ink) 3%, var(--card));
+  color: var(--muted-light);
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    background 120ms ease;
+}
+
+.db-shelf__search:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 52%, transparent);
+  background: var(--card);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent-strong);
+}
+
+.db-shelf__search > svg {
+  flex: 0 0 auto;
+}
+
+.db-shelf__search input {
+  min-width: 0;
+  flex: 1 1 auto;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  outline: none;
+}
+
+.db-shelf__search input::placeholder {
+  color: var(--muted-light);
+}
+
+.db-shelf__search-clear {
+  display: inline-grid;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  place-items: center;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted-light);
+  cursor: pointer;
+}
+
+.db-shelf__search-clear:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+
+.db-shelf__no-match {
+  margin: 4px 0 0;
+  padding: 16px 2px;
+  color: var(--muted);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  text-align: center;
+}
+
+html[data-color-mode='dark'] .db-shelf__search {
+  border-color: rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+html[data-color-mode='dark'] .db-shelf__search:focus-within {
+  border-color: color-mix(in srgb, var(--accent) 58%, transparent);
+  background: rgba(255, 255, 255, 0.06);
+}

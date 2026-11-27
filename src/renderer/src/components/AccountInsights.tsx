@@ -1076,7 +1076,6 @@ export function AccountInsights({
             >
               <SlidersHorizontal size={14} />
               {tr('筛选', 'Filter', '篩選')}
-              {activeFilters.length > 0 && <span className="insights-filters__count">{activeFilters.length}</span>}
               <ChevronDown size={13} />
             </button>
             {filterOpen && (

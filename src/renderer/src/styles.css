@@ -22517,24 +22517,6 @@ html.recording-hud-window #root {
   color: var(--accent-contrast);
 }
 
-.account-status-filter__badge {
-  display: inline-grid;
-  min-width: 17px;
-  height: 17px;
-  place-items: center;
-  padding: 0 4px;
-  border-radius: 9px;
-  background: color-mix(in srgb, currentColor 10%, transparent);
-  font-size: 9.5px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 700;
-}
-
-.account-status-filter__button.is-active .account-status-filter__badge {
-  background: rgba(255, 255, 255, 0.2);
-  color: #fff;
-}
-
 .account-status-filter__panel {
   position: fixed;
   z-index: 260;
@@ -28216,22 +28198,8 @@ html[data-color-mode='dark'] .library-header .library-header__search:not(.is-exp
   color: var(--muted);
 }
 
-.library-header__actions .account-status-filter__button > span:not(.account-status-filter__badge) {
+.library-header__actions .account-status-filter__button > span {
   display: none;
-}
-
-.library-header__actions .account-status-filter__button .account-status-filter__badge {
-  position: absolute;
-  top: -5px;
-  right: -5px;
-  min-width: 15px;
-  height: 15px;
-  padding: 0 3px;
-  border: 1px solid var(--card);
-  border-radius: 8px;
-  font-size: 9px;
-  line-height: 13px;
-  text-align: center;
 }
 
 .library-header__actions .account-status-filter__button:hover {
@@ -28258,19 +28226,6 @@ html[data-color-mode='dark']
   background: var(--card);
 }
 
-.library-header__actions .account-status-filter__button .account-status-filter__badge {
-  border: 2px solid var(--card);
-  background: var(--accent);
-  color: #ffffff;
-  font-weight: 600;
-  line-height: 11px;
-}
-
-.library-header__actions .account-status-filter__button.is-active .account-status-filter__badge,
-.library-header__actions .account-status-filter__button.is-attention .account-status-filter__badge {
-  background: var(--accent-strong);
-  color: #ffffff;
-}
 
 /* v1.0.12 · header controls share one spacing step: 8px between every control */
 .library-header {
@@ -28307,10 +28262,6 @@ html[data-color-mode='dark']
   border-color: var(--line);
   background: color-mix(in srgb, var(--ink) 6%, transparent);
   color: var(--ink);
-}
-
-.library-header__actions .account-status-filter__button:hover .account-status-filter__badge {
-  color: #ffffff;
 }
 
 html[data-color-mode='dark'] .library-header__search:not(.is-expanded):hover,
@@ -28515,21 +28466,6 @@ html[data-color-mode='dark'] .insights-jump__button {
 .insights-filters__trigger:disabled {
   opacity: 0.5;
   cursor: default;
-}
-
-.insights-filters__count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 8px;
-  background: var(--accent);
-  color: #fff;
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
 }
 
 .insights-filters__trigger svg:last-child {

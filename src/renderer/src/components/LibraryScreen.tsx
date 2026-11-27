@@ -1083,8 +1083,6 @@ export function LibraryScreen({
     [accountStatusTags]
   )
   const statusFilterVisible = view === 'accounts'
-  const statusFilterBadgeCount =
-    statusFilter.size > 0 ? statusFilter.size : incompleteAccountCount
   const filteredAccounts = useMemo(() => {
     if (view !== 'accounts' || statusFilter.size === 0) {
       return baseFilteredAccounts
@@ -6135,13 +6133,6 @@ export function LibraryScreen({
                       >
                         <SlidersHorizontal size={14} />
                         <span>{tr('筛选', 'Filter', '篩選')}</span>
-                        {statusFilterBadgeCount > 0 && (
-                          <span className="account-status-filter__badge">
-                            {statusFilterBadgeCount > 99
-                              ? '99+'
-                              : statusFilterBadgeCount}
-                          </span>
-                        )}
                       </button>
                       {statusFilterOpen &&
                         createPortal(

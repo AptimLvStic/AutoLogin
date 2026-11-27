@@ -7,6 +7,7 @@ import {
   ArrowUp,
   ArrowUpRight,
   Bookmark,
+  Check,
   ChevronDown,
   Copy,
   Download,
@@ -17,6 +18,7 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  SlidersHorizontal,
   Users,
   X
 } from 'lucide-react'
@@ -24,7 +26,6 @@ import type { AccountTabSource, AccountWithSite } from '@shared/types'
 import { useI18n } from '../i18n'
 import { fileToastActions } from '../toast-actions'
 import { SiteMark } from './SiteMark'
-import { ThemedSelect } from './ThemedSelect'
 import type { Notify } from './Toast'
 
 export interface InsightLibrary {
@@ -57,7 +58,6 @@ interface LibraryMemory {
   keywords: Record<Dataset, string>
   filters: Record<Dataset, FilterId[]>
   sort: SortId
-  bookmarkView: 'group' | 'domain'
   bucketOpen: Record<string, boolean>
 }
 
@@ -87,7 +87,6 @@ interface Kpi {
   hint: string
 }
 
-const SORTS: SortId[] = ['risk', 'recent', 'name']
 const GENERIC_USERNAMES = new Set([
   'admin',
   'administrator',
@@ -103,7 +102,6 @@ const DEFAULT_MEMORY: LibraryMemory = {
   keywords: { accounts: '', bookmarks: '' },
   filters: { accounts: [], bookmarks: [] },
   sort: 'risk',
-  bookmarkView: 'group',
   bucketOpen: {}
 }
 
@@ -216,11 +214,13 @@ export function AccountInsights({
   const [selectedId, setSelectedId] = useState('')
   const [memories, setMemories] = useState<Record<string, LibraryMemory>>({})
   const [pickerOpen, setPickerOpen] = useState(false)
+  const [filterOpen, setFilterOpen] = useState(false)
   const [exporting, setExporting] = useState(false)
   const [unlockPassword, setUnlockPassword] = useState('')
   const [unlockBusy, setUnlockBusy] = useState(false)
   const [unlockError, setUnlockError] = useState('')
   const scopeRef = useRef<HTMLDivElement | null>(null)
+  const filterRef = useRef<HTMLDivElement | null>(null)
   const [jump, setJump] = useState({ canScroll: false, atTop: true, atBottom: true })
 
   const fallbackId =
@@ -491,40 +491,24 @@ export function AccountInsights({
       .map((bucket, index) => ({ ...bucket, collapsedByDefault: bucket.collapsedByDefault ?? index >= 2 }))
   }, [activeFilters.length, multiSiteIds, reusedIds, sort, tr, visibleAccounts])
 
+  // 书签固定按域名归并：用户已经去掉「按分组」这一档，书签不再按分组列出。
   const bookmarkBuckets = useMemo<Bucket[]>(() => {
-    if (memory.bookmarkView === 'domain') {
-      const map = new Map<string, AccountWithSite[]>()
-      for (const bookmark of visibleBookmarks) {
-        const host = hostOf(bookmarkUrl(bookmark)) || tr('其他', 'Other', '其他')
-        const list = map.get(host) ?? []
-        list.push(bookmark)
-        map.set(host, list)
-      }
-      return [...map.entries()]
-        .map(([host, items]) => ({
-          id: `host:${host}`,
-          title: host,
-          hint: tr(`${items.length} 个书签`, `${items.length} bookmarks`, `${items.length} 個書籤`),
-          items: sortRows(items, sort)
-        }))
-        .sort((a, b) => b.items.length - a.items.length || a.title.localeCompare(b.title))
-    }
     const map = new Map<string, AccountWithSite[]>()
     for (const bookmark of visibleBookmarks) {
-      const key = bookmark.site.group?.trim() || tr('未分组', 'Ungrouped', '未分組')
-      const list = map.get(key) ?? []
+      const host = hostOf(bookmarkUrl(bookmark)) || tr('其他', 'Other', '其他')
+      const list = map.get(host) ?? []
       list.push(bookmark)
-      map.set(key, list)
+      map.set(host, list)
     }
     return [...map.entries()]
-      .map(([name, items]) => ({
-        id: `group:${name}`,
-        title: name,
+      .map(([host, items]) => ({
+        id: `host:${host}`,
+        title: host,
         hint: tr(`${items.length} 个书签`, `${items.length} bookmarks`, `${items.length} 個書籤`),
         items: sortRows(items, sort)
       }))
-      .sort((a, b) => b.items.length - a.items.length)
-  }, [memory.bookmarkView, sort, tr, visibleBookmarks])
+      .sort((a, b) => b.items.length - a.items.length || a.title.localeCompare(b.title))
+  }, [sort, tr, visibleBookmarks])
 
 
   const kpis: Kpi[] =
@@ -661,6 +645,10 @@ export function AccountInsights({
         return
       }
       if (event.key === 'Escape') {
+        if (filterOpen) {
+          setFilterOpen(false)
+          return
+        }
         if (pickerOpen) {
           setPickerOpen(false)
           return
@@ -683,7 +671,17 @@ export function AccountInsights({
     }
     document.addEventListener('keydown', onKeyDown)
     return () => document.removeEventListener('keydown', onKeyDown)
-  }, [dataset, keyword, libraryId, pickerOpen])
+  }, [dataset, filterOpen, keyword, libraryId, pickerOpen])
+
+  // 筛选浮层：点外部收起。
+  useEffect(() => {
+    if (!filterOpen) return
+    function onPointerDown(event: PointerEvent): void {
+      if (!filterRef.current?.contains(event.target as Node)) setFilterOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [filterOpen])
 
   // 右下角的「回到顶部 / 回到底部」：真正滚动的是外层的 .library-content-scroll。
   useEffect(() => {
@@ -1057,38 +1055,6 @@ export function AccountInsights({
         </div>
       </header>
 
-      <p className="insights-scope__note">
-        {current
-          ? tr(
-              `仅统计「${current.name}」· 不跨库合并`,
-              `Counting “${current.name}” only · nothing merged across databases`,
-              `僅統計「${current.name}」· 不跨庫合併`
-            )
-          : tr('没有打开的数据库', 'No database open', '沒有開啟的資料庫')}
-      </p>
-
-      <div className="account-insights__stats">
-        {kpis.map((item) => {
-          const Icon = item.icon
-          const active = activeFilters.includes(item.id)
-          return (
-            <button
-              key={item.id}
-              type="button"
-              className={`insights-kpi${active ? ' is-active' : ''}`}
-              onClick={() => toggleFilter(item.id)}
-              aria-pressed={active}
-              disabled={locked}
-            >
-              <Icon size={16} />
-              <strong>{locked ? '—' : item.value}</strong>
-              <span>{item.label}</span>
-              <small>{locked ? tr('解锁后查看', 'Unlock to see', '解鎖後查看') : item.hint}</small>
-            </button>
-          )
-        })}
-      </div>
-
       <div className="insights-toolbar">
         <label className="insights-search">
           <Search size={15} />
@@ -1102,40 +1068,71 @@ export function AccountInsights({
           <span>{locked ? '—' : tr(`找到 ${found} / 共 ${total}`, `${found} of ${total}`, `找到 ${found} / 共 ${total}`)}</span>
         </label>
         <div className="insights-toolbar__right">
-          {dataset === 'bookmarks' && (
-            <div className="segmented-control insights-view-toggle" role="group" aria-label={tr('书签分组方式', 'Bookmark grouping', '書籤分組方式')}>
-              <button
-                type="button"
-                className={memory.bookmarkView === 'group' ? 'is-active' : ''}
-                onClick={() => patchMemory({ bookmarkView: 'group' })}
-              >
-                {tr('按分组', 'By group', '按分組')}
-              </button>
-              <button
-                type="button"
-                className={memory.bookmarkView === 'domain' ? 'is-active' : ''}
-                onClick={() => patchMemory({ bookmarkView: 'domain' })}
-              >
-                {tr('按域名', 'By domain', '按網域')}
-              </button>
-            </div>
-          )}
-          <div className="insights-sort">
-            <span>{tr('排序', 'Sort', '排序')}</span>
-            <ThemedSelect
-              value={sort}
-              ariaLabel={tr('排序方式', 'Sort order', '排序方式')}
-              options={SORTS.map((id) => ({
-                value: id,
-                label:
-                  id === 'risk'
-                    ? tr('风险优先', 'Risk first', '風險優先')
-                    : id === 'recent'
-                      ? tr('最近使用', 'Recently used', '最近使用')
-                      : tr('名称', 'Name', '名稱')
-              }))}
-              onChange={(value) => patchMemory({ sort: value as SortId })}
-            />
+          <div className="insights-filters" ref={filterRef}>
+            <button
+              type="button"
+              className={`insights-filters__trigger${activeFilters.length > 0 ? ' is-active' : ''}`}
+              onClick={() => setFilterOpen((value) => !value)}
+              aria-haspopup="true"
+              aria-expanded={filterOpen}
+              disabled={locked}
+            >
+              <SlidersHorizontal size={14} />
+              {tr('筛选', 'Filter', '篩選')}
+              {activeFilters.length > 0 && <span className="insights-filters__count">{activeFilters.length}</span>}
+              <ChevronDown size={13} />
+            </button>
+            {filterOpen && (
+              <>
+                <button
+                  type="button"
+                  className="insights-filters__backdrop"
+                  aria-label={tr('关闭筛选', 'Close filters', '關閉篩選')}
+                  onClick={() => setFilterOpen(false)}
+                />
+                <div
+                  className="insights-filters__menu"
+                  role="group"
+                  aria-label={tr('按风险筛选', 'Filter by risk', '依風險篩選')}
+                >
+                  <span className="insights-filters__heading">
+                    {dataset === 'accounts'
+                      ? tr('按风险筛选', 'Filter by risk', '依風險篩選')
+                      : tr('按情况筛选', 'Filter bookmarks', '依情況篩選')}
+                  </span>
+                  {kpis.map((item) => {
+                    const Icon = item.icon
+                    const active = activeFilters.includes(item.id)
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        role="selected"
+                        aria-checked={active}
+                        className={`insights-filters__row${active ? ' is-active' : ''}`}
+                        onClick={() => toggleFilter(item.id)}
+                        disabled={locked}
+                      >
+                        <span className="insights-filters__icon">
+                          <Icon size={14} />
+                        </span>
+                        <span className="insights-filters__text">
+                          <strong>{item.label}</strong>
+                          <small>{item.hint}</small>
+                        </span>
+                        <span className="insights-filters__value">{locked ? '—' : item.value}</span>
+                        {active && <Check size={14} />}
+                      </button>
+                    )
+                  })}
+                  {activeFilters.length > 0 && (
+                    <button type="button" className="insights-filters__clear" onClick={clearFilters}>
+                      {tr('清空筛选', 'Clear filters', '清空篩選')}
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
           </div>
         </div>
       </div>

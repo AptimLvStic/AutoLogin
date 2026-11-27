@@ -28468,3 +28468,193 @@ html[data-color-mode='dark'] .insights-jump {
   border-color: rgba(255, 255, 255, 0.1);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.44);
 }
+
+/* 1.0.12 · 统计页：KPI 卡片改成工具栏里的「筛选」按钮 */
+.insights-filters {
+  position: relative;
+}
+
+.insights-filters__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 9px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface-raised);
+  color: var(--muted);
+  font-size: calc(11.5px * var(--font-scale, 1));
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.insights-filters__trigger:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  color: var(--ink);
+}
+
+.insights-filters__trigger.is-active {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface-raised));
+  color: var(--accent-strong);
+}
+
+.insights-filters__trigger:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.insights-filters__count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.insights-filters__trigger svg:last-child {
+  color: var(--ink-muted);
+  transition: transform 140ms ease;
+}
+
+.insights-filters__trigger[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+
+.insights-filters__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 258;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: default;
+}
+
+.insights-filters__menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 259;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 268px;
+  padding: 6px;
+  border: 1px solid color-mix(in srgb, var(--line-strong) 60%, transparent);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  box-shadow: 0 18px 38px rgba(17, 22, 32, 0.16), 0 2px 6px rgba(17, 22, 32, 0.08);
+  animation: fade-in 120ms ease;
+}
+
+.insights-filters__heading {
+  padding: 6px 8px 4px;
+  color: var(--ink-faint);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.insights-filters__row {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 8px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: background 130ms ease, border-color 130ms ease;
+}
+
+.insights-filters__row:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+.insights-filters__row.is-active {
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.insights-filters__row:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.insights-filters__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--accent-strong);
+}
+
+.insights-filters__text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.insights-filters__text strong {
+  font-size: calc(12px * var(--font-scale, 1));
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.insights-filters__text small {
+  color: var(--ink-muted);
+  font-size: 10.5px;
+  font-weight: 400;
+  line-height: 1.3;
+}
+
+.insights-filters__value {
+  color: var(--ink);
+  font-size: calc(13px * var(--font-scale, 1));
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.insights-filters__row.is-active .insights-filters__value,
+.insights-filters__row.is-active svg:last-child {
+  color: var(--accent-strong);
+}
+
+.insights-filters__clear {
+  margin-top: 4px;
+  padding: 7px 8px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 8px 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.insights-filters__clear:hover {
+  color: var(--accent-strong);
+}
+
+html[data-color-mode='dark'] .insights-filters__menu {
+  box-shadow: 0 18px 38px rgba(0, 0, 0, 0.52), 0 2px 6px rgba(0, 0, 0, 0.4);
+}

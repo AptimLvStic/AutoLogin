@@ -161,6 +161,10 @@ export function AccountDrawer({
   const [credentialPickerOpen, setCredentialPickerOpen] = useState(
     !account || Boolean(account?.identityId)
   )
+  // 第二轮界面优化：表单分层的折叠态。备注（补充）默认展开，登录配置默认收起；
+  // 折叠头右侧的徽标显示「已填 / 未启用 / 默认」这类摘要。
+  const [extrasExpanded, setExtrasExpanded] = useState(true)
+  const [loginConfigExpanded, setLoginConfigExpanded] = useState(false)
   const [credentialQuery, setCredentialQuery] = useState('')
   const [credentialBusy, setCredentialBusy] = useState(false)
   const [identities, setIdentities] = useState<ReusableIdentityView[]>([])
@@ -353,6 +357,11 @@ export function AccountDrawer({
     : 0
   const recordingElapsed = formatRecordingDuration(loginState, recordingNow)
   const recordingLong = recordingDurationSeconds(loginState, recordingNow) >= 300
+
+  // 录制中「完成录制」在登录配置折叠组里：自动展开，别让用户找不到收尾入口。
+  useEffect(() => {
+    if (recordingThisAccount) setLoginConfigExpanded(true)
+  }, [recordingThisAccount])
 
   useEffect(() => {
     return () => {
@@ -1832,626 +1841,180 @@ export function AccountDrawer({
 
           <form className="account-form account-drawer__form" onSubmit={submit}>
             <div className="account-drawer__body">
-            {!account && (
-              <div className="account-editor-choice-row">
-                <span className="account-editor-row-label">
-                  {tr('站点来源', 'Site source', '站點來源')}
-                </span>
-                <div
-                  className="segmented-control"
-                  aria-label={tr('站点来源', 'Site source', '站點來源')}
-                >
-                  <button
-                    type="button"
-                    className={siteMode === 'existing' ? 'is-active' : ''}
-                    onClick={chooseExisting}
-                    disabled={sites.length === 0}
-                  >
-                    {tr('已有站点', 'Existing site', '現有站點')}
-                  </button>
-                  <button
-                    type="button"
-                    className={siteMode === 'new' ? 'is-active' : ''}
-                    onClick={chooseNew}
-                  >
-                    {tr('新站点', 'New site', '新站點')}
-                  </button>
+              <section
+                className="account-form__section account-form__section--required"
+                aria-label={tr('必填', 'Required', '必填')}
+              >
+                <div className="account-form__section-head">
+                  <span className="account-form__section-title">
+                    <Layers3 size={15} />
+                    <span>
+                      {tr('必填', 'Required', '必填')}
+                      <small>{tr('站点、分组、用户名和密码', 'Site, group, username and password', '站點、分組、使用者名稱和密碼')}</small>
+                    </span>
+                  </span>
                 </div>
-              </div>
-            )}
-
-            <div className="account-form__grid">
-              {!account && siteMode === 'existing' && (
-                <div className="field account-form__span-2">
-                  <span className="field__label">{tr('选择站点', 'Select site', '選擇站點')}</span>
-                  <div className="site-picker" ref={sitePickerRef}>
-                    <button
-                      type="button"
-                      className={`site-picker__trigger${sitePickerOpen ? ' is-open' : ''}`}
-                      aria-label={tr('选择站点', 'Select site', '選擇站點')}
-                      aria-haspopup="listbox"
-                      aria-expanded={sitePickerOpen}
-                      onClick={() => {
-                        if (!sitePickerOpen) setSitePickerQuery('')
-                        setSitePickerOpen((current) => !current)
-                      }}
-                    >
-                      <Globe2 size={17} />
-                      <span>
-                        <strong>
-                          {selectedSite?.name ??
-                            tr('请选择已有站点', 'Choose an existing site', '請選擇現有站點')}
-                        </strong>
-                        <small>
-                          {selectedSite
-                            ? safeHostname(selectedSite.startUrl) ||
-                              tr('地址未设置', 'Address not set', '位址未設定')
-                            : tr('从本地站点中选择', 'Choose from saved sites', '從本機站點中選擇')}
-                        </small>
-                      </span>
-                      <ChevronDown
-                        size={16}
-                        className={sitePickerOpen ? 'is-open' : ''}
-                      />
-                    </button>
-                    {sitePickerOpen && (
-                      <div
-                        className="site-picker__menu"
-                        role="listbox"
-                        aria-label={tr('已有站点列表', 'Saved sites', '現有站點清單')}
-                      >
-                        <label className="site-picker__search">
-                          <Search size={14} />
-                          <input
-                            value={sitePickerQuery}
-                            onChange={(event) => setSitePickerQuery(event.target.value)}
-                            data-app-search
-                            data-app-search-priority={40}
-                            aria-keyshortcuts="Control+F"
-                            onKeyDown={(event) => {
-                              if (event.key === 'Enter') event.preventDefault()
-                            }}
-                            placeholder={tr('搜索站点名称或地址', 'Search site name or URL', '搜尋站點名稱或網址')}
-                            aria-label={tr('搜索已有站点', 'Search saved sites', '搜尋現有站點')}
-                            autoFocus
-                          />
-                          {sitePickerQuery && (
-                            <button
-                              type="button"
-                              onClick={() => setSitePickerQuery('')}
-                              aria-label={tr('清空搜索', 'Clear search', '清除搜尋')}
-                            >
-                              <X size={13} />
-                            </button>
-                          )}
-                        </label>
-                        <div className="site-picker__results">
-                        {filteredSiteOptions.map((site) => (
+                <div className="account-form__section-body">
+                  <div className="account-form__grid">
+                    {!account && (
+                      <div className="account-editor-choice-row account-form__span-2">
+                        <span className="account-editor-row-label">
+                          {tr('站点来源', 'Site source', '站點來源')}
+                        </span>
+                        <div
+                          className="segmented-control"
+                          aria-label={tr('站点来源', 'Site source', '站點來源')}
+                        >
                           <button
                             type="button"
-                            role="option"
-                            key={site.id}
-                            aria-selected={site.id === selectedSiteId}
-                            className={site.id === selectedSiteId ? 'is-selected' : ''}
-                            onClick={() => handleSiteChange(site.id)}
+                            className={siteMode === 'existing' ? 'is-active' : ''}
+                            onClick={chooseExisting}
+                            disabled={sites.length === 0}
                           >
-                            <SiteMark site={site} />
+                            {tr('已有站点', 'Existing site', '現有站點')}
+                          </button>
+                          <button
+                            type="button"
+                            className={siteMode === 'new' ? 'is-active' : ''}
+                            onClick={chooseNew}
+                          >
+                            {tr('新站点', 'New site', '新站點')}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {!account && siteMode === 'existing' && (
+                      <div className="field account-form__span-2">
+                        <span className="field__label">{tr('选择站点', 'Select site', '選擇站點')}</span>
+                        <div className="site-picker" ref={sitePickerRef}>
+                          <button
+                            type="button"
+                            className={`site-picker__trigger${sitePickerOpen ? ' is-open' : ''}`}
+                            aria-label={tr('选择站点', 'Select site', '選擇站點')}
+                            aria-haspopup="listbox"
+                            aria-expanded={sitePickerOpen}
+                            onClick={() => {
+                              if (!sitePickerOpen) setSitePickerQuery('')
+                              setSitePickerOpen((current) => !current)
+                            }}
+                          >
+                            <Globe2 size={17} />
                             <span>
-                              <strong>{site.name}</strong>
+                              <strong>
+                                {selectedSite?.name ??
+                                  tr('请选择已有站点', 'Choose an existing site', '請選擇現有站點')}
+                              </strong>
                               <small>
-                                {safeHostname(site.startUrl) ||
-                                  tr('地址未设置', 'Address not set', '位址未設定')}
+                                {selectedSite
+                                  ? safeHostname(selectedSite.startUrl) ||
+                                    tr('地址未设置', 'Address not set', '位址未設定')
+                                  : tr('从本地站点中选择', 'Choose from saved sites', '從本機站點中選擇')}
                               </small>
                             </span>
-                            {site.id === selectedSiteId && <Check size={14} />}
+                            <ChevronDown
+                              size={16}
+                              className={sitePickerOpen ? 'is-open' : ''}
+                            />
                           </button>
-                        ))}
-                        {filteredSiteOptions.length === 0 && (
-                          <span className="site-picker__empty">
-                            {tr('没有匹配的站点', 'No matching sites', '沒有符合的站點')}
-                          </span>
-                        )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
-              <label className={`field${fieldErrors.siteName ? ' is-invalid' : ''}`}>
-                <span className="field__label">
-                  {tr('站点名称', 'Site name', '站點名稱')}
-                  <span className="field__badge is-required">
-                    {tr('必填', 'Required', '必填')}
-                  </span>
-                </span>
-                <span className="input-shell">
-                  <Globe2 size={17} />
-                  <input
-                    value={siteName}
-                    onChange={(event) => {
-                      setSiteName(event.target.value)
-                      if (fieldErrors.siteName) {
-                        setFieldErrors((current) => ({ ...current, siteName: undefined }))
-                      }
-                    }}
-                    placeholder={tr('例如：工作台', 'e.g. Workspace', '例如：工作台')}
-                    autoFocus={mode === 'edit' && !focusField}
-                    aria-invalid={fieldErrors.siteName ? true : undefined}
-                  />
-                </span>
-                {fieldErrors.siteName && (
-                  <p className="field__error" role="alert">
-                    {fieldErrors.siteName}
-                  </p>
-                )}
-              </label>
-              <label className={`field${fieldErrors.startUrl ? ' is-invalid' : ''}`}>
-                <span className="field__label">
-                  {tr('登录地址', 'Sign-in URL', '登入網址')}
-                  <span className="field__badge">{tr('选填', 'Optional', '選填')}</span>
-                  <small>
-                    {tr(
-                      '可留空，保存后会标记为待补全',
-                      'Optional; saved as needs review when empty',
-                      '可留空，儲存後會標記為待補全'
-                    )}
-                  </small>
-                </span>
-                <span className="input-shell">
-                  <span className="protocol-mark">URL</span>
-                  <input
-                    ref={startUrlRef}
-                    value={startUrl}
-                    onChange={(event) => {
-                      setStartUrl(event.target.value)
-                      if (fieldErrors.startUrl) {
-                        setFieldErrors((current) => ({ ...current, startUrl: undefined }))
-                      }
-                    }}
-                    onBlur={deriveSiteName}
-                    placeholder="https://example.com/login"
-                    spellCheck={false}
-                    aria-invalid={fieldErrors.startUrl ? true : undefined}
-                  />
-                </span>
-                {fieldErrors.startUrl && (
-                  <p className="field__error" role="alert">
-                    {fieldErrors.startUrl}
-                  </p>
-                )}
-              </label>
-
-              <div className="field site-icon-field">
-                <span className="field__label">
-                  {tr('账号图标', 'Account icon', '帳號圖示')}
-                </span>
-                <div className="site-icon-editor">
-                  <SiteMark
-                    site={{
-                      id: (account?.siteId ?? selectedSiteId) || 'new-site',
-                      name: siteName || tr('新站点', 'New site', '新站點'),
-                      icon: siteIcon || undefined
-                    }}
-                    className="site-icon-editor__preview"
-                  />
-                  <div className="site-icon-editor__body">
-                    <span>
-                      {tr(
-                        '上传本地图片，或从当前登录地址获取网站图标。',
-                        'Upload a local image or download the icon from the sign-in URL.',
-                        '上傳本機圖片，或從目前登入網址取得網站圖示。'
-                      )}
-                    </span>
-                    <small>
-                      {tr(
-                        '支持 PNG、JPG、WebP、GIF、SVG、ICO，最大 512 KB',
-                        'PNG, JPG, WebP, GIF, SVG or ICO up to 512 KB',
-                        '支援 PNG、JPG、WebP、GIF、SVG、ICO，最大 512 KB'
-                      )}
-                    </small>
-                    <div className="site-icon-editor__actions">
-                      <input
-                        ref={iconFileRef}
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,image/x-icon,.ico"
-                        className="site-icon-editor__file-input"
-                        hidden
-                        aria-label={tr('上传账号图标文件', 'Upload account icon file', '上傳帳號圖示檔案')}
-                        onChange={(event) => void selectSiteIcon(event)}
-                        disabled={iconBusy}
-                      />
-                      <button
-                        type="button"
-                        className="button button--ghost button--small"
-                        onClick={() => iconFileRef.current?.click()}
-                        disabled={iconBusy}
-                      >
-                        <ImagePlus size={14} />
-                        {tr('上传图标', 'Upload icon', '上傳圖示')}
-                      </button>
-                      <button
-                        type="button"
-                        className="button button--ghost button--small"
-                        onClick={() => void fetchWebsiteIcon()}
-                        disabled={iconBusy}
-                        aria-busy={iconBusy}
-                      >
-                        {iconBusy ? (
-                          <LoaderCircle
-                            size={14}
-                            className="spin site-icon-fetch-spin"
-                          />
-                        ) : (
-                          <Download size={14} />
-                        )}
-                        {iconBusy
-                          ? tr('正在获取…', 'Downloading…', '正在取得…')
-                          : tr('获取网站图标', 'Get site icon', '取得網站圖示')}
-                      </button>
-                      {siteIcon && (
-                        <button
-                          type="button"
-                          className="button button--danger-ghost button--small"
-                          onClick={() => setSiteIcon('')}
-                          disabled={iconBusy}
-                        >
-                          <Trash2 size={14} />
-                          {tr('移除图标', 'Remove icon', '移除圖示')}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div className="field">
-                <span className="field__label">{tr('站点分组（可选）', 'Site group (optional)', '站點分組（選填）')}</span>
-                <div className="site-picker group-picker" ref={groupPickerRef}>
-                  <button
-                    type="button"
-                    className={`site-picker__trigger${groupPickerOpen ? ' is-open' : ''}`}
-                    aria-label={tr('站点分组', 'Site group', '站點分組')}
-                    aria-haspopup="listbox"
-                    aria-expanded={groupPickerOpen}
-                    onClick={() => {
-                      if (!groupPickerOpen) setGroupPickerQuery('')
-                      setGroupPickerOpen((current) => !current)
-                    }}
-                  >
-                    <Layers3 size={17} />
-                    <span>
-                      <strong>{siteGroup || tr('未分组', 'Ungrouped', '未分組')}</strong>
-                      <small>
-                        {siteGroup
-                          ? tr('当前分组', 'Current group', '目前分組')
-                          : tr('默认分组', 'Default group', '預設分組')}
-                      </small>
-                    </span>
-                    <ChevronDown
-                      size={16}
-                      className={groupPickerOpen ? 'is-open' : ''}
-                    />
-                  </button>
-                  {groupPickerOpen && (
-                    <div
-                      className="site-picker__menu group-picker__menu"
-                      role="listbox"
-                      aria-label={tr('站点分组列表', 'Site groups', '站點分組清單')}
-                    >
-                      <label className="site-picker__search">
-                        <Search size={14} />
-                        <input
-                          value={groupPickerQuery}
-                          onChange={(event) => setGroupPickerQuery(event.target.value)}
-                          data-app-search
-                          data-app-search-priority={40}
-                          aria-keyshortcuts="Control+F"
-                          onKeyDown={(event) => {
-                            if (event.key === 'Enter') event.preventDefault()
-                          }}
-                          placeholder={tr('搜索分组', 'Search groups', '搜尋分組')}
-                          aria-label={tr('搜索站点分组', 'Search site groups', '搜尋站點分組')}
-                          autoFocus
-                        />
-                        {groupPickerQuery && (
-                          <button
-                            type="button"
-                            onClick={() => setGroupPickerQuery('')}
-                            aria-label={tr('清空搜索', 'Clear search', '清除搜尋')}
-                          >
-                            <X size={13} />
-                          </button>
-                        )}
-                      </label>
-                      <div className="site-picker__results">
-                      <button
-                        type="button"
-                        role="option"
-                        aria-selected={siteGroup === ''}
-                        className={siteGroup === '' ? 'is-selected' : ''}
-                        onClick={() => {
-                          setSiteGroup('')
-                          setGroupPickerOpen(false)
-                        }}
-                      >
-                        <Layers3 size={15} />
-                        <span>
-                          <strong>{tr('未分组', 'Ungrouped', '未分組')}</strong>
-                          <small>{tr('不归入站点分组', 'No site group', '不歸入站點分組')}</small>
-                        </span>
-                        {siteGroup === '' && <Check size={14} />}
-                      </button>
-                      {filteredGroupOptions.map((group) => (
-                        <button
-                          type="button"
-                          role="option"
-                          key={group.path}
-                          aria-selected={group.path === siteGroup}
-                          className={group.path === siteGroup ? 'is-selected' : ''}
-                          onClick={() => {
-                            setSiteGroup(group.path)
-                            setGroupPickerOpen(false)
-                          }}
-                        >
-                          <Layers3 size={15} />
-                          <span>
-                            <strong>{group.path}</strong>
-                            <small>{tr('站点分组', 'Site group', '站點分組')}</small>
-                          </span>
-                          {group.path === siteGroup && <Check size={14} />}
-                        </button>
-                      ))}
-                      {filteredGroupOptions.length === 0 && (
-                        <span className="site-picker__empty">
-                          {tr('没有匹配的分组', 'No matching groups', '沒有符合的分組')}
-                        </span>
-                      )}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <>
-
-                  {identityChoicesVisible && (
-                    <section className={`reuse-panel${credentialPickerOpen ? ' is-open' : ''}`}>
-                      <header className="reuse-panel__head">
-                        <span className="reuse-panel__title">
-                          <Layers3 size={14} />
-                          <span>
-                            <strong>{tr('复用统一账号', 'Reuse a unified account', '重用統一帳號')}</strong>
-                            <small>
-                              {identityChoice
-                                ? tr(
-                                    '已引用，用户名和密码为只读',
-                                    'Referenced — username and password are read-only',
-                                    '已引用，使用者名稱和密碼為唯讀'
-                                  )
-                                : tr(
-                                    '点一行直接引用，不再复制密码',
-                                    'Click a row to reference it instead of copying',
-                                    '點一行直接引用，不再複製密碼'
-                                  )}
-                            </small>
-                          </span>
-                        </span>
-                        <button
-                          type="button"
-                          className="reuse-panel__toggle"
-                          aria-expanded={credentialPickerOpen}
-                          onClick={() => setCredentialPickerOpen((value) => !value)}
-                        >
-                          {credentialPickerOpen
-                            ? tr('收起', 'Hide', '收起')
-                            : tr('展开', 'Show', '展開')}
-                          <ChevronDown size={13} />
-                        </button>
-                      </header>
-                      {credentialPickerOpen && (
-                        <div className="reuse-panel__body">
-                          {identityChoice ? (
-                            <div className="reuse-panel__selected">
-                              <span className="reuse-panel__mark" aria-hidden="true">
-                                {(identityChoice.platformName || '?').slice(0, 1).toUpperCase()}
-                              </span>
-                              <span className="reuse-panel__identity">
-                                <strong>{identityChoice.username}</strong>
-                                <small>
-                                  {identityChoice.platformName}
-                                  {' · '}
-                                  {tr(
-                                    `被 ${identityChoice.referenceCount} 个账号引用`,
-                                    `Used by ${identityChoice.referenceCount} account(s)`,
-                                    `被 ${identityChoice.referenceCount} 個帳號引用`
-                                  )}
-                                </small>
-                              </span>
-                              <span className="reuse-panel__tag is-active">
-                                <Check size={12} />
-                                {tr('引用中', 'Referenced', '引用中')}
-                              </span>
-                              <button
-                                type="button"
-                                className="button button--ghost button--small"
-                                onClick={releaseIdentity}
-                              >
-                                {tr('解除引用', 'Unlink', '解除引用')}
-                              </button>
-                            </div>
-                          ) : (
-                            <>
-                              <span className="input-shell reuse-panel__search">
-                                <Search size={15} />
+                          {sitePickerOpen && (
+                            <div
+                              className="site-picker__menu"
+                              role="listbox"
+                              aria-label={tr('已有站点列表', 'Saved sites', '現有站點清單')}
+                            >
+                              <label className="site-picker__search">
+                                <Search size={14} />
                                 <input
-                                  value={credentialQuery}
-                                  onChange={(event) => setCredentialQuery(event.target.value)}
-                                  placeholder={tr(
-                                    '搜索平台或用户名',
-                                    'Search platform or username',
-                                    '搜尋平台或使用者名稱'
-                                  )}
-                                  autoComplete="off"
+                                  value={sitePickerQuery}
+                                  onChange={(event) => setSitePickerQuery(event.target.value)}
+                                  data-app-search
+                                  data-app-search-priority={40}
+                                  aria-keyshortcuts="Control+F"
+                                  onKeyDown={(event) => {
+                                    if (event.key === 'Enter') event.preventDefault()
+                                  }}
+                                  placeholder={tr('搜索站点名称或地址', 'Search site name or URL', '搜尋站點名稱或網址')}
+                                  aria-label={tr('搜索已有站点', 'Search saved sites', '搜尋現有站點')}
+                                  autoFocus
                                 />
-                              </span>
-                              <div className="reuse-panel__list">
-                                {identityOptions.map((entry) => (
+                                {sitePickerQuery && (
                                   <button
-                                    key={entry.id}
                                     type="button"
-                                    className="reuse-panel__row reuse-panel__row--identity"
-                                    onClick={() => selectIdentity(entry)}
-                                    disabled={!entry.enabled}
+                                    onClick={() => setSitePickerQuery('')}
+                                    aria-label={tr('清空搜索', 'Clear search', '清除搜尋')}
                                   >
-                                    <span className="reuse-panel__mark" aria-hidden="true">
-                                      {(entry.platformName || '?').slice(0, 1).toUpperCase()}
-                                    </span>
-                                    <span className="reuse-panel__identity">
-                                      <strong>{entry.username}</strong>
-                                      <small>
-                                        {entry.platformName}
-                                        {entry.referenceCount > 0
-                                          ? ` · ${tr(
-                                              `被 ${entry.referenceCount} 个账号引用`,
-                                              `Used by ${entry.referenceCount} account(s)`,
-                                              `被 ${entry.referenceCount} 個帳號引用`
-                                            )}`
-                                          : ''}
-                                        {entry.enabled
-                                          ? ''
-                                          : ` · ${tr('已停用', 'Disabled', '已停用')}`}
-                                      </small>
-                                    </span>
-                                    <span className="reuse-panel__tag">
-                                      {tr('引用', 'Reference', '引用')}
-                                    </span>
+                                    <X size={13} />
                                   </button>
-                                ))}
-                                {identityOptions.length === 0 && credentialOptions.length === 0 && (
-                                  <p className="reuse-panel__empty">
-                                    {identities.length === 0
-                                      ? tr(
-                                          '还没有统一账号，可在 设置 → 账号管理 中新建',
-                                          'No unified accounts yet — create one in Settings → Accounts',
-                                          '還沒有統一帳號，可在 設定 → 帳號管理 中新建'
-                                        )
-                                      : tr(
-                                          '没有匹配的统一账号',
-                                          'No matching unified account',
-                                          '沒有符合的統一帳號'
-                                        )}
-                                  </p>
                                 )}
-                                {credentialOptions.length > 0 && (
-                                  <p className="reuse-panel__group">
-                                    {tr(
-                                      '普通账号 · 未纳入统一管理',
-                                      'Regular accounts · not unified',
-                                      '普通帳號 · 未納入統一管理'
-                                    )}
-                                  </p>
-                                )}
-                                {credentialOptions.map((entry) => (
-                                  <button
-                                    key={entry.id}
-                                    type="button"
-                                    className="reuse-panel__row"
-                                    onClick={() => void applyCredential(entry)}
-                                    disabled={credentialBusy}
-                                  >
-                                    <SiteMark site={entry.site} />
-                                    <span className="reuse-panel__identity">
-                                      <strong>{entry.username}</strong>
-                                      <small>
-                                        {entry.site.name}
-                                        {' · '}
-                                        {entry.hasOtp
-                                          ? tr('已录入 OTP', 'OTP saved', '已錄入 OTP')
-                                          : tr('已录入', 'Saved', '已錄入')}
-                                      </small>
-                                    </span>
-                                    <span className="reuse-panel__tag">
-                                      {credentialBusy ? (
-                                        <LoaderCircle size={13} className="spin" />
-                                      ) : (
-                                        tr('复制一次', 'Copy once', '複製一次')
-                                      )}
-                                    </span>
-                                  </button>
-                                ))}
+                              </label>
+                              <div className="site-picker__results">
+                              {filteredSiteOptions.map((site) => (
+                                <button
+                                  type="button"
+                                  role="option"
+                                  key={site.id}
+                                  aria-selected={site.id === selectedSiteId}
+                                  className={site.id === selectedSiteId ? 'is-selected' : ''}
+                                  onClick={() => handleSiteChange(site.id)}
+                                >
+                                  <SiteMark site={site} />
+                                  <span>
+                                    <strong>{site.name}</strong>
+                                    <small>
+                                      {safeHostname(site.startUrl) ||
+                                        tr('地址未设置', 'Address not set', '位址未設定')}
+                                    </small>
+                                  </span>
+                                  {site.id === selectedSiteId && <Check size={14} />}
+                                </button>
+                              ))}
+                              {filteredSiteOptions.length === 0 && (
+                                <span className="site-picker__empty">
+                                  {tr('没有匹配的站点', 'No matching sites', '沒有符合的站點')}
+                                </span>
+                              )}
                               </div>
-                            </>
+                            </div>
                           )}
                         </div>
-                      )}
-                    </section>
-                  )}
+                      </div>
+                    )}
 
-                  <label className="field">
-                    <span className="field__label">
-                      {tr('用户名', 'Username', '使用者名稱')}
-                      <span className="field__badge">
-                        {identityChoice
-                          ? tr('只读', 'Read-only', '唯讀')
-                          : tr('选填', 'Optional', '選填')}
-                      </span>
-                      <small>
-                        {identityChoice
-                          ? tr(
-                              '由统一账号提供',
-                              'Provided by the unified account',
-                              '由統一帳號提供'
-                            )
-                          : tr(
-                              '可留空，保存后会标记为待补全',
-                              'Optional; saved as needs review when empty',
-                              '可留空，儲存後會標記為待補全'
-                            )}
-                      </small>
-                    </span>
-                    <span className="input-shell">
-                      <UserRound size={17} />
-                      <input
-                        ref={usernameRef}
-                        value={identityChoice ? identityChoice.username : username}
-                        onChange={(event) => setUsername(event.target.value)}
-                        placeholder={tr('邮箱或账号', 'Email or username', '電子郵件或帳號')}
-                        autoComplete="off"
-                        readOnly={Boolean(identityChoice)}
-                      />
-                      {account && (
-                        <button
-                          type="button"
-                          className="input-action"
-                          onClick={() => void copyUsername()}
-                          aria-label={tr('复制用户名', 'Copy username', '複製使用者名稱')}
-                        >
-                          <Copy size={15} />
-                        </button>
-                      )}
-                    </span>
-                  </label>
 
-                  <label className="field">
-                    <span className="field__label">
-                      {tr('登录密码', 'Login password', '登入密碼')}
-                      <span className="field__badge">
-                        {identityChoice
-                          ? tr('只读', 'Read-only', '唯讀')
-                          : tr('选填', 'Optional', '選填')}
+                    <label className={`field${fieldErrors.siteName ? ' is-invalid' : ''}`}>
+                      <span className="field__label">
+                        {tr('站点名称', 'Site name', '站點名稱')}
+                        <span className="field__badge is-required">
+                          {tr('必填', 'Required', '必填')}
+                        </span>
                       </span>
-                      {identityChoice ? (
-                        <small>
-                          {tr(
-                            '由统一账号提供',
-                            'Provided by the unified account',
-                            '由統一帳號提供'
-                          )}
-                        </small>
-                      ) : mode === 'edit' ? (
-                        <small>{tr('留空则保持不变', 'Leave blank to keep current', '留空則保持不變')}</small>
-                      ) : (
+                      <span className="input-shell">
+                        <Globe2 size={17} />
+                        <input
+                          value={siteName}
+                          onChange={(event) => {
+                            setSiteName(event.target.value)
+                            if (fieldErrors.siteName) {
+                              setFieldErrors((current) => ({ ...current, siteName: undefined }))
+                            }
+                          }}
+                          placeholder={tr('例如：工作台', 'e.g. Workspace', '例如：工作台')}
+                          autoFocus={mode === 'edit' && !focusField}
+                          aria-invalid={fieldErrors.siteName ? true : undefined}
+                        />
+                      </span>
+                      {fieldErrors.siteName && (
+                        <p className="field__error" role="alert">
+                          {fieldErrors.siteName}
+                        </p>
+                      )}
+                    </label>
+
+                    <label className={`field${fieldErrors.startUrl ? ' is-invalid' : ''}`}>
+                      <span className="field__label">
+                        {tr('登录地址', 'Sign-in URL', '登入網址')}
+                        <span className="field__badge">{tr('选填', 'Optional', '選填')}</span>
                         <small>
                           {tr(
                             '可留空，保存后会标记为待补全',
@@ -2459,964 +2022,1480 @@ export function AccountDrawer({
                             '可留空，儲存後會標記為待補全'
                           )}
                         </small>
-                      )}
-                    </span>
-                    <span className="input-shell">
-                      <KeyRound size={17} />
-                      <input
-                        ref={passwordRef}
-                        className="account-password-input"
-                        type={
-                          revealedPassword || (password && showPassword)
-                            ? 'text'
-                            : 'password'
-                        }
-                        value={
-                          identityChoice ? '••••••••••••' : password || revealedPassword
-                        }
-                        readOnly={Boolean(identityChoice)}
-                        onChange={(event) => {
-                          hideRevealedPassword()
-                          passwordEditedRef.current = true
-                          setPassword(event.target.value)
-                        }}
-                        placeholder={
-                          identityChoice
-                            ? tr(
-                                '保存时自动使用统一账号的密码',
-                                'The unified account password is applied on save',
-                                '儲存時自動使用統一帳號的密碼'
-                              )
-                            : mode === 'edit'
-                              ? tr(
-                                  '已保存密码，输入新密码以替换',
-                                  'Password saved. Enter a new one to replace it.',
-                                  '已儲存密碼，輸入新密碼以取代'
-                                )
-                              : tr('输入登录密码', 'Enter login password', '輸入登入密碼')
-                        }
-                        autoComplete="new-password"
-                      />
-                      {!identityChoice && (
-                        <PasswordGeneratorPopover
-                          notify={notify}
-                          onApply={(value) => {
-                            hideRevealedPassword()
-                            passwordEditedRef.current = true
-                            setPassword(value)
-                            setShowPassword(true)
-                            notify(
-                              'success',
-                              tr('已填入新密码', 'Generated password applied', '已填入新密碼')
-                            )
+                      </span>
+                      <span className="input-shell">
+                        <span className="protocol-mark">URL</span>
+                        <input
+                          ref={startUrlRef}
+                          value={startUrl}
+                          onChange={(event) => {
+                            setStartUrl(event.target.value)
+                            if (fieldErrors.startUrl) {
+                              setFieldErrors((current) => ({ ...current, startUrl: undefined }))
+                            }
                           }}
+                          onBlur={deriveSiteName}
+                          placeholder="https://example.com/login"
+                          spellCheck={false}
+                          aria-invalid={fieldErrors.startUrl ? true : undefined}
                         />
+                      </span>
+                      {fieldErrors.startUrl && (
+                        <p className="field__error" role="alert">
+                          {fieldErrors.startUrl}
+                        </p>
                       )}
-                      {account && (
+                    </label>
+
+                    <div className="field site-icon-field account-form__span-2">
+                      <span className="field__label">
+                        {tr('账号图标', 'Account icon', '帳號圖示')}
+                      </span>
+                      <div className="site-icon-editor">
+                        <SiteMark
+                          site={{
+                            id: (account?.siteId ?? selectedSiteId) || 'new-site',
+                            name: siteName || tr('新站点', 'New site', '新站點'),
+                            icon: siteIcon || undefined
+                          }}
+                          className="site-icon-editor__preview"
+                        />
+                        <div className="site-icon-editor__body">
+                          <span>
+                            {tr(
+                              '上传本地图片，或从当前登录地址获取网站图标。',
+                              'Upload a local image or download the icon from the sign-in URL.',
+                              '上傳本機圖片，或從目前登入網址取得網站圖示。'
+                            )}
+                          </span>
+                          <small>
+                            {tr(
+                              '支持 PNG、JPG、WebP、GIF、SVG、ICO，最大 512 KB',
+                              'PNG, JPG, WebP, GIF, SVG or ICO up to 512 KB',
+                              '支援 PNG、JPG、WebP、GIF、SVG、ICO，最大 512 KB'
+                            )}
+                          </small>
+                          <div className="site-icon-editor__actions">
+                            <input
+                              ref={iconFileRef}
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,image/x-icon,.ico"
+                              className="site-icon-editor__file-input"
+                              hidden
+                              aria-label={tr('上传账号图标文件', 'Upload account icon file', '上傳帳號圖示檔案')}
+                              onChange={(event) => void selectSiteIcon(event)}
+                              disabled={iconBusy}
+                            />
+                            <button
+                              type="button"
+                              className="button button--ghost button--small"
+                              onClick={() => iconFileRef.current?.click()}
+                              disabled={iconBusy}
+                            >
+                              <ImagePlus size={14} />
+                              {tr('上传图标', 'Upload icon', '上傳圖示')}
+                            </button>
+                            <button
+                              type="button"
+                              className="button button--ghost button--small"
+                              onClick={() => void fetchWebsiteIcon()}
+                              disabled={iconBusy}
+                              aria-busy={iconBusy}
+                            >
+                              {iconBusy ? (
+                                <LoaderCircle
+                                  size={14}
+                                  className="spin site-icon-fetch-spin"
+                                />
+                              ) : (
+                                <Download size={14} />
+                              )}
+                              {iconBusy
+                                ? tr('正在获取…', 'Downloading…', '正在取得…')
+                                : tr('获取网站图标', 'Get site icon', '取得網站圖示')}
+                            </button>
+                            {siteIcon && (
+                              <button
+                                type="button"
+                                className="button button--danger-ghost button--small"
+                                onClick={() => setSiteIcon('')}
+                                disabled={iconBusy}
+                              >
+                                <Trash2 size={14} />
+                                {tr('移除图标', 'Remove icon', '移除圖示')}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="field">
+                      <span className="field__label">{tr('站点分组（可选）', 'Site group (optional)', '站點分組（選填）')}</span>
+                      <div className="site-picker group-picker" ref={groupPickerRef}>
                         <button
                           type="button"
-                          className="input-text-action password-input__history"
+                          className={`site-picker__trigger${groupPickerOpen ? ' is-open' : ''}`}
+                          aria-label={tr('站点分组', 'Site group', '站點分組')}
+                          aria-haspopup="listbox"
+                          aria-expanded={groupPickerOpen}
                           onClick={() => {
-                            hideRevealedPassword()
-                            setCredentialHistoryOpen(true)
+                            if (!groupPickerOpen) setGroupPickerQuery('')
+                            setGroupPickerOpen((current) => !current)
                           }}
-                          aria-label={tr(
-                            '查看账号密码历史',
-                            'View credential history',
-                            '查看帳號密碼歷史'
-                          )}
-                          title={tr(
-                            '查看账号密码历史',
-                            'View credential history',
-                            '查看帳號密碼歷史'
-                          )}
                         >
-                          <History size={15} />
-                          <span>{tr('历史记录', 'History', '歷史記錄')}</span>
+                          <Layers3 size={17} />
+                          <span>
+                            <strong>{siteGroup || tr('未分组', 'Ungrouped', '未分組')}</strong>
+                            <small>
+                              {siteGroup
+                                ? tr('当前分组', 'Current group', '目前分組')
+                                : tr('默认分组', 'Default group', '預設分組')}
+                            </small>
+                          </span>
+                          <ChevronDown
+                            size={16}
+                            className={groupPickerOpen ? 'is-open' : ''}
+                          />
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        className="input-action"
-                        onClick={() => {
-                          if (password) {
-                            setShowPassword((value) => !value)
-                            return
-                          }
-                          void revealPassword()
-                        }}
-                        aria-label={
-                          revealedPassword || (password && showPassword)
-                            ? tr('隐藏密码', 'Hide password', '隱藏密碼')
-                            : tr('显示密码', 'Show password', '顯示密碼')
-                        }
-                        title={
-                          revealedPassword || (password && showPassword)
-                            ? tr('隐藏密码', 'Hide password', '隱藏密碼')
-                            : tr('显示密码', 'Show password', '顯示密碼')
-                        }
-                      >
-                        {revealedPassword || (password && showPassword) ? (
-                          <EyeOff size={17} />
-                        ) : (
-                          <Eye size={17} />
+                        {groupPickerOpen && (
+                          <div
+                            className="site-picker__menu group-picker__menu"
+                            role="listbox"
+                            aria-label={tr('站点分组列表', 'Site groups', '站點分組清單')}
+                          >
+                            <label className="site-picker__search">
+                              <Search size={14} />
+                              <input
+                                value={groupPickerQuery}
+                                onChange={(event) => setGroupPickerQuery(event.target.value)}
+                                data-app-search
+                                data-app-search-priority={40}
+                                aria-keyshortcuts="Control+F"
+                                onKeyDown={(event) => {
+                                  if (event.key === 'Enter') event.preventDefault()
+                                }}
+                                placeholder={tr('搜索分组', 'Search groups', '搜尋分組')}
+                                aria-label={tr('搜索站点分组', 'Search site groups', '搜尋站點分組')}
+                                autoFocus
+                              />
+                              {groupPickerQuery && (
+                                <button
+                                  type="button"
+                                  onClick={() => setGroupPickerQuery('')}
+                                  aria-label={tr('清空搜索', 'Clear search', '清除搜尋')}
+                                >
+                                  <X size={13} />
+                                </button>
+                              )}
+                            </label>
+                            <div className="site-picker__results">
+                            <button
+                              type="button"
+                              role="option"
+                              aria-selected={siteGroup === ''}
+                              className={siteGroup === '' ? 'is-selected' : ''}
+                              onClick={() => {
+                                setSiteGroup('')
+                                setGroupPickerOpen(false)
+                              }}
+                            >
+                              <Layers3 size={15} />
+                              <span>
+                                <strong>{tr('未分组', 'Ungrouped', '未分組')}</strong>
+                                <small>{tr('不归入站点分组', 'No site group', '不歸入站點分組')}</small>
+                              </span>
+                              {siteGroup === '' && <Check size={14} />}
+                            </button>
+                            {filteredGroupOptions.map((group) => (
+                              <button
+                                type="button"
+                                role="option"
+                                key={group.path}
+                                aria-selected={group.path === siteGroup}
+                                className={group.path === siteGroup ? 'is-selected' : ''}
+                                onClick={() => {
+                                  setSiteGroup(group.path)
+                                  setGroupPickerOpen(false)
+                                }}
+                              >
+                                <Layers3 size={15} />
+                                <span>
+                                  <strong>{group.path}</strong>
+                                  <small>{tr('站点分组', 'Site group', '站點分組')}</small>
+                                </span>
+                                {group.path === siteGroup && <Check size={14} />}
+                              </button>
+                            ))}
+                            {filteredGroupOptions.length === 0 && (
+                              <span className="site-picker__empty">
+                                {tr('没有匹配的分组', 'No matching groups', '沒有符合的分組')}
+                              </span>
+                            )}
+                            </div>
+                          </div>
                         )}
-                      </button>
-                      {account && (
+                      </div>
+                    </div>
+
+                    <label className="field">
+                      <span className="field__label">
+                        {tr('用户名', 'Username', '使用者名稱')}
+                        <span className="field__badge">
+                          {identityChoice
+                            ? tr('只读', 'Read-only', '唯讀')
+                            : tr('选填', 'Optional', '選填')}
+                        </span>
+                        <small>
+                          {identityChoice
+                            ? tr(
+                                '由统一账号提供',
+                                'Provided by the unified account',
+                                '由統一帳號提供'
+                              )
+                            : tr(
+                                '可留空，保存后会标记为待补全',
+                                'Optional; saved as needs review when empty',
+                                '可留空，儲存後會標記為待補全'
+                              )}
+                        </small>
+                      </span>
+                      <span className="input-shell">
+                        <UserRound size={17} />
+                        <input
+                          ref={usernameRef}
+                          value={identityChoice ? identityChoice.username : username}
+                          onChange={(event) => setUsername(event.target.value)}
+                          placeholder={tr('邮箱或账号', 'Email or username', '電子郵件或帳號')}
+                          autoComplete="off"
+                          readOnly={Boolean(identityChoice)}
+                        />
+                        {account && (
+                          <button
+                            type="button"
+                            className="input-action"
+                            onClick={() => void copyUsername()}
+                            aria-label={tr('复制用户名', 'Copy username', '複製使用者名稱')}
+                          >
+                            <Copy size={15} />
+                          </button>
+                        )}
+                      </span>
+                    </label>
+
+                    {identityChoicesVisible && (
+                      <section className={`reuse-panel account-form__span-2${credentialPickerOpen ? ' is-open' : ''}`}>
+                        <header className="reuse-panel__head">
+                          <span className="reuse-panel__title">
+                            <Layers3 size={14} />
+                            <span>
+                              <strong>{tr('密码来源 · 复用统一账号', 'Password source · reuse a unified account', '密碼來源 · 重用統一帳號')}</strong>
+                              <small>
+                                {identityChoice
+                                  ? tr(
+                                      '已引用，用户名和密码为只读',
+                                      'Referenced — username and password are read-only',
+                                      '已引用，使用者名稱和密碼為唯讀'
+                                    )
+                                  : tr(
+                                      '选了引用，密码由统一账号提供，不能手改',
+                                      'Reference it — the password comes from the unified account and cannot be edited here',
+                                      '選了引用，密碼由統一帳號提供，不能手改'
+                                    )}
+                              </small>
+                            </span>
+                          </span>
+                          <button
+                            type="button"
+                            className="reuse-panel__toggle"
+                            aria-expanded={credentialPickerOpen}
+                            onClick={() => setCredentialPickerOpen((value) => !value)}
+                          >
+                            {credentialPickerOpen
+                              ? tr('收起', 'Hide', '收起')
+                              : tr('展开', 'Show', '展開')}
+                            <ChevronDown size={13} />
+                          </button>
+                        </header>
+                        {credentialPickerOpen && (
+                          <div className="reuse-panel__body">
+                            {identityChoice ? (
+                              <div className="reuse-panel__selected">
+                                <span className="reuse-panel__mark" aria-hidden="true">
+                                  {(identityChoice.platformName || '?').slice(0, 1).toUpperCase()}
+                                </span>
+                                <span className="reuse-panel__identity">
+                                  <strong>{identityChoice.username}</strong>
+                                  <small>
+                                    {identityChoice.platformName}
+                                    {' · '}
+                                    {tr(
+                                      `被 ${identityChoice.referenceCount} 个账号引用`,
+                                      `Used by ${identityChoice.referenceCount} account(s)`,
+                                      `被 ${identityChoice.referenceCount} 個帳號引用`
+                                    )}
+                                  </small>
+                                </span>
+                                <span className="reuse-panel__tag is-active">
+                                  <Check size={12} />
+                                  {tr('引用中', 'Referenced', '引用中')}
+                                </span>
+                                <button
+                                  type="button"
+                                  className="button button--ghost button--small"
+                                  onClick={releaseIdentity}
+                                >
+                                  {tr('解除引用', 'Unlink', '解除引用')}
+                                </button>
+                              </div>
+                            ) : (
+                              <>
+                                <span className="input-shell reuse-panel__search">
+                                  <Search size={15} />
+                                  <input
+                                    value={credentialQuery}
+                                    onChange={(event) => setCredentialQuery(event.target.value)}
+                                    placeholder={tr(
+                                      '搜索平台或用户名',
+                                      'Search platform or username',
+                                      '搜尋平台或使用者名稱'
+                                    )}
+                                    autoComplete="off"
+                                  />
+                                </span>
+                                <div className="reuse-panel__list">
+                                  {identityOptions.map((entry) => (
+                                    <button
+                                      key={entry.id}
+                                      type="button"
+                                      className="reuse-panel__row reuse-panel__row--identity"
+                                      onClick={() => selectIdentity(entry)}
+                                      disabled={!entry.enabled}
+                                    >
+                                      <span className="reuse-panel__mark" aria-hidden="true">
+                                        {(entry.platformName || '?').slice(0, 1).toUpperCase()}
+                                      </span>
+                                      <span className="reuse-panel__identity">
+                                        <strong>{entry.username}</strong>
+                                        <small>
+                                          {entry.platformName}
+                                          {entry.referenceCount > 0
+                                            ? ` · ${tr(
+                                                `被 ${entry.referenceCount} 个账号引用`,
+                                                `Used by ${entry.referenceCount} account(s)`,
+                                                `被 ${entry.referenceCount} 個帳號引用`
+                                              )}`
+                                            : ''}
+                                          {entry.enabled
+                                            ? ''
+                                            : ` · ${tr('已停用', 'Disabled', '已停用')}`}
+                                        </small>
+                                      </span>
+                                      <span className="reuse-panel__tag">
+                                        {tr('引用', 'Reference', '引用')}
+                                      </span>
+                                    </button>
+                                  ))}
+                                  {identityOptions.length === 0 && credentialOptions.length === 0 && (
+                                    <p className="reuse-panel__empty">
+                                      {identities.length === 0
+                                        ? tr(
+                                            '还没有统一账号，可在 设置 → 账号管理 中新建',
+                                            'No unified accounts yet — create one in Settings → Accounts',
+                                            '還沒有統一帳號，可在 設定 → 帳號管理 中新建'
+                                          )
+                                        : tr(
+                                            '没有匹配的统一账号',
+                                            'No matching unified account',
+                                            '沒有符合的統一帳號'
+                                          )}
+                                    </p>
+                                  )}
+                                  {credentialOptions.length > 0 && (
+                                    <p className="reuse-panel__group">
+                                      {tr(
+                                        '普通账号 · 未纳入统一管理',
+                                        'Regular accounts · not unified',
+                                        '普通帳號 · 未納入統一管理'
+                                      )}
+                                    </p>
+                                  )}
+                                  {credentialOptions.map((entry) => (
+                                    <button
+                                      key={entry.id}
+                                      type="button"
+                                      className="reuse-panel__row"
+                                      onClick={() => void applyCredential(entry)}
+                                      disabled={credentialBusy}
+                                    >
+                                      <SiteMark site={entry.site} />
+                                      <span className="reuse-panel__identity">
+                                        <strong>{entry.username}</strong>
+                                        <small>
+                                          {entry.site.name}
+                                          {' · '}
+                                          {entry.hasOtp
+                                            ? tr('已录入 OTP', 'OTP saved', '已錄入 OTP')
+                                            : tr('已录入', 'Saved', '已錄入')}
+                                        </small>
+                                      </span>
+                                      <span className="reuse-panel__tag">
+                                        {credentialBusy ? (
+                                          <LoaderCircle size={13} className="spin" />
+                                        ) : (
+                                          tr('复制一次', 'Copy once', '複製一次')
+                                        )}
+                                      </span>
+                                    </button>
+                                  ))}
+                                </div>
+                              </>
+                            )}
+                          </div>
+                        )}
+                      </section>
+                    )}
+
+                    <label className="field account-form__span-2">
+                      <span className="field__label">
+                        {tr('登录密码', 'Login password', '登入密碼')}
+                        <span className="field__badge">
+                          {identityChoice
+                            ? tr('只读', 'Read-only', '唯讀')
+                            : tr('选填', 'Optional', '選填')}
+                        </span>
+                        {identityChoice ? (
+                          <small>
+                            {tr(
+                              '由统一账号提供',
+                              'Provided by the unified account',
+                              '由統一帳號提供'
+                            )}
+                          </small>
+                        ) : mode === 'edit' ? (
+                          <small>{tr('留空则保持不变', 'Leave blank to keep current', '留空則保持不變')}</small>
+                        ) : (
+                          <small>
+                            {tr(
+                              '可留空，保存后会标记为待补全',
+                              'Optional; saved as needs review when empty',
+                              '可留空，儲存後會標記為待補全'
+                            )}
+                          </small>
+                        )}
+                      </span>
+                      <span className="input-shell">
+                        <KeyRound size={17} />
+                        <input
+                          ref={passwordRef}
+                          className="account-password-input"
+                          type={
+                            revealedPassword || (password && showPassword)
+                              ? 'text'
+                              : 'password'
+                          }
+                          value={
+                            identityChoice ? '••••••••••••' : password || revealedPassword
+                          }
+                          readOnly={Boolean(identityChoice)}
+                          onChange={(event) => {
+                            hideRevealedPassword()
+                            passwordEditedRef.current = true
+                            setPassword(event.target.value)
+                          }}
+                          placeholder={
+                            identityChoice
+                              ? tr(
+                                  '保存时自动使用统一账号的密码',
+                                  'The unified account password is applied on save',
+                                  '儲存時自動使用統一帳號的密碼'
+                                )
+                              : mode === 'edit'
+                                ? tr(
+                                    '已保存密码，输入新密码以替换',
+                                    'Password saved. Enter a new one to replace it.',
+                                    '已儲存密碼，輸入新密碼以取代'
+                                  )
+                                : tr('输入登录密码', 'Enter login password', '輸入登入密碼')
+                          }
+                          autoComplete="new-password"
+                        />
+                        {!identityChoice && (
+                          <PasswordGeneratorPopover
+                            notify={notify}
+                            onApply={(value) => {
+                              hideRevealedPassword()
+                              passwordEditedRef.current = true
+                              setPassword(value)
+                              setShowPassword(true)
+                              notify(
+                                'success',
+                                tr('已填入新密码', 'Generated password applied', '已填入新密碼')
+                              )
+                            }}
+                          />
+                        )}
+                        {account && (
+                          <button
+                            type="button"
+                            className="input-text-action password-input__history"
+                            onClick={() => {
+                              hideRevealedPassword()
+                              setCredentialHistoryOpen(true)
+                            }}
+                            aria-label={tr(
+                              '查看账号密码历史',
+                              'View credential history',
+                              '查看帳號密碼歷史'
+                            )}
+                            title={tr(
+                              '查看账号密码历史',
+                              'View credential history',
+                              '查看帳號密碼歷史'
+                            )}
+                          >
+                            <History size={15} />
+                            <span>{tr('历史记录', 'History', '歷史記錄')}</span>
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="input-action"
-                          onClick={() => void copyPassword()}
-                          aria-label={tr('复制密码', 'Copy password', '複製密碼')}
-                          title={tr('复制密码', 'Copy password', '複製密碼')}
+                          onClick={() => {
+                            if (password) {
+                              setShowPassword((value) => !value)
+                              return
+                            }
+                            void revealPassword()
+                          }}
+                          aria-label={
+                            revealedPassword || (password && showPassword)
+                              ? tr('隐藏密码', 'Hide password', '隱藏密碼')
+                              : tr('显示密码', 'Show password', '顯示密碼')
+                          }
+                          title={
+                            revealedPassword || (password && showPassword)
+                              ? tr('隐藏密码', 'Hide password', '隱藏密碼')
+                              : tr('显示密码', 'Show password', '顯示密碼')
+                          }
                         >
-                          <Copy size={16} />
+                          {revealedPassword || (password && showPassword) ? (
+                            <EyeOff size={17} />
+                          ) : (
+                            <Eye size={17} />
+                          )}
                         </button>
-                      )}
+                        {account && (
+                          <button
+                            type="button"
+                            className="input-action"
+                            onClick={() => void copyPassword()}
+                            aria-label={tr('复制密码', 'Copy password', '複製密碼')}
+                            title={tr('复制密码', 'Copy password', '複製密碼')}
+                          >
+                            <Copy size={16} />
+                          </button>
+                        )}
+                      </span>
+                    </label>
+                  </div>
+                </div>
+              </section>
+
+              {error && <p className="form-error">{error}</p>}
+
+              <section
+                className={`account-form__section${extrasExpanded ? ' is-open' : ''}`}
+                aria-label={tr('补充选项', 'Extras', '補充選項')}
+              >
+                <div className="account-form__section-head">
+                  <button
+                    type="button"
+                    className="account-form__section-toggle"
+                    aria-expanded={extrasExpanded}
+                    onClick={() => setExtrasExpanded((value) => !value)}
+                  >
+                    <StickyNote size={15} />
+                    <span className="account-form__section-title">
+                      {tr('补充选项', 'Extras', '補充選項')}
+                      <small>{tr('备注、用途与恢复方式', 'Notes, usage and recovery hints', '備註、用途與復原方式')}</small>
                     </span>
-                  </label>
-
-                  <div className="field account-form__span-2 account-note-field">
-                    <div className="field__label">
-                      {tr('备注', 'Notes', '備註')}
-                      <span className="field__badge">{tr('选填', 'Optional', '選填')}</span>
-                      <button
-                        type="button"
-                        className={`account-note__toggle${notePreview ? ' is-active' : ''}`}
-                        onClick={() => setNotePreview((value) => !value)}
-                        aria-pressed={notePreview}
-                      >
-                        {notePreview
-                          ? tr('继续编辑', 'Edit', '繼續編輯')
-                          : tr('预览', 'Preview', '預覽')}
-                      </button>
-                      <small>
-                        {tr(
-                          '记录用途、恢复方式等，最多 2000 字，支持 Markdown',
-                          'Usage hints, recovery notes, up to 2000 characters; Markdown supported',
-                          '記錄用途、復原方式等，最多 2000 字，支援 Markdown'
-                        )}
-                      </small>
-                    </div>
-                    {notePreview ? (
-                      <div className="account-note__preview markdown-content">
-                        {note.trim() ? (
-                          <Markdown content={note} />
-                        ) : (
-                          <p className="account-note__empty">
-                            {tr('还没有备注内容', 'No notes yet', '還沒有備註內容')}
-                          </p>
-                        )}
+                    <span className={`account-form__section-badge${note.trim() ? ' is-on' : ''}`}>
+                      {note.trim() ? tr('已填 1 项', '1 filled', '已填 1 項') : tr('未填写', 'Empty', '未填寫')}
+                    </span>
+                    <ChevronDown size={14} className="account-form__section-chevron" />
+                  </button>
+                </div>
+                {extrasExpanded && (
+                  <div className="account-form__section-body">
+                    <div className="field account-form__span-2 account-note-field">
+                      <div className="field__label">
+                        {tr('备注', 'Notes', '備註')}
+                        <span className="field__badge">{tr('选填', 'Optional', '選填')}</span>
+                        <button
+                          type="button"
+                          className={`account-note__toggle${notePreview ? ' is-active' : ''}`}
+                          onClick={() => setNotePreview((value) => !value)}
+                          aria-pressed={notePreview}
+                        >
+                          {notePreview
+                            ? tr('继续编辑', 'Edit', '繼續編輯')
+                            : tr('预览', 'Preview', '預覽')}
+                        </button>
+                        <small>
+                          {tr(
+                            '记录用途、恢复方式等，最多 2000 字，支持 Markdown',
+                            'Usage hints, recovery notes, up to 2000 characters; Markdown supported',
+                            '記錄用途、復原方式等，最多 2000 字，支援 Markdown'
+                          )}
+                        </small>
                       </div>
-                    ) : (
-                      <textarea
-                        className="account-note-input"
-                        aria-label={tr('备注', 'Notes', '備註')}
-                        value={note}
-                        onChange={(event) => setNote(event.target.value)}
-                        maxLength={2000}
-                        rows={3}
-                        placeholder={tr(
-                          '支持 Markdown，例如：\n**用途**：工作邮箱\n- 绑定手机尾号 8899\n- [后台](https://example.com)',
-                          'Markdown supported, e.g.\n**Use**: work mailbox\n- phone ending 8899\n- [Admin](https://example.com)',
-                          '支援 Markdown，例如：\n**用途**：工作信箱\n- 綁定手機末碼 8899\n- [後台](https://example.com)'
-                        )}
-                      />
-                    )}
-                  </div>
-
-                  <section className={`account-otp account-form__span-2${otpExpanded ? ' is-open' : ''}`} aria-label="OTP">
-                    <div className="account-otp__head">
-                      <button
-                        type="button"
-                        className="account-otp__toggle"
-                        aria-expanded={otpExpanded}
-                        onClick={() => {
-                          setOtpExpanded((value) => !value)
-                          if (!account?.hasOtp || otpCleared) setOtpEditing(true)
-                        }}
-                      >
-                        <ShieldCheck size={15} />
-                        <span className="account-otp__title">
-                          {tr('两步验证', 'Two-factor authentication', '兩步驗證')}
-                          <small>OTP</small>
-                        </span>
-                        <span className={`account-otp__badge${account?.hasOtp && !otpCleared ? ' is-on' : ''}`}>
-                          {account?.hasOtp && !otpCleared
-                            ? tr('已启用', 'Enabled', '已啟用')
-                            : tr('未配置', 'Not set', '未設定')}
-                        </span>
-                        <ChevronDown size={14} className="account-otp__chevron" />
-                      </button>
-                      <button
-                        type="button"
-                        className="account-otp__info"
-                        title={tr(
-                          '支持 {digits} 位、{period} 秒的 {algorithm} TOTP。密钥只保存在本机加密数据库中，不会上传。',
-                          'Supports {digits}-digit, {period}-second {algorithm} TOTP. The secret stays in the local encrypted vault.',
-                          '支援 {digits} 位、{period} 秒的 {algorithm} TOTP。密鑰只儲存在本機加密資料庫中，不會上傳。',
-                          {
-                            digits: otpConfig.digits,
-                            period: otpConfig.period,
-                            algorithm: otpConfig.algorithm.replace('SHA', 'SHA-')
-                          }
-                        )}
-                        aria-label={tr('TOTP 支持说明', 'TOTP support notes', 'TOTP 支援說明')}
-                      >
-                        <Info size={14} />
-                      </button>
-                    </div>
-
-                    {otpExpanded && account?.hasOtp && !otpCleared && !otpEditing && (
-                      <div className="account-otp__configured">
-                        <div className="account-otp__code-row">
-                          <div
-                            className="account-otp__digits"
-                            aria-label={otpCode ? otpCode.code.split('').join(' ') : undefined}
-                          >
-                            {otpCode ? (
-                              <>
-                                {otpCode.code.split('').map((digit, index) => (
-                                  <span key={index}>{digit}</span>
-                                ))}
-                              </>
-                            ) : (
-                              <span className="account-otp__loading">
-                                {tr('正在生成…', 'Generating…', '正在產生…')}
-                              </span>
-                            )}
-                          </div>
-                          <div
-                            className={`account-otp__countdown${otpCode && otpCode.remaining <= 5 ? ' is-expiring' : ''}`}
-                            aria-label={tr('剩余秒数', 'Seconds left', '剩餘秒數')}
-                          >
-                            <svg viewBox="0 0 36 36" aria-hidden="true">
-                              <circle cx="18" cy="18" r="15" className="account-otp__ring-track" />
-                              <circle
-                                cx="18"
-                                cy="18"
-                                r="15"
-                                className="account-otp__ring-value"
-                                strokeDasharray={String(2 * Math.PI * 15)}
-                                strokeDashoffset={
-                                  otpCode
-                                    ? 2 * Math.PI * 15 * (1 - otpCode.remaining / Math.max(1, otpCode.period))
-                                    : 0
-                                }
-                              />
-                            </svg>
-                            <span>{otpCode?.remaining ?? '--'}</span>
-                          </div>
-                        </div>
-                        <dl className="account-otp__meta">
-                          <div>
-                            <dt>{tr('来源', 'Source', '來源')}</dt>
-                            <dd>{
-                              otpSecret.trim().startsWith('otpauth://')
-                                ? tr('otpauth 链接', 'otpauth link', 'otpauth 連結')
-                                : account?.hasOtp && !otpSecret.trim()
-                                  ? tr('已保存的密钥', 'Saved secret', '已儲存的密鑰')
-                                  : tr('手动录入', 'Manual entry', '手動錄入')
-                            }</dd>
-                          </div>
-                          <div>
-                            <dt>{tr('算法', 'Algorithm', '演算法')}</dt>
-                            <dd>{(otpCode?.config ?? otpConfig).algorithm.replace('SHA', 'SHA-')}</dd>
-                          </div>
-                          <div>
-                            <dt>{tr('位数', 'Digits', '位數')}</dt>
-                            <dd>{(otpCode?.config ?? otpConfig).digits}</dd>
-                          </div>
-                          <div>
-                            <dt>{tr('周期', 'Period', '週期')}</dt>
-                            <dd>{(otpCode?.config ?? otpConfig).period}s</dd>
-                          </div>
-                        </dl>
-                        <div className="account-otp__chips">
-                          <button
-                            type="button"
-                            className="account-otp__chip"
-                            title={tr('点击切换算法', 'Click to change algorithm', '點擊切換演算法')}
-                            onClick={() =>
-                              overrideOtpConfig({
-                                algorithm:
-                                  otpConfig.algorithm === 'SHA1'
-                                    ? 'SHA256'
-                                    : otpConfig.algorithm === 'SHA256'
-                                      ? 'SHA512'
-                                      : 'SHA1'
-                              })
-                            }
-                          >
-                            {otpConfig.algorithm.replace('SHA', 'SHA-')}
-                          </button>
-                          <button
-                            type="button"
-                            className="account-otp__chip"
-                            title={tr('点击切换位数', 'Click to change digits', '點擊切換位數')}
-                            onClick={() =>
-                              overrideOtpConfig({
-                                digits: otpConfig.digits === 6 ? 7 : otpConfig.digits === 7 ? 8 : 6
-                              })
-                            }
-                          >
-                            {otpConfig.digits} {tr('位', 'digits', '位')}
-                          </button>
-                          <button
-                            type="button"
-                            className="account-otp__chip"
-                            title={tr('点击切换周期', 'Click to change period', '點擊切換週期')}
-                            onClick={() =>
-                              overrideOtpConfig({
-                                period: otpConfig.period === 30 ? 60 : otpConfig.period === 60 ? 15 : 30
-                              })
-                            }
-                          >
-                            {otpConfig.period}s
-                          </button>
-                          <span className={`account-otp__chip-note${otpConfigTouched ? ' is-manual' : ''}`}>
-                            {otpConfigTouched
-                              ? tr('已手动指定', 'Manual override', '已手動指定')
-                              : tr('自动识别', 'Detected', '自動辨識')}
-                          </span>
-                        </div>
-                        <div className="account-otp__secret">
-                          <span>{tr('密钥', 'Secret', '密鑰')}</span>
-                          <code>••••••••••••</code>
-                          <small>{tr('已加密保存', 'Encrypted locally', '已加密儲存')}</small>
-                        </div>
-                        <div className="account-otp__actions">
-                          <button
-                            type="button"
-                            className="button button--ghost button--small"
-                            onClick={() => {
-                              setOtpEditing(true)
-                              setOtpSecret('')
-                            }}
-                          >
-                            <RefreshCw size={13} />
-                            {tr('更换密钥', 'Replace secret', '更換密鑰')}
-                          </button>
-                          <button
-                            type="button"
-                            className="button button--ghost button--small is-danger"
-                            onClick={() => setConfirmOtpClear(true)}
-                          >
-                            <Trash2 size={13} />
-                            {tr('关闭两步验证', 'Turn off 2FA', '關閉兩步驗證')}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {otpExpanded && otpEditing && (
-                      <div
-                        className="account-otp__editor"
-                        onPaste={(event) => {
-                          const file = Array.from(event.clipboardData.files).find((entry) =>
-                            entry.type.startsWith('image/')
-                          )
-                          if (!file) return
-                          event.preventDefault()
-                          void importOtpImage(file)
-                        }}
-                        onDragOver={(event) => {
-                          if (event.dataTransfer.types.includes('Files')) {
-                            event.preventDefault()
-                            event.currentTarget.classList.add('is-dragging')
-                          }
-                        }}
-                        onDragLeave={(event) => event.currentTarget.classList.remove('is-dragging')}
-                        onDrop={(event) => {
-                          event.preventDefault()
-                          event.currentTarget.classList.remove('is-dragging')
-                          const file = event.dataTransfer.files[0]
-                          if (file) void importOtpImage(file)
-                        }}
-                      >
-                        <div className="account-otp__row">
-                          <span className="input-shell">
-                            <KeyRound size={17} />
-                            <input
-                              type={showOtpSecret ? 'text' : 'password'}
-                              value={otpSecret}
-                              onChange={(event) => {
-                                setOtpSecret(event.target.value)
-                                setOtpConfigTouched(false)
-                                setOtpCleared(false)
-                              }}
-                              placeholder={
-                                account?.hasOtp && !otpCleared
-                                  ? tr(
-                                      '粘贴新密钥，留空保持不变',
-                                      'Paste a new secret, or leave blank to keep it',
-                                      '貼上新密鑰，留空則保持不變'
-                                    )
-                                  : tr(
-                                      '粘贴 Base32 密钥或 otpauth:// 链接',
-                                      'Paste a Base32 secret or otpauth:// link',
-                                      '貼上 Base32 密鑰或 otpauth:// 連結'
-                                    )
-                              }
-                              autoComplete="off"
-                              spellCheck={false}
-                            />
-                          </span>
-                          <button
-                            type="button"
-                            className="button button--ghost button--small"
-                            onClick={() => setShowOtpSecret((value) => !value)}
-                            aria-label={showOtpSecret ? tr('隐藏密钥', 'Hide secret', '隱藏密鑰') : tr('显示密钥', 'Show secret', '顯示密鑰')}
-                          >
-                            {showOtpSecret ? <EyeOff size={15} /> : <Eye size={15} />}
-                          </button>
-                        </div>
-                        <label className="field">
-                          <span className="field__label">
-                            {tr('发行方或账号标签', 'Issuer or label', '發行方或帳號標籤')}
-                            <span className="field__badge">{tr('选填', 'Optional', '選填')}</span>
-                          </span>
-                          <span className="input-shell">
-                            <StickyNote size={16} />
-                            <input
-                              value={otpIssuer}
-                              onChange={(event) => setOtpIssuer(event.target.value)}
-                              maxLength={120}
-                              placeholder="GitHub / user@example.com"
-                              autoComplete="off"
-                            />
-                          </span>
-                        </label>
-                        <div className="account-otp__chips">
-                          <button
-                            type="button"
-                            className="account-otp__chip"
-                            title={tr('点击切换算法', 'Click to change algorithm', '點擊切換演算法')}
-                            onClick={() =>
-                              overrideOtpConfig({
-                                algorithm:
-                                  otpConfig.algorithm === 'SHA1'
-                                    ? 'SHA256'
-                                    : otpConfig.algorithm === 'SHA256'
-                                      ? 'SHA512'
-                                      : 'SHA1'
-                              })
-                            }
-                          >
-                            {otpConfig.algorithm.replace('SHA', 'SHA-')}
-                          </button>
-                          <button
-                            type="button"
-                            className="account-otp__chip"
-                            title={tr('点击切换位数', 'Click to change digits', '點擊切換位數')}
-                            onClick={() =>
-                              overrideOtpConfig({
-                                digits: otpConfig.digits === 6 ? 7 : otpConfig.digits === 7 ? 8 : 6
-                              })
-                            }
-                          >
-                            {otpConfig.digits} {tr('位', 'digits', '位')}
-                          </button>
-                          <button
-                            type="button"
-                            className="account-otp__chip"
-                            title={tr('点击切换周期', 'Click to change period', '點擊切換週期')}
-                            onClick={() =>
-                              overrideOtpConfig({
-                                period: otpConfig.period === 30 ? 60 : otpConfig.period === 60 ? 15 : 30
-                              })
-                            }
-                          >
-                            {otpConfig.period}s
-                          </button>
-                          <span className={`account-otp__chip-note${otpConfigTouched ? ' is-manual' : ''}`}>
-                            {otpConfigTouched
-                              ? tr('已手动指定', 'Manual override', '已手動指定')
-                              : tr('自动识别', 'Detected', '自動辨識')}
-                          </span>
-                        </div>
-                        <div className="account-otp__scan">
-                          <QrCode size={22} aria-hidden="true" />
-                          <p>
-                            {tr(
-                              '把验证器二维码截图粘贴到这里，或拖入图片；也可以',
-                              'Paste an authenticator QR screenshot here, drop an image, or',
-                              '把驗證器 QR code 截圖貼到這裡，或拖入圖片；也可以'
-                            )}
-                            <button
-                              type="button"
-                              className="account-otp__scan-pick"
-                              onClick={() => otpImageRef.current?.click()}
-                            >
-                              {tr('选择图片', 'choose a file', '選擇圖片')}
-                            </button>
-                          </p>
-                          <input
-                            ref={otpImageRef}
-                            type="file"
-                            accept="image/*"
-                            hidden
-                            onChange={(event) => {
-                              const file = event.target.files?.[0]
-                              event.target.value = ''
-                              if (file) void importOtpImage(file)
-                            }}
-                          />
-                        </div>
-                        {otpError && <p className="form-error">{otpError}</p>}
-                        <div className="account-otp__editor-foot">
-                          {account?.hasOtp && !otpCleared && (
-                            <button
-                              type="button"
-                              className="button button--ghost"
-                              onClick={() => {
-                                setOtpEditing(false)
-                                setOtpSecret('')
-                                setOtpError('')
-                              }}
-                            >
-                              {tr('取消', 'Cancel', '取消')}
-                            </button>
+                      {notePreview ? (
+                        <div className="account-note__preview markdown-content">
+                          {note.trim() ? (
+                            <Markdown content={note} />
+                          ) : (
+                            <p className="account-note__empty">
+                              {tr('还没有备注内容', 'No notes yet', '還沒有備註內容')}
+                            </p>
                           )}
-                        </div>
-                      </div>
-                    )}
-                  </section>
-
-                  {!isBookmark && (
-                    <div className="form-options account-form__span-2">
-                      <label className="account-editor-check-row">
-                        <input
-                          type="checkbox"
-                          checked={autoSubmit}
-                          onChange={(event) => setAutoSubmit(event.target.checked)}
-                        />
-                        <span>
-                          <strong>{tr('自动提交', 'Auto submit', '自動提交')}</strong>
-                          <small>
-                            {tr(
-                              '检测到验证码时会自动暂停',
-                              'Pauses when a challenge is detected',
-                              '偵測到驗證碼時會自動暫停'
-                            )}
-                          </small>
-                        </span>
-                      </label>
-                    </div>
-                  )}
-                </>
-            </div>
-
-            {error && <p className="form-error">{error}</p>}
-
-            {!isBookmark && (
-              <>
-                <section
-                  className="account-login-strategy account-editor-choice-section"
-                  aria-label={tr('登录配置', 'Login configuration', '登入設定')}
-                >
-                  <span className="account-editor-row-label">
-                    {tr('登录配置', 'Login configuration', '登入設定')}
-                  </span>
-                  <div className="proxy-mode-options account-strategy-options">
-                    <label
-                      className={`proxy-mode-option${loginStrategy === 'auto' ? ' is-active' : ''}`}
-                    >
-                      <input
-                        type="radio"
-                        name="login-strategy"
-                        value="auto"
-                        checked={loginStrategy === 'auto'}
-                        onChange={() => setLoginStrategy('auto')}
-                      />
-                      <span>
-                        <strong>{tr('自动识别', 'Auto detect', '自動識別')}</strong>
-                        <small>
-                          {tr(
-                            '自动识别登录表单；已录制流程会优先回放',
-                            'Detect the login form, using recorded flows first when available',
-                            '自動辨識登入表單；已錄製流程會優先回放'
-                          )}
-                        </small>
-                      </span>
-                    </label>
-                    <label
-                      className={`proxy-mode-option${loginStrategy === 'manual' ? ' is-active' : ''}`}
-                    >
-                      <input
-                        type="radio"
-                        name="login-strategy"
-                        value="manual"
-                        checked={loginStrategy === 'manual'}
-                        onChange={() => setLoginStrategy('manual')}
-                      />
-                      <span>
-                        <strong>{tr('手动配置', 'Manual configuration', '手動設定')}</strong>
-                        <small>
-                          {tr(
-                            '按顺序配置输入、点击和验证码步骤',
-                            'Order input, click and challenge steps explicitly',
-                            '按順序設定輸入、點擊和驗證碼步驟'
-                          )}
-                        </small>
-                      </span>
-                    </label>
-                  </div>
-                </section>
-
-                <section
-                  className="account-login-strategy account-editor-choice-section"
-                  aria-label={tr('登录方式', 'Login method', '登入方式')}
-                >
-                  <span className="account-editor-row-label">
-                    {tr('登录方式', 'Login method', '登入方式')}
-                  </span>
-                  <div className="proxy-mode-options account-strategy-options">
-                    <label
-                      className={`proxy-mode-option${loginBrowser === 'builtin' ? ' is-active' : ''}`}
-                    >
-                      <input
-                        type="radio"
-                        name="login-browser"
-                        value="builtin"
-                        checked={loginBrowser === 'builtin'}
-                        onChange={() => setLoginBrowser('builtin')}
-                      />
-                      <span>
-                        <strong>{tr('内置浏览器', 'Built-in browser', '內建瀏覽器')}</strong>
-                        <small>
-                          {tr(
-                            '在 AutoLogin 内打开，可同时保留多个标签页',
-                            'Open inside AutoLogin and keep multiple tabs open',
-                            '在 AutoLogin 內開啟，可同時保留多個分頁'
-                          )}
-                        </small>
-                      </span>
-                    </label>
-                    <label
-                      className={`proxy-mode-option${loginBrowser === 'standalone' ? ' is-active' : ''}`}
-                    >
-                      <input
-                        type="radio"
-                        name="login-browser"
-                        value="standalone"
-                        checked={loginBrowser === 'standalone'}
-                        onChange={() => setLoginBrowser('standalone')}
-                      />
-                      <span>
-                        <strong>{tr('独立浏览器', 'Independent browser', '獨立瀏覽器')}</strong>
-                        <small>
-                          {tr(
-                            '在系统默认浏览器中打开独立登录会话',
-                            'Open an isolated session in the system default browser',
-                            '在系統預設瀏覽器中開啟獨立登入工作階段'
-                          )}
-                        </small>
-                      </span>
-                    </label>
-                  </div>
-                </section>
-
-                {account && loginStrategy === 'auto' && (
-                <section
-                  className={`drawer-recipes${recordingThisAccount ? ' is-recording' : ''}`}
-                  aria-label={tr('录制流程', 'Recorded flows', '錄製流程')}
-                >
-                  <header className="drawer-recipes__header">
-                    <div>
-                      {recordingThisAccount && (
-                        <span
-                          className={`drawer-recording-dot${loginState?.recordingPaused ? ' is-paused' : ''}`}
-                          aria-hidden="true"
-                        />
-                      )}
-                      <strong>{tr('录制流程', 'Recorded flows', '錄製流程')}</strong>
-                      <small>
-                        {recordingThisAccount
-                          ? `${recordingStepCount} ${tr('步', 'steps', '步')} · ${recordingElapsed}`
-                          : `${recipes.length}/3 ${tr('已保存', 'saved', '已儲存')}`}
-                      </small>
-                    </div>
-                    {!recordingThisAccount && onRecord && (
-                      <button
-                        type="button"
-                        className="text-button"
-                        onClick={() => void startRecording()}
-                        disabled={recipes.length >= 3}
-                      >
-                        <CirclePlay size={14} />
-                        {tr('录制新流程', 'Record new flow', '錄製新流程')}
-                      </button>
-                    )}
-                  </header>
-
-                  {recordingThisAccount ? (
-                    <div className="drawer-recording">
-                      <p className="drawer-recording__hint">
-                        {loginState?.recordingPaused
-                          ? tr(
-                              '录制已暂停。点击“继续录制”后，新的页面操作才会被记录。',
-                              'Recording is paused. Resume before performing more page actions.',
-                              '錄製已暫停。點擊「繼續錄製」後，新的頁面操作才會被記錄。'
-                            )
-                          : tr(
-                              '浏览器已在前台。建议依次录入：用户名 → 密码 → 提交按钮。',
-                              'The browser is in the foreground. Capture username, password, then submit.',
-                              '瀏覽器已在前景。建議依次錄入：使用者名稱 → 密碼 → 提交按鈕。'
-                            )}
-                      </p>
-                      {recordingLong && (
-                        <p className="drawer-recording__status is-warning">
-                          {tr(
-                            '录制已超过 5 分钟，是否仍在录制？如已完成，请点击“完成录制”。',
-                            'Recording has run for more than 5 minutes. Select "Finish recording" when ready.',
-                            '錄製已超過 5 分鐘，是否仍在錄製？如已完成，請點擊「完成錄製」。'
-                          )}
-                        </p>
-                      )}
-                      {loginState?.currentUrl.startsWith('http://') && (
-                        <p className="drawer-recording__status">
-                          {tr(
-                            '当前页面使用 HTTP，浏览器可能阻止自动填充；可使用下方复制账号/密码后手动粘贴。',
-                            'This page uses HTTP, so autofill may be blocked. Copy credentials below and paste manually.',
-                            '目前頁面使用 HTTP，瀏覽器可能阻止自動填寫；可使用下方複製帳號/密碼後手動貼上。'
-                          )}
-                        </p>
-                      )}
-                      {!loginState?.originTrusted && loginState?.currentOrigin && (
-                        <div className="drawer-recording__status is-warning">
-                          <span>
-                            {tr(
-                              `当前域名 ${loginState.currentOrigin} 尚未信任`,
-                              `This origin is not trusted yet: ${loginState.currentOrigin}`,
-                              `目前網域 ${loginState.currentOrigin} 尚未信任`
-                            )}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => void trustCurrentOrigin()}
-                            disabled={recordingAction !== null}
-                          >
-                            {recordingAction === 'trust' && (
-                              <LoaderCircle size={12} className="spin" />
-                            )}
-                            {tr('信任当前域名', 'Trust origin', '信任目前網域')}
-                          </button>
-                        </div>
-                      )}
-                      {recordingSteps.length === 0 ? (
-                        <div className="drawer-recording__empty">
-                          <span className="drawer-recording-dot" aria-hidden="true" />
-                          <span>
-                            {tr(
-                              '等待第一步操作，捕捉后会自动出现在这里',
-                              'Waiting for the first action; captured steps appear here.',
-                              '等待第一步操作，捕捉後會自動出現在這裡'
-                            )}
-                          </span>
                         </div>
                       ) : (
-                        <ol className="drawer-recording__steps">
-                          {recordingSteps.map((step, index) => (
-                            <li key={step.id}>
-                              <span className="drawer-recording__index">
-                                {String(index + 1).padStart(2, '0')}
-                              </span>
-                              <strong>{recordingStepLabel(step, tr)}</strong>
-                              <span className="drawer-recording__target">
-                                {step.selectorLabel ??
-                                  (step.type === 'acceptCertWarning'
-                                    ? tr('浏览器证书提醒页', 'Browser certificate page', '瀏覽器憑證提醒頁')
-                                    : '')}
-                              </span>
-                            </li>
-                          ))}
-                        </ol>
+                        <textarea
+                          className="account-note-input"
+                          aria-label={tr('备注', 'Notes', '備註')}
+                          value={note}
+                          onChange={(event) => setNote(event.target.value)}
+                          maxLength={2000}
+                          rows={3}
+                          placeholder={tr(
+                            '支持 Markdown，例如：\n**用途**：工作邮箱\n- 绑定手机尾号 8899\n- [后台](https://example.com)',
+                            'Markdown supported, e.g.\n**Use**: work mailbox\n- phone ending 8899\n- [Admin](https://example.com)',
+                            '支援 Markdown，例如：\n**用途**：工作信箱\n- 綁定手機末碼 8899\n- [後台](https://example.com)'
+                          )}
+                        />
                       )}
-                      {recordingSteps.some((step) => step.type === 'acceptCertWarning') && (
-                        <p className="drawer-recording__warning">
-                          {tr(
-                            '此流程包含“跳过证书校验”，保存后会在流程列表显式标注。',
-                            'This flow includes a certificate bypass and will be labeled after saving.',
-                            '此流程包含「略過憑證驗證」，儲存後會在流程清單明確標註。'
-                          )}
-                        </p>
-                      )}
-                      <div className="drawer-recording__actions">
-                        <button
-                          type="button"
-                          className="drawer-recording-action"
-                          onClick={() => void toggleRecordingPause()}
-                          disabled={recordingAction !== null}
-                        >
-                          {loginState?.recordingPaused ? <Play size={13} /> : <Pause size={13} />}
-                          {loginState?.recordingPaused
-                            ? tr('继续录制', 'Resume', '繼續錄製')
-                            : tr('暂停', 'Pause', '暫停')}
-                        </button>
-                        <button
-                          type="button"
-                          className="drawer-recording-action"
-                          onClick={() => void copyRecordingCredential('username')}
-                          disabled={recordingAction !== null}
-                        >
-                          {recordingAction === 'username' ? (
-                            <LoaderCircle size={13} className="spin" />
-                          ) : (
-                            <UserRound size={13} />
-                          )}
-                          {tr('复制账号', 'Copy username', '複製帳號')}
-                        </button>
-                        <button
-                          type="button"
-                          className="drawer-recording-action"
-                          onClick={() => void copyRecordingCredential('password')}
-                          disabled={recordingAction !== null}
-                        >
-                          {recordingAction === 'password' ? (
-                            <LoaderCircle size={13} className="spin" />
-                          ) : (
-                            <KeyRound size={13} />
-                          )}
-                          {tr('复制密码', 'Copy password', '複製密碼')}
-                        </button>
-                        <button
-                          type="button"
-                          className="drawer-recording-action"
-                          onClick={() => void undoRecordingStep()}
-                          disabled={recordingAction !== null || recordingStepCount === 0}
-                        >
-                          {recordingAction === 'undo' ? (
-                            <LoaderCircle size={13} className="spin" />
-                          ) : (
-                            <Undo2 size={13} />
-                          )}
-                          {tr('撤销上一步', 'Undo', '撤銷上一步')}
-                        </button>
-                        <button
-                          type="button"
-                          className="drawer-recording-action drawer-recording-action--finish"
-                          onClick={openRecordingSummary}
-                          disabled={recordingAction !== null}
-                        >
-                          {tr('完成录制', 'Finish recording', '完成錄製')}
-                        </button>
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              <section
+                className={`account-form__section${otpExpanded ? ' is-open' : ''}`}
+                aria-label="OTP"
+              >
+                <div className="account-form__section-head">
+                  <button
+                    type="button"
+                    className="account-form__section-toggle"
+                    aria-expanded={otpExpanded}
+                    onClick={() => {
+                      setOtpExpanded((value) => !value)
+                      if (!account?.hasOtp || otpCleared) setOtpEditing(true)
+                    }}
+                  >
+                    <ShieldCheck size={15} />
+                    <span className="account-form__section-title">
+                      {tr('验证器 OTP', 'Authenticator OTP', '驗證器 OTP')}
+                      <small>OTP</small>
+                    </span>
+                    <span className={`account-form__section-badge${account?.hasOtp && !otpCleared ? ' is-on' : ''}`}>
+                      {account?.hasOtp && !otpCleared ? tr('已启用', 'Enabled', '已啟用') : tr('未启用', 'Not enabled', '未啟用')}
+                    </span>
+                    <ChevronDown size={14} className="account-form__section-chevron" />
+                  </button>
+                  <button
+                    type="button"
+                    className="account-otp__info"
+                    title={tr(
+                      '支持 {digits} 位、{period} 秒的 {algorithm} TOTP。密钥只保存在本机加密数据库中，不会上传。',
+                      'Supports {digits}-digit, {period}-second {algorithm} TOTP. The secret stays in the local encrypted vault.',
+                      '支援 {digits} 位、{period} 秒的 {algorithm} TOTP。密鑰只儲存在本機加密資料庫中，不會上傳。',
+                      {
+                        digits: otpConfig.digits,
+                        period: otpConfig.period,
+                        algorithm: otpConfig.algorithm.replace('SHA', 'SHA-')
+                      }
+                    )}
+                    aria-label={tr('TOTP 支持说明', 'TOTP support notes', 'TOTP 支援說明')}
+                  >
+                    <Info size={14} />
+                  </button>
+                </div>
+
+                {otpExpanded && account?.hasOtp && !otpCleared && !otpEditing && (
+                  <div className="account-otp__configured">
+                    <div className="account-otp__code-row">
+                      <div
+                        className="account-otp__digits"
+                        aria-label={otpCode ? otpCode.code.split('').join(' ') : undefined}
+                      >
+                        {otpCode ? (
+                          <>
+                            {otpCode.code.split('').map((digit, index) => (
+                              <span key={index}>{digit}</span>
+                            ))}
+                          </>
+                        ) : (
+                          <span className="account-otp__loading">
+                            {tr('正在生成…', 'Generating…', '正在產生…')}
+                          </span>
+                        )}
+                      </div>
+                      <div
+                        className={`account-otp__countdown${otpCode && otpCode.remaining <= 5 ? ' is-expiring' : ''}`}
+                        aria-label={tr('剩余秒数', 'Seconds left', '剩餘秒數')}
+                      >
+                        <svg viewBox="0 0 36 36" aria-hidden="true">
+                          <circle cx="18" cy="18" r="15" className="account-otp__ring-track" />
+                          <circle
+                            cx="18"
+                            cy="18"
+                            r="15"
+                            className="account-otp__ring-value"
+                            strokeDasharray={String(2 * Math.PI * 15)}
+                            strokeDashoffset={
+                              otpCode
+                                ? 2 * Math.PI * 15 * (1 - otpCode.remaining / Math.max(1, otpCode.period))
+                                : 0
+                            }
+                          />
+                        </svg>
+                        <span>{otpCode?.remaining ?? '--'}</span>
                       </div>
                     </div>
-                  ) : recipes.length === 0 ? (
-                    <p className="drawer-recipes__empty">
-                      {account.site.recipe
-                        ? tr(
-                            '检测到旧版录制流程，将在下次登录时迁移到此账号。',
-                            'A legacy recorded flow will migrate to this account on the next sign-in.',
-                            '偵測到舊版錄製流程，將在下次登入時遷移到此帳號。'
-                          )
-                        : tr(
-                            '尚未录制。特殊登录页可录制后回放。',
-                            'No recorded flow yet. Record one for special sign-in pages.',
-                            '尚未錄製。特殊登入頁可錄製後回放。'
-                          )}
-                    </p>
-                  ) : (
-                    <div className="drawer-recipes__list">
-                      {recipes.map((recipe) => {
-                        const active = recipe.id === activeRecipeId
-                        return (
-                          <div
-                            className={`drawer-recipe-row${active ? ' is-active' : ''}`}
-                            key={recipe.id}
+                    <dl className="account-otp__meta">
+                      <div>
+                        <dt>{tr('来源', 'Source', '來源')}</dt>
+                        <dd>{
+                          otpSecret.trim().startsWith('otpauth://')
+                            ? tr('otpauth 链接', 'otpauth link', 'otpauth 連結')
+                            : account?.hasOtp && !otpSecret.trim()
+                              ? tr('已保存的密钥', 'Saved secret', '已儲存的密鑰')
+                              : tr('手动录入', 'Manual entry', '手動錄入')
+                        }</dd>
+                      </div>
+                      <div>
+                        <dt>{tr('算法', 'Algorithm', '演算法')}</dt>
+                        <dd>{(otpCode?.config ?? otpConfig).algorithm.replace('SHA', 'SHA-')}</dd>
+                      </div>
+                      <div>
+                        <dt>{tr('位数', 'Digits', '位數')}</dt>
+                        <dd>{(otpCode?.config ?? otpConfig).digits}</dd>
+                      </div>
+                      <div>
+                        <dt>{tr('周期', 'Period', '週期')}</dt>
+                        <dd>{(otpCode?.config ?? otpConfig).period}s</dd>
+                      </div>
+                    </dl>
+                    <div className="account-otp__chips">
+                      <button
+                        type="button"
+                        className="account-otp__chip"
+                        title={tr('点击切换算法', 'Click to change algorithm', '點擊切換演算法')}
+                        onClick={() =>
+                          overrideOtpConfig({
+                            algorithm:
+                              otpConfig.algorithm === 'SHA1'
+                                ? 'SHA256'
+                                : otpConfig.algorithm === 'SHA256'
+                                  ? 'SHA512'
+                                  : 'SHA1'
+                          })
+                        }
+                      >
+                        {otpConfig.algorithm.replace('SHA', 'SHA-')}
+                      </button>
+                      <button
+                        type="button"
+                        className="account-otp__chip"
+                        title={tr('点击切换位数', 'Click to change digits', '點擊切換位數')}
+                        onClick={() =>
+                          overrideOtpConfig({
+                            digits: otpConfig.digits === 6 ? 7 : otpConfig.digits === 7 ? 8 : 6
+                          })
+                        }
+                      >
+                        {otpConfig.digits} {tr('位', 'digits', '位')}
+                      </button>
+                      <button
+                        type="button"
+                        className="account-otp__chip"
+                        title={tr('点击切换周期', 'Click to change period', '點擊切換週期')}
+                        onClick={() =>
+                          overrideOtpConfig({
+                            period: otpConfig.period === 30 ? 60 : otpConfig.period === 60 ? 15 : 30
+                          })
+                        }
+                      >
+                        {otpConfig.period}s
+                      </button>
+                      <span className={`account-otp__chip-note${otpConfigTouched ? ' is-manual' : ''}`}>
+                        {otpConfigTouched
+                          ? tr('已手动指定', 'Manual override', '已手動指定')
+                          : tr('自动识别', 'Detected', '自動辨識')}
+                      </span>
+                    </div>
+                    <div className="account-otp__secret">
+                      <span>{tr('密钥', 'Secret', '密鑰')}</span>
+                      <code>••••••••••••</code>
+                      <small>{tr('已加密保存', 'Encrypted locally', '已加密儲存')}</small>
+                    </div>
+                    <div className="account-otp__actions">
+                      <button
+                        type="button"
+                        className="button button--ghost button--small"
+                        onClick={() => {
+                          setOtpEditing(true)
+                          setOtpSecret('')
+                        }}
+                      >
+                        <RefreshCw size={13} />
+                        {tr('更换密钥', 'Replace secret', '更換密鑰')}
+                      </button>
+                      <button
+                        type="button"
+                        className="button button--ghost button--small is-danger"
+                        onClick={() => setConfirmOtpClear(true)}
+                      >
+                        <Trash2 size={13} />
+                        {tr('关闭两步验证', 'Turn off 2FA', '關閉兩步驗證')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {otpExpanded && otpEditing && (
+                  <div
+                    className="account-otp__editor"
+                    onPaste={(event) => {
+                      const file = Array.from(event.clipboardData.files).find((entry) =>
+                        entry.type.startsWith('image/')
+                      )
+                      if (!file) return
+                      event.preventDefault()
+                      void importOtpImage(file)
+                    }}
+                    onDragOver={(event) => {
+                      if (event.dataTransfer.types.includes('Files')) {
+                        event.preventDefault()
+                        event.currentTarget.classList.add('is-dragging')
+                      }
+                    }}
+                    onDragLeave={(event) => event.currentTarget.classList.remove('is-dragging')}
+                    onDrop={(event) => {
+                      event.preventDefault()
+                      event.currentTarget.classList.remove('is-dragging')
+                      const file = event.dataTransfer.files[0]
+                      if (file) void importOtpImage(file)
+                    }}
+                  >
+                    <div className="account-otp__row">
+                      <span className="input-shell">
+                        <KeyRound size={17} />
+                        <input
+                          type={showOtpSecret ? 'text' : 'password'}
+                          value={otpSecret}
+                          onChange={(event) => {
+                            setOtpSecret(event.target.value)
+                            setOtpConfigTouched(false)
+                            setOtpCleared(false)
+                          }}
+                          placeholder={
+                            account?.hasOtp && !otpCleared
+                              ? tr(
+                                  '粘贴新密钥，留空保持不变',
+                                  'Paste a new secret, or leave blank to keep it',
+                                  '貼上新密鑰，留空則保持不變'
+                                )
+                              : tr(
+                                  '粘贴 Base32 密钥或 otpauth:// 链接',
+                                  'Paste a Base32 secret or otpauth:// link',
+                                  '貼上 Base32 密鑰或 otpauth:// 連結'
+                                )
+                          }
+                          autoComplete="off"
+                          spellCheck={false}
+                        />
+                      </span>
+                      <button
+                        type="button"
+                        className="button button--ghost button--small"
+                        onClick={() => setShowOtpSecret((value) => !value)}
+                        aria-label={showOtpSecret ? tr('隐藏密钥', 'Hide secret', '隱藏密鑰') : tr('显示密钥', 'Show secret', '顯示密鑰')}
+                      >
+                        {showOtpSecret ? <EyeOff size={15} /> : <Eye size={15} />}
+                      </button>
+                    </div>
+                    <label className="field">
+                      <span className="field__label">
+                        {tr('发行方或账号标签', 'Issuer or label', '發行方或帳號標籤')}
+                        <span className="field__badge">{tr('选填', 'Optional', '選填')}</span>
+                      </span>
+                      <span className="input-shell">
+                        <StickyNote size={16} />
+                        <input
+                          value={otpIssuer}
+                          onChange={(event) => setOtpIssuer(event.target.value)}
+                          maxLength={120}
+                          placeholder="GitHub / user@example.com"
+                          autoComplete="off"
+                        />
+                      </span>
+                    </label>
+                    <div className="account-otp__chips">
+                      <button
+                        type="button"
+                        className="account-otp__chip"
+                        title={tr('点击切换算法', 'Click to change algorithm', '點擊切換演算法')}
+                        onClick={() =>
+                          overrideOtpConfig({
+                            algorithm:
+                              otpConfig.algorithm === 'SHA1'
+                                ? 'SHA256'
+                                : otpConfig.algorithm === 'SHA256'
+                                  ? 'SHA512'
+                                  : 'SHA1'
+                          })
+                        }
+                      >
+                        {otpConfig.algorithm.replace('SHA', 'SHA-')}
+                      </button>
+                      <button
+                        type="button"
+                        className="account-otp__chip"
+                        title={tr('点击切换位数', 'Click to change digits', '點擊切換位數')}
+                        onClick={() =>
+                          overrideOtpConfig({
+                            digits: otpConfig.digits === 6 ? 7 : otpConfig.digits === 7 ? 8 : 6
+                          })
+                        }
+                      >
+                        {otpConfig.digits} {tr('位', 'digits', '位')}
+                      </button>
+                      <button
+                        type="button"
+                        className="account-otp__chip"
+                        title={tr('点击切换周期', 'Click to change period', '點擊切換週期')}
+                        onClick={() =>
+                          overrideOtpConfig({
+                            period: otpConfig.period === 30 ? 60 : otpConfig.period === 60 ? 15 : 30
+                          })
+                        }
+                      >
+                        {otpConfig.period}s
+                      </button>
+                      <span className={`account-otp__chip-note${otpConfigTouched ? ' is-manual' : ''}`}>
+                        {otpConfigTouched
+                          ? tr('已手动指定', 'Manual override', '已手動指定')
+                          : tr('自动识别', 'Detected', '自動辨識')}
+                      </span>
+                    </div>
+                    <div className="account-otp__scan">
+                      <QrCode size={22} aria-hidden="true" />
+                      <p>
+                        {tr(
+                          '把验证器二维码截图粘贴到这里，或拖入图片；也可以',
+                          'Paste an authenticator QR screenshot here, drop an image, or',
+                          '把驗證器 QR code 截圖貼到這裡，或拖入圖片；也可以'
+                        )}
+                        <button
+                          type="button"
+                          className="account-otp__scan-pick"
+                          onClick={() => otpImageRef.current?.click()}
+                        >
+                          {tr('选择图片', 'choose a file', '選擇圖片')}
+                        </button>
+                      </p>
+                      <input
+                        ref={otpImageRef}
+                        type="file"
+                        accept="image/*"
+                        hidden
+                        onChange={(event) => {
+                          const file = event.target.files?.[0]
+                          event.target.value = ''
+                          if (file) void importOtpImage(file)
+                        }}
+                      />
+                    </div>
+                    {otpError && <p className="form-error">{otpError}</p>}
+                    <div className="account-otp__editor-foot">
+                      {account?.hasOtp && !otpCleared && (
+                        <button
+                          type="button"
+                          className="button button--ghost"
+                          onClick={() => {
+                            setOtpEditing(false)
+                            setOtpSecret('')
+                            setOtpError('')
+                          }}
+                        >
+                          {tr('取消', 'Cancel', '取消')}
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </section>
+
+              {!isBookmark && (
+                <section
+                  className={`account-form__section${loginConfigExpanded ? ' is-open' : ''}`}
+                  aria-label={tr('登录配置', 'Login configuration', '登入設定')}
+                >
+                  <div className="account-form__section-head">
+                    <button
+                      type="button"
+                      className="account-form__section-toggle"
+                      aria-expanded={loginConfigExpanded}
+                      onClick={() => setLoginConfigExpanded((value) => !value)}
+                    >
+                      <SlidersHorizontal size={15} />
+                      <span className="account-form__section-title">
+                        {tr('登录配置', 'Login configuration', '登入設定')}
+                        <small>{tr('登录方式与录制流程', 'Login method and recorded flows', '登入方式與錄製流程')}</small>
+                      </span>
+                      <span className={`account-form__section-badge${loginStrategy === 'manual' || loginBrowser === 'standalone' ? ' is-on' : ''}`}>
+                        {loginStrategy === 'manual'
+                          ? tr('手动配置', 'Manual', '手動設定')
+                          : loginBrowser === 'standalone'
+                            ? tr('独立浏览器', 'Standalone browser', '獨立瀏覽器')
+                            : tr('默认', 'Default', '預設')}
+                      </span>
+                      <ChevronDown size={14} className="account-form__section-chevron" />
+                    </button>
+                  </div>
+                  {loginConfigExpanded && (
+                    <div className="account-form__section-body">
+                      <section
+                        className="account-login-strategy account-editor-choice-section"
+                        aria-label={tr('登录配置', 'Login configuration', '登入設定')}
+                      >
+                        <span className="account-editor-row-label">
+                          {tr('登录配置', 'Login configuration', '登入設定')}
+                        </span>
+                        <div className="proxy-mode-options account-strategy-options">
+                          <label
+                            className={`proxy-mode-option${loginStrategy === 'auto' ? ' is-active' : ''}`}
                           >
-                            <span className="drawer-recipe-row__state" aria-hidden="true">
-                              {active ? <Check size={12} /> : <ListChecks size={13} />}
-                            </span>
-                            <span className="drawer-recipe-row__identity">
-                              <strong>
-                                {recipe.name}
-                                {recipe.recipe.steps.some(
-                                  (step) => step.type === 'acceptCertWarning'
-                                ) && (
-                                  <em className="drawer-recipe-row__badge">
-                                    {tr('含跳过证书校验', 'Certificate bypass', '含略過憑證驗證')}
-                                  </em>
-                                )}
-                              </strong>
+                            <input
+                              type="radio"
+                              name="login-strategy"
+                              value="auto"
+                              checked={loginStrategy === 'auto'}
+                              onChange={() => setLoginStrategy('auto')}
+                            />
+                            <span>
+                              <strong>{tr('自动识别', 'Auto detect', '自動識別')}</strong>
                               <small>
-                                {recipe.recipe.steps.length} {tr('个步骤', 'steps', '個步驟')}
-                                {active ? ` · ${tr('当前流程', 'Active', '目前流程')}` : ''}
+                                {tr(
+                                  '自动识别登录表单；已录制流程会优先回放',
+                                  'Detect the login form, using recorded flows first when available',
+                                  '自動辨識登入表單；已錄製流程會優先回放'
+                                )}
                               </small>
                             </span>
-                            <span className="drawer-recipe-row__actions">
-                              <button
-                                type="button"
-                                className="text-button"
-                                onClick={() => openRecipeDetails(recipe)}
-                              >
-                                {tr('编辑', 'Edit', '編輯')}
-                              </button>
-                              {!active && (
+                          </label>
+                          <label
+                            className={`proxy-mode-option${loginStrategy === 'manual' ? ' is-active' : ''}`}
+                          >
+                            <input
+                              type="radio"
+                              name="login-strategy"
+                              value="manual"
+                              checked={loginStrategy === 'manual'}
+                              onChange={() => setLoginStrategy('manual')}
+                            />
+                            <span>
+                              <strong>{tr('手动配置', 'Manual configuration', '手動設定')}</strong>
+                              <small>
+                                {tr(
+                                  '按顺序配置输入、点击和验证码步骤',
+                                  'Order input, click and challenge steps explicitly',
+                                  '按順序設定輸入、點擊和驗證碼步驟'
+                                )}
+                              </small>
+                            </span>
+                          </label>
+                        </div>
+                      </section>
+
+                      <section
+                        className="account-login-strategy account-editor-choice-section"
+                        aria-label={tr('登录方式', 'Login method', '登入方式')}
+                      >
+                        <span className="account-editor-row-label">
+                          {tr('登录方式', 'Login method', '登入方式')}
+                        </span>
+                        <div className="proxy-mode-options account-strategy-options">
+                          <label
+                            className={`proxy-mode-option${loginBrowser === 'builtin' ? ' is-active' : ''}`}
+                          >
+                            <input
+                              type="radio"
+                              name="login-browser"
+                              value="builtin"
+                              checked={loginBrowser === 'builtin'}
+                              onChange={() => setLoginBrowser('builtin')}
+                            />
+                            <span>
+                              <strong>{tr('内置浏览器', 'Built-in browser', '內建瀏覽器')}</strong>
+                              <small>
+                                {tr(
+                                  '在 AutoLogin 内打开，可同时保留多个标签页',
+                                  'Open inside AutoLogin and keep multiple tabs open',
+                                  '在 AutoLogin 內開啟，可同時保留多個分頁'
+                                )}
+                              </small>
+                            </span>
+                          </label>
+                          <label
+                            className={`proxy-mode-option${loginBrowser === 'standalone' ? ' is-active' : ''}`}
+                          >
+                            <input
+                              type="radio"
+                              name="login-browser"
+                              value="standalone"
+                              checked={loginBrowser === 'standalone'}
+                              onChange={() => setLoginBrowser('standalone')}
+                            />
+                            <span>
+                              <strong>{tr('独立浏览器', 'Independent browser', '獨立瀏覽器')}</strong>
+                              <small>
+                                {tr(
+                                  '在系统默认浏览器中打开独立登录会话',
+                                  'Open an isolated session in the system default browser',
+                                  '在系統預設瀏覽器中開啟獨立登入工作階段'
+                                )}
+                              </small>
+                            </span>
+                          </label>
+                        </div>
+                      </section>
+
+                      <div className="form-options account-form__span-2">
+                        <label className="account-editor-check-row">
+                          <input
+                            type="checkbox"
+                            checked={autoSubmit}
+                            onChange={(event) => setAutoSubmit(event.target.checked)}
+                          />
+                          <span>
+                            <strong>{tr('自动提交', 'Auto submit', '自動提交')}</strong>
+                            <small>
+                              {tr(
+                                '检测到验证码时会自动暂停',
+                                'Pauses when a challenge is detected',
+                                '偵測到驗證碼時會自動暫停'
+                              )}
+                            </small>
+                          </span>
+                        </label>
+                      </div>
+
+                      {account && loginStrategy === 'auto' && (
+                      <section
+                        className={`drawer-recipes${recordingThisAccount ? ' is-recording' : ''}`}
+                        aria-label={tr('录制流程', 'Recorded flows', '錄製流程')}
+                      >
+                        <header className="drawer-recipes__header">
+                          <div>
+                            {recordingThisAccount && (
+                              <span
+                                className={`drawer-recording-dot${loginState?.recordingPaused ? ' is-paused' : ''}`}
+                                aria-hidden="true"
+                              />
+                            )}
+                            <strong>{tr('录制流程', 'Recorded flows', '錄製流程')}</strong>
+                            <small>
+                              {recordingThisAccount
+                                ? `${recordingStepCount} ${tr('步', 'steps', '步')} · ${recordingElapsed}`
+                                : `${recipes.length}/3 ${tr('已保存', 'saved', '已儲存')}`}
+                            </small>
+                          </div>
+                          {!recordingThisAccount && onRecord && (
+                            <button
+                              type="button"
+                              className="text-button"
+                              onClick={() => void startRecording()}
+                              disabled={recipes.length >= 3}
+                            >
+                              <CirclePlay size={14} />
+                              {tr('录制新流程', 'Record new flow', '錄製新流程')}
+                            </button>
+                          )}
+                        </header>
+
+                        {recordingThisAccount ? (
+                          <div className="drawer-recording">
+                            <p className="drawer-recording__hint">
+                              {loginState?.recordingPaused
+                                ? tr(
+                                    '录制已暂停。点击“继续录制”后，新的页面操作才会被记录。',
+                                    'Recording is paused. Resume before performing more page actions.',
+                                    '錄製已暫停。點擊「繼續錄製」後，新的頁面操作才會被記錄。'
+                                  )
+                                : tr(
+                                    '浏览器已在前台。建议依次录入：用户名 → 密码 → 提交按钮。',
+                                    'The browser is in the foreground. Capture username, password, then submit.',
+                                    '瀏覽器已在前景。建議依次錄入：使用者名稱 → 密碼 → 提交按鈕。'
+                                  )}
+                            </p>
+                            {recordingLong && (
+                              <p className="drawer-recording__status is-warning">
+                                {tr(
+                                  '录制已超过 5 分钟，是否仍在录制？如已完成，请点击“完成录制”。',
+                                  'Recording has run for more than 5 minutes. Select "Finish recording" when ready.',
+                                  '錄製已超過 5 分鐘，是否仍在錄製？如已完成，請點擊「完成錄製」。'
+                                )}
+                              </p>
+                            )}
+                            {loginState?.currentUrl.startsWith('http://') && (
+                              <p className="drawer-recording__status">
+                                {tr(
+                                  '当前页面使用 HTTP，浏览器可能阻止自动填充；可使用下方复制账号/密码后手动粘贴。',
+                                  'This page uses HTTP, so autofill may be blocked. Copy credentials below and paste manually.',
+                                  '目前頁面使用 HTTP，瀏覽器可能阻止自動填寫；可使用下方複製帳號/密碼後手動貼上。'
+                                )}
+                              </p>
+                            )}
+                            {!loginState?.originTrusted && loginState?.currentOrigin && (
+                              <div className="drawer-recording__status is-warning">
+                                <span>
+                                  {tr(
+                                    `当前域名 ${loginState.currentOrigin} 尚未信任`,
+                                    `This origin is not trusted yet: ${loginState.currentOrigin}`,
+                                    `目前網域 ${loginState.currentOrigin} 尚未信任`
+                                  )}
+                                </span>
                                 <button
                                   type="button"
-                                  className="text-button"
-                                  onClick={() => void activateRecipe(recipe.id)}
-                                  disabled={recipeBusy}
+                                  onClick={() => void trustCurrentOrigin()}
+                                  disabled={recordingAction !== null}
                                 >
-                                  {tr('启用', 'Enable', '啟用')}
+                                  {recordingAction === 'trust' && (
+                                    <LoaderCircle size={12} className="spin" />
+                                  )}
+                                  {tr('信任当前域名', 'Trust origin', '信任目前網域')}
                                 </button>
-                              )}
+                              </div>
+                            )}
+                            {recordingSteps.length === 0 ? (
+                              <div className="drawer-recording__empty">
+                                <span className="drawer-recording-dot" aria-hidden="true" />
+                                <span>
+                                  {tr(
+                                    '等待第一步操作，捕捉后会自动出现在这里',
+                                    'Waiting for the first action; captured steps appear here.',
+                                    '等待第一步操作，捕捉後會自動出現在這裡'
+                                  )}
+                                </span>
+                              </div>
+                            ) : (
+                              <ol className="drawer-recording__steps">
+                                {recordingSteps.map((step, index) => (
+                                  <li key={step.id}>
+                                    <span className="drawer-recording__index">
+                                      {String(index + 1).padStart(2, '0')}
+                                    </span>
+                                    <strong>{recordingStepLabel(step, tr)}</strong>
+                                    <span className="drawer-recording__target">
+                                      {step.selectorLabel ??
+                                        (step.type === 'acceptCertWarning'
+                                          ? tr('浏览器证书提醒页', 'Browser certificate page', '瀏覽器憑證提醒頁')
+                                          : '')}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ol>
+                            )}
+                            {recordingSteps.some((step) => step.type === 'acceptCertWarning') && (
+                              <p className="drawer-recording__warning">
+                                {tr(
+                                  '此流程包含“跳过证书校验”，保存后会在流程列表显式标注。',
+                                  'This flow includes a certificate bypass and will be labeled after saving.',
+                                  '此流程包含「略過憑證驗證」，儲存後會在流程清單明確標註。'
+                                )}
+                              </p>
+                            )}
+                            <div className="drawer-recording__actions">
                               <button
                                 type="button"
-                                className="icon-button icon-button--small"
-                                onClick={() => setConfirmRecipeDelete(recipe)}
-                                aria-label={tr('删除录制流程', 'Delete recorded flow', '刪除錄製流程')}
+                                className="drawer-recording-action"
+                                onClick={() => void toggleRecordingPause()}
+                                disabled={recordingAction !== null}
                               >
-                                <Trash2 size={13} />
+                                {loginState?.recordingPaused ? <Play size={13} /> : <Pause size={13} />}
+                                {loginState?.recordingPaused
+                                  ? tr('继续录制', 'Resume', '繼續錄製')
+                                  : tr('暂停', 'Pause', '暫停')}
                               </button>
-                            </span>
+                              <button
+                                type="button"
+                                className="drawer-recording-action"
+                                onClick={() => void copyRecordingCredential('username')}
+                                disabled={recordingAction !== null}
+                              >
+                                {recordingAction === 'username' ? (
+                                  <LoaderCircle size={13} className="spin" />
+                                ) : (
+                                  <UserRound size={13} />
+                                )}
+                                {tr('复制账号', 'Copy username', '複製帳號')}
+                              </button>
+                              <button
+                                type="button"
+                                className="drawer-recording-action"
+                                onClick={() => void copyRecordingCredential('password')}
+                                disabled={recordingAction !== null}
+                              >
+                                {recordingAction === 'password' ? (
+                                  <LoaderCircle size={13} className="spin" />
+                                ) : (
+                                  <KeyRound size={13} />
+                                )}
+                                {tr('复制密码', 'Copy password', '複製密碼')}
+                              </button>
+                              <button
+                                type="button"
+                                className="drawer-recording-action"
+                                onClick={() => void undoRecordingStep()}
+                                disabled={recordingAction !== null || recordingStepCount === 0}
+                              >
+                                {recordingAction === 'undo' ? (
+                                  <LoaderCircle size={13} className="spin" />
+                                ) : (
+                                  <Undo2 size={13} />
+                                )}
+                                {tr('撤销上一步', 'Undo', '撤銷上一步')}
+                              </button>
+                              <button
+                                type="button"
+                                className="drawer-recording-action drawer-recording-action--finish"
+                                onClick={openRecordingSummary}
+                                disabled={recordingAction !== null}
+                              >
+                                {tr('完成录制', 'Finish recording', '完成錄製')}
+                              </button>
+                            </div>
                           </div>
-                        )
-                      })}
+                        ) : recipes.length === 0 ? (
+                          <p className="drawer-recipes__empty">
+                            {account.site.recipe
+                              ? tr(
+                                  '检测到旧版录制流程，将在下次登录时迁移到此账号。',
+                                  'A legacy recorded flow will migrate to this account on the next sign-in.',
+                                  '偵測到舊版錄製流程，將在下次登入時遷移到此帳號。'
+                                )
+                              : tr(
+                                  '尚未录制。特殊登录页可录制后回放。',
+                                  'No recorded flow yet. Record one for special sign-in pages.',
+                                  '尚未錄製。特殊登入頁可錄製後回放。'
+                                )}
+                          </p>
+                        ) : (
+                          <div className="drawer-recipes__list">
+                            {recipes.map((recipe) => {
+                              const active = recipe.id === activeRecipeId
+                              return (
+                                <div
+                                  className={`drawer-recipe-row${active ? ' is-active' : ''}`}
+                                  key={recipe.id}
+                                >
+                                  <span className="drawer-recipe-row__state" aria-hidden="true">
+                                    {active ? <Check size={12} /> : <ListChecks size={13} />}
+                                  </span>
+                                  <span className="drawer-recipe-row__identity">
+                                    <strong>
+                                      {recipe.name}
+                                      {recipe.recipe.steps.some(
+                                        (step) => step.type === 'acceptCertWarning'
+                                      ) && (
+                                        <em className="drawer-recipe-row__badge">
+                                          {tr('含跳过证书校验', 'Certificate bypass', '含略過憑證驗證')}
+                                        </em>
+                                      )}
+                                    </strong>
+                                    <small>
+                                      {recipe.recipe.steps.length} {tr('个步骤', 'steps', '個步驟')}
+                                      {active ? ` · ${tr('当前流程', 'Active', '目前流程')}` : ''}
+                                    </small>
+                                  </span>
+                                  <span className="drawer-recipe-row__actions">
+                                    <button
+                                      type="button"
+                                      className="text-button"
+                                      onClick={() => openRecipeDetails(recipe)}
+                                    >
+                                      {tr('编辑', 'Edit', '編輯')}
+                                    </button>
+                                    {!active && (
+                                      <button
+                                        type="button"
+                                        className="text-button"
+                                        onClick={() => void activateRecipe(recipe.id)}
+                                        disabled={recipeBusy}
+                                      >
+                                        {tr('启用', 'Enable', '啟用')}
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      className="icon-button icon-button--small"
+                                      onClick={() => setConfirmRecipeDelete(recipe)}
+                                      aria-label={tr('删除录制流程', 'Delete recorded flow', '刪除錄製流程')}
+                                    >
+                                      <Trash2 size={13} />
+                                    </button>
+                                  </span>
+                                </div>
+                              )
+                            })}
+                          </div>
+                        )}
+                      </section>
+                      )}
+
+                      {loginStrategy === 'manual' && (
+                        <section
+                          className="drawer-recipes manual-selector-panel"
+                          aria-label={tr('手动登录配置', 'Manual login configuration', '手動登入設定')}
+                        >
+                          <header className="drawer-recipes__header">
+                            <div>
+                              <strong>{tr('元素定位器', 'Element selectors', '元素定位器')}</strong>
+                              <small>
+                                {tr(
+                                  '仅保存定位规则，不保存输入内容',
+                                  'Only selectors are stored',
+                                  '僅儲存定位規則，不儲存輸入內容'
+                                )}
+                              </small>
+                            </div>
+                          </header>
+                          <ManualStepEditor
+                            steps={manualSteps}
+                            onChange={(nextSteps, invalidatedStepId) => {
+                              setManualSteps(nextSteps)
+                              if (!invalidatedStepId) return
+                              setSelectorTests((current) => {
+                                if (!current[invalidatedStepId]) return current
+                                const next = { ...current }
+                                delete next[invalidatedStepId]
+                                return next
+                              })
+                            }}
+                            selectorTests={selectorTests}
+                            selectorTesting={selectorTesting}
+                            onTest={(step) => void testManualStep(step)}
+                          />
+                        </section>
+                      )}
                     </div>
                   )}
                 </section>
-                )}
-
-                {loginStrategy === 'manual' && (
-                  <section
-                    className="drawer-recipes manual-selector-panel"
-                    aria-label={tr('手动登录配置', 'Manual login configuration', '手動登入設定')}
-                  >
-                    <header className="drawer-recipes__header">
-                      <div>
-                        <strong>{tr('元素定位器', 'Element selectors', '元素定位器')}</strong>
-                        <small>
-                          {tr(
-                            '仅保存定位规则，不保存输入内容',
-                            'Only selectors are stored',
-                            '僅儲存定位規則，不儲存輸入內容'
-                          )}
-                        </small>
-                      </div>
-                    </header>
-                    <ManualStepEditor
-                      steps={manualSteps}
-                      onChange={(nextSteps, invalidatedStepId) => {
-                        setManualSteps(nextSteps)
-                        if (!invalidatedStepId) return
-                        setSelectorTests((current) => {
-                          if (!current[invalidatedStepId]) return current
-                          const next = { ...current }
-                          delete next[invalidatedStepId]
-                          return next
-                        })
-                      }}
-                      selectorTests={selectorTests}
-                      selectorTesting={selectorTesting}
-                      onTest={(step) => void testManualStep(step)}
-                    />
-                  </section>
-                )}
-              </>
-            )}
+              )}
             </div>
 
             <div className="account-drawer__footer">

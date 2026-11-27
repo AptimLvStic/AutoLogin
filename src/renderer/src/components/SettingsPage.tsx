@@ -9,10 +9,8 @@ import {
   FolderOpen,
   Info,
   Keyboard,
-  KeyRound,
   Languages,
   LoaderCircle,
-  LockKeyhole,
   Monitor,
   Moon,
   Network,
@@ -44,7 +42,6 @@ import {
   type BackupLocationInfo,
   type BackupRecord,
   type ColorMode,
-  type DatabaseInfo,
   type DataLocationConflictAction,
   type DataLocationInfo,
   type ProxySettings,
@@ -65,8 +62,6 @@ import {
 import { translate, useI18n } from '../i18n'
 import { ConfirmDialog, Modal } from './Modal'
 import { InfoTip } from './InfoTip'
-import { PasswordStrength } from './PasswordStrength'
-import { DatabasePasswordDialog } from './DatabasePasswordDialog'
 import { IdentityManager } from './IdentityManager'
 import { DatabaseSettings } from './DatabaseSettings'
 import { UpdateProgress } from './UpdateDialog'
@@ -75,7 +70,6 @@ import { ThemedSelect } from './ThemedSelect'
 
 export type SettingsModule =
   | 'general'
-  | 'network'
   | 'accounts'
   | 'databases'
   | 'security'
@@ -83,32 +77,6 @@ export type SettingsModule =
   | 'about'
 
 type SettingSavePhase = 'saving' | 'saved' | 'error'
-
-type DatabasePasswordEditor = {
-  tabId: string
-  current: string
-  next: string
-  confirm: string
-  busy: boolean
-  error: string
-}
-
-type DatabaseBackupEditor = {
-  tabId: string
-  name: string
-  password: string
-  confirm: string
-  busy: boolean
-  error: string
-}
-
-function formatDatabaseSize(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '—'
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
-  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-  return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
-}
 
 export function SettingsPage({
   module,
@@ -147,30 +115,9 @@ export function SettingsPage({
   onUnlockDatabase: (tabId: string, password: string) => Promise<void>
   notify: Notify
 }): React.JSX.Element {
-  const { tr, formatDate } = useI18n()
+  const { tr } = useI18n()
 
-  /** 「最后修改」用相对说法，和数据库卡片上的其它信息一样一眼能读懂。 */
-  function formatModifiedAt(value: string | undefined): string {
-    if (!value) return '—'
-    const date = new Date(value)
-    if (Number.isNaN(date.getTime())) return '—'
-    const startOfDay = (input: Date): number =>
-      new Date(input.getFullYear(), input.getMonth(), input.getDate()).getTime()
-    const days = Math.round((startOfDay(new Date()) - startOfDay(date)) / 86_400_000)
-    const time = date.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
-    if (days === 0) return tr(`今天 ${time}`, `Today ${time}`, `今天 ${time}`)
-    if (days === 1) return tr(`昨天 ${time}`, `Yesterday ${time}`, `昨天 ${time}`)
-    return formatDate(value, { dateStyle: 'medium', timeStyle: 'short' })
-  }
   const [autoLock, setAutoLock] = useState<AutoLockMinutes>(settings.autoLockMinutes)
-  const [databases, setDatabases] = useState<DatabaseInfo[] | null>(null)
-  const [databasesError, setDatabasesError] = useState('')
-  const [passwordEditor, setPasswordEditor] = useState<DatabasePasswordEditor | null>(null)
-  const [backupEditor, setBackupEditor] = useState<DatabaseBackupEditor | null>(null)
-  const [removeTarget, setRemoveTarget] = useState<DatabaseInfo | null>(null)
-  const [unlockTarget, setUnlockTarget] = useState<DatabaseInfo | null>(null)
-  const [removingDatabase, setRemovingDatabase] = useState(false)
-  const [lockingTabId, setLockingTabId] = useState('')
   const [clearOpen, setClearOpen] = useState(false)
   const [clearBusy, setClearBusy] = useState(false)
   const [about, setAbout] = useState<AboutInfo | null>(null)
@@ -483,26 +430,6 @@ export function SettingsPage({
     }
   }
 
-  async function loadDatabases(): Promise<void> {
-    try {
-      const list = await window.autologin.tabs.info()
-      setDatabases(list)
-      setDatabasesError('')
-    } catch (error) {
-      setDatabases([])
-      setDatabasesError(
-        error instanceof Error
-          ? error.message
-          : tr('无法读取数据库列表', 'Could not read the database list.', '無法讀取資料庫清單')
-      )
-    }
-  }
-
-  useEffect(() => {
-    if (module !== 'security') return
-    void loadDatabases()
-  }, [module])
-
   useEffect(() => {
     if (!privacyOpen) return
     const onPointerDown = (event: PointerEvent): void => {
@@ -566,203 +493,6 @@ export function SettingsPage({
     if (Math.abs(privacyAnchor.top - top) < 1) return
     setPrivacyAnchor((prev) => (prev && prev.placement === 'above' ? { ...prev, top } : prev))
   }, [privacyOpen, privacyAnchor])
-
-  function openPasswordEditor(tab: DatabaseInfo): void {
-    setPasswordEditor({
-      tabId: tab.id,
-      current: '',
-      next: '',
-      confirm: '',
-      busy: false,
-      error: ''
-    })
-    setBackupEditor(null)
-  }
-
-  async function submitDatabasePassword(
-    event: React.FormEvent,
-    tabId: string
-  ): Promise<void> {
-    event.preventDefault()
-    const editor = passwordEditor
-    if (!editor || editor.tabId !== tabId) return
-    const fail = (message: string): void => {
-      setPasswordEditor({ ...editor, busy: false, error: message })
-    }
-    if (editor.next.length < 10) {
-      fail(
-        tr(
-          '新数据库密码至少需要 10 个字符',
-          'The new database password needs at least 10 characters.',
-          '新資料庫密碼至少需要 10 個字元'
-        )
-      )
-      return
-    }
-    if (editor.next !== editor.confirm) {
-      fail(
-        tr(
-          '两次输入的新数据库密码不一致',
-          'The new database passwords do not match.',
-          '兩次輸入的新資料庫密碼不一致'
-        )
-      )
-      return
-    }
-    if (!editor.current) {
-      fail(tr('请输入当前数据库密码', 'Enter the current password.', '請輸入目前資料庫密碼'))
-      return
-    }
-    const name = databases?.find((item) => item.id === tabId)?.name ?? ''
-    setPasswordEditor({ ...editor, busy: true, error: '' })
-    try {
-      await window.autologin.vault.changeTabPassword({
-        tabId,
-        currentPassword: editor.current,
-        nextPassword: editor.next
-      })
-      setPasswordEditor(null)
-      notify(
-        'success',
-        name
-          ? tr(`「${name}」的密码已更新`, `Password updated for "${name}".`, `「${name}」的密碼已更新`)
-          : tr('数据库密码已更新', 'Database password updated.', '資料庫密碼已更新')
-      )
-    } catch (error) {
-      fail(
-        error instanceof Error
-          ? error.message
-          : tr(
-              '数据库密码修改失败',
-              'Could not change the database password.',
-              '資料庫密碼修改失敗'
-            )
-      )
-    }
-  }
-
-  async function lockDatabase(tab: DatabaseInfo): Promise<void> {
-    setLockingTabId(tab.id)
-    try {
-      await window.autologin.vault.lockTab(tab.id)
-      await onVaultStatusChange()
-      await loadDatabases()
-      notify(
-        'success',
-        tr(`「${tab.name}」已锁定`, `"${tab.name}" is locked.`, `「${tab.name}」已鎖定`)
-      )
-    } catch (error) {
-      notify(
-        'error',
-        error instanceof Error
-          ? error.message
-          : tr('锁定数据库失败', 'Could not lock the database.', '鎖定資料庫失敗')
-      )
-    } finally {
-      setLockingTabId('')
-    }
-  }
-
-  async function removeDatabase(): Promise<void> {
-    const target = removeTarget
-    if (!target) return
-    setRemovingDatabase(true)
-    try {
-      await window.autologin.tabs.delete(target.id)
-      setRemoveTarget(null)
-      setPasswordEditor(null)
-      setBackupEditor(null)
-      await onDatabasesChanged()
-      await onVaultStatusChange()
-      await loadDatabases()
-      notify(
-        'success',
-        tr(
-          `「${target.name}」已从列表移除`,
-          `"${target.name}" was removed from the list.`,
-          `「${target.name}」已從清單移除`
-        )
-      )
-    } catch (error) {
-      notify(
-        'error',
-        error instanceof Error
-          ? error.message
-          : tr('移除数据库失败', 'Could not remove the database.', '移除資料庫失敗')
-      )
-    } finally {
-      setRemovingDatabase(false)
-    }
-  }
-
-  function openBackupEditor(tab: DatabaseInfo): void {
-    setBackupEditor({
-      tabId: tab.id,
-      name: tab.name,
-      password: '',
-      confirm: '',
-      busy: false,
-      error: ''
-    })
-    setPasswordEditor(null)
-  }
-
-  async function submitBackupExport(event: React.FormEvent): Promise<void> {
-    event.preventDefault()
-    const editor = backupEditor
-    if (!editor) return
-    const fail = (message: string): void => {
-      setBackupEditor({ ...editor, busy: false, error: message })
-    }
-    if (editor.password.length < 8) {
-      fail(
-        tr(
-          '导出密码至少需要 8 个字符',
-          'The export password needs at least 8 characters.',
-          '匯出密碼至少需要 8 個字元'
-        )
-      )
-      return
-    }
-    if (editor.password !== editor.confirm) {
-      fail(
-        tr(
-          '两次输入的导出密码不一致',
-          'The export passwords do not match.',
-          '兩次輸入的匯出密碼不一致'
-        )
-      )
-      return
-    }
-    setBackupEditor({ ...editor, busy: true, error: '' })
-    try {
-      const result = await window.autologin.data.exportTab({
-        tabId: editor.tabId,
-        format: 'autologin',
-        password: editor.password
-      })
-      setBackupEditor(null)
-      if (!result.canceled) {
-        notify(
-          'success',
-          tr(
-            `已导出备份：${result.fileName ?? ''}`,
-            `Backup exported: ${result.fileName ?? ''}`,
-            `已匯出備份：${result.fileName ?? ''}`
-          )
-        )
-      }
-    } catch (error) {
-      setBackupEditor({
-        ...editor,
-        busy: false,
-        error:
-          error instanceof Error
-            ? error.message
-            : tr('导出备份失败', 'Could not export the backup.', '匯出備份失敗')
-      })
-    }
-  }
 
   async function chooseLocation(): Promise<void> {
     setLocationBusy(true)
@@ -1296,10 +1026,9 @@ export function SettingsPage({
 
   const settingsModules: Array<[SettingsModule, string]> = [
     ['general', tr('通用配置', 'General', '一般設定')],
-    ['network', tr('网络代理', 'Network proxy', '網路代理')],
     ['accounts', tr('账号管理', 'Accounts', '帳號管理')],
     ['databases', tr('数据库', 'Databases', '資料庫')],
-    ['security', tr('安全与隐私', 'Security & privacy', '安全性與隱私')],
+    ['security', tr('安全', 'Security', '安全')],
     ['data', tr('数据与备份', 'Data & backups', '資料與備份')],
     ['about', tr('关于与更新', 'About & updates', '關於與更新')]
   ]
@@ -1331,49 +1060,13 @@ export function SettingsPage({
         {module === 'general' && (
           <SettingsPanel
             icon={<SlidersHorizontal size={18} />}
-            title={tr('锁定与显示', 'Lock and display', '鎖定與顯示')}
+            title={tr('通用配置', 'General', '一般設定')}
             description={tr(
-              '控制自动锁定、界面比例和全局默认配置。',
-              'Control auto-lock, interface scale and global defaults.',
-              '控制自動鎖定、介面比例和全域預設設定。'
+              '控制浏览器、外观、快捷键和网络代理等全局默认配置。',
+              'Control global defaults such as browser, appearance, shortcuts and the network proxy.',
+              '控制瀏覽器、外觀、快速鍵和網路代理等全域預設設定。'
             )}
           >
-            <SettingsDomainCard
-              icon={<ShieldCheck size={16} />}
-              title={tr('安全', 'Security', '安全')}
-              description={tr(
-                '没人操作时自动把内容藏起来，网页登录状态不受影响。',
-                'Hide vault contents when idle; website logins stay signed in.',
-                '沒人操作時自動把內容藏起來，網頁登入狀態不受影響。'
-              )}
-            >
-              <SettingsRow
-                label={tr('自动锁定', 'Auto-lock', '自動鎖定')}
-                hint={tr(
-                  '闲置多久后锁定。锁定只隐藏内容，不退出网站。',
-                  'How long to wait before locking. Locking only hides content.',
-                  '閒置多久後鎖定。鎖定只隱藏內容，不登出網站。'
-                )}
-              >
-                <div
-                  className="segmented-control"
-                  role="group"
-                  aria-label={tr('自动锁定', 'Auto-lock', '自動鎖定')}
-                >
-                  {AUTO_LOCK_OPTIONS.map((minutes) => (
-                    <button
-                      key={minutes}
-                      type="button"
-                      className={autoLock === minutes ? 'is-active' : ''}
-                      onClick={() => void changeAutoLock(minutes)}
-                    >
-                      {tr(`${minutes} 分钟`, `${minutes} min`, `${minutes} 分鐘`)}
-                    </button>
-                  ))}
-                </div>
-              </SettingsRow>
-            </SettingsDomainCard>
-
             <SettingsDomainCard
               icon={<Monitor size={16} />}
               title={tr('浏览器', 'Browser', '瀏覽器')}
@@ -1629,46 +1322,6 @@ export function SettingsPage({
               </SettingsRow>
             </SettingsDomainCard>
 
-            <div className="settings-card settings-card--split">
-              <div>
-                <h4>{tr('重置默认配置', 'Reset defaults', '重設預設設定')}</h4>
-                <p>
-                  {tr(
-                    '恢复亮色主题、简体中文、100% 界面缩放、100% 文字大小、10 分钟自动锁定和直连网络。',
-                    'Restore the light theme, Simplified Chinese, 100% interface scale, 100% text size, a 10-minute auto-lock and direct networking.',
-                    '恢復亮色主題、簡體中文、100% 介面縮放、100% 文字大小、10 分鐘自動鎖定和直連網路。'
-                  )}
-                </p>
-              </div>
-              <button
-                type="button"
-                className="reset-setting-button"
-                onClick={() => void resetAllSettings()}
-                disabled={resettingSettings}
-              >
-                {resettingSettings ? (
-                  <LoaderCircle size={15} className="spin" />
-                ) : (
-                  <RotateCcw size={15} />
-                )}
-                {resettingSettings
-                  ? tr('正在恢复…', 'Restoring…', '正在恢復…')
-                  : tr('恢复默认设置', 'Restore defaults', '恢復預設設定')}
-              </button>
-            </div>
-          </SettingsPanel>
-        )}
-
-        {module === 'network' && (
-          <SettingsPanel
-            icon={<Network size={18} />}
-            title={tr('代理配置', 'Proxy configuration', '代理設定')}
-            description={tr(
-              '选择跟随系统代理或使用自定义代理，并验证网络连通性。',
-              'Follow the system proxy or use a custom proxy, then verify connectivity.',
-              '選擇跟隨系統代理或使用自訂代理，並驗證網路連線。'
-            )}
-          >
             <div className="settings-card proxy-card">
               <SettingsCardHeading
                 icon={<Network size={17} />}
@@ -1863,281 +1516,83 @@ export function SettingsPage({
                 </div>
               )}
             </div>
+
+            <div className="settings-card settings-card--split">
+              <div>
+                <h4>{tr('重置默认配置', 'Reset defaults', '重設預設設定')}</h4>
+                <p>
+                  {tr(
+                    '恢复亮色主题、简体中文、100% 界面缩放、100% 文字大小、10 分钟自动锁定和直连网络。',
+                    'Restore the light theme, Simplified Chinese, 100% interface scale, 100% text size, a 10-minute auto-lock and direct networking.',
+                    '恢復亮色主題、簡體中文、100% 介面縮放、100% 文字大小、10 分鐘自動鎖定和直連網路。'
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="reset-setting-button"
+                onClick={() => void resetAllSettings()}
+                disabled={resettingSettings}
+              >
+                {resettingSettings ? (
+                  <LoaderCircle size={15} className="spin" />
+                ) : (
+                  <RotateCcw size={15} />
+                )}
+                {resettingSettings
+                  ? tr('正在恢复…', 'Restoring…', '正在恢復…')
+                  : tr('恢复默认设置', 'Restore defaults', '恢復預設設定')}
+              </button>
+            </div>
           </SettingsPanel>
         )}
 
         {module === 'security' && (
           <SettingsPanel
             icon={<ShieldCheck size={18} />}
-            title={tr('数据库密码与本地数据', 'Database password and local data', '資料庫密碼與本機資料')}
+            title={tr('安全', 'Security', '安全')}
             description={tr(
-              '每个数据库单独加密、单独设置密码，只在本机校验；忘记密码后无法恢复。',
-              'Each database is encrypted with its own password, verified on this device only; a forgotten password cannot be recovered.',
-              '每個資料庫單獨加密、單獨設定密碼，只在本機驗證；忘記密碼後無法復原。'
+              '多久不操作就自动锁定，以及清除本机上保存的全部数据。库密码请到「数据库」页的库菜单里修改。',
+              'Auto-lock when idle, and clear all data stored on this device. Change a database password from its menu on the Databases page.',
+              '多久不操作就自動鎖定，以及清除本機上儲存的所有資料。資料庫密碼請到「資料庫」頁的庫選單裡修改。'
             )}
           >
-            <div className="settings-card">
-              <SettingsCardHeading
-                icon={<Database size={17} />}
-                title={tr('已打开的数据库', 'Open databases', '已開啟的資料庫')}
-                tip={tr(
-                  '每个数据库使用自己的密码；在这里修改密码、导出备份或锁定数据库。',
-                  'Each database keeps its own password; change it, export a backup or lock it here.',
-                  '每個資料庫使用自己的密碼；在這裡修改密碼、匯出備份或鎖定資料庫。'
+
+            <SettingsDomainCard
+              icon={<ShieldCheck size={16} />}
+              title={tr('安全', 'Security', '安全')}
+              description={tr(
+                '没人操作时自动把内容藏起来，网页登录状态不受影响。',
+                'Hide vault contents when idle; website logins stay signed in.',
+                '沒人操作時自動把內容藏起來，網頁登入狀態不受影響。'
+              )}
+            >
+              <SettingsRow
+                label={tr('自动锁定', 'Auto-lock', '自動鎖定')}
+                hint={tr(
+                  '闲置多久后锁定。锁定只隐藏内容，不退出网站。',
+                  'How long to wait before locking. Locking only hides content.',
+                  '閒置多久後鎖定。鎖定只隱藏內容，不登出網站。'
                 )}
-              />
-              {databasesError && (
-                <div className="settings-notice settings-notice--error">
-                  <TriangleAlert size={16} />
-                  <span>{databasesError}</span>
-                  <button className="text-button" onClick={() => void loadDatabases()}>
-                    {tr('重试', 'Retry', '重試')}
-                  </button>
+              >
+                <div
+                  className="segmented-control"
+                  role="group"
+                  aria-label={tr('自动锁定', 'Auto-lock', '自動鎖定')}
+                >
+                  {AUTO_LOCK_OPTIONS.map((minutes) => (
+                    <button
+                      key={minutes}
+                      type="button"
+                      className={autoLock === minutes ? 'is-active' : ''}
+                      onClick={() => void changeAutoLock(minutes)}
+                    >
+                      {tr(`${minutes} 分钟`, `${minutes} min`, `${minutes} 分鐘`)}
+                    </button>
+                  ))}
                 </div>
-              )}
-              {!databasesError && databases === null && (
-                <p className="form-hint">{tr('正在读取…', 'Loading…', '正在讀取…')}</p>
-              )}
-              {!databasesError && databases && databases.length === 0 && (
-                <p className="form-hint">
-                  {tr(
-                    '还没有打开任何数据库。',
-                    'No database is open yet.',
-                    '還沒有開啟任何資料庫。'
-                  )}
-                </p>
-              )}
-              {databases && databases.length > 0 && (
-                <ul className="settings-db-list">
-                  {databases.map((tab) => {
-                    const editor = passwordEditor?.tabId === tab.id ? passwordEditor : null
-                    const canChangePassword = tab.source !== 'kdbx'
-                    return (
-                      <li key={tab.id} className={`settings-db${tab.locked ? ' is-locked' : ''}`}>
-                        <div className="settings-db__head">
-                          <span className="settings-db__mark" aria-hidden="true">
-                            {Array.from(tab.name)[0] ?? '库'}
-                          </span>
-                          <div className="settings-db__ident">
-                            <div className="settings-db__title">
-                              <strong>{tab.name}</strong>
-                              <span
-                                className={`settings-db__badge${tab.locked ? ' is-locked' : ''}`}
-                              >
-                                {tab.locked
-                                  ? tr('已锁定', 'Locked', '已鎖定')
-                                  : tr('已解锁', 'Unlocked', '已解鎖')}
-                              </span>
-                            </div>
-                            <code className="settings-db__path">{tab.filePath}</code>
-                          </div>
-                        </div>
-                        <dl className="settings-db__meta">
-                          <div>
-                            <dt>{tr('条目', 'Items', '項目')}</dt>
-                            <dd>
-                              {tab.locked
-                                ? '—'
-                                : tr(
-                                    `${tab.accountCount} 账号 · ${tab.groupCount} 分组`,
-                                    `${tab.accountCount} accounts · ${tab.groupCount} groups`,
-                                    `${tab.accountCount} 帳號 · ${tab.groupCount} 分組`
-                                  )}
-                            </dd>
-                          </div>
-                          <div>
-                            <dt>{tr('大小', 'Size', '大小')}</dt>
-                            <dd>
-                              {tab.exists
-                                ? formatDatabaseSize(tab.sizeBytes)
-                                : tr('尚未生成文件', 'No file yet', '尚未產生檔案')}
-                            </dd>
-                          </div>
-                          <div>
-                            <dt>{tr('加密', 'Encryption', '加密')}</dt>
-                            <dd>
-                              {tab.source === 'kdbx'
-                                ? 'KeePass KDBX · AES-256'
-                                : 'AES-256 · Argon2id'}
-                            </dd>
-                          </div>
-                          <div>
-                            <dt>{tr('最后修改', 'Last modified', '最後修改')}</dt>
-                            <dd>
-                              {formatModifiedAt(tab.modifiedAt)}
-                            </dd>
-                          </div>
-                        </dl>
-                        <div className="settings-db__actions">
-                          {tab.locked ? (
-                            <button
-                              className="button button--soft button--small"
-                              onClick={() => setUnlockTarget(tab)}
-                            >
-                              <KeyRound size={14} />
-                              {tr('解锁', 'Unlock', '解鎖')}
-                            </button>
-                          ) : (
-                            canChangePassword && (
-                              <button
-                                className="button button--primary button--small"
-                                onClick={() =>
-                                  editor ? setPasswordEditor(null) : openPasswordEditor(tab)
-                                }
-                                aria-expanded={Boolean(editor)}
-                              >
-                                <KeyRound size={14} />
-                                {editor
-                                  ? tr('收起', 'Collapse', '收起')
-                                  : tr('修改密码', 'Change password', '修改密碼')}
-                              </button>
-                            )
-                          )}
-                          <button
-                            className="button button--ghost button--small"
-                            onClick={() => openBackupEditor(tab)}
-                          >
-                            <Download size={14} />
-                            {tr('导出备份', 'Export backup', '匯出備份')}
-                          </button>
-                          <button
-                            className="button button--ghost button--small"
-                            onClick={() => void lockDatabase(tab)}
-                            disabled={tab.locked || lockingTabId === tab.id}
-                            aria-busy={lockingTabId === tab.id}
-                          >
-                            {lockingTabId === tab.id ? (
-                              <LoaderCircle size={14} className="spin" />
-                            ) : (
-                              <LockKeyhole size={14} />
-                            )}
-                            {tab.locked
-                              ? tr('已锁定', 'Locked', '已鎖定')
-                              : tr('立即锁定', 'Lock now', '立即鎖定')}
-                          </button>
-                          <button
-                            className="button button--danger-ghost button--small settings-db__remove"
-                            onClick={() => setRemoveTarget(tab)}
-                          >
-                            <Trash2 size={14} />
-                            {tr('移除…', 'Remove…', '移除…')}
-                          </button>
-                        </div>
-                        {editor && (
-                          <form
-                            className="settings-db__editor"
-                            onSubmit={(event) => void submitDatabasePassword(event, tab.id)}
-                          >
-                            <p className="settings-db__editor-title">
-                              {tr('修改密码', 'Change password', '修改密碼')}
-                              <span>
-                                {tr(
-                                  `只影响「${tab.name}」`,
-                                  `Only affects "${tab.name}"`,
-                                  `只影響「${tab.name}」`
-                                )}
-                              </span>
-                            </p>
-                            <label className="field">
-                              <span className="field__label">
-                                {tr('当前密码', 'Current password', '目前密碼')}
-                              </span>
-                              <span className="input-shell">
-                                <input
-                                  type="password"
-                                  value={editor.current}
-                                  placeholder={tr(
-                                    '输入当前数据库密码',
-                                    'Enter the current password',
-                                    '輸入目前資料庫密碼'
-                                  )}
-                                  onChange={(event) =>
-                                    setPasswordEditor({ ...editor, current: event.target.value })
-                                  }
-                                  autoComplete="current-password"
-                                  data-autofocus
-                                />
-                              </span>
-                            </label>
-                            <div className="field-row">
-                              <label className="field">
-                                <span className="field__label">
-                                  {tr('新密码', 'New password', '新密碼')}
-                                </span>
-                                <span className="input-shell">
-                                  <input
-                                    type="password"
-                                    value={editor.next}
-                                    placeholder={tr(
-                                      '至少 10 个字符',
-                                      'At least 10 characters',
-                                      '至少 10 個字元'
-                                    )}
-                                    onChange={(event) =>
-                                      setPasswordEditor({ ...editor, next: event.target.value })
-                                    }
-                                    autoComplete="new-password"
-                                  />
-                                </span>
-                              </label>
-                              <label className="field">
-                                <span className="field__label">
-                                  {tr('确认', 'Confirm', '確認')}
-                                </span>
-                                <span className="input-shell">
-                                  <input
-                                    type="password"
-                                    value={editor.confirm}
-                                    placeholder={tr('再输一次', 'Type it again', '再輸入一次')}
-                                    onChange={(event) =>
-                                      setPasswordEditor({ ...editor, confirm: event.target.value })
-                                    }
-                                    autoComplete="new-password"
-                                  />
-                                </span>
-                              </label>
-                            </div>
-                            {editor.next && <PasswordStrength password={editor.next} />}
-                            {editor.error && <p className="form-error">{editor.error}</p>}
-                            <p className="form-hint">
-                              {tr(
-                                '修改后旧备份仍然用旧密码，需要单独更新。',
-                                'Existing backups keep the old password; update them separately.',
-                                '修改後舊備份仍然使用舊密碼，需要單獨更新。'
-                              )}
-                            </p>
-                            <div className="settings-inline-actions">
-                              <button
-                                className="button button--primary button--small"
-                                type="submit"
-                                disabled={
-                                  editor.busy ||
-                                  !editor.current ||
-                                  editor.next.length < 10 ||
-                                  editor.next !== editor.confirm
-                                }
-                                aria-busy={editor.busy}
-                              >
-                                {editor.busy && <LoaderCircle size={14} className="spin" />}
-                                {tr('更新密码', 'Update password', '更新密碼')}
-                              </button>
-                              <button
-                                className="button button--ghost button--small"
-                                type="button"
-                                onClick={() => setPasswordEditor(null)}
-                                disabled={editor.busy}
-                              >
-                                {tr('取消', 'Cancel', '取消')}
-                              </button>
-                            </div>
-                          </form>
-                        )}
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
-            </div>
+              </SettingsRow>
+            </SettingsDomainCard>
 
             <div className="settings-card settings-card--danger">
               <SettingsCardHeading
@@ -2189,6 +1644,9 @@ export function SettingsPage({
             <DatabaseSettings
               settings={settings}
               onSettingsChange={onSettingsChange}
+              onDatabasesChanged={onDatabasesChanged}
+              onVaultStatusChange={onVaultStatusChange}
+              onUnlockDatabase={onUnlockDatabase}
               notify={notify}
             />
           </SettingsPanel>
@@ -2933,135 +2391,6 @@ export function SettingsPage({
           onConfirm={() => void resetBrowserProfile()}
           onClose={() => {
             if (!resettingBrowserProfile) setResetBrowserProfileConfirm(false)
-          }}
-        />
-      )}
-
-      {backupEditor && (
-        <Modal
-          className="backup-export-dialog"
-          title={tr('导出数据库备份', 'Export a database backup', '匯出資料庫備份')}
-          width="480px"
-          onClose={() => {
-            if (!backupEditor.busy) setBackupEditor(null)
-          }}
-        >
-          <form
-            className="backup-export-form"
-            onSubmit={(event) => void submitBackupExport(event)}
-          >
-            <p className="modal-description">
-              {tr(
-                `将「${backupEditor.name}」导出为加密的 .autologin 备份，需要为这份文件单独设置导出密码。`,
-                `Export "${backupEditor.name}" as an encrypted .autologin backup and set a password for this file.`,
-                `將「${backupEditor.name}」匯出為加密的 .autologin 備份，需要為這份檔案單獨設定匯出密碼。`
-              )}
-            </p>
-            <label className="field">
-              <span className="field__label">
-                {tr('导出密码', 'Export password', '匯出密碼')}
-              </span>
-              <span className="input-shell">
-                <input
-                  type="password"
-                  value={backupEditor.password}
-                  placeholder={tr('至少 8 个字符', 'At least 8 characters', '至少 8 個字元')}
-                  onChange={(event) =>
-                    setBackupEditor({ ...backupEditor, password: event.target.value })
-                  }
-                  autoComplete="new-password"
-                  data-autofocus
-                />
-              </span>
-            </label>
-            <label className="field">
-              <span className="field__label">
-                {tr('确认导出密码', 'Confirm export password', '確認匯出密碼')}
-              </span>
-              <span className="input-shell">
-                <input
-                  type="password"
-                  value={backupEditor.confirm}
-                  placeholder={tr('再输一次', 'Type it again', '再輸入一次')}
-                  onChange={(event) =>
-                    setBackupEditor({ ...backupEditor, confirm: event.target.value })
-                  }
-                  autoComplete="new-password"
-                />
-              </span>
-            </label>
-            {backupEditor.error && <p className="form-error">{backupEditor.error}</p>}
-            <p className="backup-export-dialog__hint">
-              {tr(
-                '备份文件不会自动更新，重新打开时会要求输入这里设置的密码。',
-                'The backup file is not updated automatically; it asks for this password when reopened.',
-                '備份檔案不會自動更新，重新開啟時會要求輸入這裡設定的密碼。'
-              )}
-            </p>
-            <div className="modal-actions">
-              <button
-                className="button button--ghost"
-                type="button"
-                onClick={() => setBackupEditor(null)}
-                disabled={backupEditor.busy}
-              >
-                {tr('取消', 'Cancel', '取消')}
-              </button>
-              <button
-                className="button button--primary"
-                type="submit"
-                disabled={
-                  backupEditor.busy ||
-                  backupEditor.password.length < 8 ||
-                  backupEditor.password !== backupEditor.confirm
-                }
-                aria-busy={backupEditor.busy}
-              >
-                {backupEditor.busy && <LoaderCircle size={14} className="spin" />}
-                {tr('选择保存位置…', 'Choose location…', '選擇儲存位置…')}
-              </button>
-            </div>
-          </form>
-        </Modal>
-      )}
-
-      {unlockTarget && (
-        <DatabasePasswordDialog
-          mode="unlock"
-          databaseName={unlockTarget.name}
-          onClose={() => setUnlockTarget(null)}
-          onSubmit={async ({ nextPassword }) => {
-            const name = unlockTarget.name
-            await onUnlockDatabase(unlockTarget.id, nextPassword)
-            setUnlockTarget(null)
-            await onVaultStatusChange()
-            await loadDatabases()
-            notify(
-              'success',
-              tr(`「${name}」已解锁`, `"${name}" is unlocked.`, `「${name}」已解鎖`)
-            )
-          }}
-        />
-      )}
-
-      {removeTarget && (
-        <ConfirmDialog
-          title={tr(
-            `移除「${removeTarget.name}」？`,
-            `Remove "${removeTarget.name}"?`,
-            `移除「${removeTarget.name}」？`
-          )}
-          description={tr(
-            '移除后这个数据库会从列表隐藏，账号数据和 .autologin 文件仍保留在本地，可以随时重新打开。',
-            'The database is hidden from the list; its accounts and the .autologin file stay on this device and can be reopened later.',
-            '移除後這個資料庫會從清單隱藏，帳號資料和 .autologin 檔案仍保留在本機，可以隨時重新開啟。'
-          )}
-          confirmLabel={tr('移除', 'Remove', '移除')}
-          danger
-          busy={removingDatabase}
-          onConfirm={() => void removeDatabase()}
-          onClose={() => {
-            if (!removingDatabase) setRemoveTarget(null)
           }}
         />
       )}

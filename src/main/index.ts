@@ -5350,6 +5350,46 @@ function buildDatabaseLibrary(): DatabaseLibrary {
   }
   databaseIndex?.merge(legacyRecentDatabaseRecords())
   const openTabs = openTabsByDatabasePath(false)
+  const lockedTabIds = new Set(
+    vault
+      .status()
+      .tabs.filter((entry) => entry.locked)
+      .map((entry) => entry.id)
+  )
+  // 设置里的库列表要显示大小、最后修改、条目数、锁定态：这些只有文件与内存里才有，
+  // 与标签条共用一个数据结构，就地补齐，免得页面再单独取一次 tabs.info()。
+  const statsFor = (filePath: string): { sizeBytes?: number; modifiedAt?: string } => {
+    try {
+      const stats = statSync(filePath)
+      if (!stats.isFile()) return {}
+      return { sizeBytes: stats.size, modifiedAt: stats.mtime.toISOString() }
+    } catch {
+      return {}
+    }
+  }
+  const countsFor = (tab: AccountTab | undefined): { accountCount?: number; groupCount?: number } => {
+    if (!tab || !data) return {}
+    return {
+      accountCount: data.accounts.filter((account) => account.tabId === tab.id).length,
+      groupCount: data.groupDefinitions.filter((group) => group.tabId === tab.id).length
+    }
+  }
+  const openTabExtras = (
+    tab: AccountTab | undefined,
+    filePath: string
+  ): Pick<
+    DatabaseLibraryEntry,
+    'openTabId' | 'locked' | 'sizeBytes' | 'modifiedAt' | 'accountCount' | 'groupCount'
+  > => {
+    const stats = statsFor(filePath)
+    if (!tab) return stats
+    return {
+      openTabId: tab.id,
+      locked: lockedTabIds.has(tab.id),
+      ...stats,
+      ...countsFor(tab)
+    }
+  }
   const entries = new Map<string, DatabaseLibraryEntry>()
   for (const record of databaseIndex?.records() ?? []) {
     const key = resolve(record.path).toLocaleLowerCase()
@@ -5361,7 +5401,7 @@ function buildDatabaseLibrary(): DatabaseLibrary {
       lastOpenedAt: record.lastOpenedAt,
       pinned: record.pinned,
       exists: existsSync(record.path),
-      ...(openTab ? { openTabId: openTab.id } : {})
+      ...openTabExtras(openTab, record.path)
     })
   }
   if (data) {
@@ -5374,7 +5414,7 @@ function buildDatabaseLibrary(): DatabaseLibrary {
       const key = path.toLocaleLowerCase()
       const existing = entries.get(key)
       if (existing) {
-        if (!existing.openTabId) existing.openTabId = tab.id
+        if (!existing.openTabId) Object.assign(existing, openTabExtras(tab, path))
         continue
       }
       entries.set(key, {
@@ -5384,7 +5424,7 @@ function buildDatabaseLibrary(): DatabaseLibrary {
         lastOpenedAt: tab.updatedAt ?? tab.createdAt,
         pinned: false,
         exists: existsSync(path),
-        openTabId: tab.id
+        ...openTabExtras(tab, path)
       })
     }
   }

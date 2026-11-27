@@ -25697,172 +25697,6 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
     transform: none;
   }
 }
-/* 2026-11-26 安全与隐私：已打开的数据库卡片列表（SettingsPage） */
-.settings-card .settings-db-list {
-  margin-top: 4px;
-}
-
-.settings-db-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.settings-db {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 16px 18px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface);
-}
-
-.settings-db.is-locked {
-  background: color-mix(in srgb, var(--surface) 72%, transparent);
-}
-
-.settings-db__head {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  min-width: 0;
-}
-
-.settings-db__mark {
-  display: grid;
-  place-items: center;
-  flex: 0 0 auto;
-  width: 36px;
-  height: 36px;
-  border-radius: 11px;
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent-strong, var(--accent));
-  font-size: calc(var(--text-title-m) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
-  line-height: 1;
-}
-
-.settings-db__ident {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-  flex: 1;
-}
-
-.settings-db__title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.settings-db__title strong {
-  font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
-  color: var(--ink);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.settings-db__badge {
-  flex: 0 0 auto;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: color-mix(in srgb, #1f9d63 14%, transparent);
-  color: #1f7a4d;
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
-  line-height: 1.5;
-}
-
-.settings-db__badge.is-locked {
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
-  color: var(--muted);
-}
-
-html[data-color-mode='dark'] .settings-db__badge {
-  background: color-mix(in srgb, #35c98d 20%, transparent);
-  color: #74e0aa;
-}
-
-.settings-db__path {
-  display: block;
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--muted-light);
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.settings-db__meta {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px 20px;
-  margin: 0;
-}
-
-.settings-db__meta div {
-  min-width: 0;
-}
-
-.settings-db__meta dt {
-  margin-bottom: 2px;
-  color: var(--muted-light);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  font-weight: var(--weight-medium);
-}
-
-.settings-db__meta dd {
-  margin: 0;
-  color: var(--ink);
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.settings-db__actions {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  flex-wrap: wrap;
-}
-
-.settings-db__remove {
-  margin-left: auto;
-}
-
-.settings-db__editor {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-top: 2px;
-  padding-top: 12px;
-  border-top: 1px solid var(--line);
-}
-
-.settings-db__editor-title {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  margin: 0;
-  color: var(--ink);
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
-}
-
-.settings-db__editor-title span {
-  color: var(--muted-light);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  font-weight: var(--weight-regular);
-}
-
 
 /* OTP 头部：整条栏都是可点击区域，ⓘ 收在同一行内，
    不再让标题簇缩在左侧、右边留下半个空条。 */
@@ -29328,4 +29162,329 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
   border-color: rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.06);
   color: var(--muted-light);
+}
+
+/* ====================================================================
+   设置页第二轮合并（2026-11-27）：数据库一列入口 + ⋯ 三组菜单 + 代理迁入通用配置
+   仅追加，不改动上面已有规则。
+   ==================================================================== */
+
+/* ⋯ 菜单里用来分开「安全操作 / 列表操作 / 危险操作」的 1px 分隔线 */
+.page-action-menu__panel > .page-action-menu__sep {
+  display: block;
+  height: 1px;
+  margin: 5px 6px;
+  background: var(--content-divider);
+}
+
+/* 菜单面板是 position:absolute，祖先的 overflow:hidden 会把它裁掉；
+   列表卡与行都放开裁切，行本身成为定位参照。 */
+.settings-db-settings__list {
+  overflow: visible;
+}
+
+.settings-db-settings__row {
+  position: relative;
+  overflow: visible;
+}
+
+/* 打开菜单的那一行压在同级行之上，避免面板被后面几行盖住。 */
+.settings-db-settings__row.is-menu-open {
+  z-index: 20;
+}
+
+/* 列表靠近视口底部时（DatabaseSettings 量过 rect 后加 is-menu-up）向上弹。 */
+.settings-db-settings__row.is-menu-up .page-action-menu__panel {
+  top: auto;
+  bottom: calc(100% + 6px);
+  animation-name: popover-in-up;
+}
+
+@keyframes popover-in-up {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-db-settings__row.is-menu-up .page-action-menu__panel {
+    animation: none;
+  }
+}
+
+/* 「已解锁」徽标用绿色系，和「已锁定」的灰色形成对比。 */
+.settings-db-settings__badge.is-open {
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+  color: var(--success);
+}
+
+html[data-color-mode='dark'] .settings-db-settings__badge.is-open {
+  background: color-mix(in srgb, var(--success) 26%, transparent);
+  color: #8ad2b2;
+}
+
+/* 行内只剩一个 ⋯ 之后，动作区不再需要额外间隙。 */
+.settings-db-settings__actions {
+  gap: 0;
+}
+
+.settings-db-settings__actions .page-action-menu__trigger {
+  color: var(--muted);
+}
+
+.settings-db-settings__actions .page-action-menu__trigger:hover {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  color: var(--accent-strong);
+}
+
+/* ==========================================================================
+   第二轮界面优化 · 账号编辑抽屉：表单分层（必填 / 补充 / 折叠组）
+   只追加，不改动已有规则。前缀 account-form__section*
+   ========================================================================== */
+.account-form__section {
+  display: flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  flex-direction: column;
+  border: 1px solid color-mix(in srgb, var(--line) 90%, transparent);
+  border-radius: 12px;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.account-form__section--required {
+  border-color: color-mix(in srgb, var(--accent) 24%, var(--line));
+  background: color-mix(in srgb, var(--surface) 95%, var(--accent) 5%);
+}
+
+.account-form__section-head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
+.account-form__section-title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 13px 15px;
+  color: var(--ink);
+  font-size: calc(var(--text-body) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+  letter-spacing: -0.01em;
+}
+
+.account-form__section-title > svg {
+  flex: 0 0 auto;
+  color: var(--accent-strong);
+}
+
+.account-form__section-title > span {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.account-form__section-title small {
+  color: var(--muted);
+  font-size: calc(var(--text-micro) * var(--font-scale, 1));
+  font-weight: 400;
+  letter-spacing: 0;
+  line-height: 1.4;
+}
+
+.account-form__section-toggle {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 13px 15px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: calc(var(--text-body) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+  letter-spacing: -0.01em;
+  text-align: left;
+  cursor: pointer;
+}
+
+.account-form__section-toggle:hover {
+  background: color-mix(in srgb, var(--ink) 3%, transparent);
+}
+
+.account-form__section-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.account-form__section-toggle > svg {
+  flex: 0 0 auto;
+  color: var(--accent-strong);
+}
+
+.account-form__section-toggle .account-form__section-title {
+  padding: 0;
+}
+
+.account-form__section-badge {
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--muted);
+  font-size: calc(var(--text-micro) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+
+.account-form__section-badge.is-on {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent-strong);
+}
+
+.account-form__section-chevron {
+  flex: 0 0 auto;
+  margin-left: 6px;
+  color: var(--muted);
+  transition: transform 160ms ease;
+}
+
+.account-form__section.is-open > .account-form__section-head .account-form__section-chevron {
+  transform: rotate(180deg);
+}
+
+.account-form__section-body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 15px 15px;
+  border-top: 1px solid color-mix(in srgb, var(--line) 62%, transparent);
+}
+
+.account-form__section--required .account-form__section-body {
+  padding-top: 2px;
+  border-top: 0;
+}
+
+/* 必填区就是原来的两列网格，只补一点内边距对齐 */
+.account-form__section-body > .account-form__grid {
+  min-width: 0;
+}
+
+/* OTP / 录制流程自带内边距与分隔线，放进分层容器后去掉重复的那条 */
+.account-form__section-body > .account-otp__configured,
+.account-form__section-body > .account-otp__editor {
+  padding-right: 0;
+  padding-left: 0;
+  border-top: 0;
+}
+
+.account-form__section-body > .drawer-recipes,
+.account-form__section-body > .form-options {
+  margin-top: 0;
+}
+
+/* 整页形态（.account-editor-page）下容器不吃掉左右留白 */
+.account-editor-page .account-form__section {
+  border-radius: 14px;
+}
+
+.account-editor-page .account-form__section-body {
+  padding: 6px 18px 18px;
+  gap: 12px;
+}
+
+.account-editor-page .account-form__section-title,
+.account-editor-page .account-form__section-toggle {
+  padding: 15px 18px;
+}
+
+.account-editor-page .account-form__section-toggle .account-form__section-title {
+  padding: 0;
+}
+
+/* 抽屉被压窄时摘要让位给标题，避免溢出错行 */
+@media (max-width: 720px) {
+  .account-form__section-badge {
+    display: none;
+  }
+}
+
+/* 修正：.settings-db-settings__actions button 的 28×28 inline-grid 会被 ⋯ 面板里的
+   菜单项继承（它们是同一祖先的后代），结果图标和文字被挤成一列。这里把面板内的
+   按钮恢复成 PageActionMenu 原本的整行样式。 */
+.settings-db-settings__actions .page-action-menu__panel > button {
+  display: flex;
+  width: auto;
+  height: auto;
+  min-height: 32px;
+  min-width: 0;
+  place-items: normal;
+  justify-content: flex-start;
+  padding: 0 9px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.settings-db-settings__actions .page-action-menu__panel > button:hover,
+.settings-db-settings__actions .page-action-menu__panel > button:focus-visible {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--ink);
+}
+
+.settings-db-settings__actions .page-action-menu__panel > button.is-danger,
+.settings-db-settings__actions .page-action-menu__panel > button.is-danger:hover {
+  color: var(--danger);
+}
+
+.settings-db-settings__actions .page-action-menu__panel > button.is-danger:hover,
+.settings-db-settings__actions .page-action-menu__panel > button.is-danger:focus-visible {
+  background: var(--danger-soft);
+}
+
+.settings-db-settings__actions .page-action-menu__panel > button:disabled {
+  background: transparent;
+  color: var(--muted);
+  cursor: not-allowed;
+  opacity: 0.48;
+}
+
+.settings-db-settings__actions .page-action-menu__panel > button > svg {
+  flex: 0 0 auto;
+}
+
+/* 必填区在抽屉里仍按两列排（.account-editor-page 的单列规则只该作用于字段内部） */
+.account-drawer .account-form__section--required .account-form__grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+
+/* 窄抽屉里两列会挤，退回单列 */
+@media (max-width: 780px) {
+  .account-drawer .account-form__section--required .account-form__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* .account-editor-page 把 span-2 降级成 auto，这里在分层容器内恢复整行跨度 */
+.account-drawer .account-form__section--required .account-form__grid > .account-form__span-2,
+.account-drawer .account-form__section--required .account-form__grid > .account-editor-choice-row.account-form__span-2,
+.account-drawer .account-form__section-body > .account-form__span-2 {
+  grid-column: 1 / -1;
 }

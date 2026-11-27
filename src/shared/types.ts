@@ -903,6 +903,14 @@ export interface DatabaseLibraryEntry {
   pinned: boolean
   exists: boolean
   openTabId?: string
+  /** 打开着的标签是否处于锁定态；没有打开标签时为空。 */
+  locked?: boolean
+  /** 磁盘统计：只有文件存在时才有。 */
+  sizeBytes?: number
+  modifiedAt?: string
+  /** 解锁状态下才有：库里有多少账号、多少分组。 */
+  accountCount?: number
+  groupCount?: number
 }
 
 /** 标签条「库列表」与设置·数据库页共用的数据。 */

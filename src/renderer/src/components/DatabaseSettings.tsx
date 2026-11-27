@@ -1,10 +1,14 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { InfoTip } from './InfoTip'
 import {
   Database,
+  Download,
   FolderOpen,
   FolderSearch,
+  KeyRound,
   LoaderCircle,
+  LockKeyhole,
+  LockKeyholeOpen,
   Pin,
   PinOff,
   RotateCcw,
@@ -12,30 +16,61 @@ import {
 } from 'lucide-react'
 import type { AppSettings, AppSettingsPatch, DatabaseLibrary, DatabaseLibraryEntry } from '@shared/types'
 import { useI18n } from '../i18n'
+import { ConfirmDialog, Modal } from './Modal'
+import { DatabasePasswordDialog } from './DatabasePasswordDialog'
+import { PageActionMenu } from './PageActionMenu'
 
 type Notify = (kind: 'success' | 'error' | 'info', message: string) => void
+
+interface BackupEditor {
+  tabId: string
+  name: string
+  password: string
+  confirm: string
+  busy: boolean
+  error: string
+}
 
 interface DatabaseSettingsProps {
   settings: AppSettings
   onSettingsChange: (patch: AppSettingsPatch) => Promise<void>
+  /** 关闭标签或改动库之后，让上层重新读一遍标签与数据。 */
+  onDatabasesChanged: () => Promise<void>
+  /** 锁定或解锁之后刷新保险库状态。 */
+  onVaultStatusChange: () => Promise<void>
+  /** 解锁要走 App 层的解锁流程（它会重新加载账号数据）。 */
+  onUnlockDatabase: (tabId: string, password: string) => Promise<void>
   notify: Notify
 }
 
 /**
- * 设置 · 数据库（方案「数据库打开流程重构」原型 C）。
+ * 设置 · 数据库：全应用唯一的库管理中心。
  *
- * 列表和标签条右侧的库列表是同一份数据：固定谁、去掉谁、在文件夹里看看它在哪。
- * 「移除」只从列表移除，不删磁盘文件；两个开关分别负责开机和关掉之后还能找回来。
+ * 列表和标签条右侧的库列表是同一份数据；每行的「⋯」把安全操作、列表操作和
+ * 危险操作分成三组：改密 / 导出 / 锁定解锁，固定 / 定位，最后才是移除。
+ * 「移除」只从列表移除（打开着的标签会先关掉），磁盘文件不动。
  */
 export function DatabaseSettings({
   settings,
   onSettingsChange,
+  onDatabasesChanged,
+  onVaultStatusChange,
+  onUnlockDatabase,
   notify
 }: DatabaseSettingsProps): React.JSX.Element {
   const { tr } = useI18n()
   const [library, setLibrary] = useState<DatabaseLibrary | null>(null)
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState<string | null>(null)
+  const [menuPath, setMenuPath] = useState<string | null>(null)
+  const [changeTarget, setChangeTarget] = useState<DatabaseLibraryEntry | null>(null)
+  const [backupEditor, setBackupEditor] = useState<BackupEditor | null>(null)
+  const [unlockTarget, setUnlockTarget] = useState<DatabaseLibraryEntry | null>(null)
+  const [removeTarget, setRemoveTarget] = useState<DatabaseLibraryEntry | null>(null)
+  const [removing, setRemoving] = useState(false)
+  /** 列表底部的「⋯」面板会超出页面可视区，向上弹一份。每行的翻转由行内的探测决定。 */
+  const [flipUpPath, setFlipUpPath] = useState<string | null>(null)
+  const rowRefs = useRef(new Map<string, HTMLLIElement>())
 
   const load = useCallback(async (): Promise<void> => {
     setBusy(true)
@@ -81,17 +116,24 @@ export function DatabaseSettings({
     }
   }
 
-  async function forget(entry: DatabaseLibraryEntry): Promise<void> {
-    setPending(entry.path)
+  async function confirmRemove(): Promise<void> {
+    const target = removeTarget
+    if (!target) return
+    setRemoving(true)
     try {
-      await window.autologin.data.forgetRecentDatabase(entry.path)
+      // 打开着的库先关掉标签，再从列表移除；两处都只动索引，文件留在磁盘上。
+      if (target.openTabId) await window.autologin.tabs.delete(target.openTabId)
+      await window.autologin.data.forgetRecentDatabase(target.path)
+      setRemoveTarget(null)
       await load()
+      await onDatabasesChanged()
+      await onVaultStatusChange()
       notify(
-        'info',
+        'success',
         tr(
-          '已从列表移除，磁盘上的文件没有被删除',
-          'Removed from the list — the file stays on disk',
-          '已從清單移除，磁碟上的檔案沒有被刪除'
+          `「${target.name}」已从列表移除`,
+          `"${target.name}" was removed from the list.`,
+          `「${target.name}」已從清單移除`
         )
       )
     } catch (error) {
@@ -102,7 +144,7 @@ export function DatabaseSettings({
           : tr('移除失败', 'Could not remove the entry', '移除失敗')
       )
     } finally {
-      setPending(null)
+      setRemoving(false)
     }
   }
 
@@ -110,10 +152,99 @@ export function DatabaseSettings({
     const selection = await window.autologin.data.chooseDatabase()
     if (!selection) return
     await load()
-    notify(
-      'success',
-      tr('列表已更新', 'The list is up to date', '清單已更新')
-    )
+    notify('success', tr('列表已更新', 'The list is up to date', '清單已更新'))
+  }
+
+  async function lockEntry(entry: DatabaseLibraryEntry): Promise<void> {
+    if (!entry.openTabId) return
+    setPending(entry.path)
+    try {
+      await window.autologin.vault.lockTab(entry.openTabId)
+      await onVaultStatusChange()
+      await load()
+      notify(
+        'success',
+        tr(`「${entry.name}」已锁定`, `"${entry.name}" is locked.`, `「${entry.name}」已鎖定`)
+      )
+    } catch (error) {
+      notify(
+        'error',
+        error instanceof Error
+          ? error.message
+          : tr('锁定数据库失败', 'Could not lock the database.', '鎖定資料庫失敗')
+      )
+    } finally {
+      setPending(null)
+    }
+  }
+
+  function openBackupEditor(entry: DatabaseLibraryEntry): void {
+    if (!entry.openTabId) return
+    setBackupEditor({
+      tabId: entry.openTabId,
+      name: entry.name,
+      password: '',
+      confirm: '',
+      busy: false,
+      error: ''
+    })
+  }
+
+  async function submitBackupExport(event: React.FormEvent): Promise<void> {
+    event.preventDefault()
+    const editor = backupEditor
+    if (!editor) return
+    const fail = (message: string): void => {
+      setBackupEditor({ ...editor, busy: false, error: message })
+    }
+    if (editor.password.length < 8) {
+      fail(
+        tr(
+          '导出密码至少需要 8 个字符',
+          'The export password needs at least 8 characters.',
+          '匯出密碼至少需要 8 個字元'
+        )
+      )
+      return
+    }
+    if (editor.password !== editor.confirm) {
+      fail(
+        tr(
+          '两次输入的导出密码不一致',
+          'The export passwords do not match.',
+          '兩次輸入的匯出密碼不一致'
+        )
+      )
+      return
+    }
+    setBackupEditor({ ...editor, busy: true, error: '' })
+    try {
+      const result = await window.autologin.data.exportTab({
+        tabId: editor.tabId,
+        format: 'autologin',
+        password: editor.password
+      })
+      setBackupEditor(null)
+      if (!result.canceled) {
+        notify(
+          'success',
+          tr(
+            `已导出备份：${result.fileName ?? ''}`,
+            `Backup exported: ${result.fileName ?? ''}`,
+            `已匯出備份：${result.fileName ?? ''}`
+          )
+        )
+      }
+    } catch (error) {
+      setBackupEditor({
+        ...editor,
+        busy: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : tr('导出备份失败', 'Could not export the backup.', '匯出備份失敗')
+      })
+    }
   }
 
   async function updateToggle(
@@ -125,6 +256,24 @@ export function DatabaseSettings({
     } catch (error) {
       notify('error', error instanceof Error ? error.message : label)
     }
+  }
+
+  /**
+   * PageActionMenu 的面板固定向下弹；列表靠底部时改为向上，否则会被设置页的滚动区裁掉。
+   * 打开前先量一次触发按钮的位置，距底边放不下面板就翻转。
+   */
+  function toggleMenu(entry: DatabaseLibraryEntry, next: boolean): void {
+    if (!next) {
+      setMenuPath(null)
+      return
+    }
+    const row = rowRefs.current.get(entry.path)
+    const trigger = row?.querySelector('.page-action-menu__trigger')
+    const rect = trigger?.getBoundingClientRect()
+    const panelHeight = 300
+    const fitsBelow = !rect || rect.bottom + panelHeight + 12 <= window.innerHeight
+    setFlipUpPath(fitsBelow ? null : entry.path)
+    setMenuPath(entry.path)
   }
 
   const entries = library?.entries ?? []
@@ -190,10 +339,19 @@ export function DatabaseSettings({
             {entries.map((entry) => {
               const missing = !entry.exists
               const loading = pending === entry.path
+              const opened = Boolean(entry.openTabId)
+              const locked = opened && entry.locked === true
+              const flipUp = flipUpPath === entry.path
               return (
                 <li
                   key={entry.path}
-                  className={`settings-db-settings__row${missing ? ' is-missing' : ''}`}
+                  ref={(node) => {
+                    if (node) rowRefs.current.set(entry.path, node)
+                    else rowRefs.current.delete(entry.path)
+                  }}
+                  className={`settings-db-settings__row${missing ? ' is-missing' : ''}${
+                    menuPath === entry.path ? ' is-menu-open' : ''
+                  }${flipUp ? ' is-menu-up' : ''}`}
                 >
                   <span className={`settings-db-settings__mark is-${entry.kind}`}>
                     {entry.name.slice(0, 1).toLocaleUpperCase()}
@@ -202,9 +360,20 @@ export function DatabaseSettings({
                     <span className="settings-db-settings__name">
                       <strong>{entry.name}</strong>
                       {entry.pinned && <Pin size={11} className="settings-db-settings__pin" />}
-                      {entry.openTabId && (
+                      {opened && (
                         <span className="settings-db-settings__badge">
                           {tr('已打开', 'Open', '已開啟')}
+                        </span>
+                      )}
+                      {opened && (
+                        <span
+                          className={`settings-db-settings__badge${
+                            locked ? ' is-quiet' : ' is-open'
+                          }`}
+                        >
+                          {locked
+                            ? tr('已锁定', 'Locked', '已鎖定')
+                            : tr('已解锁', 'Unlocked', '已解鎖')}
                         </span>
                       )}
                       {isExternal(entry) && (
@@ -222,41 +391,114 @@ export function DatabaseSettings({
                   </span>
                   <span className="settings-db-settings__actions">
                     {loading && <LoaderCircle size={14} className="spin" />}
-                    <button
-                      type="button"
-                      onClick={() => void togglePinned(entry)}
-                      title={
-                        entry.pinned
+                    <PageActionMenu
+                      open={menuPath === entry.path}
+                      onOpenChange={(next) => toggleMenu(entry, next)}
+                      label={tr('数据库操作', 'Database actions', '資料庫操作')}
+                      busy={loading}
+                    >
+                      <span className="page-action-menu__label">
+                        {tr('安全操作', 'Security', '安全操作')}
+                      </span>
+                      <button
+                        type="button"
+                        disabled={!opened || entry.kind === 'kdbx'}
+                        title={
+                          entry.kind === 'kdbx'
+                            ? tr(
+                                'KDBX 数据库的密码由 KeePass 管理',
+                                'KDBX passwords are managed by KeePass',
+                                'KDBX 資料庫的密碼由 KeePass 管理'
+                              )
+                            : !opened
+                              ? tr('先打开这个库才能改密码', 'Open the database first', '先開啟這個資料庫才能改密碼')
+                              : undefined
+                        }
+                        onClick={() => {
+                          setMenuPath(null)
+                          setChangeTarget(entry)
+                        }}
+                      >
+                        <KeyRound size={14} />
+                        {tr('修改密码', 'Change password', '修改密碼')}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!opened}
+                        onClick={() => {
+                          setMenuPath(null)
+                          openBackupEditor(entry)
+                        }}
+                      >
+                        <Download size={14} />
+                        {tr('导出备份', 'Export backup', '匯出備份')}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!opened}
+                        onClick={() => {
+                          setMenuPath(null)
+                          if (locked) setUnlockTarget(entry)
+                          else void lockEntry(entry)
+                        }}
+                      >
+                        {locked ? <LockKeyholeOpen size={14} /> : <LockKeyhole size={14} />}
+                        {locked
+                          ? tr('解锁', 'Unlock', '解鎖')
+                          : tr('立即锁定', 'Lock now', '立即鎖定')}
+                      </button>
+                      <span className="page-action-menu__sep" aria-hidden="true" />
+                      <span className="page-action-menu__label">
+                        {tr('列表操作', 'List', '清單操作')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuPath(null)
+                          void togglePinned(entry)
+                        }}
+                      >
+                        {entry.pinned ? <PinOff size={14} /> : <Pin size={14} />}
+                        {entry.pinned
                           ? tr('取消固定', 'Unpin', '取消固定')
-                          : tr('固定', 'Pin', '固定')
-                      }
-                    >
-                      {entry.pinned ? <PinOff size={14} /> : <Pin size={14} />}
-                    </button>
-                    {missing ? (
+                          : tr('固定到列表', 'Pin to list', '固定至清單')}
+                      </button>
+                      {missing ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuPath(null)
+                            void locate()
+                          }}
+                        >
+                          <FolderSearch size={14} />
+                          {tr('重新定位…', 'Locate file…', '重新定位…')}
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMenuPath(null)
+                            void window.autologin.data.revealExportPath(entry.path)
+                          }}
+                        >
+                          <FolderOpen size={14} />
+                          {tr('在文件夹中显示', 'Show in folder', '在資料夾中顯示')}
+                        </button>
+                      )}
+                      <span className="page-action-menu__sep" aria-hidden="true" />
                       <button
                         type="button"
-                        onClick={() => void locate()}
-                        title={tr('重新定位…', 'Locate file…', '重新定位…')}
+                        className="is-danger"
+                        onClick={() => {
+                          setMenuPath(null)
+                          setRemoveTarget(entry)
+                        }}
                       >
-                        <FolderSearch size={14} />
+                        <Trash2 size={14} />
+                        {tr('从列表移除', 'Remove from list', '從清單移除')}
                       </button>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => void window.autologin.data.revealExportPath(entry.path)}
-                        title={tr('在文件夹中显示', 'Show in folder', '在資料夾中顯示')}
-                      >
-                        <FolderOpen size={14} />
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => void forget(entry)}
-                      title={tr('从列表移除', 'Remove from list', '從清單移除')}
-                    >
-                      <Trash2 size={14} />
-                    </button>
+                    </PageActionMenu>
                   </span>
                 </li>
               )
@@ -329,6 +571,171 @@ export function DatabaseSettings({
           </label>
         </div>
       </div>
+
+      {changeTarget && changeTarget.openTabId && (
+        <DatabasePasswordDialog
+          mode="change"
+          databaseName={changeTarget.name}
+          onClose={() => setChangeTarget(null)}
+          onSubmit={async ({ currentPassword, nextPassword }) => {
+            const tabId = changeTarget.openTabId as string
+            await window.autologin.vault.changeTabPassword({
+              tabId,
+              currentPassword: currentPassword ?? '',
+              nextPassword
+            })
+            setChangeTarget(null)
+            await onVaultStatusChange()
+            await load()
+            notify(
+              'success',
+              tr(
+                `「${changeTarget.name}」的密码已更新`,
+                `Password updated for "${changeTarget.name}".`,
+                `「${changeTarget.name}」的密碼已更新`
+              )
+            )
+          }}
+        />
+      )}
+
+      {unlockTarget && unlockTarget.openTabId && (
+        <DatabasePasswordDialog
+          mode="unlock"
+          databaseName={unlockTarget.name}
+          onClose={() => setUnlockTarget(null)}
+          onSubmit={async ({ nextPassword }) => {
+            const tabId = unlockTarget.openTabId as string
+            const name = unlockTarget.name
+            await onUnlockDatabase(tabId, nextPassword)
+            setUnlockTarget(null)
+            await onVaultStatusChange()
+            await load()
+            notify(
+              'success',
+              tr(`「${name}」已解锁`, `"${name}" is unlocked.`, `「${name}」已解鎖`)
+            )
+          }}
+        />
+      )}
+
+      {backupEditor && (
+        <Modal
+          className="backup-export-dialog"
+          title={tr('导出数据库备份', 'Export a database backup', '匯出資料庫備份')}
+          width="480px"
+          onClose={() => {
+            if (!backupEditor.busy) setBackupEditor(null)
+          }}
+        >
+          <form
+            className="backup-export-form"
+            onSubmit={(event) => void submitBackupExport(event)}
+          >
+            <p className="modal-description">
+              {tr(
+                `将「${backupEditor.name}」导出为加密的 .autologin 备份，需要为这份文件单独设置导出密码。`,
+                `Export "${backupEditor.name}" as an encrypted .autologin backup and set a password for this file.`,
+                `將「${backupEditor.name}」匯出為加密的 .autologin 備份，需要為這份檔案單獨設定匯出密碼。`
+              )}
+            </p>
+            <label className="field">
+              <span className="field__label">
+                {tr('导出密码', 'Export password', '匯出密碼')}
+              </span>
+              <span className="input-shell">
+                <input
+                  type="password"
+                  value={backupEditor.password}
+                  placeholder={tr('至少 8 个字符', 'At least 8 characters', '至少 8 個字元')}
+                  onChange={(event) =>
+                    setBackupEditor({ ...backupEditor, password: event.target.value })
+                  }
+                  autoComplete="new-password"
+                  data-autofocus
+                />
+              </span>
+            </label>
+            <label className="field">
+              <span className="field__label">
+                {tr('确认导出密码', 'Confirm export password', '確認匯出密碼')}
+              </span>
+              <span className="input-shell">
+                <input
+                  type="password"
+                  value={backupEditor.confirm}
+                  placeholder={tr('再输一次', 'Type it again', '再輸入一次')}
+                  onChange={(event) =>
+                    setBackupEditor({ ...backupEditor, confirm: event.target.value })
+                  }
+                  autoComplete="new-password"
+                />
+              </span>
+            </label>
+            {backupEditor.error && <p className="form-error">{backupEditor.error}</p>}
+            <p className="backup-export-dialog__hint">
+              {tr(
+                '备份文件不会自动更新，重新打开时会要求输入这里设置的密码。',
+                'The backup file is not updated automatically; it asks for this password when reopened.',
+                '備份檔案不會自動更新，重新開啟時會要求輸入這裡設定的密碼。'
+              )}
+            </p>
+            <div className="modal-actions">
+              <button
+                className="button button--ghost"
+                type="button"
+                onClick={() => setBackupEditor(null)}
+                disabled={backupEditor.busy}
+              >
+                {tr('取消', 'Cancel', '取消')}
+              </button>
+              <button
+                className="button button--primary"
+                type="submit"
+                disabled={
+                  backupEditor.busy ||
+                  backupEditor.password.length < 8 ||
+                  backupEditor.password !== backupEditor.confirm
+                }
+                aria-busy={backupEditor.busy}
+              >
+                {backupEditor.busy && <LoaderCircle size={14} className="spin" />}
+                {tr('选择保存位置…', 'Choose location…', '選擇儲存位置…')}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {removeTarget && (
+        <ConfirmDialog
+          title={tr(
+            `移除「${removeTarget.name}」？`,
+            `Remove "${removeTarget.name}"?`,
+            `移除「${removeTarget.name}」？`
+          )}
+          description={
+            removeTarget.openTabId
+              ? tr(
+                  '移除后这个数据库会从标签条关闭、并从列表隐藏，账号数据和 .autologin 文件仍保留在本地，可以随时重新打开。',
+                  'The database is closed and hidden from the list; its accounts and the .autologin file stay on this device and can be reopened later.',
+                  '移除後這個資料庫會從標籤條關閉、並從清單隱藏，帳號資料和 .autologin 檔案仍保留在本機，可以隨時重新開啟。'
+                )
+              : tr(
+                  '移除后这个数据库会从列表隐藏，账号数据和 .autologin 文件仍保留在本地，可以随时重新打开。',
+                  'The database is hidden from the list; its accounts and the .autologin file stay on this device and can be reopened later.',
+                  '移除後這個資料庫會從清單隱藏，帳號資料和 .autologin 檔案仍保留在本機，可以隨時重新開啟。'
+                )
+          }
+          confirmLabel={tr('移除', 'Remove', '移除')}
+          danger
+          busy={removing}
+          onConfirm={() => void confirmRemove()}
+          onClose={() => {
+            if (!removing) setRemoveTarget(null)
+          }}
+        />
+      )}
     </>
   )
 }

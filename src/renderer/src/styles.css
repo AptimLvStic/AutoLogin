@@ -29099,3 +29099,126 @@ html[data-color-mode='dark'] .insights-unlock {
 .insights-unlock__error {
   margin: 10px 0 0;
 }
+
+/* 库标签条（账号页 / 书签页共用 AccountTabs）：未选中项也要先成立成「一个标签」。
+   依据《AutoLogin-界面优化第二轮》第 5 节「完整方案」：
+   浅底 + 细边框 → 相邻标签间一根短竖线（绕开选中项）→ 色标降级成细竖条 →
+   来源徽标改中性灰，且默认来源（本地 / autologin）不再显示。
+   选择器必须带上 :not(.is-active)，否则会被 19387 行那条更高优先级的规则盖回透明。 */
+.account-workspace .account-tabs__scroll {
+  gap: 6px;
+}
+
+.account-workspace .account-tab:not(.is-active),
+html[data-color-mode='dark'] .account-workspace .account-tab:not(.is-active) {
+  border: 1px solid #e7eaf2;
+  background: #f1f3f8;
+  color: var(--muted);
+  box-shadow: none;
+}
+
+.account-workspace .account-tab:not(.is-active):hover {
+  border-color: #dde2ee;
+  background: #eaedf6;
+  color: var(--ink-soft);
+}
+
+.account-workspace .account-tab.is-active,
+html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
+  overflow: visible;
+  margin: 0;
+  border: 1px solid #e3e6f0;
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(22, 28, 45, 0.06);
+}
+
+/* 相邻标签之间一根 1.5×16 的短竖线：只做分隔，不做切断。
+   选中项自己不画，紧跟选中项的那一个也不画，否则会像「被括号框住」。 */
+.account-workspace .account-tab + .account-tab:not(.is-active)::before {
+  position: absolute;
+  top: 50%;
+  left: -3.5px;
+  display: block;
+  /* 1.5px：1px 在 115% 缩放下会被抗锯齿摊成半透明，和背景灰糊在一起看不出来。 */
+  width: 1.5px;
+  height: 16px;
+  border: 0;
+  border-radius: 1px;
+  background: #d2d9e6;
+  background-image: none;
+  content: '';
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.account-workspace .account-tab.is-active + .account-tab:not(.is-active)::before {
+  display: none;
+}
+
+/* 色点降级成 3×14 的圆角竖条：颜色已经由它表达，不需要光晕再强调一遍。 */
+.account-workspace .account-tab__marker {
+  display: block;
+  width: 3px;
+  height: 14px;
+  flex: 0 0 3px;
+  border-radius: 2px;
+  background: var(--tab-color);
+  box-shadow: none;
+  opacity: 0.5;
+}
+
+.account-workspace .account-tab.is-active .account-tab__marker {
+  height: 15px;
+  opacity: 1;
+}
+
+/* 来源徽标（KDBX / CSV / 浏览器书签）改中性灰：颜色不该由一个徽标再表达一遍。 */
+.account-workspace .account-tab__source {
+  display: inline-flex;
+  height: 17px;
+  align-items: center;
+  padding: 0 5px;
+  border: 1px solid #dde1e9;
+  border-radius: 5px;
+  background: #eef0f4;
+  color: #7b8394;
+  font-size: calc(var(--text-micro) * var(--font-scale, 1));
+  font-weight: var(--weight-bold);
+}
+
+/* 去掉了默认来源徽标后腾出的空间给库名：「本地数据库2」这类 8 字名不再省略。 */
+.account-workspace .account-tab__name {
+  max-width: 180px;
+}
+
+html[data-color-mode='dark'] .account-workspace .account-tab:not(.is-active) {
+  border-color: rgba(255, 255, 255, 0.07);
+  background: rgba(255, 255, 255, 0.045);
+}
+
+html[data-color-mode='dark'] .account-workspace .account-tab:not(.is-active):hover {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+html[data-color-mode='dark']
+  .account-workspace
+  .account-tab
+  + .account-tab:not(.is-active)::before {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+html[data-color-mode='dark'] .account-workspace .account-tab__source {
+  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--muted-light);
+}
+
+/* 暗色下选中项要比未选中「亮一档」，否则两种状态只差一层 6% 白纱，分不清。 */
+html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: color-mix(in srgb, var(--card) 86%, white 14%);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.24);
+}

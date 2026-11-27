@@ -63,9 +63,7 @@ export const AccountTabs = memo(function AccountTabs({
             >
               <span className="account-tab__marker" aria-hidden="true" />
               <span className="account-tab__name">{tab.name}</span>
-              <span className={`account-tab__source is-${tab.source}`}>
-                {sourceLabel(tab.source, tr)}
-              </span>
+              {renderSourceBadge(tab, tr)}
             </button>
             <button
               type="button"
@@ -119,11 +117,21 @@ export function DatabaseCreateIcon({ busy }: { busy: boolean }): React.JSX.Eleme
 
 type Translate = ReturnType<typeof useI18n>['tr']
 
+/**
+ * 标签上的来源徽标只服务于「外来 / 特殊来源」。autologin 与 local 是默认类型，
+ * 占九成以上的库都是它，逐个标签再写一遍「本地」只会挤占库名宽度，所以不渲染。
+ */
 function sourceLabel(source: AccountTabSource, tr: Translate): string {
   if (source === 'csv') return 'CSV'
   if (source === 'kdbx') return 'KDBX'
   if (source === 'bookmarks') {
     return tr('浏览器书签', 'Bookmarks', '瀏覽器書籤')
   }
-  return tr('本地', 'Local', '本機')
+  return ''
+}
+
+function renderSourceBadge(tab: AccountTab, tr: Translate): React.JSX.Element | null {
+  const label = sourceLabel(tab.source, tr)
+  if (!label) return null
+  return <span className={`account-tab__source is-${tab.source}`}>{label}</span>
 }

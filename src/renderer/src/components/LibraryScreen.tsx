@@ -8137,20 +8137,6 @@ function DatabaseWorkspaceEmptyState({
           : tr('没有打开的数据库', 'No database is open', '沒有開啟的資料庫')
       }
     >
-      <div className="empty-state__art" aria-hidden="true">
-        <span />
-        <span />
-        <span>
-          {bookmarkMode ? (
-            <Bookmark size={27} strokeWidth={1.6} />
-          ) : (
-            <Database size={27} strokeWidth={1.6} />
-          )}
-        </span>
-      </div>
-      <span className="eyebrow">
-        {bookmarkMode ? 'NO BOOKMARK TAB OPEN' : 'NO DATABASE OPEN'}
-      </span>
       <h2>
         {bookmarkMode
           ? tr('还没有书签标签页', 'No bookmark tabs yet', '尚未有書籤標籤頁')

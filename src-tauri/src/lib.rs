@@ -963,6 +963,7 @@ fn set_recording_hud_visible(
     let existing = app.get_webview_window("recording-hud");
     if !visible {
         if let Some(window) = existing {
+            restore_hud_menu_rect(&window);
             remember_hud_position(&window);
             #[cfg(windows)]
             hide_hud_window(&window)?;
@@ -989,7 +990,7 @@ fn set_recording_hud_visible(
                 WebviewUrl::App("index.html".into()),
             )
             .title("AutoLogin")
-            .inner_size(640.0, 48.0)
+            .inner_size(48.0, 48.0)
             .resizable(false)
             .decorations(false)
             .transparent(true)
@@ -1037,11 +1038,99 @@ fn request_recording_finish(app: tauri::AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+// 菜单展开时窗口得变成「圆球 + 菜单」那么大，收起时再变回 48×48。
+// 这里记住收起时的矩形，收起时原样放回去，圆球就不会跳位置。
+const HUD_MENU_GAP: f64 = 6.0;
+static HUD_COLLAPSED_RECT: Mutex<Option<(f64, f64, f64, f64)>> = Mutex::new(None);
+
+fn restore_hud_menu_rect(window: &WebviewWindow) {
+    let saved = HUD_COLLAPSED_RECT
+        .lock()
+        .ok()
+        .and_then(|mut slot| slot.take());
+    let Some((x, y, width, height)) = saved else {
+        return;
+    };
+    let _ = window.set_size(LogicalSize::new(width, height));
+    let _ = window.set_position(LogicalPosition::new(x, y));
+}
+
+#[tauri::command]
+fn close_hud_menu(window: WebviewWindow) -> Result<(), String> {
+    restore_hud_menu_rect(&window);
+    Ok(())
+}
+
+// 返回菜单挂在圆球下方还是上方，前端据此决定排版方向。
+#[tauri::command]
+fn open_hud_menu(window: WebviewWindow, width: f64, height: f64) -> Result<String, String> {
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let position = window
+        .outer_position()
+        .map_err(|error| error.to_string())?;
+    let size = window.outer_size().map_err(|error| error.to_string())?;
+    let x = position.x as f64 / scale;
+    let y = position.y as f64 / scale;
+    let current_width = size.width as f64 / scale;
+    let current_height = size.height as f64 / scale;
+
+    let (screen_width, screen_height) = window
+        .current_monitor()
+        .map_err(|error| error.to_string())?
+        .map(|monitor| {
+            let scale = monitor.scale_factor();
+            let size = monitor.size();
+            (size.width as f64 / scale, size.height as f64 / scale)
+        })
+        .unwrap_or((1920.0, 1080.0));
+
+    let menu_width = if width.is_finite() {
+        width.clamp(140.0, 520.0)
+    } else {
+        236.0
+    };
+    let menu_height = if height.is_finite() {
+        height.clamp(48.0, 900.0)
+    } else {
+        160.0
+    };
+
+    let next_width = menu_width.max(current_width);
+    let next_height = current_height + HUD_MENU_GAP + menu_height;
+    let next_x = (x + current_width / 2.0 - next_width / 2.0)
+        .clamp(0.0, (screen_width - next_width).max(0.0));
+
+    // 下方放得下就往下展开；放不下就翻到上方，圆球底边保持不动。
+    let fits_below = y + next_height <= screen_height - 4.0;
+    let flipped_y = y + current_height - next_height;
+    let (next_y, placement) = if fits_below {
+        (y, "below")
+    } else if flipped_y >= 4.0 {
+        (flipped_y, "above")
+    } else {
+        ((screen_height - next_height).max(0.0), "above")
+    };
+
+    // 菜单里的内容变了会再调一次，只记第一次（收起时的真实矩形）。
+    if let Ok(mut slot) = HUD_COLLAPSED_RECT.lock() {
+        if slot.is_none() {
+            *slot = Some((x, y, current_width, current_height));
+        }
+    }
+    window
+        .set_size(LogicalSize::new(next_width, next_height))
+        .map_err(|error| error.to_string())?;
+    window
+        .set_position(LogicalPosition::new(next_x, next_y))
+        .map_err(|error| error.to_string())?;
+    Ok(placement.to_string())
+}
+
 #[tauri::command]
 fn set_hud_size(window: WebviewWindow, width: f64, height: f64) -> Result<(), String> {
     remember_hud_position(&window);
     let width = if width.is_finite() {
-        width.clamp(140.0, 1200.0)
+        width.clamp(40.0, 1200.0)
     } else {
         640.0
     };
@@ -1124,6 +1213,8 @@ pub fn run() {
             window_action,
             open_devtools,
             set_recording_hud_visible,
+            open_hud_menu,
+            close_hud_menu,
             set_hud_size,
             start_hud_drag,
             request_recording_finish

@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import {
   Check,
   KeyRound,
-  Maximize2,
-  Minimize2,
+  LoaderCircle,
+  ShieldCheck,
   Square,
   Undo2,
   UserRound
@@ -13,23 +13,36 @@ import {
 import type {
   AccountWithSite,
   AppLanguage,
+  AppSettings,
   LoginBatchItem,
   LoginBatchState,
-  LoginViewState
+  LoginViewState,
+  OtpCode
 } from '@shared/types'
 import { matchAccountForUrl } from '@shared/site-match'
+import { resolveThemeColors } from '@shared/theme'
+
+// 设置还没读回来时先用默认预设，避免首帧闪一下别的配色。
+const DEFAULT_THEME_PRESET = 'magpie' as const
 import { I18nProvider, useI18n } from '../i18n'
 
 interface ShortcutPayload {
   action?: 'copy-username' | 'copy-password' | 'finish-recording'
 }
 
-const COLLAPSED_KEY = 'autologin.hud.collapsed'
 // 前台窗口换了页面要能跟上，但不必太勤：读地址栏本身要跨进程问一次。
 const PAGE_POLL_MS = 1500
-const HUD_WIDTH = 640
-const HUD_COLLAPSED_WIDTH = 216
-const HUD_HEIGHT = 48
+const HUD_MENU_WIDTH = 236
+// .recording-hud-root 的四周留白，窗口尺寸要把它算进去。
+const HUD_ROOT_PADDING = 4
+// 收起时就是一个圆球，窗口比它大一圈留给投影。
+const HUD_WINDOW_SIZE = 48
+// 鼠标离开后留一点时间让用户把指针移到菜单上。
+const HUD_CLOSE_DELAY = 700
+// 复制完先让提示停一下再收起菜单。
+const HUD_ACTION_HOLD = 900
+// 菜单开久了没人管就自己收起来，免得一直占着屏幕。
+const HUD_AUTO_CLOSE = 12000
 // 批量打开时可能同时有三个页面在跑，优先展示最需要用户关注的那个账号。
 const BATCH_FOCUS_ORDER: LoginBatchItem['status'][] = [
   'manual',
@@ -42,50 +55,140 @@ const BATCH_FOCUS_ORDER: LoginBatchItem['status'][] = [
   'canceled'
 ]
 
-function readCollapsedPreference(): boolean {
-  try {
-    return window.localStorage.getItem(COLLAPSED_KEY) === '1'
-  } catch {
-    return false
-  }
+interface MenuItem {
+  key: string
+  label: string
+  icon: React.JSX.Element
+  hint?: string
+  danger?: boolean
+  disabled?: boolean
+  onSelect: () => void
 }
 
 export function RecordingHud(): React.JSX.Element {
   const [language, setLanguage] = useState<AppLanguage>('zh-CN')
+  const [settings, setSettings] = useState<AppSettings | null>(null)
+  const [systemDark, setSystemDark] = useState(
+    () => window.matchMedia('(prefers-color-scheme: dark)').matches
+  )
 
   useEffect(() => {
     document.documentElement.classList.add('recording-hud-window')
-    void window.autologin.settings
-      .get()
-      .then((settings) => {
-        setLanguage(settings.language)
-        // 浮条文本跟着用户设定的字号缩放，和主窗口保持一致。
-        document.documentElement.style.setProperty(
-          '--font-scale',
-          String(settings.fontSizeScale / 100)
-        )
-      })
-      .catch(() => undefined)
     return () => document.documentElement.classList.remove('recording-hud-window')
   }, [])
 
+  useEffect(() => {
+    const query = window.matchMedia('(prefers-color-scheme: dark)')
+    const onChange = (): void => setSystemDark(query.matches)
+    query.addEventListener('change', onChange)
+    return () => query.removeEventListener('change', onChange)
+  }, [])
+
+  // 浮条是独立窗口，主窗口那套主题 effect 跑不到这里，所以自己按设置算一遍配色。
+  const preset = settings?.themePreset ?? DEFAULT_THEME_PRESET
+  const colorMode =
+    settings === null
+      ? systemDark
+        ? 'dark'
+        : 'light'
+      : settings.colorMode === 'system'
+        ? systemDark
+          ? 'dark'
+          : 'light'
+        : settings.colorMode
+
+  useEffect(() => {
+    const isDark = colorMode === 'dark'
+    const colors = settings
+      ? resolveThemeColors(preset, colorMode, settings.customTheme)
+      : { surface: '#FFFFFF', accent: '#4A55E0' }
+    const style = document.documentElement.style
+    style.setProperty('--hud-surface', colors.surface)
+    style.setProperty('--hud-ink', isDark ? '#F2F3F5' : '#17191C')
+    style.setProperty('--hud-muted', isDark ? '#A4A9B3' : '#5F6672')
+    style.setProperty('--hud-border', isDark ? 'rgba(255, 255, 255, 0.12)' : '#E5E7EB')
+    style.setProperty('--hud-divider', isDark ? 'rgba(255, 255, 255, 0.08)' : '#EDEFF2')
+    style.setProperty(
+      '--hud-hover',
+      isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(23, 25, 28, 0.05)'
+    )
+    style.setProperty(
+      '--hud-shadow',
+      isDark ? '0 8px 22px rgba(0, 0, 0, 0.46)' : '0 8px 22px rgba(23, 25, 28, 0.16)'
+    )
+    style.setProperty('--hud-accent', colors.accent)
+    style.setProperty('--hud-danger', isDark ? '#F08579' : '#C3423A')
+    style.setProperty('--font-scale', String((settings?.fontSizeScale ?? 100) / 100))
+    document.documentElement.dataset.colorMode = colorMode
+  }, [settings, preset, colorMode])
+
   return (
     <I18nProvider language={language}>
-      <RecordingHudContent />
+      <RecordingHudContent
+        settings={settings}
+        onSettings={(next) => {
+          setSettings((current) =>
+            current && sameSettings(current, next) ? current : next
+          )
+          setLanguage(next.language)
+        }}
+      />
     </I18nProvider>
   )
 }
 
-function RecordingHudContent(): React.JSX.Element {
+function sameSettings(left: AppSettings, right: AppSettings): boolean {
+  return (
+    left.language === right.language &&
+    left.colorMode === right.colorMode &&
+    left.themePreset === right.themePreset &&
+    left.fontSizeScale === right.fontSizeScale &&
+    left.browserUrlMatching === right.browserUrlMatching &&
+    JSON.stringify(left.customTheme) === JSON.stringify(right.customTheme)
+  )
+}
+
+function RecordingHudContent({
+  settings,
+  onSettings
+}: {
+  settings: AppSettings | null
+  onSettings: (next: AppSettings) => void
+}): React.JSX.Element {
   const { tr } = useI18n()
   const [state, setState] = useState<LoginViewState | null>(null)
   const [batch, setBatch] = useState<LoginBatchState | null>(null)
+  const [accounts, setAccounts] = useState<AccountWithSite[]>([])
   const [now, setNow] = useState(Date.now())
   const [temporaryMessage, setTemporaryMessage] = useState('')
-  const [busy, setBusy] = useState<'username' | 'password' | 'undo' | null>(null)
-  const [collapsed, setCollapsed] = useState(readCollapsedPreference)
+  const [busy, setBusy] = useState<'username' | 'password' | 'otp' | 'undo' | null>(null)
+  const [open, setOpen] = useState(false)
+  const [placement, setPlacement] = useState<'below' | 'above'>('below')
   const [pageAccount, setPageAccount] = useState<AccountWithSite | null>(null)
   const [pageHost, setPageHost] = useState('')
+  const [otp, setOtp] = useState<OtpCode | null>(null)
+  const menuRef = useRef<HTMLDivElement | null>(null)
+  const closeTimer = useRef(0)
+  const autoCloseTimer = useRef(0)
+  const dragOrigin = useRef<{ x: number; y: number } | null>(null)
+  // 定时器回调里也要拿到最新值，用 ref 存一份，免得闭包停在旧状态。
+  const openedRef = useRef(false)
+  const onSettingsRef = useRef(onSettings)
+  onSettingsRef.current = onSettings
+
+  useEffect(() => {
+    openedRef.current = open
+  }, [open])
+
+  // 窗口尺寸由 Rust 端建窗时的尺寸决定，但系统对无边框窗口有个最小宽度，
+  // 所以这里显式把浮条收成圆形窗口大小，保证载入后就是个圆球。
+  useEffect(() => {
+    if (!isTauri()) return
+    void invoke('set_hud_size', { width: HUD_WINDOW_SIZE, height: HUD_WINDOW_SIZE }).catch(
+      () => undefined
+    )
+  }, [])
+
   useEffect(() => {
     let disposed = false
     void window.autologin.login
@@ -119,22 +222,14 @@ function RecordingHudContent(): React.JSX.Element {
   }, [])
 
   useEffect(() => {
-    if (!isTauri()) return
-    void invoke('set_hud_size', {
-      width: collapsed ? HUD_COLLAPSED_WIDTH : HUD_WIDTH,
-      height: HUD_HEIGHT
-    }).catch(() => undefined)
-  }, [collapsed])
-
-  useEffect(() => {
     if (!temporaryMessage) return
     const timer = window.setTimeout(() => setTemporaryMessage(''), 1800)
     return () => window.clearTimeout(timer)
   }, [temporaryMessage])
 
-  // 没有登录会话时，浮条跟着前台浏览器窗口的地址走：识别出站点就把
-  // 账号密码按钮换成那个站点的账号，认不出来就保持空态。开关状态每轮
-  // 重新读一次，设置页里关掉后浮条马上回到空态。
+  // 没有登录会话时，浮条跟着前台浏览器窗口的地址走：识别出站点就显示那个
+  // 站点的账号，认不出来就保持空态。设置每一轮都重读一次：设置页里关掉
+  // 「按网页自动匹配」或换了主题，浮条马上跟着变。
   useEffect(() => {
     if (!isTauri()) return
     let disposed = false
@@ -142,18 +237,19 @@ function RecordingHudContent(): React.JSX.Element {
     const tick = async (): Promise<void> => {
       if (disposed) return
       try {
-        const settings = await window.autologin.settings.get()
+        const next = await window.autologin.settings.get()
         if (disposed) return
-        if (!settings.browserUrlMatching) {
+        onSettingsRef.current(next)
+        const list = await window.autologin.accounts.list()
+        if (disposed) return
+        setAccounts(list)
+        if (!next.browserUrlMatching) {
           setPageAccount(null)
           setPageHost('')
         } else {
-          const [page, accounts] = await Promise.all([
-            window.autologin.browser.currentPage(),
-            window.autologin.accounts.list()
-          ])
+          const page = await window.autologin.browser.currentPage()
           if (disposed) return
-          setPageAccount(page ? matchAccountForUrl(page.url, accounts) : null)
+          setPageAccount(page ? matchAccountForUrl(page.url, list) : null)
           setPageHost(page ? pageOriginHost(page.url) : '')
         }
       } catch {
@@ -178,7 +274,7 @@ function RecordingHudContent(): React.JSX.Element {
   const accountId =
     recording || loginActive
       ? state?.accountId
-      : batchItem?.accountId ?? pageAccount?.id
+      : (batchItem?.accountId ?? pageAccount?.id)
   const mode: 'record' | 'login' | 'batch' | 'page' | 'idle' = recording
     ? 'record'
     : batchItem
@@ -188,6 +284,11 @@ function RecordingHudContent(): React.JSX.Element {
         : pageAccount
           ? 'page'
           : 'idle'
+  const account = useMemo(
+    () => accounts.find((entry) => entry.id === accountId) ?? null,
+    [accounts, accountId]
+  )
+  const hasOtp = account?.hasOtp === true
 
   useEffect(() => {
     if (!isTauri()) return
@@ -205,7 +306,32 @@ function RecordingHudContent(): React.JSX.Element {
       disposed = true
       unlisten?.()
     }
+    // 快捷键回调只认最新的账号，accountId 变了重新登记一次。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accountId])
+
+  // 菜单里的验证码要跟着倒计时走：打开时取一次，之后定期刷新剩余秒数。
+  useEffect(() => {
+    if (!open || !hasOtp || !accountId) {
+      setOtp(null)
+      return
+    }
+    let disposed = false
+    const load = async (): Promise<void> => {
+      try {
+        const next = await window.autologin.accounts.getOtp(accountId)
+        if (!disposed) setOtp(next)
+      } catch {
+        if (!disposed) setOtp(null)
+      }
+    }
+    void load()
+    const timer = window.setInterval(() => void load(), 5000)
+    return () => {
+      disposed = true
+      window.clearInterval(timer)
+    }
+  }, [open, hasOtp, accountId])
 
   const lastStep = state?.recordingSteps.at(-1)
   const lastAction = useMemo(
@@ -218,54 +344,127 @@ function RecordingHudContent(): React.JSX.Element {
   const elapsed = formatElapsed(state, now)
   const longRecording = recordingElapsedSeconds(state, now) >= 300
   const siteName =
-    (recording || loginActive ? state?.siteName : batchItem?.siteName) ?? ''
-  const pageSiteName = pageAccount?.site.name ?? ''
+    (recording || loginActive ? state?.siteName : batchItem?.siteName) ??
+    pageAccount?.site.name ??
+    ''
   const title =
     mode === 'record'
-      ? `${
-          state?.recordingPaused
-            ? tr('录制已暂停', 'Recording paused', '錄製已暫停')
-            : tr('正在录制', 'Recording', '正在錄製')
-        }${siteName ? ` · ${siteName}` : ''}`
+      ? state?.recordingPaused
+        ? tr('录制已暂停', 'Recording paused', '錄製已暫停')
+        : tr('正在录制', 'Recording', '正在錄製')
       : mode === 'batch'
         ? batch && batch.total > 1
           ? tr(
-              `${batch.total} 个账号正在登录`,
-              `${batch.total} accounts signing in`,
-              `${batch.total} 個帳號正在登入`
+              String(batch.total) + ' 个账号正在登录',
+              String(batch.total) + ' accounts signing in',
+              String(batch.total) + ' 個帳號正在登入'
             )
-          : `${tr('正在登录', 'Signing in', '正在登入')}${siteName ? ` · ${siteName}` : ''}`
+          : tr('正在登录', 'Signing in', '正在登入')
         : mode === 'login'
-          ? `${
-              state?.status === 'awaiting_manual_challenge' ||
-              state?.status === 'needs_action'
-                ? tr('需要手动完成', 'Manual step needed', '需要手動完成')
-                : tr('正在登录', 'Signing in', '正在登入')
-            }${siteName ? ` · ${siteName}` : ''}`
+          ? state?.status === 'awaiting_manual_challenge' ||
+            state?.status === 'needs_action'
+            ? tr('需要手动完成', 'Manual step needed', '需要手動完成')
+            : tr('正在登录', 'Signing in', '正在登入')
           : mode === 'page'
-            ? `${pageSiteName}${pageAccount && pageAccount.label && pageAccount.label !== pageSiteName ? ` · ${pageAccount.label}` : ''}`
-            : 'AutoLogin'
+            ? siteName || tr('当前网页', 'Current page', '目前網頁')
+            : tr('AutoLogin', 'AutoLogin', 'AutoLogin')
+  const recordSummary =
+    String(state?.recordingStepCount ?? 0) +
+    ' 步 · ' +
+    elapsed +
+    ' · ' +
+    lastAction +
+    (longRecording
+      ? ' · ' +
+        tr(
+          '已超过 5 分钟，是否仍在录制？',
+          'Over 5 minutes; still recording?',
+          '已超過 5 分鐘，是否仍在錄製？'
+        )
+      : '')
   const subtitle =
     temporaryMessage ||
     (mode === 'record'
-      ? `${state?.recordingStepCount ?? 0} 步 · ${elapsed} · ${lastAction}${
-          longRecording
-            ? ` · ${tr('已超过 5 分钟，是否仍在录制？', 'Over 5 minutes; still recording?', '已超過 5 分鐘，是否仍在錄製？')}`
-            : ''
-        }`
+      ? recordSummary
       : mode === 'batch' && batch
         ? batch.total > 1
           ? tr(
-              `已完成 ${batch.success} / ${batch.total} · ${batchItem?.siteName ?? ''}`,
-              `${batch.success} of ${batch.total} done · ${batchItem?.siteName ?? ''}`,
-              `已完成 ${batch.success} / ${batch.total} · ${batchItem?.siteName ?? ''}`
+              '已完成 ' + String(batch.success) + ' / ' + String(batch.total),
+              String(batch.success) + ' of ' + String(batch.total) + ' done',
+              '已完成 ' + String(batch.success) + ' / ' + String(batch.total)
             )
-          : batchItem?.message || tr('正在打开登录页面', 'Opening the sign-in page', '正在開啟登入頁面')
+          : (batchItem?.message ??
+            tr('正在打开登录页面', 'Opening the sign-in page', '正在開啟登入頁面'))
         : mode === 'login'
-          ? state?.message || tr('正在打开登录页面', 'Opening the sign-in page', '正在開啟登入頁面')
+          ? (state?.message ??
+            tr('正在打开登录页面', 'Opening the sign-in page', '正在開啟登入頁面'))
           : mode === 'page'
-            ? `${pageHost}${pageHost ? ' · ' : ''}${tr('按当前网页匹配', 'Matched from the current page', '依目前網頁比對')}`
-            : '')
+            ? pageHost || siteName
+            : tr('没有正在进行的登录', 'Nothing signing in', '沒有正在進行的登入'))
+  // 圆球里就一个字母：有站点名取首字，没有就取标题首字。
+  const bubbleInitial = (Array.from((siteName || title).trim())[0] ?? 'A').toUpperCase()
+  const bubbleLabel = subtitle ? title + ' · ' + subtitle : title
+
+  const closeMenu = useCallback((): void => {
+    window.clearTimeout(closeTimer.current)
+    window.clearTimeout(autoCloseTimer.current)
+    openedRef.current = false
+    setOpen(false)
+    setOtp(null)
+    if (isTauri()) void invoke('close_hud_menu').catch(() => undefined)
+  }, [])
+
+  const openMenu = useCallback((): void => {
+    window.clearTimeout(closeTimer.current)
+    window.clearTimeout(autoCloseTimer.current)
+    openedRef.current = true
+    setOpen(true)
+    autoCloseTimer.current = window.setTimeout(() => closeMenu(), HUD_AUTO_CLOSE)
+  }, [closeMenu])
+
+  // 菜单先按真实高度量一次，再把窗口撑到刚好装下它（屏幕底部放不下就翻到上方）。
+  useLayoutEffect(() => {
+    if (!open) return
+    const menu = menuRef.current
+    if (!menu || !isTauri()) return
+    const rect = menu.getBoundingClientRect()
+    // .recording-hud-root 四周各留 4px，窗口要把这圈留白算进去。
+    const width = (Math.round(rect.width) || HUD_MENU_WIDTH) + HUD_ROOT_PADDING * 2
+    const height = Math.round(rect.height)
+    if (height < 1) return
+    let disposed = false
+    void invoke<string>('open_hud_menu', { width, height })
+      .then((next) => {
+        if (!disposed && (next === 'above' || next === 'below')) setPlacement(next)
+      })
+      .catch(() => undefined)
+    return () => {
+      disposed = true
+    }
+  }, [open, mode, hasOtp, temporaryMessage, busy])
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(closeTimer.current)
+      window.clearTimeout(autoCloseTimer.current)
+    },
+    []
+  )
+
+  function holdMenu(): void {
+    window.clearTimeout(closeTimer.current)
+    closeTimer.current = window.setTimeout(() => closeMenu(), HUD_ACTION_HOLD)
+  }
+
+  function scheduleClose(): void {
+    if (!openedRef.current) return
+    window.clearTimeout(closeTimer.current)
+    closeTimer.current = window.setTimeout(() => closeMenu(), HUD_CLOSE_DELAY)
+  }
+
+  function cancelClose(): void {
+    window.clearTimeout(closeTimer.current)
+  }
 
   async function copyCredential(kind: 'username' | 'password'): Promise<void> {
     if (!accountId || busy) return
@@ -279,8 +478,37 @@ function RecordingHudContent(): React.JSX.Element {
       setTemporaryMessage(
         kind === 'username'
           ? tr('账号已复制', 'Username copied', '帳號已複製')
-          : tr('密码已复制，2 分钟后清除', 'Password copied; clears in 2 minutes', '密碼已複製，2 分鐘後清除')
+          : tr(
+              '密码已复制，2 分钟后清除',
+              'Password copied; clears in 2 minutes',
+              '密碼已複製，2 分鐘後清除'
+            )
       )
+      holdMenu()
+    } catch (error) {
+      setTemporaryMessage(
+        error instanceof Error ? error.message : tr('复制失败', 'Copy failed', '複製失敗')
+      )
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function copyOtp(): Promise<void> {
+    if (!accountId || busy) return
+    setBusy('otp')
+    try {
+      const code = await window.autologin.accounts.getOtp(accountId)
+      await window.autologin.clipboard.writeSecret(code.code)
+      setOtp(code)
+      setTemporaryMessage(
+        tr(
+          '验证码已复制，' + String(code.remaining) + ' 秒后失效',
+          'Code copied; expires in ' + String(code.remaining) + 's',
+          '驗證碼已複製，' + String(code.remaining) + ' 秒後失效'
+        )
+      )
+      holdMenu()
     } catch (error) {
       setTemporaryMessage(
         error instanceof Error ? error.message : tr('复制失败', 'Copy failed', '複製失敗')
@@ -296,6 +524,7 @@ function RecordingHudContent(): React.JSX.Element {
     try {
       setState(await window.autologin.login.undoRecordingStep())
       setTemporaryMessage(tr('已撤销上一步', 'Last step removed', '已撤銷上一步'))
+      holdMenu()
     } catch (error) {
       setTemporaryMessage(
         error instanceof Error ? error.message : tr('撤销失败', 'Undo failed', '撤銷失敗')
@@ -306,6 +535,7 @@ function RecordingHudContent(): React.JSX.Element {
   }
 
   async function finish(): Promise<void> {
+    closeMenu()
     if (!isTauri()) {
       await window.autologin.login.finishRecording()
       return
@@ -313,106 +543,155 @@ function RecordingHudContent(): React.JSX.Element {
     await invoke('request_recording_finish')
   }
 
-  function toggleCollapsed(): void {
-    setCollapsed((current) => {
-      const next = !current
-      try {
-        window.localStorage.setItem(COLLAPSED_KEY, next ? '1' : '0')
-      } catch {
-        // 隐私模式写不进去时只是记不住偏好，不影响浮条本身。
-      }
-      return next
+  // 圆球没有标题栏，按住它交给系统的移动循环；原地松手才算点开菜单。
+  function beginDrag(event: React.MouseEvent<HTMLDivElement>): void {
+    if (!isTauri() || event.button !== 0) return
+    if (openedRef.current) return
+    event.preventDefault()
+    dragOrigin.current = { x: event.clientX, y: event.clientY }
+    void invoke('start_hud_drag').catch(() => undefined)
+  }
+
+  function handleBubbleClick(event: React.MouseEvent<HTMLDivElement>): void {
+    const origin = dragOrigin.current
+    dragOrigin.current = null
+    if (origin && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 4) return
+    if (openedRef.current) closeMenu()
+    else openMenu()
+  }
+
+  const items: MenuItem[] = []
+  if (accountId) {
+    items.push({
+      key: 'username',
+      label: tr('复制用户名', 'Copy username', '複製使用者名稱'),
+      icon: busy === 'username' ? <Check size={13} /> : <UserRound size={13} />,
+      hint: 'Ctrl+Shift+U',
+      disabled: busy !== null,
+      onSelect: () => void copyCredential('username')
+    })
+    items.push({
+      key: 'password',
+      label: tr('复制密码', 'Copy password', '複製密碼'),
+      icon: busy === 'password' ? <Check size={13} /> : <KeyRound size={13} />,
+      hint: 'Ctrl+Shift+P',
+      disabled: busy !== null,
+      onSelect: () => void copyCredential('password')
+    })
+    if (hasOtp) {
+      items.push({
+        key: 'otp',
+        label: tr('复制验证码', 'Copy one-time code', '複製驗證碼'),
+        icon:
+          busy === 'otp' ? (
+            <LoaderCircle size={13} className="hud-menu__spin" />
+          ) : (
+            <ShieldCheck size={13} />
+          ),
+        hint: otp ? otp.code + ' · ' + String(otp.remaining) + 's' : undefined,
+        disabled: busy !== null,
+        onSelect: () => void copyOtp()
+      })
+    }
+  }
+  if (recording) {
+    items.push({
+      key: 'undo',
+      label: tr('撤销上一步', 'Undo last step', '撤銷上一步'),
+      icon: <Undo2 size={13} />,
+      disabled: busy !== null || !state?.recordingStepCount,
+      onSelect: () => void undo()
+    })
+    items.push({
+      key: 'finish',
+      label: tr('结束录制', 'Finish recording', '結束錄製'),
+      icon: <Square size={11} fill="currentColor" />,
+      hint: 'Ctrl+Shift+Enter',
+      danger: true,
+      onSelect: () => void finish()
     })
   }
 
-  // 浮条没有标题栏，按住空白处就交给系统的移动循环，用户随手就能挪位置。
-  function beginDrag(event: React.MouseEvent<HTMLDivElement>): void {
-    if (!isTauri() || event.button !== 0) return
-    if ((event.target as HTMLElement).closest('button')) return
-    event.preventDefault()
-    void invoke('start_hud_drag').catch(() => undefined)
-  }
+  const bubbleClass =
+    'recording-hud' +
+    (recording ? ' is-recording' : '') +
+    (recording && state?.recordingPaused ? ' is-paused' : '') +
+    (mode === 'login' || mode === 'batch' || mode === 'page' ? ' is-login' : '')
 
   return (
     // 浮条上不弹原生右键菜单，右键就是什么都没发生。
     <div
       className="recording-hud-root"
+      data-placement={placement}
       role="status"
       aria-live="polite"
       onContextMenu={(event) => event.preventDefault()}
+      onMouseEnter={cancelClose}
+      onMouseLeave={scheduleClose}
     >
       <div
-        className={`recording-hud${recording && state?.recordingPaused ? ' is-paused' : ''}${
-          mode === 'login' || mode === 'batch' || mode === 'page' ? ' is-login' : ''
-        }${collapsed ? ' is-collapsed' : ''}`}
+        className={bubbleClass}
+        role="button"
+        tabIndex={-1}
+        title={bubbleLabel}
+        aria-label={
+          bubbleLabel + ' · ' + tr('点击展开菜单', 'Click to open the menu', '點擊展開選單')
+        }
+        aria-expanded={open}
         onMouseDown={beginDrag}
+        onClick={handleBubbleClick}
       >
-        <span className="recording-hud__pulse" aria-hidden="true" />
-        <div className="recording-hud__text">
-          <strong>{title}</strong>
-          {!collapsed && subtitle ? <span>{subtitle}</span> : null}
-        </div>
-        {!collapsed && (
-          <div className="recording-hud__actions">
-            <button
-              type="button"
-              onClick={() => void copyCredential('username')}
-              disabled={busy !== null || !accountId}
-              title="Ctrl+Shift+U"
-            >
-              {busy === 'username' ? <Check size={12} /> : <UserRound size={12} />}
-              {tr('账号', 'Username', '帳號')}
-            </button>
-            <button
-              type="button"
-              onClick={() => void copyCredential('password')}
-              disabled={busy !== null || !accountId}
-              title="Ctrl+Shift+P"
-            >
-              {busy === 'password' ? <Check size={12} /> : <KeyRound size={12} />}
-              {tr('密码', 'Password', '密碼')}
-            </button>
-            {mode === 'record' && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => void undo()}
-                  disabled={busy !== null || !state?.recordingStepCount}
-                  title={tr('撤销上一步', 'Undo last step', '撤銷上一步')}
-                >
-                  <Undo2 size={12} />
-                </button>
-                <button
-                  type="button"
-                  className="recording-hud__finish"
-                  onClick={() => void finish()}
-                  title="Ctrl+Shift+Enter"
-                >
-                  <Square size={10} fill="currentColor" />
-                  {tr('结束', 'Finish', '結束')}
-                </button>
-              </>
-            )}
-          </div>
-        )}
-        <button
-          type="button"
-          className="recording-hud__collapse"
-          onClick={toggleCollapsed}
-          title={
-            collapsed
-              ? tr('展开浮条', 'Expand bar', '展開浮條')
-              : tr('收起浮条', 'Collapse bar', '收起浮條')
-          }
-          aria-label={
-            collapsed
-              ? tr('展开浮条', 'Expand bar', '展開浮條')
-              : tr('收起浮条', 'Collapse bar', '收起浮條')
-          }
-        >
-          {collapsed ? <Maximize2 size={11} /> : <Minimize2 size={11} />}
-        </button>
+        <span className="recording-hud__dot" aria-hidden="true" />
+        <span className="recording-hud__initial" aria-hidden="true">
+          {bubbleInitial}
+        </span>
       </div>
+      {open ? (
+        <div
+          ref={menuRef}
+          className="hud-menu"
+          style={{ width: HUD_MENU_WIDTH }}
+          role="menu"
+          aria-label={bubbleLabel}
+        >
+          <div className="hud-menu__head">
+            <strong className="hud-menu__title">{title}</strong>
+            <span
+              className={'hud-menu__sub' + (temporaryMessage ? ' is-toast' : '')}
+              title={subtitle}
+            >
+              {subtitle}
+            </span>
+          </div>
+          <div className="hud-menu__divider" />
+          {items.length > 0 ? (
+            <div className="hud-menu__list">
+              {items.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  role="menuitem"
+                  className={'hud-menu__item' + (item.danger ? ' is-danger' : '')}
+                  disabled={item.disabled}
+                  onClick={item.onSelect}
+                >
+                  <span className="hud-menu__icon">{item.icon}</span>
+                  <span className="hud-menu__label">{item.label}</span>
+                  {item.hint ? <span className="hud-menu__hint">{item.hint}</span> : null}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="hud-menu__empty">
+              {tr(
+                '当前没有可复制的账号',
+                'No account to copy right now',
+                '目前沒有可複製的帳號'
+              )}
+            </div>
+          )}
+        </div>
+      ) : null}
     </div>
   )
 }

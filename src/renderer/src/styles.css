@@ -21588,173 +21588,223 @@ html.recording-hud-window #root {
   background: transparent !important;
 }
 
+/*
+ * 浮条就是一个圆形图标：窗口 48×48 时圆球 40px 居中，四周留出投影的位置。
+ * 菜单展开后窗口变成「圆球 + 菜单」那么大，圆球靠 padding 钉在原地不动；
+ * 屏幕下方放不下时 Rust 端把窗口翻到上方，这里用 column-reverse 让菜单跑到圆球上面。
+ */
 .recording-hud-root {
   display: flex;
   width: 100%;
   height: 100%;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
+  gap: 6px;
+  padding: 4px;
   background: transparent;
   user-select: none;
 }
 
+.recording-hud-root[data-placement='above'] {
+  flex-direction: column-reverse;
+}
+
 .recording-hud {
+  position: relative;
   display: flex;
-  width: 100%;
+  width: 40px;
   height: 40px;
-  align-items: center;
-  gap: 10px;
-  padding: 7px 10px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  border-radius: 12px;
-  background: #1d2027;
-  color: #e9ebf1;
-}
-
-.recording-hud.is-paused {
-  background: #252932;
-}
-
-.recording-hud__pulse {
-  width: 8px;
-  height: 8px;
   flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--hud-border);
   border-radius: 50%;
-  background: #ff6a5e;
-  box-shadow: 0 0 0 4px rgba(255, 106, 94, 0.18);
-  animation: recording-hud-pulse 1.6s ease-out infinite;
+  background: var(--hud-surface);
+  box-shadow: var(--hud-shadow);
+  color: var(--hud-ink);
+  cursor: pointer;
+  transition:
+    transform 140ms ease,
+    box-shadow 140ms ease;
 }
 
-.recording-hud.is-paused .recording-hud__pulse {
-  background: #8b93a1;
-  box-shadow: none;
-  animation: none;
+.recording-hud:hover {
+  transform: translateY(-1px);
 }
 
-@keyframes recording-hud-pulse {
-  0% {
-    box-shadow: 0 0 0 0 rgba(255, 106, 94, 0.3);
-  }
-  70% {
-    box-shadow: 0 0 0 7px rgba(255, 106, 94, 0);
-  }
-  100% {
-    box-shadow: 0 0 0 0 rgba(255, 106, 94, 0);
-  }
+.recording-hud:active {
+  transform: scale(0.96);
 }
 
-.recording-hud__text {
+.recording-hud__initial {
+  color: var(--hud-ink);
+  font-size: calc(var(--text-body) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+  line-height: 1;
+}
+
+/* 右上角小圆点表示浮条当前在做什么：录制红、登录/页面匹配主题色、空闲灰。 */
+.recording-hud__dot {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--hud-muted);
+  box-shadow: 0 0 0 2px var(--hud-surface);
+}
+
+.recording-hud.is-recording .recording-hud__dot {
+  background: #ef5b4c;
+}
+
+.recording-hud.is-recording.is-paused .recording-hud__dot {
+  background: #9aa3b2;
+}
+
+.recording-hud.is-login .recording-hud__dot {
+  background: var(--hud-accent);
+}
+
+.hud-menu {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--hud-border);
+  border-radius: 12px;
+  background: var(--hud-surface);
+  box-shadow: var(--hud-shadow);
+  color: var(--hud-ink);
+}
+
+.hud-menu__head {
   display: flex;
   min-width: 0;
-  flex: 1;
   flex-direction: column;
-  line-height: 1.3;
+  gap: 2px;
+  padding: 4px 8px 5px;
 }
 
-.recording-hud__text strong,
-.recording-hud__text span {
+.hud-menu__title {
+  overflow: hidden;
+  color: var(--hud-ink);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hud-menu__sub {
+  overflow: hidden;
+  color: var(--hud-muted);
+  font-size: calc(var(--text-micro) * var(--font-scale, 1));
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hud-menu__sub.is-toast {
+  color: var(--hud-accent);
+}
+
+.hud-menu__divider {
+  height: 1px;
+  margin: 2px 4px 3px;
+  background: var(--hud-divider);
+}
+
+.hud-menu__list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.hud-menu__item {
+  display: flex;
+  width: 100%;
+  min-height: 30px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--hud-ink);
+  cursor: pointer;
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  text-align: left;
+}
+
+.hud-menu__item:hover:not(:disabled) {
+  background: var(--hud-hover);
+}
+
+.hud-menu__item:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.hud-menu__item.is-danger {
+  color: var(--hud-danger);
+}
+
+.hud-menu__icon {
+  display: inline-flex;
+  width: 15px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  color: var(--hud-muted);
+}
+
+.hud-menu__item:hover:not(:disabled) .hud-menu__icon,
+.hud-menu__item.is-danger .hud-menu__icon {
+  color: inherit;
+}
+
+.hud-menu__label {
+  min-width: 0;
+  flex: 1 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.recording-hud__text strong {
-  color: #f1f3f7;
+.hud-menu__hint {
+  flex: 0 0 auto;
+  color: var(--hud-muted);
+  font-size: calc(var(--text-micro) * var(--font-scale, 1));
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-menu__empty {
+  padding: 8px;
+  color: var(--hud-muted);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
+  text-align: center;
 }
 
-.recording-hud__text span {
-  color: #9aa3b2;
-  font-size: calc(var(--text-micro) * var(--font-scale, 1));
+.hud-menu__spin {
+  animation: hud-menu-spin 900ms linear infinite;
 }
 
-.recording-hud__actions {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 5px;
-}
-
-.recording-hud__actions button {
-  display: inline-flex;
-  height: 25px;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 0 8px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.1);
-  color: #e9ebf1;
-  font-size: calc(var(--text-micro) * var(--font-scale, 1));
-  white-space: nowrap;
-}
-
-.recording-hud__actions button:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.16);
-}
-
-.recording-hud__actions button:disabled {
-  opacity: 0.45;
-}
-
-.recording-hud__actions .recording-hud__finish {
-  background: #e0554a;
-  color: #fff;
-  font-weight: var(--weight-semi);
-}
-
-.recording-hud__actions .recording-hud__finish:hover {
-  background: #cf493f;
-}
-
-/* 浮条：可拖动、可折叠，并且普通登录 / 批量登录时也常驻。 */
-.recording-hud {
-  cursor: default;
-}
-
-.recording-hud__collapse {
-  display: inline-flex;
-  width: 20px;
-  height: 20px;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  border-radius: 5px;
-  background: transparent;
-  color: #8b93a1;
-}
-
-.recording-hud__collapse:hover {
-  background: rgba(255, 255, 255, 0.12);
-  color: #e9ebf1;
-}
-
-.recording-hud.is-collapsed {
-  gap: 8px;
-  padding: 7px 8px;
-}
-
-.recording-hud.is-collapsed .recording-hud__pulse {
-  animation: none;
-  box-shadow: none;
-}
-
-.recording-hud.is-login .recording-hud__pulse {
-  background: #5b9dff;
-  box-shadow: 0 0 0 4px rgba(91, 157, 255, 0.16);
-  animation: recording-hud-pulse-login 1.8s ease-out infinite;
-}
-
-@keyframes recording-hud-pulse-login {
-  0% {
-    box-shadow: 0 0 0 0 rgba(91, 157, 255, 0.34);
+@keyframes hud-menu-spin {
+  to {
+    transform: rotate(360deg);
   }
-  70% {
-    box-shadow: 0 0 0 7px rgba(91, 157, 255, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recording-hud {
+    transition: none;
   }
-  100% {
-    box-shadow: 0 0 0 0 rgba(91, 157, 255, 0);
+
+  .hud-menu__spin {
+    animation: none;
   }
 }
 

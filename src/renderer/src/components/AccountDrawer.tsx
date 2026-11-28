@@ -218,6 +218,7 @@ export function AccountDrawer({
   const [recordingSaveStage, setRecordingSaveStage] = useState('')
   const [recordingSaveFailed, setRecordingSaveFailed] = useState(false)
   const [iconBusy, setIconBusy] = useState(false)
+  const [iconMenuOpen, setIconMenuOpen] = useState(false)
   const revealTimer = useRef<number | null>(null)
   const passwordEditedRef = useRef(false)
   const closedRef = useRef(false)
@@ -225,6 +226,7 @@ export function AccountDrawer({
   const sitePickerRef = useRef<HTMLDivElement>(null)
   const groupPickerRef = useRef<HTMLDivElement>(null)
   const iconFileRef = useRef<HTMLInputElement>(null)
+  const iconMenuRef = useRef<HTMLDivElement>(null)
   const otpImageRef = useRef<HTMLInputElement>(null)
   const startUrlRef = useRef<HTMLInputElement>(null)
   const usernameRef = useRef<HTMLInputElement>(null)
@@ -443,6 +445,25 @@ export function AccountDrawer({
       document.removeEventListener('keydown', closeOnEscape)
     }
   }, [groupPickerOpen])
+
+  useEffect(() => {
+    if (!iconMenuOpen) return
+    const closeOnPointer = (event: PointerEvent): void => {
+      if (event.target instanceof Node && iconMenuRef.current?.contains(event.target)) {
+        return
+      }
+      setIconMenuOpen(false)
+    }
+    const closeOnEscape = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setIconMenuOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOnPointer)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnPointer)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [iconMenuOpen])
 
   useEffect(() => {
     if (!recordingThisAccount) return
@@ -1798,13 +1819,96 @@ export function AccountDrawer({
         >
           <header className="details-header account-drawer__header">
             <div className="details-identity">
-              <SiteMark
-                site={{
-                  id: (account?.siteId ?? selectedSiteId) || 'new-site',
-                  name: siteName || selectedSite?.name || account?.site.name || '?',
-                  icon: siteIcon || undefined
-                }}
-              />
+              <div className="account-drawer__icon" ref={iconMenuRef}>
+                <button
+                  type="button"
+                  className="account-drawer__icon-trigger"
+                  aria-label={tr('更换账号图标', 'Change account icon', '更換帳號圖示')}
+                  title={tr('更换账号图标', 'Change account icon', '更換帳號圖示')}
+                  aria-haspopup="menu"
+                  aria-expanded={iconMenuOpen}
+                  onClick={() => setIconMenuOpen((current) => !current)}
+                >
+                  <SiteMark
+                    site={{
+                      id: (account?.siteId ?? selectedSiteId) || 'new-site',
+                      name: siteName || selectedSite?.name || account?.site.name || '?',
+                      icon: siteIcon || undefined
+                    }}
+                  />
+                  <span className="account-drawer__icon-badge" aria-hidden="true">
+                    <ImagePlus size={11} />
+                  </span>
+                </button>
+                <input
+                  ref={iconFileRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,image/x-icon,.ico"
+                  className="site-icon-editor__file-input"
+                  hidden
+                  aria-label={tr('上传账号图标文件', 'Upload account icon file', '上傳帳號圖示檔案')}
+                  onChange={(event) => void selectSiteIcon(event)}
+                  disabled={iconBusy}
+                />
+                {iconMenuOpen && (
+                  <div
+                    className="account-drawer__icon-menu"
+                    role="menu"
+                    aria-label={tr('账号图标', 'Account icon', '帳號圖示')}
+                  >
+                    <span className="account-drawer__icon-menu-hint">
+                      {tr(
+                        '支持 PNG、JPG、WebP、GIF、SVG、ICO，最大 512 KB',
+                        'PNG, JPG, WebP, GIF, SVG or ICO up to 512 KB',
+                        '支援 PNG、JPG、WebP、GIF、SVG、ICO，最大 512 KB'
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setIconMenuOpen(false)
+                        iconFileRef.current?.click()
+                      }}
+                      disabled={iconBusy}
+                    >
+                      <ImagePlus size={14} />
+                      {tr('上传图标', 'Upload icon', '上傳圖示')}
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => void fetchWebsiteIcon()}
+                      disabled={iconBusy}
+                      aria-busy={iconBusy}
+                    >
+                      {iconBusy ? (
+                        <LoaderCircle size={14} className="spin" />
+                      ) : (
+                        <Download size={14} />
+                      )}
+                      {iconBusy
+                        ? tr('正在获取…', 'Downloading…', '正在取得…')
+                        : tr('获取网站图标', 'Get site icon', '取得網站圖示')}
+                    </button>
+                    {siteIcon && (
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="is-danger"
+                        onClick={() => {
+                          setSiteIcon('')
+                          setIconMenuOpen(false)
+                        }}
+                        disabled={iconBusy}
+                      >
+                        <Trash2 size={14} />
+                        {tr('移除图标', 'Remove icon', '移除圖示')}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
               <div>
                 <span className="eyebrow">
                   {isBookmark
@@ -2039,89 +2143,6 @@ export function AccountDrawer({
                         </p>
                       )}
                     </label>
-
-                    <div className="field site-icon-field account-form__span-2">
-                      <span className="field__label">
-                        {tr('账号图标', 'Account icon', '帳號圖示')}
-                      </span>
-                      <div className="site-icon-editor">
-                        <SiteMark
-                          site={{
-                            id: (account?.siteId ?? selectedSiteId) || 'new-site',
-                            name: siteName || tr('新站点', 'New site', '新站點'),
-                            icon: siteIcon || undefined
-                          }}
-                          className="site-icon-editor__preview"
-                        />
-                        <div className="site-icon-editor__body">
-                          <span>
-                            {tr(
-                              '上传本地图片，或从当前登录地址获取网站图标。',
-                              'Upload a local image or download the icon from the sign-in URL.',
-                              '上傳本機圖片，或從目前登入網址取得網站圖示。'
-                            )}
-                          </span>
-                          <small>
-                            {tr(
-                              '支持 PNG、JPG、WebP、GIF、SVG、ICO，最大 512 KB',
-                              'PNG, JPG, WebP, GIF, SVG or ICO up to 512 KB',
-                              '支援 PNG、JPG、WebP、GIF、SVG、ICO，最大 512 KB'
-                            )}
-                          </small>
-                          <div className="site-icon-editor__actions">
-                            <input
-                              ref={iconFileRef}
-                              type="file"
-                              accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,image/x-icon,.ico"
-                              className="site-icon-editor__file-input"
-                              hidden
-                              aria-label={tr('上传账号图标文件', 'Upload account icon file', '上傳帳號圖示檔案')}
-                              onChange={(event) => void selectSiteIcon(event)}
-                              disabled={iconBusy}
-                            />
-                            <button
-                              type="button"
-                              className="button button--ghost button--small"
-                              onClick={() => iconFileRef.current?.click()}
-                              disabled={iconBusy}
-                            >
-                              <ImagePlus size={14} />
-                              {tr('上传图标', 'Upload icon', '上傳圖示')}
-                            </button>
-                            <button
-                              type="button"
-                              className="button button--ghost button--small"
-                              onClick={() => void fetchWebsiteIcon()}
-                              disabled={iconBusy}
-                              aria-busy={iconBusy}
-                            >
-                              {iconBusy ? (
-                                <LoaderCircle
-                                  size={14}
-                                  className="spin site-icon-fetch-spin"
-                                />
-                              ) : (
-                                <Download size={14} />
-                              )}
-                              {iconBusy
-                                ? tr('正在获取…', 'Downloading…', '正在取得…')
-                                : tr('获取网站图标', 'Get site icon', '取得網站圖示')}
-                            </button>
-                            {siteIcon && (
-                              <button
-                                type="button"
-                                className="button button--danger-ghost button--small"
-                                onClick={() => setSiteIcon('')}
-                                disabled={iconBusy}
-                              >
-                                <Trash2 size={14} />
-                                {tr('移除图标', 'Remove icon', '移除圖示')}
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      </div>
-                    </div>
 
                     <div className="field">
                       <span className="field__label">{tr('站点分组（可选）', 'Site group (optional)', '站點分組（選填）')}</span>

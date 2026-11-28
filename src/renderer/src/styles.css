@@ -11886,59 +11886,9 @@ body.is-resizing-account-column {
   }
 }
 
-/* v0.8.6 editable site icons */
-.site-icon-editor {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 14px;
-  padding: 10px 12px;
-  border: 1px solid var(--content-divider);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--surface) 72%, var(--card));
-}
-
-.site-icon-editor__preview {
-  width: 48px;
-  height: 48px;
-  border-radius: 10px;
-}
-
-.site-icon-editor__body {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.site-icon-editor__body > span {
-  color: var(--ink-soft);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-}
-
-.site-icon-editor__body > small {
-  color: var(--muted);
-  font-size: calc(var(--text-micro) * var(--font-scale, 1));
-}
-
-.site-icon-editor__actions {
-  display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 7px;
-  margin-top: 4px;
-}
-
+/* 账号图标的隐藏文件选择框：图标入口已挪到抽屉页头 */
 .site-icon-editor__file-input {
   display: none;
-}
-
-.site-icon-editor__actions .button {
-  min-height: 30px;
-  padding: 0 10px;
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
 }
 
 /* v0.9.0 account tabs, drag sorting, recycle bin and table fit-content fixes */
@@ -29721,37 +29671,7 @@ html[data-color-mode='dark'] .db-shelf__search:focus-within {
   background: color-mix(in srgb, var(--accent) 6%, var(--card));
 }
 
-/* 内嵌小卡（站点图标 / 复用账号 / 录制流程）：10px 圆角 */
-.account-drawer.account-editor-page .site-icon-editor {
-  gap: 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--drawer-border-card);
-  border-radius: var(--drawer-radius-inner);
-  background: var(--surface);
-}
-
-.account-drawer.account-editor-page .site-icon-editor__preview {
-  border-radius: var(--drawer-radius-control);
-}
-
-.account-drawer.account-editor-page .site-icon-editor__body > span {
-  color: var(--ink-soft);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: 1.45;
-}
-
-.account-drawer.account-editor-page .site-icon-editor__body > small {
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.45;
-}
-
-.account-drawer.account-editor-page .site-icon-editor__actions .button {
-  min-height: 28px;
-  border-radius: 6px;
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-}
-
+/* 内嵌小卡（复用账号 / 录制流程）：10px 圆角 */
 .account-drawer.account-editor-page .reuse-panel {
   padding: 10px 12px;
   border: 1px dashed color-mix(in srgb, var(--accent) 34%, transparent);
@@ -29907,4 +29827,116 @@ html[data-color-mode='dark'] .db-shelf__search:focus-within {
   .account-drawer.account-editor-page {
     --drawer-pad-x: 22px;
   }
+}
+
+/* 页头图标即图标入口：点一下换图标，不再在表单里单占一行 */
+.account-drawer.account-editor-page .account-drawer__icon {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+}
+
+.account-drawer.account-editor-page .account-drawer__icon-trigger {
+  position: relative;
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  border-radius: var(--drawer-radius-inner);
+  background: transparent;
+  cursor: pointer;
+}
+
+.account-drawer.account-editor-page .account-drawer__icon-trigger .monogram {
+  transition: box-shadow 140ms ease;
+}
+
+.account-drawer.account-editor-page .account-drawer__icon-trigger:hover .monogram {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.account-drawer.account-editor-page .account-drawer__icon-trigger:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  outline-offset: 3px;
+}
+
+/* 右下角的小相机徽标，暗示这块可以点 */
+.account-drawer.account-editor-page .account-drawer__icon-badge {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid var(--card);
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+.account-drawer.account-editor-page .account-drawer__icon-trigger:hover .account-drawer__icon-badge,
+.account-drawer.account-editor-page .account-drawer__icon-trigger:focus-visible .account-drawer__icon-badge,
+.account-drawer.account-editor-page .account-drawer__icon-trigger[aria-expanded='true'] .account-drawer__icon-badge {
+  opacity: 1;
+}
+
+/* 图标菜单：贴在图标下方，不走 portal（页头本身没有 overflow 裁剪） */
+.account-drawer.account-editor-page .account-drawer__icon-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 30;
+  display: flex;
+  width: 216px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--card-border);
+  border-radius: 10px;
+  background: var(--card);
+  box-shadow: 0 12px 30px rgba(17, 22, 32, 0.16);
+  animation: popover-in 150ms ease both;
+}
+
+.account-drawer.account-editor-page .account-drawer__icon-menu-hint {
+  padding: 4px 9px 6px;
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: 1.45;
+}
+
+.account-drawer.account-editor-page .account-drawer__icon-menu > button {
+  display: flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-soft);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  text-align: left;
+  cursor: pointer;
+}
+
+.account-drawer.account-editor-page .account-drawer__icon-menu > button:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--ink);
+}
+
+.account-drawer.account-editor-page .account-drawer__icon-menu > button.is-danger {
+  color: var(--danger);
+}
+
+.account-drawer.account-editor-page .account-drawer__icon-menu > button.is-danger:hover {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+}
+
+.account-drawer.account-editor-page .account-drawer__icon-menu > button:disabled {
+  opacity: 0.5;
+  cursor: default;
 }

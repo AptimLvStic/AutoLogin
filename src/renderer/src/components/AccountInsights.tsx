@@ -6,11 +6,13 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpRight,
+  BarChart3,
   Bookmark,
   Check,
   ChevronDown,
   Copy,
   Download,
+  FolderOpen,
   Globe2,
   KeyRound,
   Link2,
@@ -51,6 +53,9 @@ interface AccountInsightsProps {
   onUnlockLibrary?: (tabId: string, password: string) => Promise<void>
   onOpenAccount: (account: AccountWithSite) => void
   onExportReport?: (accounts: AccountWithSite[]) => void
+  /** 一个库都没打开时，空状态里的两个入口。 */
+  onOpenDatabase?: () => void
+  onOpenBookmarks?: () => void
   notify?: Notify
 }
 
@@ -208,6 +213,8 @@ export function AccountInsights({
   onUnlockLibrary,
   onOpenAccount,
   onExportReport,
+  onOpenDatabase,
+  onOpenBookmarks,
   notify
 }: AccountInsightsProps): React.JSX.Element {
   const { tr } = useI18n()
@@ -953,6 +960,49 @@ export function AccountInsights({
           </div>
         </aside>
       </div>
+    )
+  }
+
+  // 一个库都没打开时给两个入口，而不是一张空表。
+  if (!current) {
+    return (
+      <section className="page-section account-insights account-insights--empty">
+        <div className="insights-empty">
+          <span className="insights-unlock__badge">
+            <BarChart3 size={20} />
+          </span>
+          <h2 className="insights-unlock__title">
+            {tr('还没有可以统计的库', 'Nothing to chart yet', '還沒有可以統計的庫')}
+          </h2>
+          <p className="insights-unlock__copy">
+            {tr(
+              '打开一个数据库，或者新建一个书签库，这里会显示站点的使用情况、风险与趋势。',
+              'Open a database or create a bookmark library, and this page charts how you use your sites, where the risks are, and how things trend.',
+              '開啟一個資料庫，或新增一個書籤庫，這裡會顯示站點的使用情況、風險與趨勢。'
+            )}
+          </p>
+          <div className="insights-empty__actions">
+            <button
+              type="button"
+              className="button button--primary"
+              onClick={onOpenDatabase}
+              disabled={!onOpenDatabase}
+            >
+              <FolderOpen size={16} />
+              {tr('打开数据库', 'Open database', '開啟資料庫')}
+            </button>
+            <button
+              type="button"
+              className="button button--ghost"
+              onClick={onOpenBookmarks}
+              disabled={!onOpenBookmarks}
+            >
+              <Bookmark size={16} />
+              {tr('打开书签', 'Open bookmarks', '開啟書籤')}
+            </button>
+          </div>
+        </div>
+      </section>
     )
   }
 

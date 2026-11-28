@@ -29907,3 +29907,69 @@ html[data-color-mode='dark'] .db-shelf__search:focus-within {
   opacity: 0.5;
   cursor: default;
 }
+
+/* 2026-11-29 统计页：空状态入口 + 左侧分隔线跟账号页一致（1px 渐变，两端淡出）。 */
+.library-content-scroll:has(.account-insights) {
+  padding-bottom: 0;
+}
+
+.page-section.account-insights {
+  min-height: 0;
+  height: 100%;
+  padding-bottom: 0;
+}
+
+.insights-layout {
+  position: relative;
+}
+
+.insights-nav-shell {
+  border-right: 0;
+}
+
+.insights-layout::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 208px;
+  width: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    color-mix(in srgb, var(--line) 92%, transparent) 8%,
+    color-mix(in srgb, var(--line) 92%, transparent) 92%,
+    transparent 100%
+  );
+}
+
+.account-insights.account-insights--empty {
+  align-items: center;
+  justify-content: center;
+}
+
+.insights-empty {
+  display: flex;
+  width: min(460px, 100%);
+  flex-direction: column;
+  align-items: center;
+  padding: 28px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface-raised);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--ink) 5%, transparent);
+  text-align: center;
+}
+
+html[data-color-mode='dark'] .insights-empty {
+  box-shadow: none;
+}
+
+.insights-empty__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: center;
+  margin-top: 18px;
+}

@@ -24101,7 +24101,7 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
 
 /* 1.0.9 · drawer breathing room */
 .account-drawer.account-editor-page {
-  width: min(680px, calc(100vw - 64px));
+  width: min(620px, calc(100vw - 64px));
 }
 .account-drawer.account-editor-page .account-drawer__header {
   min-height: 88px;

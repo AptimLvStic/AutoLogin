@@ -867,6 +867,23 @@ fn apply_hud_window_style(window: &WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
+// 浮条不需要浏览器的右键菜单（另存为 / 打印 / 检查），在 WebView 层关掉，
+// 免得点右键弹出一个盖住半条浮条的原生菜单。
+#[cfg(windows)]
+fn disable_hud_context_menu(window: &WebviewWindow) -> Result<(), String> {
+    window
+        .with_webview(|platform| unsafe {
+            let Ok(core) = platform.controller().CoreWebView2() else {
+                return;
+            };
+            let Ok(settings) = core.Settings() else {
+                return;
+            };
+            let _ = settings.SetAreDefaultContextMenusEnabled(false);
+        })
+        .map_err(|error| error.to_string())
+}
+
 #[cfg(windows)]
 fn show_hud_window(window: &WebviewWindow) -> Result<(), String> {
     use windows_sys::Win32::UI::WindowsAndMessaging::{SW_SHOWNOACTIVATE, ShowWindow};
@@ -985,6 +1002,8 @@ fn set_recording_hud_visible(
             .map_err(|error| format!("无法创建录制浮条：{error}"))?;
             #[cfg(windows)]
             apply_hud_window_style(&window)?;
+            #[cfg(windows)]
+            disable_hud_context_menu(&window)?;
             position_hud_window(&window)?;
             window
         }

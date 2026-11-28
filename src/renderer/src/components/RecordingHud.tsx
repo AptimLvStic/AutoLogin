@@ -334,7 +334,13 @@ function RecordingHudContent(): React.JSX.Element {
   }
 
   return (
-    <div className="recording-hud-root" role="status" aria-live="polite">
+    // 浮条上不弹原生右键菜单，右键就是什么都没发生。
+    <div
+      className="recording-hud-root"
+      role="status"
+      aria-live="polite"
+      onContextMenu={(event) => event.preventDefault()}
+    >
       <div
         className={`recording-hud${recording && state?.recordingPaused ? ' is-paused' : ''}${
           mode === 'login' || mode === 'batch' || mode === 'page' ? ' is-login' : ''

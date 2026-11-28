@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Notify } from './Toast'
+import { useAnchoredMenu } from './useAnchoredMenu'
 import jsQR from 'jsqr'
 import {
   ArrowRight,
@@ -229,6 +230,16 @@ export function AccountDrawer({
   const recordingSaveStageRef = useRef('')
   const sitePickerRef = useRef<HTMLDivElement>(null)
   const groupPickerRef = useRef<HTMLDivElement>(null)
+  const sitePickerTriggerRef = useRef<HTMLButtonElement>(null)
+  const sitePickerMenuRef = useRef<HTMLDivElement>(null)
+  const groupPickerTriggerRef = useRef<HTMLButtonElement>(null)
+  const groupPickerMenuRef = useRef<HTMLDivElement>(null)
+  const sitePickerPosition = useAnchoredMenu(sitePickerOpen, sitePickerTriggerRef, sitePickerMenuRef)
+  const groupPickerPosition = useAnchoredMenu(
+    groupPickerOpen,
+    groupPickerTriggerRef,
+    groupPickerMenuRef
+  )
   const iconFileRef = useRef<HTMLInputElement>(null)
   const iconMenuRef = useRef<HTMLDivElement>(null)
   const reuseTriggerRef = useRef<HTMLButtonElement>(null)
@@ -411,9 +422,11 @@ export function AccountDrawer({
   useEffect(() => {
     if (!sitePickerOpen) return
     const closeOnPointer = (event: PointerEvent): void => {
+      const target = event.target
       if (
-        event.target instanceof Node &&
-        sitePickerRef.current?.contains(event.target)
+        target instanceof Node &&
+        (sitePickerRef.current?.contains(target) ||
+          sitePickerMenuRef.current?.contains(target))
       ) {
         return
       }
@@ -433,9 +446,11 @@ export function AccountDrawer({
   useEffect(() => {
     if (!groupPickerOpen) return
     const closeOnPointer = (event: PointerEvent): void => {
+      const target = event.target
       if (
-        event.target instanceof Node &&
-        groupPickerRef.current?.contains(event.target)
+        target instanceof Node &&
+        (groupPickerRef.current?.contains(target) ||
+          groupPickerMenuRef.current?.contains(target))
       ) {
         return
       }
@@ -2055,6 +2070,7 @@ export function AccountDrawer({
                         <div className="site-picker" ref={sitePickerRef}>
                           <button
                             type="button"
+                            ref={sitePickerTriggerRef}
                             className={`site-picker__trigger${sitePickerOpen ? ' is-open' : ''}`}
                             aria-label={tr('选择站点', 'Select site', '選擇站點')}
                             aria-haspopup="listbox"
@@ -2082,66 +2098,76 @@ export function AccountDrawer({
                               className={sitePickerOpen ? 'is-open' : ''}
                             />
                           </button>
-                          {sitePickerOpen && (
-                            <div
-                              className="site-picker__menu"
-                              role="listbox"
-                              aria-label={tr('已有站点列表', 'Saved sites', '現有站點清單')}
-                            >
-                              <label className="site-picker__search">
-                                <Search size={14} />
-                                <input
-                                  value={sitePickerQuery}
-                                  onChange={(event) => setSitePickerQuery(event.target.value)}
-                                  data-app-search
-                                  data-app-search-priority={40}
-                                  aria-keyshortcuts="Control+F"
-                                  onKeyDown={(event) => {
-                                    if (event.key === 'Enter') event.preventDefault()
-                                  }}
-                                  placeholder={tr('搜索站点名称或地址', 'Search site name or URL', '搜尋站點名稱或網址')}
-                                  aria-label={tr('搜索已有站点', 'Search saved sites', '搜尋現有站點')}
-                                  autoFocus
-                                />
-                                {sitePickerQuery && (
+                          {sitePickerOpen &&
+                            sitePickerPosition &&
+                            createPortal(
+                              <div
+                                ref={sitePickerMenuRef}
+                                className="site-picker__menu"
+                                role="listbox"
+                                aria-label={tr('已有站点列表', 'Saved sites', '現有站點清單')}
+                                style={{
+                                  left: sitePickerPosition.left,
+                                  top: sitePickerPosition.top,
+                                  width: sitePickerPosition.width,
+                                  maxHeight: sitePickerPosition.maxHeight
+                                }}
+                              >
+                                <label className="site-picker__search">
+                                  <Search size={14} />
+                                  <input
+                                    value={sitePickerQuery}
+                                    onChange={(event) => setSitePickerQuery(event.target.value)}
+                                    data-app-search
+                                    data-app-search-priority={40}
+                                    aria-keyshortcuts="Control+F"
+                                    onKeyDown={(event) => {
+                                      if (event.key === 'Enter') event.preventDefault()
+                                    }}
+                                    placeholder={tr('搜索站点名称或地址', 'Search site name or URL', '搜尋站點名稱或網址')}
+                                    aria-label={tr('搜索已有站点', 'Search saved sites', '搜尋現有站點')}
+                                    autoFocus
+                                  />
+                                  {sitePickerQuery && (
+                                    <button
+                                      type="button"
+                                      onClick={() => setSitePickerQuery('')}
+                                      aria-label={tr('清空搜索', 'Clear search', '清除搜尋')}
+                                    >
+                                      <X size={13} />
+                                    </button>
+                                  )}
+                                </label>
+                                <div className="site-picker__results">
+                                {filteredSiteOptions.map((site) => (
                                   <button
                                     type="button"
-                                    onClick={() => setSitePickerQuery('')}
-                                    aria-label={tr('清空搜索', 'Clear search', '清除搜尋')}
+                                    role="option"
+                                    key={site.id}
+                                    aria-selected={site.id === selectedSiteId}
+                                    className={site.id === selectedSiteId ? 'is-selected' : ''}
+                                    onClick={() => handleSiteChange(site.id)}
                                   >
-                                    <X size={13} />
+                                    <SiteMark site={site} />
+                                    <span>
+                                      <strong>{site.name}</strong>
+                                      <small>
+                                        {safeHostname(site.startUrl) ||
+                                          tr('地址未设置', 'Address not set', '位址未設定')}
+                                      </small>
+                                    </span>
+                                    {site.id === selectedSiteId && <Check size={14} />}
                                   </button>
-                                )}
-                              </label>
-                              <div className="site-picker__results">
-                              {filteredSiteOptions.map((site) => (
-                                <button
-                                  type="button"
-                                  role="option"
-                                  key={site.id}
-                                  aria-selected={site.id === selectedSiteId}
-                                  className={site.id === selectedSiteId ? 'is-selected' : ''}
-                                  onClick={() => handleSiteChange(site.id)}
-                                >
-                                  <SiteMark site={site} />
-                                  <span>
-                                    <strong>{site.name}</strong>
-                                    <small>
-                                      {safeHostname(site.startUrl) ||
-                                        tr('地址未设置', 'Address not set', '位址未設定')}
-                                    </small>
+                                ))}
+                                {filteredSiteOptions.length === 0 && (
+                                  <span className="site-picker__empty">
+                                    {tr('没有匹配的站点', 'No matching sites', '沒有符合的站點')}
                                   </span>
-                                  {site.id === selectedSiteId && <Check size={14} />}
-                                </button>
-                              ))}
-                              {filteredSiteOptions.length === 0 && (
-                                <span className="site-picker__empty">
-                                  {tr('没有匹配的站点', 'No matching sites', '沒有符合的站點')}
-                                </span>
-                              )}
-                              </div>
-                            </div>
-                          )}
+                                )}
+                                </div>
+                              </div>,
+                              document.body
+                            )}
                         </div>
                       </div>
                     )}
@@ -2210,6 +2236,7 @@ export function AccountDrawer({
                       <div className="site-picker group-picker" ref={groupPickerRef}>
                         <button
                           type="button"
+                          ref={groupPickerTriggerRef}
                           className={`site-picker__trigger${groupPickerOpen ? ' is-open' : ''}`}
                           aria-label={tr('站点分组', 'Site group', '站點分組')}
                           aria-haspopup="listbox"
@@ -2233,83 +2260,93 @@ export function AccountDrawer({
                             className={groupPickerOpen ? 'is-open' : ''}
                           />
                         </button>
-                        {groupPickerOpen && (
-                          <div
-                            className="site-picker__menu group-picker__menu"
-                            role="listbox"
-                            aria-label={tr('站点分组列表', 'Site groups', '站點分組清單')}
-                          >
-                            <label className="site-picker__search">
-                              <Search size={14} />
-                              <input
-                                value={groupPickerQuery}
-                                onChange={(event) => setGroupPickerQuery(event.target.value)}
-                                data-app-search
-                                data-app-search-priority={40}
-                                aria-keyshortcuts="Control+F"
-                                onKeyDown={(event) => {
-                                  if (event.key === 'Enter') event.preventDefault()
-                                }}
-                                placeholder={tr('搜索分组', 'Search groups', '搜尋分組')}
-                                aria-label={tr('搜索站点分组', 'Search site groups', '搜尋站點分組')}
-                                autoFocus
-                              />
-                              {groupPickerQuery && (
-                                <button
-                                  type="button"
-                                  onClick={() => setGroupPickerQuery('')}
-                                  aria-label={tr('清空搜索', 'Clear search', '清除搜尋')}
-                                >
-                                  <X size={13} />
-                                </button>
-                              )}
-                            </label>
-                            <div className="site-picker__results">
-                            <button
-                              type="button"
-                              role="option"
-                              aria-selected={siteGroup === ''}
-                              className={siteGroup === '' ? 'is-selected' : ''}
-                              onClick={() => {
-                                setSiteGroup('')
-                                setGroupPickerOpen(false)
+                        {groupPickerOpen &&
+                          groupPickerPosition &&
+                          createPortal(
+                            <div
+                              ref={groupPickerMenuRef}
+                              className="site-picker__menu group-picker__menu"
+                              role="listbox"
+                              aria-label={tr('站点分组列表', 'Site groups', '站點分組清單')}
+                              style={{
+                                left: groupPickerPosition.left,
+                                top: groupPickerPosition.top,
+                                width: groupPickerPosition.width,
+                                maxHeight: groupPickerPosition.maxHeight
                               }}
                             >
-                              <Layers3 size={15} />
-                              <span>
-                                <strong>{tr('未分组', 'Ungrouped', '未分組')}</strong>
-                                <small>{tr('不归入站点分组', 'No site group', '不歸入站點分組')}</small>
-                              </span>
-                              {siteGroup === '' && <Check size={14} />}
-                            </button>
-                            {filteredGroupOptions.map((group) => (
+                              <label className="site-picker__search">
+                                <Search size={14} />
+                                <input
+                                  value={groupPickerQuery}
+                                  onChange={(event) => setGroupPickerQuery(event.target.value)}
+                                  data-app-search
+                                  data-app-search-priority={40}
+                                  aria-keyshortcuts="Control+F"
+                                  onKeyDown={(event) => {
+                                    if (event.key === 'Enter') event.preventDefault()
+                                  }}
+                                  placeholder={tr('搜索分组', 'Search groups', '搜尋分組')}
+                                  aria-label={tr('搜索站点分组', 'Search site groups', '搜尋站點分組')}
+                                  autoFocus
+                                />
+                                {groupPickerQuery && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setGroupPickerQuery('')}
+                                    aria-label={tr('清空搜索', 'Clear search', '清除搜尋')}
+                                  >
+                                    <X size={13} />
+                                  </button>
+                                )}
+                              </label>
+                              <div className="site-picker__results">
                               <button
                                 type="button"
                                 role="option"
-                                key={group.path}
-                                aria-selected={group.path === siteGroup}
-                                className={group.path === siteGroup ? 'is-selected' : ''}
+                                aria-selected={siteGroup === ''}
+                                className={siteGroup === '' ? 'is-selected' : ''}
                                 onClick={() => {
-                                  setSiteGroup(group.path)
+                                  setSiteGroup('')
                                   setGroupPickerOpen(false)
                                 }}
                               >
                                 <Layers3 size={15} />
                                 <span>
-                                  <strong>{group.path}</strong>
-                                  <small>{tr('站点分组', 'Site group', '站點分組')}</small>
+                                  <strong>{tr('未分组', 'Ungrouped', '未分組')}</strong>
+                                  <small>{tr('不归入站点分组', 'No site group', '不歸入站點分組')}</small>
                                 </span>
-                                {group.path === siteGroup && <Check size={14} />}
+                                {siteGroup === '' && <Check size={14} />}
                               </button>
-                            ))}
-                            {filteredGroupOptions.length === 0 && (
-                              <span className="site-picker__empty">
-                                {tr('没有匹配的分组', 'No matching groups', '沒有符合的分組')}
-                              </span>
-                            )}
-                            </div>
-                          </div>
-                        )}
+                              {filteredGroupOptions.map((group) => (
+                                <button
+                                  type="button"
+                                  role="option"
+                                  key={group.path}
+                                  aria-selected={group.path === siteGroup}
+                                  className={group.path === siteGroup ? 'is-selected' : ''}
+                                  onClick={() => {
+                                    setSiteGroup(group.path)
+                                    setGroupPickerOpen(false)
+                                  }}
+                                >
+                                  <Layers3 size={15} />
+                                  <span>
+                                    <strong>{group.path}</strong>
+                                    <small>{tr('站点分组', 'Site group', '站點分組')}</small>
+                                  </span>
+                                  {group.path === siteGroup && <Check size={14} />}
+                                </button>
+                              ))}
+                              {filteredGroupOptions.length === 0 && (
+                                <span className="site-picker__empty">
+                                  {tr('没有匹配的分组', 'No matching groups', '沒有符合的分組')}
+                                </span>
+                              )}
+                              </div>
+                            </div>,
+                            document.body
+                          )}
                       </div>
                     </div>
 

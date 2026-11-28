@@ -109,6 +109,11 @@ export function RecordingHud(): React.JSX.Element {
     style.setProperty('--hud-ink', isDark ? '#F2F3F5' : '#17191C')
     style.setProperty('--hud-muted', isDark ? '#A4A9B3' : '#5F6672')
     style.setProperty('--hud-border', isDark ? 'rgba(255, 255, 255, 0.12)' : '#E5E7EB')
+    // 圆球的描边比面板实一档：常驻在白色网页上，1px 的 #E5E7EB 几乎看不见。
+    style.setProperty(
+      '--hud-ring',
+      isDark ? 'rgba(255, 255, 255, 0.18)' : 'rgba(23, 25, 28, 0.28)'
+    )
     style.setProperty('--hud-divider', isDark ? 'rgba(255, 255, 255, 0.08)' : '#EDEFF2')
     style.setProperty(
       '--hud-hover',

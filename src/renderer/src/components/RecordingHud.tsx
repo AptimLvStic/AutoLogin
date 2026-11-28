@@ -37,6 +37,8 @@ const HUD_MENU_WIDTH = 236
 const HUD_ROOT_PADDING = 4
 // 收起时就是一个圆球，窗口比它大一圈留给投影。
 const HUD_WINDOW_SIZE = 48
+// 按住圆球移动超过这个距离才算拖动，否则当成一次点击。
+const HUD_DRAG_THRESHOLD = 4
 // 鼠标离开后留一点时间让用户把指针移到菜单上。
 const HUD_CLOSE_DELAY = 700
 // 复制完先让提示停一下再收起菜单。
@@ -543,19 +545,45 @@ function RecordingHudContent({
     await invoke('request_recording_finish')
   }
 
-  // 圆球没有标题栏，按住它交给系统的移动循环；原地松手才算点开菜单。
+  // 圆球没有标题栏，拖动交给系统的移动循环。但不能一按下就交给它：
+  // start_dragging 会进入 Windows 的 modal 拖动循环，mouseup 被它吃掉，
+  // 原地点击就再也收不到 click 事件（表现为「点图标没反应」）。
+  // 所以先自己盯着指针，真的移动超过阈值了才把拖动交出去。
   function beginDrag(event: React.MouseEvent<HTMLDivElement>): void {
     if (!isTauri() || event.button !== 0) return
     if (openedRef.current) return
     event.preventDefault()
-    dragOrigin.current = { x: event.clientX, y: event.clientY }
-    void invoke('start_hud_drag').catch(() => undefined)
+    const origin = { x: event.clientX, y: event.clientY }
+    dragOrigin.current = origin
+    let handedOff = false
+    const stopWatching = (): void => {
+      window.removeEventListener('mousemove', onMove, true)
+      window.removeEventListener('mouseup', stopWatching, true)
+    }
+    const onMove = (moveEvent: MouseEvent): void => {
+      if (handedOff) return
+      const distance = Math.hypot(
+        moveEvent.clientX - origin.x,
+        moveEvent.clientY - origin.y
+      )
+      if (distance <= HUD_DRAG_THRESHOLD) return
+      handedOff = true
+      stopWatching()
+      void invoke('start_hud_drag').catch(() => undefined)
+    }
+    window.addEventListener('mousemove', onMove, true)
+    window.addEventListener('mouseup', stopWatching, true)
   }
 
   function handleBubbleClick(event: React.MouseEvent<HTMLDivElement>): void {
     const origin = dragOrigin.current
     dragOrigin.current = null
-    if (origin && Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > 4) return
+    if (
+      origin &&
+      Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > HUD_DRAG_THRESHOLD
+    ) {
+      return
+    }
     if (openedRef.current) closeMenu()
     else openMenu()
   }

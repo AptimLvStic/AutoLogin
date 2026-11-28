@@ -11,11 +11,13 @@ import {
   UserRound
 } from 'lucide-react'
 import type {
+  AccountWithSite,
   AppLanguage,
   LoginBatchItem,
   LoginBatchState,
   LoginViewState
 } from '@shared/types'
+import { matchAccountForUrl } from '@shared/site-match'
 import { I18nProvider, useI18n } from '../i18n'
 
 interface ShortcutPayload {
@@ -23,6 +25,8 @@ interface ShortcutPayload {
 }
 
 const COLLAPSED_KEY = 'autologin.hud.collapsed'
+// 前台窗口换了页面要能跟上，但不必太勤：读地址栏本身要跨进程问一次。
+const PAGE_POLL_MS = 1500
 const HUD_WIDTH = 640
 const HUD_COLLAPSED_WIDTH = 216
 const HUD_HEIGHT = 48
@@ -80,7 +84,8 @@ function RecordingHudContent(): React.JSX.Element {
   const [temporaryMessage, setTemporaryMessage] = useState('')
   const [busy, setBusy] = useState<'username' | 'password' | 'undo' | null>(null)
   const [collapsed, setCollapsed] = useState(readCollapsedPreference)
-
+  const [pageAccount, setPageAccount] = useState<AccountWithSite | null>(null)
+  const [pageHost, setPageHost] = useState('')
   useEffect(() => {
     let disposed = false
     void window.autologin.login
@@ -127,18 +132,62 @@ function RecordingHudContent(): React.JSX.Element {
     return () => window.clearTimeout(timer)
   }, [temporaryMessage])
 
+  // 没有登录会话时，浮条跟着前台浏览器窗口的地址走：识别出站点就把
+  // 账号密码按钮换成那个站点的账号，认不出来就保持空态。开关状态每轮
+  // 重新读一次，设置页里关掉后浮条马上回到空态。
+  useEffect(() => {
+    if (!isTauri()) return
+    let disposed = false
+    let timer = 0
+    const tick = async (): Promise<void> => {
+      if (disposed) return
+      try {
+        const settings = await window.autologin.settings.get()
+        if (disposed) return
+        if (!settings.browserUrlMatching) {
+          setPageAccount(null)
+          setPageHost('')
+        } else {
+          const [page, accounts] = await Promise.all([
+            window.autologin.browser.currentPage(),
+            window.autologin.accounts.list()
+          ])
+          if (disposed) return
+          setPageAccount(page ? matchAccountForUrl(page.url, accounts) : null)
+          setPageHost(page ? pageOriginHost(page.url) : '')
+        }
+      } catch {
+        if (!disposed) {
+          setPageAccount(null)
+          setPageHost('')
+        }
+      }
+      if (!disposed) timer = window.setTimeout(() => void tick(), PAGE_POLL_MS)
+    }
+    void tick()
+    return () => {
+      disposed = true
+      window.clearTimeout(timer)
+    }
+  }, [])
+
   const recording = state?.recording === true
   const loginActive = state?.active === true && !recording
   const batchItem =
     batch && (batch.active || batch.manual > 0) ? focusBatchItem(batch) : null
-  const accountId = recording || loginActive ? state?.accountId : batchItem?.accountId
-  const mode: 'record' | 'login' | 'batch' | 'idle' = recording
+  const accountId =
+    recording || loginActive
+      ? state?.accountId
+      : batchItem?.accountId ?? pageAccount?.id
+  const mode: 'record' | 'login' | 'batch' | 'page' | 'idle' = recording
     ? 'record'
     : batchItem
       ? 'batch'
       : loginActive
         ? 'login'
-        : 'idle'
+        : pageAccount
+          ? 'page'
+          : 'idle'
 
   useEffect(() => {
     if (!isTauri()) return
@@ -170,6 +219,7 @@ function RecordingHudContent(): React.JSX.Element {
   const longRecording = recordingElapsedSeconds(state, now) >= 300
   const siteName =
     (recording || loginActive ? state?.siteName : batchItem?.siteName) ?? ''
+  const pageSiteName = pageAccount?.site.name ?? ''
   const title =
     mode === 'record'
       ? `${
@@ -192,7 +242,9 @@ function RecordingHudContent(): React.JSX.Element {
                 ? tr('需要手动完成', 'Manual step needed', '需要手動完成')
                 : tr('正在登录', 'Signing in', '正在登入')
             }${siteName ? ` · ${siteName}` : ''}`
-          : 'AutoLogin'
+          : mode === 'page'
+            ? `${pageSiteName}${pageAccount && pageAccount.label && pageAccount.label !== pageSiteName ? ` · ${pageAccount.label}` : ''}`
+            : 'AutoLogin'
   const subtitle =
     temporaryMessage ||
     (mode === 'record'
@@ -211,7 +263,9 @@ function RecordingHudContent(): React.JSX.Element {
           : batchItem?.message || tr('正在打开登录页面', 'Opening the sign-in page', '正在開啟登入頁面')
         : mode === 'login'
           ? state?.message || tr('正在打开登录页面', 'Opening the sign-in page', '正在開啟登入頁面')
-          : '')
+          : mode === 'page'
+            ? `${pageHost}${pageHost ? ' · ' : ''}${tr('按当前网页匹配', 'Matched from the current page', '依目前網頁比對')}`
+            : '')
 
   async function copyCredential(kind: 'username' | 'password'): Promise<void> {
     if (!accountId || busy) return
@@ -283,7 +337,7 @@ function RecordingHudContent(): React.JSX.Element {
     <div className="recording-hud-root" role="status" aria-live="polite">
       <div
         className={`recording-hud${recording && state?.recordingPaused ? ' is-paused' : ''}${
-          mode === 'login' || mode === 'batch' ? ' is-login' : ''
+          mode === 'login' || mode === 'batch' || mode === 'page' ? ' is-login' : ''
         }${collapsed ? ' is-collapsed' : ''}`}
         onMouseDown={beginDrag}
       >
@@ -355,6 +409,14 @@ function RecordingHudContent(): React.JSX.Element {
       </div>
     </div>
   )
+}
+
+function pageOriginHost(url: string): string {
+  try {
+    return new URL(url).host
+  } catch {
+    return ''
+  }
 }
 
 function focusBatchItem(batch: LoginBatchState): LoginBatchItem | null {

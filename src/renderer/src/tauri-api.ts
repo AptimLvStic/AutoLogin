@@ -45,6 +45,7 @@ const CALL_LABELS: Record<string, string> = {
   'login:cancel-recording': '停止录制',
   'login:clear-session': '清除网站会话',
   'login:close': '关闭登录页面',
+  'browser:current-page': '读取浏览器地址',
   'browser:open-url': '打开站点',
   'settings:update': '保存设置',
   'network:test-proxy': '测试网络连接',
@@ -311,6 +312,7 @@ const api: AutologinApi = {
     closeEmbeddedTabs: () => call('login:close-embedded-tabs')
   },
   browser: {
+    currentPage: () => call('browser:current-page'),
     listTabs: () => call('browser:list-tabs'),
     openUrl: (url) => call('browser:open-url', url),
     activate: (label) => call('browser:activate', label),

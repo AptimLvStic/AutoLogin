@@ -505,7 +505,9 @@ export class VaultManager {
   }
 
   getSettings(): AppSettings {
-    return this.data?.settings ?? this.shell?.settings ?? DEFAULT_APP_SETTINGS
+    // 旧库文件里没有新加的设置项，读的时候补上默认值，不用迁移。
+    const stored = this.data?.settings ?? this.shell?.settings
+    return stored ? { ...DEFAULT_APP_SETTINGS, ...stored } : DEFAULT_APP_SETTINGS
   }
 
   updateSettings(patch: AppSettingsPatch): AppSettings {

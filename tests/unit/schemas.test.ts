@@ -145,6 +145,7 @@ describe('shared input schemas', () => {
       pureBrowserMode: true,
       restoreLastDatabase: true,
       keepClosedDatabases: true,
+      browserUrlMatching: true,
       groupOrder: [],
       groupOrders: {},
       recentDatabases: []

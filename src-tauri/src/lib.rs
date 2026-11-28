@@ -54,6 +54,9 @@ fn is_private_network_url(value: &str) -> bool {
         || !host.contains('.')
 }
 
+#[cfg(windows)]
+mod browser_page;
+
 #[cfg(all(test, windows))]
 mod tests {
     use super::{installer_path_from_payload, is_private_network_url};
@@ -460,6 +463,16 @@ fn handle_backend_control(
                 // blocked event loop.
                 "embedded-browser-open" => open_embedded_browser(&app, &payload),
                 "embedded-browser-control" => control_embedded_browser(&app, &payload),
+                "browser-page" => {
+                    #[cfg(windows)]
+                    {
+                        Ok(browser_page::foreground_page().unwrap_or(Value::Null))
+                    }
+                    #[cfg(not(windows))]
+                    {
+                        Ok(Value::Null)
+                    }
+                }
                 "open-path" => payload
                     .get("path")
                     .and_then(Value::as_str)

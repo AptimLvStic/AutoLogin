@@ -28,11 +28,14 @@ import { Toast, type Notify, type ToastKind, type ToastState } from './component
 import { TooltipLayer } from './components/TooltipLayer'
 import { UpdateDialog } from './components/UpdateDialog'
 import { I18nProvider, translate } from './i18n'
+import { matchAccountForUrl } from '@shared/site-match'
 
 type AuthState = 'boot' | 'setup' | 'unlock' | 'ready'
 
 // 登录结束后浮条再留一会儿，方便用户把账号密码复制走。
 const HUD_LINGER_MS = 8000
+// 前台窗口切页面不会太快，2 秒看一次足够，也省点跨进程读取。
+const PAGE_MATCH_POLL_MS = 2000
 
 const DEFAULT_SETTINGS: AppSettings = {
   ...DEFAULT_APP_SETTINGS,
@@ -94,6 +97,8 @@ export default function App(): React.JSX.Element {
   const [appVersion, setAppVersion] = useState('0.9.10')
   const [loginState, setLoginState] = useState<LoginViewState | null>(null)
   const [hudVisible, setHudVisible] = useState(false)
+  // 浏览网页时如果认出前台页面属于某个站点，浮条也浮出来，方便随手复制。
+  const [pageMatchActive, setPageMatchActive] = useState(false)
   const [recordingFinishRequest, setRecordingFinishRequest] = useState(0)
   const [batchState, setBatchState] = useState<LoginBatchState | null>(null)
   const [updateState, setUpdateState] = useState<AppUpdateState | null>(null)
@@ -253,6 +258,31 @@ export default function App(): React.JSX.Element {
     }
   }, [])
 
+  useEffect(() => {
+    if (!isTauri() || !settings.browserUrlMatching) {
+      setPageMatchActive(false)
+      return
+    }
+    let disposed = false
+    let timer = 0
+    const tick = async (): Promise<void> => {
+      if (disposed) return
+      try {
+        const page = await window.autologin.browser.currentPage()
+        if (disposed) return
+        setPageMatchActive(page ? matchAccountForUrl(page.url, accounts) !== null : false)
+      } catch {
+        if (!disposed) setPageMatchActive(false)
+      }
+      if (!disposed) timer = window.setTimeout(() => void tick(), PAGE_MATCH_POLL_MS)
+    }
+    timer = window.setTimeout(() => void tick(), PAGE_MATCH_POLL_MS)
+    return () => {
+      disposed = true
+      window.clearTimeout(timer)
+    }
+  }, [settings.browserUrlMatching, accounts])
+
   // 浮条不只在录制时出现：普通登录与批量打开也常驻，方便随时复制账号密码。
   // 结束后再留一会儿，用户还有机会把账号密码复制走。
   useEffect(() => {
@@ -264,7 +294,8 @@ export default function App(): React.JSX.Element {
       window.clearTimeout(hudHideTimer.current)
       hudHideTimer.current = null
     }
-    if (busy) {
+    // 认出了网页所属站点时也把浮条留在屏幕上，用户随时能复制。
+    if (busy || pageMatchActive) {
       setHudVisible(true)
       return
     }
@@ -278,7 +309,7 @@ export default function App(): React.JSX.Element {
         hudHideTimer.current = null
       }
     }
-  }, [loginState?.recording, loginState?.active, batchState?.active])
+  }, [loginState?.recording, loginState?.active, batchState?.active, pageMatchActive])
 
   useEffect(() => {
     if (!isTauri() || hudVisible === recordingActiveRef.current) return

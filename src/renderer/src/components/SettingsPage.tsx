@@ -364,6 +364,10 @@ export function SettingsPage({
     await saveInstant({ pureBrowserMode: enabled })
   }
 
+  async function changeBrowserUrlMatching(enabled: boolean): Promise<void> {
+    await saveInstant({ browserUrlMatching: enabled })
+  }
+
   async function captureCopyShortcut(
     event: React.KeyboardEvent<HTMLInputElement>
   ): Promise<void> {
@@ -1127,6 +1131,26 @@ export function SettingsPage({
                       void changePureBrowserMode(event.target.checked)
                     }
                     aria-label={tr('纯净浏览器模式', 'Pure browser mode', '純淨瀏覽器模式')}
+                  />
+                  <span className="switch" aria-hidden="true" />
+                </label>
+              </SettingsRow>
+              <SettingsRow
+                label={tr('按网页自动匹配', 'Match from the open page', '依網頁自動比對')}
+                hint={tr(
+                  '开着时，浏览网页会读当前浏览器地址栏，认出是哪个站点就把浮条换成那个站点的账号。',
+                  'When on, the floating bar reads the browser address bar and offers the matching account for the site you are on.',
+                  '開著時，瀏覽網頁會讀目前瀏覽器網址列，認出是哪個站點就把浮條換成該站點的帳號。'
+                )}
+              >
+                <label className="switch-row__hit">
+                  <input
+                    type="checkbox"
+                    checked={settings.browserUrlMatching}
+                    onChange={(event) =>
+                      void changeBrowserUrlMatching(event.target.checked)
+                    }
+                    aria-label={tr('按网页自动匹配', 'Match from the open page', '依網頁自動比對')}
                   />
                   <span className="switch" aria-hidden="true" />
                 </label>

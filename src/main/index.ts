@@ -13,6 +13,7 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent
 } from '../tauri/backend-runtime'
+import { requestNative } from '../tauri/backend-runtime'
 import {
   copyFileSync,
   existsSync,
@@ -121,6 +122,7 @@ import type {
   BackupLocationInfo,
   BackupRecord,
   BookmarkVisitResult,
+  BrowserPageSnapshot,
   CredentialHistoryEntry,
   CredentialHistoryReveal,
   CsvFileSelection,
@@ -2006,6 +2008,30 @@ function registerIpc(): void {
     assertTrustedSender(event)
     batchManager?.closeEmbeddedTabs()
   })
+
+  // 外部浏览器的地址栏读不到时返回 null，浮条退回空态，不报错。
+  ipcMain.handle(
+    'browser:current-page',
+    async (event): Promise<BrowserPageSnapshot | null> => {
+      assertTrustedSender(event)
+      if (process.platform !== 'win32') return null
+      try {
+        const result = await requestNative<BrowserPageSnapshot | null>(
+          'browser-page',
+          undefined,
+          4000
+        )
+        if (!result || typeof result.url !== 'string') return null
+        return {
+          url: result.url,
+          title: typeof result.title === 'string' ? result.title : '',
+          browser: true
+        }
+      } catch {
+        return null
+      }
+    }
+  )
 
   ipcMain.handle('browser:list-tabs', (event): EmbeddedBrowserTab[] => {
     assertTrustedSender(event)

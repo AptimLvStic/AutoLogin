@@ -175,6 +175,8 @@ export interface AppSettings {
   pureBrowserMode: boolean
   /** 启动时恢复上次打开的数据库，只恢复到解锁框，不跳过密码。 */
   restoreLastDatabase: boolean
+  /** 浏览网页时，按当前地址自动挑出对应的站点账号。 */
+  browserUrlMatching: boolean
   /** 关闭标签后仍保留在库列表中（关闭 = 从标签条移除，记录保留）。 */
   keepClosedDatabases: boolean
   groupOrder: string[]
@@ -688,6 +690,16 @@ export interface EmbeddedBrowserOpenResult {
   debugPort: number
 }
 
+/** 外部浏览器当前打开的页面，用于浮条自动挑站点。 */
+export interface BrowserPageSnapshot {
+  /** http / https 地址；浏览器窗口里的内部页面（edge:// 等）为空。 */
+  url: string
+  /** 窗口标题，识别不出地址时用它猜站点。 */
+  title: string
+  /** 是否是我们知道的浏览器（Edge / Chrome / Firefox / Brave）。 */
+  browser: boolean
+}
+
 export interface EmbeddedBrowserTab {
   label: string
   accountId: string
@@ -1193,6 +1205,8 @@ export interface AutologinApi {
     closeEmbeddedTabs: () => Promise<void>
   }
   browser: {
+    /** 当前前台浏览器窗口打开的页面；没有可识别的浏览器窗口时返回 null。 */
+    currentPage: () => Promise<BrowserPageSnapshot | null>
     listTabs: () => Promise<EmbeddedBrowserTab[]>
     openUrl: (url: string) => Promise<EmbeddedBrowserTab>
     activate: (label: string) => Promise<void>

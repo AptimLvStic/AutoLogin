@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { Notify } from './Toast'
 import jsQR from 'jsqr'
 import {
@@ -157,10 +158,13 @@ export function AccountDrawer({
   const [otpExpanded, setOtpExpanded] = useState(Boolean(account?.hasOtp))
   const [otpEditing, setOtpEditing] = useState(!account?.hasOtp)
   const [confirmOtpClear, setConfirmOtpClear] = useState(false)
-  // 已引用统一账号的账号，打开抽屉就展开面板，好让「解除引用」可见。
-  const [credentialPickerOpen, setCredentialPickerOpen] = useState(
-    !account || Boolean(account?.identityId)
-  )
+  // 「复用统一账号」收成用户名输入框里的一个小按钮，点开才是浮层，不再占表单一行。
+  const [reuseOpen, setReuseOpen] = useState(false)
+  const [reuseAnchor, setReuseAnchor] = useState<{
+    left: number
+    top: number
+    placement: 'below' | 'above'
+  } | null>(null)
   // 第二轮界面优化：表单分层的折叠态。备注（补充）默认展开，登录配置默认收起；
   // 折叠头右侧的徽标显示「已填 / 未启用 / 默认」这类摘要。
   const [extrasExpanded, setExtrasExpanded] = useState(true)
@@ -227,6 +231,8 @@ export function AccountDrawer({
   const groupPickerRef = useRef<HTMLDivElement>(null)
   const iconFileRef = useRef<HTMLInputElement>(null)
   const iconMenuRef = useRef<HTMLDivElement>(null)
+  const reuseTriggerRef = useRef<HTMLButtonElement>(null)
+  const reusePopRef = useRef<HTMLDivElement>(null)
   const otpImageRef = useRef<HTMLInputElement>(null)
   const startUrlRef = useRef<HTMLInputElement>(null)
   const usernameRef = useRef<HTMLInputElement>(null)
@@ -470,6 +476,57 @@ export function AccountDrawer({
     const timer = window.setInterval(() => setRecordingNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
   }, [recordingThisAccount])
+  // 复用账号浮层：挂在 body 上（portal + fixed），避免被卡片的 overflow / 层叠上下文裁掉。
+  useLayoutEffect(() => {
+    if (!reuseOpen) return
+    const place = (): void => {
+      const trigger = reuseTriggerRef.current
+      if (!trigger) return
+      const rect = trigger.getBoundingClientRect()
+      const width = Math.min(360, window.innerWidth - 24)
+      const left = Math.min(Math.max(12, rect.right - width), window.innerWidth - width - 12)
+      const pop = reusePopRef.current
+      const height = pop?.offsetHeight ?? 320
+      const fitsBelow = rect.bottom + 8 + height <= window.innerHeight - 12
+      setReuseAnchor((current) => {
+        const next: { left: number; top: number; placement: 'below' | 'above' } = fitsBelow
+          ? { left, top: rect.bottom + 8, placement: 'below' }
+          : { left, top: Math.max(12, rect.top - height - 8), placement: 'above' }
+        if (
+          current &&
+          Math.abs(current.left - next.left) < 0.5 &&
+          Math.abs(current.top - next.top) < 0.5 &&
+          current.placement === next.placement
+        ) {
+          return current
+        }
+        return next
+      })
+    }
+    const closeOnPointer = (event: PointerEvent): void => {
+      if (!(event.target instanceof Node)) return
+      if (reusePopRef.current?.contains(event.target)) return
+      if (reuseTriggerRef.current?.contains(event.target)) return
+      setReuseOpen(false)
+    }
+    const closeOnEscape = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setReuseOpen(false)
+    }
+    place()
+    const frame = window.requestAnimationFrame(place)
+    const body = document.querySelector('.account-drawer__body')
+    window.addEventListener('resize', place)
+    body?.addEventListener('scroll', place, true)
+    document.addEventListener('pointerdown', closeOnPointer)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      window.cancelAnimationFrame(frame)
+      window.removeEventListener('resize', place)
+      body?.removeEventListener('scroll', place, true)
+      document.removeEventListener('pointerdown', closeOnPointer)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [reuseOpen])
 
   const otpConfigKey = JSON.stringify(otpConfig)
 
@@ -1050,13 +1107,17 @@ export function AccountDrawer({
     setPassword('')
     setShowPassword(false)
     hideRevealedPassword()
-    setCredentialPickerOpen(true)
+    setReuseOpen(false)
+  }
+
+  function toggleReusePopover(): void {
+    setReuseOpen((value) => !value)
   }
 
   function releaseIdentity(): void {
     setIdentityChoice(null)
     setIdentityReleased(Boolean(account?.identityId))
-    setCredentialPickerOpen(true)
+    setReuseOpen(false)
     notify(
       'info',
       tr(
@@ -1077,7 +1138,7 @@ export function AccountDrawer({
       setPassword(reveal.password)
       setShowPassword(true)
       hideRevealedPassword()
-      setCredentialPickerOpen(false)
+      setReuseOpen(false)
       notify(
         'success',
         tr(
@@ -2271,6 +2332,20 @@ export function AccountDrawer({
                           autoComplete="off"
                           readOnly={Boolean(identityChoice)}
                         />
+                        {identityChoicesVisible && (
+                          <button
+                            ref={reuseTriggerRef}
+                            type="button"
+                            className={`input-action reuse-trigger${identityChoice ? ' is-active' : ''}`}
+                            onClick={toggleReusePopover}
+                            aria-label={tr('复用统一账号', 'Reuse a unified account', '重用統一帳號')}
+                            title={tr('复用统一账号', 'Reuse a unified account', '重用統一帳號')}
+                            aria-haspopup="dialog"
+                            aria-expanded={reuseOpen}
+                          >
+                            <Layers3 size={15} />
+                          </button>
+                        )}
                         {account && (
                           <button
                             type="button"
@@ -2284,178 +2359,7 @@ export function AccountDrawer({
                       </span>
                     </label>
 
-                    {identityChoicesVisible && (
-                      <section className={`reuse-panel account-form__span-2${credentialPickerOpen ? ' is-open' : ''}`}>
-                        <header className="reuse-panel__head">
-                          <span className="reuse-panel__title">
-                            <Layers3 size={14} />
-                            <span>
-                              <strong>{tr('密码来源 · 复用统一账号', 'Password source · reuse a unified account', '密碼來源 · 重用統一帳號')}</strong>
-                              <small>
-                                {identityChoice
-                                  ? tr(
-                                      '已引用，用户名和密码为只读',
-                                      'Referenced — username and password are read-only',
-                                      '已引用，使用者名稱和密碼為唯讀'
-                                    )
-                                  : tr(
-                                      '选了引用，密码由统一账号提供，不能手改',
-                                      'Reference it — the password comes from the unified account and cannot be edited here',
-                                      '選了引用，密碼由統一帳號提供，不能手改'
-                                    )}
-                              </small>
-                            </span>
-                          </span>
-                          <button
-                            type="button"
-                            className="reuse-panel__toggle"
-                            aria-expanded={credentialPickerOpen}
-                            onClick={() => setCredentialPickerOpen((value) => !value)}
-                          >
-                            {credentialPickerOpen
-                              ? tr('收起', 'Hide', '收起')
-                              : tr('展开', 'Show', '展開')}
-                            <ChevronDown size={13} />
-                          </button>
-                        </header>
-                        {credentialPickerOpen && (
-                          <div className="reuse-panel__body">
-                            {identityChoice ? (
-                              <div className="reuse-panel__selected">
-                                <span className="reuse-panel__mark" aria-hidden="true">
-                                  {(identityChoice.platformName || '?').slice(0, 1).toUpperCase()}
-                                </span>
-                                <span className="reuse-panel__identity">
-                                  <strong>{identityChoice.username}</strong>
-                                  <small>
-                                    {identityChoice.platformName}
-                                    {' · '}
-                                    {tr(
-                                      `被 ${identityChoice.referenceCount} 个账号引用`,
-                                      `Used by ${identityChoice.referenceCount} account(s)`,
-                                      `被 ${identityChoice.referenceCount} 個帳號引用`
-                                    )}
-                                  </small>
-                                </span>
-                                <span className="reuse-panel__tag is-active">
-                                  <Check size={12} />
-                                  {tr('引用中', 'Referenced', '引用中')}
-                                </span>
-                                <button
-                                  type="button"
-                                  className="button button--ghost button--small"
-                                  onClick={releaseIdentity}
-                                >
-                                  {tr('解除引用', 'Unlink', '解除引用')}
-                                </button>
-                              </div>
-                            ) : (
-                              <>
-                                <span className="input-shell reuse-panel__search">
-                                  <Search size={15} />
-                                  <input
-                                    value={credentialQuery}
-                                    onChange={(event) => setCredentialQuery(event.target.value)}
-                                    placeholder={tr(
-                                      '搜索平台或用户名',
-                                      'Search platform or username',
-                                      '搜尋平台或使用者名稱'
-                                    )}
-                                    autoComplete="off"
-                                  />
-                                </span>
-                                <div className="reuse-panel__list">
-                                  {identityOptions.map((entry) => (
-                                    <button
-                                      key={entry.id}
-                                      type="button"
-                                      className="reuse-panel__row reuse-panel__row--identity"
-                                      onClick={() => selectIdentity(entry)}
-                                      disabled={!entry.enabled}
-                                    >
-                                      <span className="reuse-panel__mark" aria-hidden="true">
-                                        {(entry.platformName || '?').slice(0, 1).toUpperCase()}
-                                      </span>
-                                      <span className="reuse-panel__identity">
-                                        <strong>{entry.username}</strong>
-                                        <small>
-                                          {entry.platformName}
-                                          {entry.referenceCount > 0
-                                            ? ` · ${tr(
-                                                `被 ${entry.referenceCount} 个账号引用`,
-                                                `Used by ${entry.referenceCount} account(s)`,
-                                                `被 ${entry.referenceCount} 個帳號引用`
-                                              )}`
-                                            : ''}
-                                          {entry.enabled
-                                            ? ''
-                                            : ` · ${tr('已停用', 'Disabled', '已停用')}`}
-                                        </small>
-                                      </span>
-                                      <span className="reuse-panel__tag">
-                                        {tr('引用', 'Reference', '引用')}
-                                      </span>
-                                    </button>
-                                  ))}
-                                  {identityOptions.length === 0 && credentialOptions.length === 0 && (
-                                    <p className="reuse-panel__empty">
-                                      {identities.length === 0
-                                        ? tr(
-                                            '还没有统一账号，可在 设置 → 账号管理 中新建',
-                                            'No unified accounts yet — create one in Settings → Accounts',
-                                            '還沒有統一帳號，可在 設定 → 帳號管理 中新建'
-                                          )
-                                        : tr(
-                                            '没有匹配的统一账号',
-                                            'No matching unified account',
-                                            '沒有符合的統一帳號'
-                                          )}
-                                    </p>
-                                  )}
-                                  {credentialOptions.length > 0 && (
-                                    <p className="reuse-panel__group">
-                                      {tr(
-                                        '普通账号 · 未纳入统一管理',
-                                        'Regular accounts · not unified',
-                                        '普通帳號 · 未納入統一管理'
-                                      )}
-                                    </p>
-                                  )}
-                                  {credentialOptions.map((entry) => (
-                                    <button
-                                      key={entry.id}
-                                      type="button"
-                                      className="reuse-panel__row"
-                                      onClick={() => void applyCredential(entry)}
-                                      disabled={credentialBusy}
-                                    >
-                                      <SiteMark site={entry.site} />
-                                      <span className="reuse-panel__identity">
-                                        <strong>{entry.username}</strong>
-                                        <small>
-                                          {entry.site.name}
-                                          {' · '}
-                                          {entry.hasOtp
-                                            ? tr('已录入 OTP', 'OTP saved', '已錄入 OTP')
-                                            : tr('已录入', 'Saved', '已錄入')}
-                                        </small>
-                                      </span>
-                                      <span className="reuse-panel__tag">
-                                        {credentialBusy ? (
-                                          <LoaderCircle size={13} className="spin" />
-                                        ) : (
-                                          tr('复制一次', 'Copy once', '複製一次')
-                                        )}
-                                      </span>
-                                    </button>
-                                  ))}
-                                </div>
-                              </>
-                            )}
-                          </div>
-                        )}
-                      </section>
-                    )}
+
 
                     <label className="field account-form__span-2">
                       <span className="field__label">
@@ -3529,6 +3433,168 @@ export function AccountDrawer({
         </section>
       </div>
 
+
+      {identityChoicesVisible &&
+        reuseOpen &&
+        reuseAnchor &&
+        createPortal(
+          <div
+            ref={reusePopRef}
+            className="reuse-pop"
+            role="dialog"
+            aria-label={tr('复用统一账号', 'Reuse a unified account', '重用統一帳號')}
+            data-placement={reuseAnchor.placement}
+            style={{
+              left: reuseAnchor.left,
+              top: reuseAnchor.top
+            }}
+          >
+            <div className="reuse-pop__head">
+              <Layers3 size={14} />
+              <strong>{tr('复用统一账号', 'Reuse a unified account', '重用統一帳號')}</strong>
+              <small>
+                {tr(
+                  '密码由统一账号提供，不能手改',
+                  'The unified account supplies the password',
+                  '密碼由統一帳號提供，不能手改'
+                )}
+              </small>
+            </div>
+            {identityChoice ? (
+              <div className="reuse-panel__selected">
+                <span className="reuse-panel__mark" aria-hidden="true">
+                  {(identityChoice.platformName || '?').slice(0, 1).toUpperCase()}
+                </span>
+                <span className="reuse-panel__identity">
+                  <strong>{identityChoice.username}</strong>
+                  <small>
+                    {identityChoice.platformName}
+                    {' · '}
+                    {tr(
+                      `被 ${identityChoice.referenceCount} 个账号引用`,
+                      `Used by ${identityChoice.referenceCount} account(s)`,
+                      `被 ${identityChoice.referenceCount} 個帳號引用`
+                    )}
+                  </small>
+                </span>
+                <span className="reuse-panel__tag is-active">
+                  <Check size={12} />
+                  {tr('引用中', 'Referenced', '引用中')}
+                </span>
+                <button
+                  type="button"
+                  className="button button--ghost button--small"
+                  onClick={releaseIdentity}
+                >
+                  {tr('解除引用', 'Unlink', '解除引用')}
+                </button>
+              </div>
+            ) : (
+              <>
+                <span className="input-shell reuse-panel__search">
+                  <Search size={15} />
+                  <input
+                    value={credentialQuery}
+                    onChange={(event) => setCredentialQuery(event.target.value)}
+                    placeholder={tr(
+                      '搜索平台或用户名',
+                      'Search platform or username',
+                      '搜尋平台或使用者名稱'
+                    )}
+                    autoComplete="off"
+                  />
+                </span>
+                <div className="reuse-panel__list">
+                  {identityOptions.map((entry) => (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      className="reuse-panel__row reuse-panel__row--identity"
+                      onClick={() => selectIdentity(entry)}
+                      disabled={!entry.enabled}
+                    >
+                      <span className="reuse-panel__mark" aria-hidden="true">
+                        {(entry.platformName || '?').slice(0, 1).toUpperCase()}
+                      </span>
+                      <span className="reuse-panel__identity">
+                        <strong>{entry.username}</strong>
+                        <small>
+                          {entry.platformName}
+                          {entry.referenceCount > 0
+                            ? ` · ${tr(
+                                `被 ${entry.referenceCount} 个账号引用`,
+                                `Used by ${entry.referenceCount} account(s)`,
+                                `被 ${entry.referenceCount} 個帳號引用`
+                              )}`
+                            : ''}
+                          {entry.enabled
+                            ? ''
+                            : ` · ${tr('已停用', 'Disabled', '已停用')}`}
+                        </small>
+                      </span>
+                      <span className="reuse-panel__tag">
+                        {tr('引用', 'Reference', '引用')}
+                      </span>
+                    </button>
+                  ))}
+                  {identityOptions.length === 0 && credentialOptions.length === 0 && (
+                    <p className="reuse-panel__empty">
+                      {identities.length === 0
+                        ? tr(
+                            '还没有统一账号，可在 设置 → 账号管理 中新建',
+                            'No unified accounts yet — create one in Settings → Accounts',
+                            '還沒有統一帳號，可在 設定 → 帳號管理 中新建'
+                          )
+                        : tr(
+                            '没有匹配的统一账号',
+                            'No matching unified account',
+                            '沒有符合的統一帳號'
+                          )}
+                    </p>
+                  )}
+                  {credentialOptions.length > 0 && (
+                    <p className="reuse-panel__group">
+                      {tr(
+                        '普通账号 · 未纳入统一管理',
+                        'Regular accounts · not unified',
+                        '普通帳號 · 未納入統一管理'
+                      )}
+                    </p>
+                  )}
+                  {credentialOptions.map((entry) => (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      className="reuse-panel__row"
+                      onClick={() => void applyCredential(entry)}
+                      disabled={credentialBusy}
+                    >
+                      <SiteMark site={entry.site} />
+                      <span className="reuse-panel__identity">
+                        <strong>{entry.username}</strong>
+                        <small>
+                          {entry.site.name}
+                          {' · '}
+                          {entry.hasOtp
+                            ? tr('已录入 OTP', 'OTP saved', '已錄入 OTP')
+                            : tr('已录入', 'Saved', '已錄入')}
+                        </small>
+                      </span>
+                      <span className="reuse-panel__tag">
+                        {credentialBusy ? (
+                          <LoaderCircle size={13} className="spin" />
+                        ) : (
+                          tr('复制一次', 'Copy once', '複製一次')
+                        )}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+          </div>,
+          document.body
+        )}
 
       {credentialHistoryOpen && account && (
         <CredentialHistoryDialog

@@ -2480,7 +2480,7 @@ export function AccountDrawer({
                         {account && (
                           <button
                             type="button"
-                            className="input-text-action password-input__history"
+                            className="input-action"
                             onClick={() => {
                               hideRevealedPassword()
                               setCredentialHistoryOpen(true)
@@ -2497,7 +2497,6 @@ export function AccountDrawer({
                             )}
                           >
                             <History size={15} />
-                            <span>{tr('历史记录', 'History', '歷史記錄')}</span>
                           </button>
                         )}
                         <button

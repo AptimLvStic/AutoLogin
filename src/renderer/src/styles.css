@@ -21170,19 +21170,6 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   display: none;
 }
 
-.password-input__history {
-  gap: 5px;
-  padding: 0 8px;
-  color: var(--accent-strong);
-  font-weight: var(--weight-semi);
-  white-space: nowrap;
-}
-
-.password-input__history:hover {
-  background: var(--accent-pale);
-  color: var(--accent-strong);
-}
-
 .credential-history-modal .modal-header {
   padding-bottom: 14px;
   border-bottom: 1px solid var(--line);
@@ -29780,18 +29767,8 @@ html[data-color-mode='dark'] .db-shelf__search:focus-within {
 }
 
 /* 输入框内的图标按钮（生成/复制/历史）与备注切换：跟上 6px 这一档 */
-.account-drawer.account-editor-page .input-text-action {
-  flex: 0 0 auto;
-}
-
-.account-drawer.account-editor-page .input-action,
-.account-drawer.account-editor-page .input-text-action {
+.account-drawer.account-editor-page .input-action {
   border-radius: 6px;
-}
-
-.account-drawer.account-editor-page .input-text-action {
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  font-weight: var(--weight-medium);
 }
 
 .account-drawer.account-editor-page .form-error {

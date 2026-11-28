@@ -2642,27 +2642,28 @@ export function AccountDrawer({
                         {tr('每 30 秒刷新，来自已保存的密钥', 'Refreshes every 30 seconds from the saved secret', '每 30 秒重新整理，來自已儲存的密鑰')}
                       </small>
                     </span>
+                    <span
+                      className="account-otp__info"
+                      title={tr(
+                        '支持 {digits} 位、{period} 秒的 {algorithm} TOTP。密钥只保存在本机加密数据库中，不会上传。',
+                        'Supports {digits}-digit, {period}-second {algorithm} TOTP. The secret stays in the local encrypted vault.',
+                        '支援 {digits} 位、{period} 秒的 {algorithm} TOTP。密鑰只儲存在本機加密資料庫中，不會上傳。',
+                        {
+                          digits: otpConfig.digits,
+                          period: otpConfig.period,
+                          algorithm: otpConfig.algorithm.replace('SHA', 'SHA-')
+                        }
+                      )}
+                      aria-label={tr('TOTP 支持说明', 'TOTP support notes', 'TOTP 支援說明')}
+                      role="img"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <Info size={14} />
+                    </span>
                     <span className={`account-form__section-badge${account?.hasOtp && !otpCleared ? ' is-on' : ''}`}>
                       {account?.hasOtp && !otpCleared ? tr('已启用', 'Enabled', '已啟用') : tr('未启用', 'Not enabled', '未啟用')}
                     </span>
                     <ChevronDown size={14} className="account-form__section-chevron" />
-                  </button>
-                  <button
-                    type="button"
-                    className="account-otp__info"
-                    title={tr(
-                      '支持 {digits} 位、{period} 秒的 {algorithm} TOTP。密钥只保存在本机加密数据库中，不会上传。',
-                      'Supports {digits}-digit, {period}-second {algorithm} TOTP. The secret stays in the local encrypted vault.',
-                      '支援 {digits} 位、{period} 秒的 {algorithm} TOTP。密鑰只儲存在本機加密資料庫中，不會上傳。',
-                      {
-                        digits: otpConfig.digits,
-                        period: otpConfig.period,
-                        algorithm: otpConfig.algorithm.replace('SHA', 'SHA-')
-                      }
-                    )}
-                    aria-label={tr('TOTP 支持说明', 'TOTP support notes', 'TOTP 支援說明')}
-                  >
-                    <Info size={14} />
                   </button>
                 </div>
 

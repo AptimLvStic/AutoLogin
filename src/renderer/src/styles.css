@@ -21621,12 +21621,9 @@ html.recording-hud-window #root {
   border: 1px solid var(--hud-border);
   border-radius: 50%;
   background: var(--hud-surface);
-  box-shadow: var(--hud-shadow);
   color: var(--hud-ink);
   cursor: pointer;
-  transition:
-    transform 140ms ease,
-    box-shadow 140ms ease;
+  transition: transform 140ms ease;
 }
 
 .recording-hud:hover {

@@ -243,7 +243,7 @@ function RecordingHudContent({
         const list = await window.autologin.accounts.list()
         if (disposed) return
         setAccounts(list)
-        if (!next.browserUrlMatching) {
+        if (!next.browserUrlMatching || !next.hudEnabled) {
           setPageAccount(null)
           setPageHost('')
         } else {

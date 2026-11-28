@@ -368,6 +368,10 @@ export function SettingsPage({
     await saveInstant({ browserUrlMatching: enabled })
   }
 
+  async function changeHudEnabled(enabled: boolean): Promise<void> {
+    await saveInstant({ hudEnabled: enabled })
+  }
+
   async function captureCopyShortcut(
     event: React.KeyboardEvent<HTMLInputElement>
   ): Promise<void> {
@@ -1136,12 +1140,31 @@ export function SettingsPage({
                 </label>
               </SettingsRow>
               <SettingsRow
+                label={tr('显示悬浮球', 'Show the floating badge', '顯示懸浮球')}
+                hint={tr(
+                  '悬浮在桌面上的圆形小图标，点一下就能复制账号密码。关掉后它不再出现，登录时也不弹。',
+                  'The round badge floating above other windows: click it to copy the account or password. Turn it off and it never appears, not even while signing in.',
+                  '浮在桌面上的圓形小圖示，點一下就能複製帳號密碼。關掉後它不再出現，登入時也不彈。'
+                )}
+              >
+                <label className="switch-row__hit">
+                  <input
+                    type="checkbox"
+                    checked={settings.hudEnabled}
+                    onChange={(event) => void changeHudEnabled(event.target.checked)}
+                    aria-label={tr('显示悬浮球', 'Show the floating badge', '顯示懸浮球')}
+                  />
+                  <span className="switch" aria-hidden="true" />
+                </label>
+              </SettingsRow>
+              <SettingsRow
                 label={tr('按网页自动匹配', 'Match from the open page', '依網頁自動比對')}
                 hint={tr(
                   '开着时，浏览网页会读当前浏览器地址栏，认出是哪个站点就把浮条换成那个站点的账号。',
                   'When on, the floating bar reads the browser address bar and offers the matching account for the site you are on.',
                   '開著時，瀏覽網頁會讀目前瀏覽器網址列，認出是哪個站點就把浮條換成該站點的帳號。'
                 )}
+                dimmed={!settings.hudEnabled}
               >
                 <label className="switch-row__hit">
                   <input

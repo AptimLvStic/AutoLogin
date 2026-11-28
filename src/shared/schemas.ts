@@ -371,6 +371,7 @@ export const appSettingsSchema = z.object({
   restoreLastDatabase: z.boolean().default(true),
   keepClosedDatabases: z.boolean().default(true),
   browserUrlMatching: z.boolean().default(true),
+  hudEnabled: z.boolean().default(true),
   groupOrder: groupOrderSchema.default([]),
   groupOrders: z.record(z.string(), groupOrderSchema).default({}),
   recentDatabases: z
@@ -407,6 +408,7 @@ export const appSettingsPatchSchema = z
     restoreLastDatabase: z.boolean().optional(),
     keepClosedDatabases: z.boolean().optional(),
     browserUrlMatching: z.boolean().optional(),
+    hudEnabled: z.boolean().optional(),
     groupOrder: groupOrderSchema.optional(),
     groupOrders: z.record(z.string(), groupOrderSchema).optional()
   })

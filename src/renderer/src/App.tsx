@@ -259,7 +259,7 @@ export default function App(): React.JSX.Element {
   }, [])
 
   useEffect(() => {
-    if (!isTauri() || !settings.browserUrlMatching) {
+    if (!isTauri() || !settings.browserUrlMatching || !settings.hudEnabled) {
       setPageMatchActive(false)
       return
     }
@@ -281,11 +281,17 @@ export default function App(): React.JSX.Element {
       disposed = true
       window.clearTimeout(timer)
     }
-  }, [settings.browserUrlMatching, accounts])
+  }, [settings.browserUrlMatching, settings.hudEnabled, accounts])
 
   // 浮条不只在录制时出现：普通登录与批量打开也常驻，方便随时复制账号密码。
   // 结束后再留一会儿，用户还有机会把账号密码复制走。
   useEffect(() => {
+    // 设置里关掉悬浮球后，浮条一律不出现，正在进行的登录也不弹。
+    if (!settings.hudEnabled) {
+      setPageMatchActive(false)
+      setHudVisible(false)
+      return
+    }
     const busy =
       loginState?.recording === true ||
       loginState?.active === true ||
@@ -309,7 +315,13 @@ export default function App(): React.JSX.Element {
         hudHideTimer.current = null
       }
     }
-  }, [loginState?.recording, loginState?.active, batchState?.active, pageMatchActive])
+  }, [
+    settings.hudEnabled,
+    loginState?.recording,
+    loginState?.active,
+    batchState?.active,
+    pageMatchActive
+  ])
 
   useEffect(() => {
     if (!isTauri() || hudVisible === recordingActiveRef.current) return

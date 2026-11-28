@@ -57,6 +57,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   restoreLastDatabase: true,
   keepClosedDatabases: true,
   browserUrlMatching: true,
+  hudEnabled: true,
   groupOrder: [],
   groupOrders: {},
   recentDatabases: []

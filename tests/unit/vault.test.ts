@@ -297,6 +297,7 @@ describe('VaultManager', () => {
       restoreLastDatabase: true,
       keepClosedDatabases: true,
       browserUrlMatching: true,
+      hudEnabled: true,
       customTheme: {
         background: '#EEF2F3',
         surface: '#F8FAFA',

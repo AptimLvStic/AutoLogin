@@ -177,6 +177,8 @@ export interface AppSettings {
   restoreLastDatabase: boolean
   /** 浏览网页时，按当前地址自动挑出对应的站点账号。 */
   browserUrlMatching: boolean
+  /** 桌面上那个圆形悬浮球，关掉后不再出现。 */
+  hudEnabled: boolean
   /** 关闭标签后仍保留在库列表中（关闭 = 从标签条移除，记录保留）。 */
   keepClosedDatabases: boolean
   groupOrder: string[]

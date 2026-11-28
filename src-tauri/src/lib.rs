@@ -945,7 +945,13 @@ fn position_hud_window(window: &WebviewWindow) -> Result<(), String> {
             x.clamp(0.0, (logical_width - width).max(0.0)),
             y.clamp(0.0, (logical_height - height).max(0.0)),
         ),
-        None => (((logical_width - width) / 2.0).max(0.0), 12.0),
+        // 悬浮球是常驻的：默认贴右侧边缘、垂直居中，尽量不挡窗口标题栏和内容。
+        // 首次出现时圆球就是 48 × 48，此刻窗口还没被设置成最终尺寸，
+        // outer_size 会给出默认值，所以这里用常数而不是实测尺寸。
+        None => (
+            (logical_width - 48.0 - 16.0).max(0.0),
+            ((logical_height - 48.0) / 2.0).max(0.0),
+        ),
     };
     window
         .set_position(LogicalPosition::new(x, y))

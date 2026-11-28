@@ -402,7 +402,11 @@ function RecordingHudContent({
             tr('正在打开登录页面', 'Opening the sign-in page', '正在開啟登入頁面'))
           : mode === 'page'
             ? pageHost || siteName
-            : tr('没有正在进行的登录', 'Nothing signing in', '沒有正在進行的登入'))
+            : tr(
+                '浏览器里没有可匹配的站点',
+                'No matching site in the browser',
+                '瀏覽器裡沒有可匹配的站點'
+              ))
   // 圆球里就一个字母：有站点名取首字，没有就取标题首字。
   const bubbleInitial = (Array.from((siteName || title).trim())[0] ?? 'A').toUpperCase()
   const bubbleLabel = subtitle ? title + ' · ' + subtitle : title

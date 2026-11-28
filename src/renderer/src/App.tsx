@@ -28,14 +28,10 @@ import { Toast, type Notify, type ToastKind, type ToastState } from './component
 import { TooltipLayer } from './components/TooltipLayer'
 import { UpdateDialog } from './components/UpdateDialog'
 import { I18nProvider, translate } from './i18n'
-import { matchAccountForUrl } from '@shared/site-match'
 
 type AuthState = 'boot' | 'setup' | 'unlock' | 'ready'
 
-// 登录结束后浮条再留一会儿，方便用户把账号密码复制走。
-const HUD_LINGER_MS = 8000
-// 前台窗口切页面不会太快，2 秒看一次足够，也省点跨进程读取。
-const PAGE_MATCH_POLL_MS = 2000
+// 悬浮球常驻：只要设置里开着它就一直待在屏幕上，站点识别交给浮条自己轮询。
 
 const DEFAULT_SETTINGS: AppSettings = {
   ...DEFAULT_APP_SETTINGS,
@@ -96,9 +92,6 @@ export default function App(): React.JSX.Element {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
   const [appVersion, setAppVersion] = useState('0.9.10')
   const [loginState, setLoginState] = useState<LoginViewState | null>(null)
-  const [hudVisible, setHudVisible] = useState(false)
-  // 浏览网页时如果认出前台页面属于某个站点，浮条也浮出来，方便随手复制。
-  const [pageMatchActive, setPageMatchActive] = useState(false)
   const [recordingFinishRequest, setRecordingFinishRequest] = useState(0)
   const [batchState, setBatchState] = useState<LoginBatchState | null>(null)
   const [updateState, setUpdateState] = useState<AppUpdateState | null>(null)
@@ -110,8 +103,9 @@ export default function App(): React.JSX.Element {
   const [resetOpen, setResetOpen] = useState(false)
   const [resetBusy, setResetBusy] = useState(false)
   const toastTimer = useRef<number | null>(null)
-  const recordingActiveRef = useRef(false)
-  const hudHideTimer = useRef<number | null>(null)
+  // 悬浮球当前是不是已经显示在桌面上，避免重复调用显示/隐藏。
+  // 初值用 null：挂载后第一次一定要真的调一次，把上一次运行留下的窗口状态纠正过来。
+  const hudShownRef = useRef<boolean | null>(null)
   const tr = (zhCN: string, en: string, zhTW: string): string =>
     translate(settings.language, zhCN, en, zhTW)
 
@@ -258,88 +252,27 @@ export default function App(): React.JSX.Element {
     }
   }, [])
 
+  // 悬浮球是常驻的：只要设置里开着，软件一启动它就出现在桌面上。
+  // 浏览器没打开、或者当前网页认不出站点时它照样留着，只是回到空态；
+  // 站点识别由浮条自己每 1.5 秒轮询地址栏完成（见 RecordingHud）。
   useEffect(() => {
-    if (!isTauri() || !settings.browserUrlMatching || !settings.hudEnabled) {
-      setPageMatchActive(false)
-      return
-    }
-    let disposed = false
-    let timer = 0
-    const tick = async (): Promise<void> => {
-      if (disposed) return
-      try {
-        const page = await window.autologin.browser.currentPage()
-        if (disposed) return
-        setPageMatchActive(page ? matchAccountForUrl(page.url, accounts) !== null : false)
-      } catch {
-        if (!disposed) setPageMatchActive(false)
-      }
-      if (!disposed) timer = window.setTimeout(() => void tick(), PAGE_MATCH_POLL_MS)
-    }
-    timer = window.setTimeout(() => void tick(), PAGE_MATCH_POLL_MS)
-    return () => {
-      disposed = true
-      window.clearTimeout(timer)
-    }
-  }, [settings.browserUrlMatching, settings.hudEnabled, accounts])
-
-  // 浮条不只在录制时出现：普通登录与批量打开也常驻，方便随时复制账号密码。
-  // 结束后再留一会儿，用户还有机会把账号密码复制走。
-  useEffect(() => {
-    // 设置里关掉悬浮球后，浮条一律不出现，正在进行的登录也不弹。
-    if (!settings.hudEnabled) {
-      setPageMatchActive(false)
-      setHudVisible(false)
-      return
-    }
-    const busy =
-      loginState?.recording === true ||
-      loginState?.active === true ||
-      batchState?.active === true
-    if (hudHideTimer.current !== null) {
-      window.clearTimeout(hudHideTimer.current)
-      hudHideTimer.current = null
-    }
-    // 认出了网页所属站点时也把浮条留在屏幕上，用户随时能复制。
-    if (busy || pageMatchActive) {
-      setHudVisible(true)
-      return
-    }
-    hudHideTimer.current = window.setTimeout(() => {
-      hudHideTimer.current = null
-      setHudVisible(false)
-    }, HUD_LINGER_MS)
-    return () => {
-      if (hudHideTimer.current !== null) {
-        window.clearTimeout(hudHideTimer.current)
-        hudHideTimer.current = null
-      }
-    }
-  }, [
-    settings.hudEnabled,
-    loginState?.recording,
-    loginState?.active,
-    batchState?.active,
-    pageMatchActive
-  ])
-
-  useEffect(() => {
-    if (!isTauri() || hudVisible === recordingActiveRef.current) return
-    recordingActiveRef.current = hudVisible
-    // 隐藏浮条时不要去抢主窗口焦点，用户这时通常正在浏览器里。
-    void invoke('set_recording_hud_visible', { visible: hudVisible, focusMain: false }).catch(() => {
-      if (hudVisible) {
+    if (!isTauri() || authState !== 'ready') return
+    const visible = settings.hudEnabled
+    if (visible === hudShownRef.current) return
+    hudShownRef.current = visible
+    void invoke('set_recording_hud_visible', { visible, focusMain: false }).catch(() => {
+      if (visible) {
         notify(
           'error',
           tr(
-            '无法显示浮条，请保持当前窗口并切换到浏览器完成操作',
-            'Could not show the floating bar. Keep this window open and switch to the browser.',
-            '無法顯示浮條，請保持目前視窗並切換到瀏覽器完成操作'
+            '无法显示悬浮球，请保持当前窗口并切换到浏览器完成操作',
+            'Could not show the floating badge. Keep this window open and switch to the browser.',
+            '無法顯示懸浮球，請保持目前視窗並切換到瀏覽器完成操作'
           )
         )
       }
     })
-  }, [hudVisible])
+  }, [authState, settings.hudEnabled])
 
   useEffect(() => {
     if (!isTauri()) return

@@ -21708,6 +21708,56 @@ html.recording-hud-window #root {
   background: #cf493f;
 }
 
+/* 浮条：可拖动、可折叠，并且普通登录 / 批量登录时也常驻。 */
+.recording-hud {
+  cursor: default;
+}
+
+.recording-hud__collapse {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  background: transparent;
+  color: #8b93a1;
+}
+
+.recording-hud__collapse:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: #e9ebf1;
+}
+
+.recording-hud.is-collapsed {
+  gap: 8px;
+  padding: 7px 8px;
+}
+
+.recording-hud.is-collapsed .recording-hud__pulse {
+  animation: none;
+  box-shadow: none;
+}
+
+.recording-hud.is-login .recording-hud__pulse {
+  background: #5b9dff;
+  box-shadow: 0 0 0 4px rgba(91, 157, 255, 0.16);
+  animation: recording-hud-pulse-login 1.8s ease-out infinite;
+}
+
+@keyframes recording-hud-pulse-login {
+  0% {
+    box-shadow: 0 0 0 0 rgba(91, 157, 255, 0.34);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(91, 157, 255, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(91, 157, 255, 0);
+  }
+}
+
 /* Unified loading feedback and floating-surface tokens. */
 :root {
   --menu-pad: 6px;

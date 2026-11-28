@@ -31,6 +31,9 @@ import { I18nProvider, translate } from './i18n'
 
 type AuthState = 'boot' | 'setup' | 'unlock' | 'ready'
 
+// 登录结束后浮条再留一会儿，方便用户把账号密码复制走。
+const HUD_LINGER_MS = 8000
+
 const DEFAULT_SETTINGS: AppSettings = {
   ...DEFAULT_APP_SETTINGS,
   customTheme: { ...DEFAULT_APP_SETTINGS.customTheme }
@@ -90,6 +93,7 @@ export default function App(): React.JSX.Element {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
   const [appVersion, setAppVersion] = useState('0.9.10')
   const [loginState, setLoginState] = useState<LoginViewState | null>(null)
+  const [hudVisible, setHudVisible] = useState(false)
   const [recordingFinishRequest, setRecordingFinishRequest] = useState(0)
   const [batchState, setBatchState] = useState<LoginBatchState | null>(null)
   const [updateState, setUpdateState] = useState<AppUpdateState | null>(null)
@@ -102,6 +106,7 @@ export default function App(): React.JSX.Element {
   const [resetBusy, setResetBusy] = useState(false)
   const toastTimer = useRef<number | null>(null)
   const recordingActiveRef = useRef(false)
+  const hudHideTimer = useRef<number | null>(null)
   const tr = (zhCN: string, en: string, zhTW: string): string =>
     translate(settings.language, zhCN, en, zhTW)
 
@@ -248,24 +253,50 @@ export default function App(): React.JSX.Element {
     }
   }, [])
 
+  // 浮条不只在录制时出现：普通登录与批量打开也常驻，方便随时复制账号密码。
+  // 结束后再留一会儿，用户还有机会把账号密码复制走。
   useEffect(() => {
-    const recording = loginState?.recording === true
-    if (isTauri() && recording !== recordingActiveRef.current) {
-      recordingActiveRef.current = recording
-      void invoke('set_recording_hud_visible', { visible: recording }).catch(() => {
-        if (recording) {
-          notify(
-            'error',
-            tr(
-              '无法显示录制浮条，请保持当前窗口并切换到浏览器完成录制',
-              'Could not show the recording bar. Keep this window open and switch to the browser to record.',
-              '無法顯示錄製浮條，請保持目前視窗並切換到瀏覽器完成錄製'
-            )
-          )
-        }
-      })
+    const busy =
+      loginState?.recording === true ||
+      loginState?.active === true ||
+      batchState?.active === true
+    if (hudHideTimer.current !== null) {
+      window.clearTimeout(hudHideTimer.current)
+      hudHideTimer.current = null
     }
-  }, [loginState?.recording])
+    if (busy) {
+      setHudVisible(true)
+      return
+    }
+    hudHideTimer.current = window.setTimeout(() => {
+      hudHideTimer.current = null
+      setHudVisible(false)
+    }, HUD_LINGER_MS)
+    return () => {
+      if (hudHideTimer.current !== null) {
+        window.clearTimeout(hudHideTimer.current)
+        hudHideTimer.current = null
+      }
+    }
+  }, [loginState?.recording, loginState?.active, batchState?.active])
+
+  useEffect(() => {
+    if (!isTauri() || hudVisible === recordingActiveRef.current) return
+    recordingActiveRef.current = hudVisible
+    // 隐藏浮条时不要去抢主窗口焦点，用户这时通常正在浏览器里。
+    void invoke('set_recording_hud_visible', { visible: hudVisible, focusMain: false }).catch(() => {
+      if (hudVisible) {
+        notify(
+          'error',
+          tr(
+            '无法显示浮条，请保持当前窗口并切换到浏览器完成操作',
+            'Could not show the floating bar. Keep this window open and switch to the browser.',
+            '無法顯示浮條，請保持目前視窗並切換到瀏覽器完成操作'
+          )
+        )
+      }
+    })
+  }, [hudVisible])
 
   useEffect(() => {
     if (!isTauri()) return
@@ -279,7 +310,7 @@ export default function App(): React.JSX.Element {
         return
       }
       const accountId = loginState?.accountId
-      if (!accountId || !loginState?.recording) return
+      if (!accountId || !(loginState?.recording || loginState?.active)) return
       if (event.payload.action === 'copy-username') {
         void window.autologin.accounts.copyUsername(accountId)
       } else if (event.payload.action === 'copy-password') {

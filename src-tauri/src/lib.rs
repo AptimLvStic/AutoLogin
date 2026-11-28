@@ -882,6 +882,19 @@ fn hide_hud_window(window: &WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
+// 浮条被拖到别处后要记住位置，否则每次显示都会被掰回屏幕顶部中间。
+static HUD_POSITION: Mutex<Option<(f64, f64)>> = Mutex::new(None);
+
+fn remember_hud_position(window: &WebviewWindow) {
+    let Ok(position) = window.outer_position() else {
+        return;
+    };
+    let scale = window.scale_factor().unwrap_or(1.0);
+    if let Ok(mut slot) = HUD_POSITION.lock() {
+        *slot = Some((position.x as f64 / scale, position.y as f64 / scale));
+    }
+}
+
 fn position_hud_window(window: &WebviewWindow) -> Result<(), String> {
     let Some(monitor) = window
         .primary_monitor()
@@ -892,28 +905,47 @@ fn position_hud_window(window: &WebviewWindow) -> Result<(), String> {
     let scale = monitor.scale_factor();
     let monitor_size = monitor.size();
     let logical_width = monitor_size.width as f64 / scale;
-    let x = ((logical_width - 640.0) / 2.0).max(0.0);
+    let logical_height = monitor_size.height as f64 / scale;
+    let outer = window.outer_size().map_err(|error| error.to_string())?;
+    let width = outer.width as f64 / scale;
+    let height = outer.height as f64 / scale;
+    let saved = HUD_POSITION.lock().ok().and_then(|slot| *slot);
+    let (x, y) = match saved {
+        Some((x, y)) => (
+            x.clamp(0.0, (logical_width - width).max(0.0)),
+            y.clamp(0.0, (logical_height - height).max(0.0)),
+        ),
+        None => (((logical_width - width) / 2.0).max(0.0), 12.0),
+    };
     window
-        .set_position(LogicalPosition::new(x, 12.0))
+        .set_position(LogicalPosition::new(x, y))
         .map_err(|error| error.to_string())
 }
 
 // Creating a webview dispatches back to the main event loop. Running this
 // command on the main thread would make that dispatch wait on itself.
 #[tauri::command(async)]
-fn set_recording_hud_visible(app: tauri::AppHandle, visible: bool) -> Result<(), String> {
+fn set_recording_hud_visible(
+    app: tauri::AppHandle,
+    visible: bool,
+    focus_main: Option<bool>,
+) -> Result<(), String> {
     let existing = app.get_webview_window("recording-hud");
     if !visible {
         if let Some(window) = existing {
+            remember_hud_position(&window);
             #[cfg(windows)]
             hide_hud_window(&window)?;
             #[cfg(not(windows))]
             window.hide().map_err(|error| error.to_string())?;
         }
-        if let Some(main) = app.get_webview_window("main") {
-            let _ = main.unminimize();
-            let _ = main.show();
-            let _ = main.set_focus();
+        // 录制结束时用户正停在浏览器里，需要把主窗口找回来；普通登录不该抢焦点。
+        if focus_main.unwrap_or(true) {
+            if let Some(main) = app.get_webview_window("main") {
+                let _ = main.unminimize();
+                let _ = main.show();
+                let _ = main.set_focus();
+            }
         }
         return Ok(());
     }
@@ -971,6 +1003,31 @@ fn request_recording_finish(app: tauri::AppHandle) -> Result<(), String> {
         );
     }
     Ok(())
+}
+
+#[tauri::command]
+fn set_hud_size(window: WebviewWindow, width: f64, height: f64) -> Result<(), String> {
+    remember_hud_position(&window);
+    let width = if width.is_finite() {
+        width.clamp(140.0, 1200.0)
+    } else {
+        640.0
+    };
+    let height = if height.is_finite() {
+        height.clamp(36.0, 240.0)
+    } else {
+        48.0
+    };
+    window
+        .set_size(LogicalSize::new(width, height))
+        .map_err(|error| error.to_string())?;
+    position_hud_window(&window)
+}
+
+// 浮条没有标题栏，只能在页面里按下滑动时把窗口交给系统的拖动循环。
+#[tauri::command]
+fn start_hud_drag(window: WebviewWindow) -> Result<(), String> {
+    window.start_dragging().map_err(|error| error.to_string())
 }
 
 #[cfg(windows)]
@@ -1035,6 +1092,8 @@ pub fn run() {
             window_action,
             open_devtools,
             set_recording_hud_visible,
+            set_hud_size,
+            start_hud_drag,
             request_recording_finish
         ])
         .setup(|app| {

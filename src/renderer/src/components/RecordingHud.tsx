@@ -1,12 +1,49 @@
 import { useEffect, useMemo, useState } from 'react'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import { Check, KeyRound, Square, Undo2, UserRound } from 'lucide-react'
-import type { AppLanguage, LoginViewState } from '@shared/types'
+import {
+  Check,
+  KeyRound,
+  Maximize2,
+  Minimize2,
+  Square,
+  Undo2,
+  UserRound
+} from 'lucide-react'
+import type {
+  AppLanguage,
+  LoginBatchItem,
+  LoginBatchState,
+  LoginViewState
+} from '@shared/types'
 import { I18nProvider, useI18n } from '../i18n'
 
 interface ShortcutPayload {
   action?: 'copy-username' | 'copy-password' | 'finish-recording'
+}
+
+const COLLAPSED_KEY = 'autologin.hud.collapsed'
+const HUD_WIDTH = 640
+const HUD_COLLAPSED_WIDTH = 216
+const HUD_HEIGHT = 48
+// 批量打开时可能同时有三个页面在跑，优先展示最需要用户关注的那个账号。
+const BATCH_FOCUS_ORDER: LoginBatchItem['status'][] = [
+  'manual',
+  'filling',
+  'submitting',
+  'opening',
+  'queued',
+  'success',
+  'failed',
+  'canceled'
+]
+
+function readCollapsedPreference(): boolean {
+  try {
+    return window.localStorage.getItem(COLLAPSED_KEY) === '1'
+  } catch {
+    return false
+  }
 }
 
 export function RecordingHud(): React.JSX.Element {
@@ -16,7 +53,14 @@ export function RecordingHud(): React.JSX.Element {
     document.documentElement.classList.add('recording-hud-window')
     void window.autologin.settings
       .get()
-      .then((settings) => setLanguage(settings.language))
+      .then((settings) => {
+        setLanguage(settings.language)
+        // 浮条文本跟着用户设定的字号缩放，和主窗口保持一致。
+        document.documentElement.style.setProperty(
+          '--font-scale',
+          String(settings.fontSizeScale / 100)
+        )
+      })
       .catch(() => undefined)
     return () => document.documentElement.classList.remove('recording-hud-window')
   }, [])
@@ -31,21 +75,36 @@ export function RecordingHud(): React.JSX.Element {
 function RecordingHudContent(): React.JSX.Element {
   const { tr } = useI18n()
   const [state, setState] = useState<LoginViewState | null>(null)
+  const [batch, setBatch] = useState<LoginBatchState | null>(null)
   const [now, setNow] = useState(Date.now())
   const [temporaryMessage, setTemporaryMessage] = useState('')
   const [busy, setBusy] = useState<'username' | 'password' | 'undo' | null>(null)
+  const [collapsed, setCollapsed] = useState(readCollapsedPreference)
 
   useEffect(() => {
     let disposed = false
-    void window.autologin.login.getState().then((next) => {
+    void window.autologin.login
+      .getState()
+      .then((next) => {
+        if (!disposed) setState(next)
+      })
+      .catch(() => undefined)
+    void window.autologin.login
+      .getBatchState()
+      .then((next) => {
+        if (!disposed) setBatch(next)
+      })
+      .catch(() => undefined)
+    const unsubscribeLogin = window.autologin.events.onLoginState((next) => {
       if (!disposed) setState(next)
     })
-    const unsubscribe = window.autologin.events.onLoginState((next) => {
-      if (!disposed) setState(next)
+    const unsubscribeBatch = window.autologin.events.onLoginBatchState((next) => {
+      if (!disposed) setBatch(next)
     })
     return () => {
       disposed = true
-      unsubscribe()
+      unsubscribeLogin()
+      unsubscribeBatch()
     }
   }, [])
 
@@ -55,16 +114,31 @@ function RecordingHudContent(): React.JSX.Element {
   }, [])
 
   useEffect(() => {
-    if (state && !state.recording && isTauri()) {
-      void invoke('set_recording_hud_visible', { visible: false })
-    }
-  }, [state])
+    if (!isTauri()) return
+    void invoke('set_hud_size', {
+      width: collapsed ? HUD_COLLAPSED_WIDTH : HUD_WIDTH,
+      height: HUD_HEIGHT
+    }).catch(() => undefined)
+  }, [collapsed])
 
   useEffect(() => {
     if (!temporaryMessage) return
     const timer = window.setTimeout(() => setTemporaryMessage(''), 1800)
     return () => window.clearTimeout(timer)
   }, [temporaryMessage])
+
+  const recording = state?.recording === true
+  const loginActive = state?.active === true && !recording
+  const batchItem =
+    batch && (batch.active || batch.manual > 0) ? focusBatchItem(batch) : null
+  const accountId = recording || loginActive ? state?.accountId : batchItem?.accountId
+  const mode: 'record' | 'login' | 'batch' | 'idle' = recording
+    ? 'record'
+    : batchItem
+      ? 'batch'
+      : loginActive
+        ? 'login'
+        : 'idle'
 
   useEffect(() => {
     if (!isTauri()) return
@@ -82,27 +156,71 @@ function RecordingHudContent(): React.JSX.Element {
       disposed = true
       unlisten?.()
     }
-  }, [state?.accountId])
+  }, [accountId])
 
   const lastStep = state?.recordingSteps.at(-1)
   const lastAction = useMemo(
-    () => (lastStep ? recordingStepLabel(lastStep, tr) : tr('等待第一步', 'Waiting for the first step', '等待第一步')),
+    () =>
+      lastStep
+        ? recordingStepLabel(lastStep, tr)
+        : tr('等待第一步', 'Waiting for the first step', '等待第一步'),
     [lastStep, tr]
   )
   const elapsed = formatElapsed(state, now)
   const longRecording = recordingElapsedSeconds(state, now) >= 300
-  const title = state?.recordingPaused
-    ? tr('录制已暂停', 'Recording paused', '錄製已暫停')
-    : tr('正在录制', 'Recording', '正在錄製')
+  const siteName =
+    (recording || loginActive ? state?.siteName : batchItem?.siteName) ?? ''
+  const title =
+    mode === 'record'
+      ? `${
+          state?.recordingPaused
+            ? tr('录制已暂停', 'Recording paused', '錄製已暫停')
+            : tr('正在录制', 'Recording', '正在錄製')
+        }${siteName ? ` · ${siteName}` : ''}`
+      : mode === 'batch'
+        ? batch && batch.total > 1
+          ? tr(
+              `${batch.total} 个账号正在登录`,
+              `${batch.total} accounts signing in`,
+              `${batch.total} 個帳號正在登入`
+            )
+          : `${tr('正在登录', 'Signing in', '正在登入')}${siteName ? ` · ${siteName}` : ''}`
+        : mode === 'login'
+          ? `${
+              state?.status === 'awaiting_manual_challenge' ||
+              state?.status === 'needs_action'
+                ? tr('需要手动完成', 'Manual step needed', '需要手動完成')
+                : tr('正在登录', 'Signing in', '正在登入')
+            }${siteName ? ` · ${siteName}` : ''}`
+          : 'AutoLogin'
+  const subtitle =
+    temporaryMessage ||
+    (mode === 'record'
+      ? `${state?.recordingStepCount ?? 0} 步 · ${elapsed} · ${lastAction}${
+          longRecording
+            ? ` · ${tr('已超过 5 分钟，是否仍在录制？', 'Over 5 minutes; still recording?', '已超過 5 分鐘，是否仍在錄製？')}`
+            : ''
+        }`
+      : mode === 'batch' && batch
+        ? batch.total > 1
+          ? tr(
+              `已完成 ${batch.success} / ${batch.total} · ${batchItem?.siteName ?? ''}`,
+              `${batch.success} of ${batch.total} done · ${batchItem?.siteName ?? ''}`,
+              `已完成 ${batch.success} / ${batch.total} · ${batchItem?.siteName ?? ''}`
+            )
+          : batchItem?.message || tr('正在打开登录页面', 'Opening the sign-in page', '正在開啟登入頁面')
+        : mode === 'login'
+          ? state?.message || tr('正在打开登录页面', 'Opening the sign-in page', '正在開啟登入頁面')
+          : '')
 
   async function copyCredential(kind: 'username' | 'password'): Promise<void> {
-    if (!state?.accountId || busy) return
+    if (!accountId || busy) return
     setBusy(kind)
     try {
       if (kind === 'username') {
-        await window.autologin.accounts.copyUsername(state.accountId)
+        await window.autologin.accounts.copyUsername(accountId)
       } else {
-        await window.autologin.accounts.copy(state.accountId)
+        await window.autologin.accounts.copy(accountId)
       }
       setTemporaryMessage(
         kind === 'username'
@@ -141,64 +259,110 @@ function RecordingHudContent(): React.JSX.Element {
     await invoke('request_recording_finish')
   }
 
+  function toggleCollapsed(): void {
+    setCollapsed((current) => {
+      const next = !current
+      try {
+        window.localStorage.setItem(COLLAPSED_KEY, next ? '1' : '0')
+      } catch {
+        // 隐私模式写不进去时只是记不住偏好，不影响浮条本身。
+      }
+      return next
+    })
+  }
+
+  // 浮条没有标题栏，按住空白处就交给系统的移动循环，用户随手就能挪位置。
+  function beginDrag(event: React.MouseEvent<HTMLDivElement>): void {
+    if (!isTauri() || event.button !== 0) return
+    if ((event.target as HTMLElement).closest('button')) return
+    event.preventDefault()
+    void invoke('start_hud_drag').catch(() => undefined)
+  }
+
   return (
     <div className="recording-hud-root" role="status" aria-live="polite">
-      <div className={`recording-hud${state?.recordingPaused ? ' is-paused' : ''}`}>
+      <div
+        className={`recording-hud${recording && state?.recordingPaused ? ' is-paused' : ''}${
+          mode === 'login' || mode === 'batch' ? ' is-login' : ''
+        }${collapsed ? ' is-collapsed' : ''}`}
+        onMouseDown={beginDrag}
+      >
         <span className="recording-hud__pulse" aria-hidden="true" />
         <div className="recording-hud__text">
-          <strong>
-            {title}
-            {state?.siteName ? ` · ${state.siteName}` : ''}
-          </strong>
-          <span>
-            {temporaryMessage ||
-              `${state?.recordingStepCount ?? 0} 步 · ${elapsed} · ${lastAction}${
-                longRecording
-                  ? ` · ${tr('已超过 5 分钟，是否仍在录制？', 'Over 5 minutes; still recording?', '已超過 5 分鐘，是否仍在錄製？')}`
-                  : ''
-              }`}
-          </span>
+          <strong>{title}</strong>
+          {!collapsed && subtitle ? <span>{subtitle}</span> : null}
         </div>
-        <div className="recording-hud__actions">
-          <button
-            type="button"
-            onClick={() => void copyCredential('username')}
-            disabled={busy !== null || !state?.accountId}
-            title="Ctrl+Shift+U"
-          >
-            {busy === 'username' ? <Check size={12} /> : <UserRound size={12} />}
-            {tr('账号', 'Username', '帳號')}
-          </button>
-          <button
-            type="button"
-            onClick={() => void copyCredential('password')}
-            disabled={busy !== null || !state?.accountId}
-            title="Ctrl+Shift+P"
-          >
-            {busy === 'password' ? <Check size={12} /> : <KeyRound size={12} />}
-            {tr('密码', 'Password', '密碼')}
-          </button>
-          <button
-            type="button"
-            onClick={() => void undo()}
-            disabled={busy !== null || !state?.recordingStepCount}
-            title={tr('撤销上一步', 'Undo last step', '撤銷上一步')}
-          >
-            <Undo2 size={12} />
-          </button>
-          <button
-            type="button"
-            className="recording-hud__finish"
-            onClick={() => void finish()}
-            title="Ctrl+Shift+Enter"
-          >
-            <Square size={10} fill="currentColor" />
-            {tr('结束', 'Finish', '結束')}
-          </button>
-        </div>
+        {!collapsed && (
+          <div className="recording-hud__actions">
+            <button
+              type="button"
+              onClick={() => void copyCredential('username')}
+              disabled={busy !== null || !accountId}
+              title="Ctrl+Shift+U"
+            >
+              {busy === 'username' ? <Check size={12} /> : <UserRound size={12} />}
+              {tr('账号', 'Username', '帳號')}
+            </button>
+            <button
+              type="button"
+              onClick={() => void copyCredential('password')}
+              disabled={busy !== null || !accountId}
+              title="Ctrl+Shift+P"
+            >
+              {busy === 'password' ? <Check size={12} /> : <KeyRound size={12} />}
+              {tr('密码', 'Password', '密碼')}
+            </button>
+            {mode === 'record' && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => void undo()}
+                  disabled={busy !== null || !state?.recordingStepCount}
+                  title={tr('撤销上一步', 'Undo last step', '撤銷上一步')}
+                >
+                  <Undo2 size={12} />
+                </button>
+                <button
+                  type="button"
+                  className="recording-hud__finish"
+                  onClick={() => void finish()}
+                  title="Ctrl+Shift+Enter"
+                >
+                  <Square size={10} fill="currentColor" />
+                  {tr('结束', 'Finish', '結束')}
+                </button>
+              </>
+            )}
+          </div>
+        )}
+        <button
+          type="button"
+          className="recording-hud__collapse"
+          onClick={toggleCollapsed}
+          title={
+            collapsed
+              ? tr('展开浮条', 'Expand bar', '展開浮條')
+              : tr('收起浮条', 'Collapse bar', '收起浮條')
+          }
+          aria-label={
+            collapsed
+              ? tr('展开浮条', 'Expand bar', '展開浮條')
+              : tr('收起浮条', 'Collapse bar', '收起浮條')
+          }
+        >
+          {collapsed ? <Maximize2 size={11} /> : <Minimize2 size={11} />}
+        </button>
       </div>
     </div>
   )
+}
+
+function focusBatchItem(batch: LoginBatchState): LoginBatchItem | null {
+  for (const status of BATCH_FOCUS_ORDER) {
+    const match = batch.items.find((item) => item.status === status)
+    if (match) return match
+  }
+  return batch.items[0] ?? null
 }
 
 function formatElapsed(state: LoginViewState | null, now: number): string {

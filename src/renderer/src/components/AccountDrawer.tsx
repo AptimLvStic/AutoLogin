@@ -2601,8 +2601,10 @@ export function AccountDrawer({
                   >
                     <ShieldCheck size={15} />
                     <span className="account-form__section-title">
-                      {tr('验证器 OTP', 'Authenticator OTP', '驗證器 OTP')}
-                      <small>OTP</small>
+                      {tr('两步验证', 'Two-step verification', '兩步驗證')}
+                      <small>
+                        {tr('每 30 秒刷新，来自已保存的密钥', 'Refreshes every 30 seconds from the saved secret', '每 30 秒重新整理，來自已儲存的密鑰')}
+                      </small>
                     </span>
                     <span className={`account-form__section-badge${account?.hasOtp && !otpCleared ? ' is-on' : ''}`}>
                       {account?.hasOtp && !otpCleared ? tr('已启用', 'Enabled', '已啟用') : tr('未启用', 'Not enabled', '未啟用')}
@@ -2668,88 +2670,44 @@ export function AccountDrawer({
                         </svg>
                         <span>{otpCode?.remaining ?? '--'}</span>
                       </div>
-                    </div>
-                    <dl className="account-otp__meta">
-                      <div>
-                        <dt>{tr('来源', 'Source', '來源')}</dt>
-                        <dd>{
-                          otpSecret.trim().startsWith('otpauth://')
-                            ? tr('otpauth 链接', 'otpauth link', 'otpauth 連結')
-                            : account?.hasOtp && !otpSecret.trim()
-                              ? tr('已保存的密钥', 'Saved secret', '已儲存的密鑰')
-                              : tr('手动录入', 'Manual entry', '手動錄入')
-                        }</dd>
-                      </div>
-                      <div>
-                        <dt>{tr('算法', 'Algorithm', '演算法')}</dt>
-                        <dd>{(otpCode?.config ?? otpConfig).algorithm.replace('SHA', 'SHA-')}</dd>
-                      </div>
-                      <div>
-                        <dt>{tr('位数', 'Digits', '位數')}</dt>
-                        <dd>{(otpCode?.config ?? otpConfig).digits}</dd>
-                      </div>
-                      <div>
-                        <dt>{tr('周期', 'Period', '週期')}</dt>
-                        <dd>{(otpCode?.config ?? otpConfig).period}s</dd>
-                      </div>
-                    </dl>
-                    <div className="account-otp__chips">
-                      <button
-                        type="button"
-                        className="account-otp__chip"
-                        title={tr('点击切换算法', 'Click to change algorithm', '點擊切換演算法')}
-                        onClick={() =>
-                          overrideOtpConfig({
-                            algorithm:
-                              otpConfig.algorithm === 'SHA1'
-                                ? 'SHA256'
-                                : otpConfig.algorithm === 'SHA256'
-                                  ? 'SHA512'
-                                  : 'SHA1'
-                          })
+                      <span
+                        className={`account-otp__params${otpConfigTouched ? ' is-manual' : ''}`}
+                        title={
+                          otpConfigTouched
+                            ? tr('已手动指定参数', 'Parameters set manually', '已手動指定參數')
+                            : tr('参数由密钥自动识别', 'Parameters detected from the secret', '參數由密鑰自動辨識')
                         }
                       >
-                        {otpConfig.algorithm.replace('SHA', 'SHA-')}
-                      </button>
-                      <button
-                        type="button"
-                        className="account-otp__chip"
-                        title={tr('点击切换位数', 'Click to change digits', '點擊切換位數')}
-                        onClick={() =>
-                          overrideOtpConfig({
-                            digits: otpConfig.digits === 6 ? 7 : otpConfig.digits === 7 ? 8 : 6
-                          })
-                        }
-                      >
-                        {otpConfig.digits} {tr('位', 'digits', '位')}
-                      </button>
-                      <button
-                        type="button"
-                        className="account-otp__chip"
-                        title={tr('点击切换周期', 'Click to change period', '點擊切換週期')}
-                        onClick={() =>
-                          overrideOtpConfig({
-                            period: otpConfig.period === 30 ? 60 : otpConfig.period === 60 ? 15 : 30
-                          })
-                        }
-                      >
-                        {otpConfig.period}s
-                      </button>
-                      <span className={`account-otp__chip-note${otpConfigTouched ? ' is-manual' : ''}`}>
-                        {otpConfigTouched
-                          ? tr('已手动指定', 'Manual override', '已手動指定')
-                          : tr('自动识别', 'Detected', '自動辨識')}
+                        {(otpCode?.config ?? otpConfig).algorithm.replace('SHA', 'SHA-')}
+                        {' · '}
+                        {(otpCode?.config ?? otpConfig).digits}
+                        {tr(' 位', ' digits', ' 位')}
+                        {' · '}
+                        {(otpCode?.config ?? otpConfig).period}
+                        {tr(' 秒', ' seconds', ' 秒')}
                       </span>
                     </div>
                     <div className="account-otp__secret">
                       <span>{tr('密钥', 'Secret', '密鑰')}</span>
-                      <code>••••••••••••</code>
+                      <span className="account-otp__secret-box">
+                        <code>••••••••••••</code>
+                      </span>
                       <small>{tr('已加密保存', 'Encrypted locally', '已加密儲存')}</small>
+                      <button
+                        type="button"
+                        className="account-otp__reveal"
+                        onClick={() => {
+                          setOtpEditing(true)
+                          setOtpSecret('')
+                        }}
+                      >
+                        {tr('查看', 'View', '檢視')}
+                      </button>
                     </div>
                     <div className="account-otp__actions">
                       <button
                         type="button"
-                        className="button button--ghost button--small"
+                        className="button button--primary button--small"
                         onClick={() => {
                           setOtpEditing(true)
                           setOtpSecret('')
@@ -2947,7 +2905,7 @@ export function AccountDrawer({
               {!isBookmark && (
                 <section
                   className={`account-form__section${loginConfigExpanded ? ' is-open' : ''}`}
-                  aria-label={tr('登录配置', 'Login configuration', '登入設定')}
+                  aria-label={tr('登录方式', 'Login method', '登入方式')}
                 >
                   <div className="account-form__section-head">
                     <button
@@ -2958,145 +2916,87 @@ export function AccountDrawer({
                     >
                       <SlidersHorizontal size={15} />
                       <span className="account-form__section-title">
-                        {tr('登录配置', 'Login configuration', '登入設定')}
-                        <small>{tr('登录方式与录制流程', 'Login method and recorded flows', '登入方式與錄製流程')}</small>
-                      </span>
-                      <span className={`account-form__section-badge${loginStrategy === 'manual' || loginBrowser === 'standalone' ? ' is-on' : ''}`}>
-                        {loginStrategy === 'manual'
-                          ? tr('手动配置', 'Manual', '手動設定')
-                          : loginBrowser === 'standalone'
-                            ? tr('独立浏览器', 'Standalone browser', '獨立瀏覽器')
-                            : tr('默认', 'Default', '預設')}
+                        {tr('登录方式', 'Login method', '登入方式')}
+                        <small>
+                          {tr(
+                            `当前：${loginStrategy === 'manual' ? '手动配置' : '自动识别'} · ${loginBrowser === 'standalone' ? '独立浏览器' : '内置浏览器'}`,
+                            `Current: ${loginStrategy === 'manual' ? 'manual' : 'auto detect'} · ${loginBrowser === 'standalone' ? 'standalone browser' : 'built-in browser'}`,
+                            `目前：${loginStrategy === 'manual' ? '手動設定' : '自動識別'} · ${loginBrowser === 'standalone' ? '獨立瀏覽器' : '內建瀏覽器'}`
+                          )}
+                        </small>
                       </span>
                       <ChevronDown size={14} className="account-form__section-chevron" />
                     </button>
                   </div>
                   {loginConfigExpanded && (
-                    <div className="account-form__section-body">
-                      <section
-                        className="account-login-strategy account-editor-choice-section"
-                        aria-label={tr('登录配置', 'Login configuration', '登入設定')}
-                      >
-                        <span className="account-editor-row-label">
-                          {tr('登录配置', 'Login configuration', '登入設定')}
-                        </span>
-                        <div className="proxy-mode-options account-strategy-options">
-                          <label
-                            className={`proxy-mode-option${loginStrategy === 'auto' ? ' is-active' : ''}`}
-                          >
-                            <input
-                              type="radio"
-                              name="login-strategy"
-                              value="auto"
-                              checked={loginStrategy === 'auto'}
-                              onChange={() => setLoginStrategy('auto')}
-                            />
-                            <span>
-                              <strong>{tr('自动识别', 'Auto detect', '自動識別')}</strong>
-                              <small>
-                                {tr(
-                                  '自动识别登录表单；已录制流程会优先回放',
-                                  'Detect the login form, using recorded flows first when available',
-                                  '自動辨識登入表單；已錄製流程會優先回放'
-                                )}
-                              </small>
-                            </span>
-                          </label>
-                          <label
-                            className={`proxy-mode-option${loginStrategy === 'manual' ? ' is-active' : ''}`}
-                          >
-                            <input
-                              type="radio"
-                              name="login-strategy"
-                              value="manual"
-                              checked={loginStrategy === 'manual'}
-                              onChange={() => setLoginStrategy('manual')}
-                            />
-                            <span>
-                              <strong>{tr('手动配置', 'Manual configuration', '手動設定')}</strong>
-                              <small>
-                                {tr(
-                                  '按顺序配置输入、点击和验证码步骤',
-                                  'Order input, click and challenge steps explicitly',
-                                  '按順序設定輸入、點擊和驗證碼步驟'
-                                )}
-                              </small>
-                            </span>
-                          </label>
+                    <div className="account-form__section-body drawer-setting-rows-body">
+                      <div className="drawer-setting-rows">
+                        <div className="drawer-setting-row">
+                          <span className="drawer-setting-row__label">
+                            {tr('识别方式', 'Detection', '辨識方式')}
+                          </span>
+                          <div className="segmented-control drawer-setting-row__control">
+                            <button
+                              type="button"
+                              className={loginStrategy === 'auto' ? 'is-active' : undefined}
+                              aria-pressed={loginStrategy === 'auto'}
+                              onClick={() => setLoginStrategy('auto')}
+                            >
+                              {tr('自动识别', 'Auto detect', '自動識別')}
+                            </button>
+                            <button
+                              type="button"
+                              className={loginStrategy === 'manual' ? 'is-active' : undefined}
+                              aria-pressed={loginStrategy === 'manual'}
+                              onClick={() => setLoginStrategy('manual')}
+                            >
+                              {tr('手动配置', 'Manual', '手動設定')}
+                            </button>
+                          </div>
                         </div>
-                      </section>
-
-                      <section
-                        className="account-login-strategy account-editor-choice-section"
-                        aria-label={tr('登录方式', 'Login method', '登入方式')}
-                      >
-                        <span className="account-editor-row-label">
-                          {tr('登录方式', 'Login method', '登入方式')}
-                        </span>
-                        <div className="proxy-mode-options account-strategy-options">
-                          <label
-                            className={`proxy-mode-option${loginBrowser === 'builtin' ? ' is-active' : ''}`}
-                          >
-                            <input
-                              type="radio"
-                              name="login-browser"
-                              value="builtin"
-                              checked={loginBrowser === 'builtin'}
-                              onChange={() => setLoginBrowser('builtin')}
-                            />
-                            <span>
-                              <strong>{tr('内置浏览器', 'Built-in browser', '內建瀏覽器')}</strong>
-                              <small>
-                                {tr(
-                                  '在 AutoLogin 内打开，可同时保留多个标签页',
-                                  'Open inside AutoLogin and keep multiple tabs open',
-                                  '在 AutoLogin 內開啟，可同時保留多個分頁'
-                                )}
-                              </small>
-                            </span>
-                          </label>
-                          <label
-                            className={`proxy-mode-option${loginBrowser === 'standalone' ? ' is-active' : ''}`}
-                          >
-                            <input
-                              type="radio"
-                              name="login-browser"
-                              value="standalone"
-                              checked={loginBrowser === 'standalone'}
-                              onChange={() => setLoginBrowser('standalone')}
-                            />
-                            <span>
-                              <strong>{tr('独立浏览器', 'Independent browser', '獨立瀏覽器')}</strong>
-                              <small>
-                                {tr(
-                                  '在系统默认浏览器中打开独立登录会话',
-                                  'Open an isolated session in the system default browser',
-                                  '在系統預設瀏覽器中開啟獨立登入工作階段'
-                                )}
-                              </small>
-                            </span>
-                          </label>
+                        <div className="drawer-setting-row">
+                          <span className="drawer-setting-row__label">
+                            {tr('打开位置', 'Open in', '開啟位置')}
+                          </span>
+                          <div className="segmented-control drawer-setting-row__control">
+                            <button
+                              type="button"
+                              className={loginBrowser === 'builtin' ? 'is-active' : undefined}
+                              aria-pressed={loginBrowser === 'builtin'}
+                              onClick={() => setLoginBrowser('builtin')}
+                            >
+                              {tr('内置浏览器', 'Built-in', '內建瀏覽器')}
+                            </button>
+                            <button
+                              type="button"
+                              className={loginBrowser === 'standalone' ? 'is-active' : undefined}
+                              aria-pressed={loginBrowser === 'standalone'}
+                              onClick={() => setLoginBrowser('standalone')}
+                            >
+                              {tr('独立浏览器', 'Standalone', '獨立瀏覽器')}
+                            </button>
+                          </div>
                         </div>
-                      </section>
-
-                      <div className="form-options account-form__span-2">
-                        <label className="account-editor-check-row">
-                          <input
-                            type="checkbox"
-                            checked={autoSubmit}
-                            onChange={(event) => setAutoSubmit(event.target.checked)}
-                          />
-                          <span>
-                            <strong>{tr('自动提交', 'Auto submit', '自動提交')}</strong>
+                        <div className="drawer-setting-row">
+                          <span className="drawer-setting-row__label">
+                            {tr('自动提交', 'Auto submit', '自動提交')}
                             <small>
                               {tr(
-                                '检测到验证码时会自动暂停',
+                                '检测到验证码时自动暂停',
                                 'Pauses when a challenge is detected',
                                 '偵測到驗證碼時會自動暫停'
                               )}
                             </small>
                           </span>
-                        </label>
+                          <label className="switch-row__hit">
+                            <input
+                              type="checkbox"
+                              checked={autoSubmit}
+                              onChange={(event) => setAutoSubmit(event.target.checked)}
+                            />
+                            <span className="switch" />
+                          </label>
+                        </div>
                       </div>
 
                       {account && loginStrategy === 'auto' && (
@@ -3113,20 +3013,27 @@ export function AccountDrawer({
                               />
                             )}
                             <strong>{tr('录制流程', 'Recorded flows', '錄製流程')}</strong>
-                            <small>
+                            <small className="drawer-recipes__count">
                               {recordingThisAccount
                                 ? `${recordingStepCount} ${tr('步', 'steps', '步')} · ${recordingElapsed}`
-                                : `${recipes.length}/3 ${tr('已保存', 'saved', '已儲存')}`}
+                                : `${recipes.length} / 3`}
                             </small>
+                            {!recordingThisAccount && (
+                              <small className="drawer-recipes__state">
+                                {recipes.length === 0
+                                  ? tr('尚未录制', 'None yet', '尚未錄製')
+                                  : tr('已保存', 'saved', '已儲存')}
+                              </small>
+                            )}
                           </div>
                           {!recordingThisAccount && onRecord && (
                             <button
                               type="button"
-                              className="text-button"
+                              className="drawer-recipes__new"
                               onClick={() => void startRecording()}
                               disabled={recipes.length >= 3}
                             >
-                              <CirclePlay size={14} />
+                              <Plus size={13} />
                               {tr('录制新流程', 'Record new flow', '錄製新流程')}
                             </button>
                           )}
@@ -3286,19 +3193,15 @@ export function AccountDrawer({
                             </div>
                           </div>
                         ) : recipes.length === 0 ? (
-                          <p className="drawer-recipes__empty">
-                            {account.site.recipe
-                              ? tr(
-                                  '检测到旧版录制流程，将在下次登录时迁移到此账号。',
-                                  'A legacy recorded flow will migrate to this account on the next sign-in.',
-                                  '偵測到舊版錄製流程，將在下次登入時遷移到此帳號。'
-                                )
-                              : tr(
-                                  '尚未录制。特殊登录页可录制后回放。',
-                                  'No recorded flow yet. Record one for special sign-in pages.',
-                                  '尚未錄製。特殊登入頁可錄製後回放。'
-                                )}
-                          </p>
+                          account.site.recipe ? (
+                            <p className="drawer-recipes__empty">
+                              {tr(
+                                '检测到旧版录制流程，将在下次登录时迁移到此账号。',
+                                'A legacy recorded flow will migrate to this account on the next sign-in.',
+                                '偵測到舊版錄製流程，將在下次登入時遷移到此帳號。'
+                              )}
+                            </p>
+                          ) : null
                         ) : (
                           <div className="drawer-recipes__list">
                             {recipes.map((recipe) => {

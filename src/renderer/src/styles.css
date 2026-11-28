@@ -2811,31 +2811,6 @@ p {
   color: var(--accent);
 }
 
-.form-options {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-  margin-top: 2px;
-}
-
-.form-options .switch-row {
-  min-height: 61px;
-  padding: 11px 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--surface-raised) 54%, transparent);
-}
-
-.account-form .form-options {
-  gap: 8px;
-  margin-top: 0;
-}
-
-.account-form .form-options .switch-row {
-  min-height: 48px;
-  padding: 8px 10px;
-}
-
 .account-form .switch-row strong {
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
 }
@@ -4739,10 +4714,6 @@ p {
 
 .account-drawer__form .site-picker__trigger {
   min-height: 44px;
-}
-
-.account-drawer__form .form-options {
-  gap: 8px;
 }
 
 .account-drawer__form .switch-row {
@@ -8452,15 +8423,6 @@ html[data-color-mode='dark'] .sidebar-nav::-webkit-scrollbar-thumb {
   gap: 12px 14px;
 }
 
-.account-drawer__body .account-login-strategy {
-  margin-top: 2px;
-}
-
-.account-drawer__body .account-strategy-options .proxy-mode-option {
-  min-height: 62px;
-  padding: 10px 12px;
-}
-
 .account-drawer__body .drawer-recipes {
   gap: 8px;
   padding: 10px 12px;
@@ -8758,11 +8720,6 @@ html[data-color-mode='dark'] .sidebar-nav::-webkit-scrollbar-thumb {
   .account-drawer__body {
     gap: 10px;
     padding: 2px 20px 14px;
-  }
-
-  .account-drawer__body .account-strategy-options .proxy-mode-option {
-    min-height: 54px;
-    padding: 7px 10px;
   }
 
   .account-drawer__footer {
@@ -11380,16 +11337,6 @@ body.is-resizing-account-column {
   height: 34px;
 }
 
-.account-drawer__body .form-options .switch-row {
-  min-height: 42px;
-  padding: 6px 9px;
-}
-
-.account-drawer__body .account-strategy-options .proxy-mode-option {
-  min-height: 50px;
-  padding: 7px 10px;
-}
-
 .account-drawer__body .manual-selector-panel {
   gap: 9px;
   padding: 10px;
@@ -11415,16 +11362,6 @@ body.is-resizing-account-column {
 
   .account-drawer__body .input-shell input {
     height: 32px;
-  }
-
-  .account-drawer__body .form-options .switch-row {
-    min-height: 36px;
-    padding: 4px 8px;
-  }
-
-  .account-drawer__body .account-strategy-options .proxy-mode-option {
-    min-height: 44px;
-    padding: 6px 9px;
   }
 
   .account-drawer__body .selector-config-row__control .button {
@@ -11635,8 +11572,7 @@ body.is-resizing-account-column {
   border-radius: 4px;
 }
 
-.account-editor-choice-row,
-.account-editor-choice-section {
+.account-editor-choice-row {
   display: grid;
   grid-template-columns: var(--account-editor-label-width) minmax(0, 1fr);
   align-items: start;
@@ -11670,73 +11606,6 @@ body.is-resizing-account-column {
   min-height: 34px;
   border-radius: 3px;
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-}
-
-.account-editor-choice-section {
-  margin-top: 4px;
-}
-
-.account-editor-choice-section .account-strategy-options {
-  margin-top: 0;
-  gap: 8px;
-}
-
-.account-editor-page .account-strategy-options .proxy-mode-option {
-  min-height: 50px;
-  align-items: flex-start;
-  padding: 7px 10px;
-  border-radius: 4px;
-  background: var(--card);
-}
-
-.account-editor-page .account-strategy-options .proxy-mode-option input {
-  margin-top: 2px;
-  accent-color: var(--accent);
-}
-
-.account-editor-page .account-editor-check-row {
-  display: flex;
-  min-height: 34px;
-  align-items: flex-start;
-  gap: 9px;
-  padding: 0;
-  cursor: pointer;
-}
-
-.account-editor-page .account-editor-check-row input {
-  position: static;
-  width: 15px;
-  height: 15px;
-  flex: 0 0 15px;
-  margin: 2px 0 0;
-  opacity: 1;
-  accent-color: var(--accent);
-}
-
-.account-editor-page .account-editor-check-row > span {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.account-editor-page .account-editor-check-row strong {
-  color: var(--ink);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
-}
-
-.account-editor-page .account-editor-check-row small {
-  color: var(--muted);
-  font-size: calc(var(--text-micro) * var(--font-scale, 1));
-}
-
-.account-editor-page .form-options {
-  display: block;
-  margin-top: 2px;
-  padding-left: calc(
-    var(--account-editor-label-width) + var(--account-editor-column-gap)
-  );
 }
 
 .account-editor-page .drawer-recipes,
@@ -24067,8 +23936,7 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
 }
 
 .account-drawer.account-editor-page .field,
-.account-drawer.account-editor-page .account-editor-choice-row,
-.account-drawer.account-editor-page .account-editor-choice-section {
+.account-drawer.account-editor-page .account-editor-choice-row {
   grid-template-columns: minmax(0, 1fr);
   column-gap: 0;
   row-gap: 6px;
@@ -24101,10 +23969,6 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
   grid-column: 1;
   margin-top: 0;
   text-align: left;
-}
-
-.account-drawer.account-editor-page .form-options {
-  padding-left: 0;
 }
 
 .account-drawer.account-editor-page .drawer-recipes,
@@ -24702,36 +24566,6 @@ html[data-color-mode='dark'] .reuse-pop {
   stroke-width: 2.5;
   stroke-linecap: round;
   transition: stroke-dashoffset 1s linear;
-}
-
-.account-otp__meta {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
-  margin: 0;
-  padding: 10px 0 0;
-  border-top: 1px dashed color-mix(in srgb, var(--line) 75%, transparent);
-}
-
-.account-otp__meta div {
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-  min-width: 0;
-}
-
-.account-otp__meta dt {
-  color: var(--muted);
-  font-size: calc(var(--text-micro) * var(--font-scale, 1));
-}
-
-.account-otp__meta dd {
-  margin: 0;
-  overflow: hidden;
-  color: var(--ink-soft);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .account-otp__secret {
@@ -29079,9 +28913,6 @@ html[data-color-mode='dark'] .settings-db-settings__badge.is-open {
 }
 
 .account-form__section-body > .drawer-recipes,
-.account-form__section-body > .form-options {
-  margin-top: 0;
-}
 
 /* 整页形态（.account-editor-page）下容器不吃掉左右留白 */
 .account-editor-page .account-form__section {
@@ -29580,18 +29411,6 @@ html[data-color-mode='dark'] .db-shelf__search:focus-within {
   font-weight: var(--weight-semi);
 }
 
-/* 单选卡（登录策略 / 浏览器） */
-.account-drawer.account-editor-page .account-strategy-options .proxy-mode-option {
-  border-radius: var(--drawer-radius-control);
-  border-color: var(--drawer-border-control);
-  background: var(--card);
-}
-
-.account-drawer.account-editor-page .account-strategy-options .proxy-mode-option.is-active {
-  border-color: color-mix(in srgb, var(--accent) 48%, var(--drawer-border-control));
-  background: color-mix(in srgb, var(--accent) 6%, var(--card));
-}
-
 .account-drawer.account-editor-page .drawer-recipes {
   gap: 8px;
   padding: 12px;
@@ -29638,19 +29457,12 @@ html[data-color-mode='dark'] .db-shelf__search:focus-within {
 }
 
 .account-drawer.account-editor-page .account-otp__chip-note,
-.account-drawer.account-editor-page .account-otp__meta dt,
 .account-drawer.account-editor-page .account-otp__secret,
 .account-drawer.account-editor-page .account-otp__secret small {
   color: var(--muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
 }
 
-.account-drawer.account-editor-page .account-otp__meta dd {
-  color: var(--ink-soft);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-}
-
-.account-drawer.account-editor-page .account-otp__meta,
 .account-drawer.account-editor-page .account-otp__configured {
   border-top-color: var(--content-divider);
 }
@@ -29665,6 +29477,203 @@ html[data-color-mode='dark'] .db-shelf__search:focus-within {
   border-top: 0;
 }
 
+/* ==========================================================================
+   登录方式卡：参考图1 —— 三行设置行（左标签 / 右控件），底部一条录制流程汇总条。
+   只作用于抽屉里这一张卡，不复用全局 .proxy-mode-option（批量登录等还在用）。
+   ========================================================================== */
+.account-drawer.account-editor-page .drawer-setting-rows-body {
+  gap: 12px;
+  padding: 0 0 14px;
+  border-top: 1px solid var(--content-divider);
+}
+
+.account-drawer.account-editor-page .drawer-setting-rows-body > .drawer-recipes {
+  margin: 0 16px;
+}
+
+.drawer-setting-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.drawer-setting-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 52px;
+  padding: 9px 16px;
+}
+
+.drawer-setting-row + .drawer-setting-row {
+  border-top: 1px solid var(--content-divider);
+}
+
+.drawer-setting-row__label {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--ink-soft);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  font-weight: var(--weight-medium);
+  line-height: 1.4;
+}
+
+.drawer-setting-row__label small {
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-regular);
+  line-height: 1.45;
+}
+
+.account-drawer.account-editor-page .drawer-setting-row__control.segmented-control {
+  width: auto;
+  height: 32px;
+  min-height: 32px;
+  gap: 2px;
+  padding: 2px;
+}
+
+.account-drawer.account-editor-page .drawer-setting-row__control.segmented-control button {
+  height: 26px;
+  min-height: 26px;
+  padding: 0 11px;
+  border-radius: 6px;
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+/* 开关：抽屉里的 .switch-row__hit 没有 .switch-row 祖先，原生 checkbox 要自己藏起来。 */
+.account-drawer.account-editor-page .drawer-setting-row .switch-row__hit input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+/* 开关：抽屉里的 .switch-row__hit 没有 .switch-row 祖先，补一份选中态。 */
+.account-drawer.account-editor-page .switch-row__hit input:checked + .switch {
+  background: var(--accent);
+}
+
+.account-drawer.account-editor-page .switch-row__hit input:checked + .switch::after {
+  transform: translateX(15px);
+}
+
+.account-drawer.account-editor-page .switch-row__hit input:focus-visible + .switch {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* 录制流程：整块变成卡内的一条浅灰汇总条 + 下方列表。 */
+.account-drawer.account-editor-page .drawer-recipes {
+  gap: 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--drawer-border-card);
+  border-radius: var(--drawer-radius-inner);
+  background: var(--surface);
+}
+
+.account-drawer.account-editor-page .drawer-recipes__header {
+  min-height: 26px;
+}
+
+.account-drawer.account-editor-page .drawer-recipes__count {
+  color: var(--ink-soft);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+  font-variant-numeric: tabular-nums;
+}
+
+.account-drawer.account-editor-page .drawer-recipes__state {
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+.account-drawer.account-editor-page .drawer-recipes__new {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--accent-strong);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+}
+
+.account-drawer.account-editor-page .drawer-recipes__new:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.account-drawer.account-editor-page .drawer-recipes__new:disabled {
+  color: var(--muted-light);
+}
+
+/* 两步验证：数字行右侧的参数文字 + 密钥行的查看按钮。 */
+.account-drawer.account-editor-page .account-otp__code-row {
+  flex-wrap: wrap;
+  gap: 10px 12px;
+}
+
+.account-otp__params {
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-variant-numeric: tabular-nums;
+}
+
+.account-otp__params.is-manual {
+  color: var(--ink-soft);
+}
+
+.account-drawer.account-editor-page .account-otp__secret {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--drawer-border-control);
+  border-radius: var(--drawer-radius-control);
+  background: var(--surface);
+}
+
+.account-drawer.account-editor-page .account-otp__secret-box {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+}
+
+.account-drawer.account-editor-page .account-otp__secret > span:first-child {
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+.account-drawer.account-editor-page .account-otp__reveal {
+  flex: 0 0 auto;
+  padding: 2px 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--accent-strong);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+}
+
+.account-drawer.account-editor-page .account-otp__reveal:hover {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
 /* 吸底条：按钮统一 8px 圆角 */
 .account-drawer.account-editor-page .account-drawer__footer {
   padding: 14px var(--drawer-pad-x);
@@ -29676,7 +29685,6 @@ html[data-color-mode='dark'] .db-shelf__search:focus-within {
   min-height: 36px;
   border-radius: var(--drawer-radius-control);
 }
-
 
 /* 输入框内的图标按钮（生成/复制/历史）与备注切换：跟上 6px 这一档 */
 .account-drawer.account-editor-page .input-text-action {

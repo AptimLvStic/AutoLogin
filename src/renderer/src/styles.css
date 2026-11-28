@@ -20721,18 +20721,19 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   padding: 0;
 }
 
+/* ⋯ 菜单：与库标签条 / 分组菜单同一套观感（图标在左、文字紧随、分组标题小一号）。 */
 .page-action-menu__panel {
   position: absolute;
   z-index: 160;
   top: calc(100% + 6px);
   right: 0;
   display: flex;
-  min-width: 190px;
+  min-width: 208px;
   flex-direction: column;
   gap: 2px;
   padding: 6px;
   border: 1px solid var(--card-border);
-  border-radius: 9px;
+  border-radius: 10px;
   background: var(--card);
   box-shadow:
     0 18px 46px rgba(31, 35, 40, 0.16),
@@ -20775,16 +20776,17 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
 
 .page-action-menu__panel > button {
   display: flex;
-  min-height: 32px;
+  min-height: 34px;
   align-items: center;
-  gap: 8px;
-  padding: 0 9px;
+  gap: 10px;
+  padding: 0 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 7px;
   background: transparent;
-  color: var(--muted);
+  color: var(--ink-soft);
   font: inherit;
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  font-size: calc(var(--text-body) * var(--font-scale, 1));
+  line-height: 1.35;
   text-align: left;
 }
 
@@ -20815,16 +20817,24 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   opacity: 0.48;
 }
 
-.page-action-menu__panel > button > svg:last-child {
+/* 只有「左侧文字 + 右侧勾选标记」的条目才把图标推到右边；
+   图标在文字左侧的条目（数据库 / 日志页）必须留在原位，否则会和文字隔开一大段空白。 */
+.page-action-menu__panel > button > svg:first-child {
+  flex: 0 0 auto;
+  margin-left: 0;
+}
+
+.page-action-menu__panel > button > svg:last-child:not(:first-child) {
   margin-left: auto;
 }
 
 .page-action-menu__label {
-  padding: 5px 9px 3px;
+  padding: 8px 10px 4px;
   color: var(--muted-light);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
   font-weight: var(--weight-bold);
   letter-spacing: 0.04em;
+  line-height: 1.4;
   text-transform: uppercase;
 }
 
@@ -28983,7 +28993,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
 .page-action-menu__panel > .page-action-menu__sep {
   display: block;
   height: 1px;
-  margin: 5px 6px;
+  margin: 4px 4px;
   background: var(--content-divider);
 }
 
@@ -29480,5 +29490,421 @@ html[data-color-mode='dark'] .db-shelf__search:focus-within {
   .settings-page--controlled .proxy-card__input,
   .settings-page--controlled .proxy-card__url {
     width: 100%;
+  }
+}
+
+/* ==========================================================================
+   第二轮界面优化 · 账号编辑抽屉：把 11 种圆角 / 3 种边框灰 / 14 种字号
+   收成一套（白卡浮在灰底上、控件 8px、内嵌小卡 10px、胶囊 999px）。
+   只追加，不改动上面已有规则；靠 .account-drawer.account-editor-page 三级前缀
+   覆盖抽屉内部所有旧值（.account-editor-page 只被抽屉使用）。
+   ========================================================================== */
+.account-drawer.account-editor-page {
+  --drawer-radius-card: 14px;
+  --drawer-radius-inner: 10px;
+  --drawer-radius-control: 8px;
+  --drawer-radius-pill: 999px;
+  --drawer-border-card: var(--card-border);
+  --drawer-border-control: color-mix(in srgb, var(--ink) 13%, transparent);
+  --drawer-gap: 14px;
+  --drawer-pad-x: 40px;
+}
+
+/* 抽屉外壳：页头加一条分隔线，和下面的卡片分组划开 */
+.account-drawer.account-editor-page .account-drawer__header {
+  padding: 20px var(--drawer-pad-x) 16px;
+  border-bottom: 1px solid var(--content-divider);
+}
+
+/* 页头文字层级：眉标 11/700、标题 18/600、地址 11/400 */
+.account-drawer.account-editor-page .account-drawer__header .eyebrow {
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.08em;
+}
+
+.account-drawer.account-editor-page .account-drawer__header h2 {
+  font-size: calc(var(--text-title-m) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+  letter-spacing: -0.01em;
+}
+
+.account-drawer.account-editor-page .account-drawer__header .domain-label {
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-regular);
+}
+
+.account-drawer.account-editor-page .account-drawer__header .monogram {
+  border-radius: var(--drawer-radius-inner);
+  font-weight: var(--weight-semi);
+}
+
+/* 表单区：白卡之间用统一的 14px 间隙 */
+.account-drawer.account-editor-page .account-drawer__body {
+  padding: 20px var(--drawer-pad-x) 32px;
+  gap: var(--drawer-gap);
+}
+
+/* 卡片：白底 + 一道灰边，浮在 #F7F8FA 的页面上 */
+.account-drawer.account-editor-page .account-form__section {
+  border: 1px solid var(--drawer-border-card);
+  border-radius: var(--drawer-radius-card);
+  background: var(--card);
+}
+
+.account-drawer.account-editor-page .account-form__section--required {
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--drawer-border-card));
+  background: color-mix(in srgb, var(--accent) 4%, var(--card));
+}
+
+/* 卡片头：统一内边距 */
+.account-drawer.account-editor-page .account-form__section-title,
+.account-drawer.account-editor-page .account-form__section-toggle {
+  gap: 9px;
+  padding: 13px 16px;
+  color: var(--ink);
+  font-size: calc(var(--text-body) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+  letter-spacing: -0.005em;
+}
+
+.account-drawer.account-editor-page .account-form__section-title > svg,
+.account-drawer.account-editor-page .account-form__section-toggle > svg {
+  color: var(--accent);
+}
+
+.account-drawer.account-editor-page .account-form__section-title small {
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-regular);
+  letter-spacing: 0;
+  line-height: 1.45;
+}
+
+.account-drawer.account-editor-page .account-form__section-badge {
+  padding: 2px 8px;
+  border-radius: var(--drawer-radius-pill);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+}
+
+.account-drawer.account-editor-page .account-form__section-badge.is-on {
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  color: var(--accent-strong);
+}
+
+.account-drawer.account-editor-page .account-form__section-chevron {
+  color: var(--muted);
+}
+
+/* 卡片身：所有卡片（含必填）都用同一条分隔线 + 同一套内边距 */
+.account-drawer.account-editor-page .account-form__section-body,
+.account-drawer.account-editor-page .account-form__section--required .account-form__section-body {
+  gap: 12px;
+  padding: 14px 16px 16px;
+  border-top: 1px solid var(--content-divider);
+}
+
+/* 控件：统一 8px 圆角、统一灰边、白底 */
+.account-drawer.account-editor-page .input-shell,
+.account-drawer.account-editor-page .site-picker__trigger,
+.account-drawer.account-editor-page .select-control,
+.account-drawer.account-editor-page .account-note-input {
+  border: 1px solid var(--drawer-border-control);
+  border-radius: var(--drawer-radius-control);
+  background: var(--card);
+  box-shadow: none;
+}
+
+.account-drawer.account-editor-page .input-shell,
+.account-drawer.account-editor-page .site-picker__trigger,
+.account-drawer.account-editor-page .select-control {
+  height: 38px;
+  min-height: 38px;
+}
+
+.account-drawer.account-editor-page .input-shell input {
+  height: 32px;
+}
+
+.account-drawer.account-editor-page .input-shell:focus-within,
+.account-drawer.account-editor-page .site-picker__trigger:focus-visible,
+.account-drawer.account-editor-page .select-control:focus,
+.account-drawer.account-editor-page .account-note-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.account-drawer.account-editor-page .field.is-invalid .input-shell {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--danger) 12%, transparent);
+}
+
+.account-drawer.account-editor-page .account-note-input {
+  min-height: 84px;
+  padding: 9px 11px;
+  line-height: 1.55;
+}
+
+/* 字段标签：比卡片标题低一级（12/500），说明文字 11/400 */
+.account-drawer.account-editor-page .field__label,
+.account-drawer.account-editor-page .account-editor-row-label {
+  color: var(--ink-soft);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  font-weight: var(--weight-medium);
+  line-height: 1.4;
+}
+
+.account-drawer.account-editor-page .field__label small,
+.account-drawer.account-editor-page .account-editor-row-label small {
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-regular);
+  line-height: 1.45;
+}
+
+.account-drawer.account-editor-page .field__badge,
+.account-drawer.account-editor-page .field__badge.is-required {
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: calc(var(--text-micro) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+  letter-spacing: 0.02em;
+}
+
+.account-drawer.account-editor-page .field__error {
+  color: var(--danger);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: 1.5;
+}
+
+/* 分段控件：8px 外框 / 6px 内块，和设置页同一套 */
+.account-drawer.account-editor-page .segmented-control,
+.account-drawer.account-editor-page .account-editor-choice-row .segmented-control {
+  height: 38px;
+  min-height: 38px;
+  gap: 2px;
+  padding: 3px;
+  border-radius: var(--drawer-radius-control);
+  background: color-mix(in srgb, var(--ink) 5%, var(--card));
+}
+
+.account-drawer.account-editor-page .segmented-control button,
+.account-drawer.account-editor-page .account-editor-choice-row .segmented-control button {
+  height: 30px;
+  min-height: 30px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  font-weight: var(--weight-medium);
+}
+
+.account-drawer.account-editor-page .segmented-control button.is-active {
+  background: var(--card);
+  box-shadow: 0 1px 2px rgba(20, 25, 40, 0.14);
+  color: var(--ink);
+  font-weight: var(--weight-semi);
+}
+
+/* 单选卡（登录策略 / 浏览器） */
+.account-drawer.account-editor-page .account-strategy-options .proxy-mode-option {
+  border-radius: var(--drawer-radius-control);
+  border-color: var(--drawer-border-control);
+  background: var(--card);
+}
+
+.account-drawer.account-editor-page .account-strategy-options .proxy-mode-option.is-active {
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--drawer-border-control));
+  background: color-mix(in srgb, var(--accent) 6%, var(--card));
+}
+
+/* 内嵌小卡（站点图标 / 复用账号 / 录制流程）：10px 圆角 */
+.account-drawer.account-editor-page .site-icon-editor {
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--drawer-border-card);
+  border-radius: var(--drawer-radius-inner);
+  background: var(--surface);
+}
+
+.account-drawer.account-editor-page .site-icon-editor__preview {
+  border-radius: var(--drawer-radius-control);
+}
+
+.account-drawer.account-editor-page .site-icon-editor__body > span {
+  color: var(--ink-soft);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  line-height: 1.45;
+}
+
+.account-drawer.account-editor-page .site-icon-editor__body > small {
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: 1.45;
+}
+
+.account-drawer.account-editor-page .site-icon-editor__actions .button {
+  min-height: 28px;
+  border-radius: 6px;
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+.account-drawer.account-editor-page .reuse-panel {
+  padding: 10px 12px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 34%, transparent);
+  border-radius: var(--drawer-radius-inner);
+  background: color-mix(in srgb, var(--accent) 5%, var(--card));
+}
+
+.account-drawer.account-editor-page .reuse-panel__title strong {
+  font-size: calc(var(--text-body) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+}
+
+.account-drawer.account-editor-page .reuse-panel__title small,
+.account-drawer.account-editor-page .reuse-panel__toggle {
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+.account-drawer.account-editor-page .reuse-panel__modes,
+.account-drawer.account-editor-page .reuse-panel__search,
+.account-drawer.account-editor-page .reuse-panel__row,
+.account-drawer.account-editor-page .reuse-panel__selected {
+  border-radius: var(--drawer-radius-control);
+}
+
+.account-drawer.account-editor-page .reuse-panel__chips button {
+  border-radius: 6px;
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+.account-drawer.account-editor-page .drawer-recipes {
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--drawer-border-card);
+  border-radius: var(--drawer-radius-inner);
+  background: var(--surface);
+}
+
+.account-drawer.account-editor-page .drawer-recipe-row {
+  border-radius: var(--drawer-radius-control);
+}
+
+/* 备注：编辑/预览切换与预览区 */
+.account-drawer.account-editor-page .account-note__toggle {
+  padding: 3px 9px;
+  border: 1px solid var(--drawer-border-card);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--ink-soft);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+.account-drawer.account-editor-page .account-note__preview {
+  border: 1px solid var(--drawer-border-card);
+  border-radius: var(--drawer-radius-control);
+  background: var(--surface);
+  font-size: calc(var(--text-body) * var(--font-scale, 1));
+}
+
+/* OTP：数字格 / 药丸 / 说明统一 */
+.account-drawer.account-editor-page .account-otp__digits > span {
+  min-width: 30px;
+  height: 34px;
+  border: 1px solid var(--drawer-border-control);
+  border-radius: var(--drawer-radius-control);
+  background: var(--card);
+}
+
+.account-drawer.account-editor-page .account-otp__chip {
+  height: 24px;
+  border: 1px solid var(--drawer-border-control);
+  background: var(--card);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+.account-drawer.account-editor-page .account-otp__chip-note,
+.account-drawer.account-editor-page .account-otp__meta dt,
+.account-drawer.account-editor-page .account-otp__secret,
+.account-drawer.account-editor-page .account-otp__secret small {
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+.account-drawer.account-editor-page .account-otp__meta dd {
+  color: var(--ink-soft);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+.account-drawer.account-editor-page .account-otp__meta,
+.account-drawer.account-editor-page .account-otp__configured {
+  border-top-color: var(--content-divider);
+}
+
+.account-drawer.account-editor-page .account-otp__scan {
+  border: 1px dashed color-mix(in srgb, var(--ink) 16%, transparent);
+  border-radius: var(--drawer-radius-control);
+  background: var(--surface);
+}
+
+.account-drawer.account-editor-page .account-otp__configured {
+  border-top: 0;
+}
+
+/* 吸底条：按钮统一 8px 圆角 */
+.account-drawer.account-editor-page .account-drawer__footer {
+  padding: 14px var(--drawer-pad-x);
+  border-top: 1px solid var(--content-divider);
+  background: var(--card);
+}
+
+.account-drawer.account-editor-page .account-drawer__footer .button {
+  min-height: 36px;
+  border-radius: var(--drawer-radius-control);
+}
+
+
+/* 输入框内的图标按钮（生成/复制/历史）与备注切换：跟上 6px 这一档 */
+.account-drawer.account-editor-page .input-text-action {
+  flex: 0 0 auto;
+}
+
+.account-drawer.account-editor-page .input-action,
+.account-drawer.account-editor-page .input-text-action,
+.account-drawer.account-editor-page .reuse-panel__toggle {
+  border-radius: 6px;
+}
+
+.account-drawer.account-editor-page .input-text-action {
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  font-weight: var(--weight-medium);
+}
+
+.account-drawer.account-editor-page .form-error {
+  border-radius: var(--drawer-radius-control);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+.account-drawer.account-editor-page .account-otp__action,
+.account-drawer.account-editor-page .account-otp__actions {
+  gap: 8px;
+}
+
+/* 抽屉里的小按钮统一 28px 高 / 11px 字，避免和正文抢层级 */
+.account-drawer.account-editor-page .account-otp__action .button,
+.account-drawer.account-editor-page .account-otp__actions .button,
+.account-drawer.account-editor-page .drawer-recipes .button {
+  min-height: 28px;
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+/* 窄窗：左右留白收一档，避免卡片被挤成竖条 */
+@media (max-width: 1040px) {
+  .account-drawer.account-editor-page {
+    --drawer-pad-x: 22px;
   }
 }

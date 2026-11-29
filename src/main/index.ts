@@ -5350,6 +5350,12 @@ function rememberRecentDatabase(filePath: string, kind: LocalDatabaseKind): void
   }
 }
 
+/** 列表只摆数据目录里的库：外部路径的历史记录（含旧版「最近打开」）一律不显示。 */
+function isDatabaseInDataDirectory(filePath: string): boolean {
+  if (!dataDirectory) return false
+  return pathIsInside(dataDirectory, resolve(filePath))
+}
+
 /** 库列表：索引 + 当前打开的标签合并，按固定优先、最近打开排序。 */
 function buildDatabaseLibrary(): DatabaseLibrary {
   const data = vault.peekData()
@@ -5418,6 +5424,8 @@ function buildDatabaseLibrary(): DatabaseLibrary {
   }
   const entries = new Map<string, DatabaseLibraryEntry>()
   for (const record of databaseIndex?.records() ?? []) {
+    // 数据目录外的历史记录（旧版外部库、别人机器上的路径）不再摆上列表。
+    if (!isDatabaseInDataDirectory(record.path) || !existsSync(record.path)) continue
     const key = resolve(record.path).toLocaleLowerCase()
     const openTab = openTabs.get(key)
     entries.set(key, {
@@ -5433,10 +5441,17 @@ function buildDatabaseLibrary(): DatabaseLibrary {
   if (data) {
     for (const tab of data.tabs) {
       if (tab.source === 'bookmarks' || tab.hidden) continue
-      // 复制进数据目录的库用来源文件当路径：列表里仍然是「用户自己的那个文件」。
-      const path = tab.sourcePath
-        ? resolve(tab.sourcePath)
-        : resolve(tabDatabasePath(tab))
+      // 列表只认数据目录里的副本：外部文件打开后会被复制进 tabs/，这里以副本为准。
+      const copyPath = resolve(tabDatabasePath(tab))
+      const legacyCopyPath = resolve(legacyTabDatabasePath(tab))
+      const path = existsSync(copyPath)
+        ? copyPath
+        : existsSync(legacyCopyPath)
+          ? legacyCopyPath
+          : tab.sourcePath
+            ? resolve(tab.sourcePath)
+            : copyPath
+      if (!isDatabaseInDataDirectory(path)) continue
       const key = path.toLocaleLowerCase()
       const existing = entries.get(key)
       if (existing) {
@@ -5459,9 +5474,18 @@ function buildDatabaseLibrary(): DatabaseLibrary {
     if (left.pinned !== right.pinned) return left.pinned ? -1 : 1
     return right.lastOpenedAt.localeCompare(left.lastOpenedAt)
   })
+  // 「上次用的是」只认看得见的库：外部的最近打开已从列表里筛掉，别再把它报给界面。
+  const lastOpened = databaseIndex?.lastOpenedPath()
+  const visibleLastOpened =
+    lastOpened &&
+    list.some(
+      (entry) => resolve(entry.path).toLocaleLowerCase() === resolve(lastOpened).toLocaleLowerCase()
+    )
+      ? lastOpened
+      : undefined
   return {
     directory: dataDirectory,
-    ...(databaseIndex?.lastOpenedPath() ? { lastOpenedPath: databaseIndex.lastOpenedPath() } : {}),
+    ...(visibleLastOpened ? { lastOpenedPath: visibleLastOpened } : {}),
     entries: list
   }
 }

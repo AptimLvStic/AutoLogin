@@ -28943,11 +28943,6 @@ html[data-color-mode='dark'] .settings-db-settings__badge.is-open {
   overflow: hidden;
 }
 
-.account-form__section--required {
-  border-color: color-mix(in srgb, var(--accent) 24%, var(--line));
-  background: color-mix(in srgb, var(--surface) 95%, var(--accent) 5%);
-}
-
 .account-form__section-head {
   display: flex;
   min-width: 0;
@@ -29419,11 +29414,6 @@ html[data-color-mode='dark'] .db-shelf__search:focus-within {
   border: 1px solid var(--drawer-border-card);
   border-radius: var(--drawer-radius-card);
   background: var(--card);
-}
-
-.account-drawer.account-editor-page .account-form__section--required {
-  border-color: color-mix(in srgb, var(--accent) 26%, var(--drawer-border-card));
-  background: color-mix(in srgb, var(--accent) 4%, var(--card));
 }
 
 /* 卡片头：统一内边距 */
@@ -30058,4 +30048,26 @@ html[data-color-mode='dark'] .insights-empty {
   gap: 10px;
   justify-content: center;
   margin-top: 18px;
+}
+
+/* 卡片头：标题与副标题同一行（Chrome 设置页那种紧凑头），高度从 62/71 收到 46 左右 */
+.account-drawer.account-editor-page .account-form__section-title > span {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  row-gap: 1px;
+}
+
+.account-drawer.account-editor-page .account-form__section-title small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-drawer.account-editor-page .account-form__section-toggle .account-form__section-title {
+  padding: 0;
+  gap: 8px;
 }

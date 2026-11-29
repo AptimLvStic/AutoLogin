@@ -39,6 +39,23 @@ function matches(origin: string, account: AccountWithSite): boolean {
 }
 
 /**
+ * 一个站点底下常常存着好几个账号（同一个地址换着登）。这里把对上的账号
+ * 全部挑出来，最近用过的排在最前面；浮条菜单靠它在一个站点多个账号之间切换。
+ */
+export function matchAccountsForUrl(
+  url: string,
+  accounts: readonly AccountWithSite[]
+): AccountWithSite[] {
+  const origin = safeOrigin(url).toLowerCase()
+  if (!origin) return []
+  return accounts
+    .filter((account) => matches(origin, account))
+    .sort((left, right) =>
+      (right.lastUsedAt ?? '').localeCompare(left.lastUsedAt ?? '')
+    )
+}
+
+/**
  * 从当前网页地址里挑出该用哪个账号：先按地址对上站点，多个命中时优先
  * 最近用过的那个。对不上就返回 null，浮条保持空态。
  */
@@ -46,17 +63,5 @@ export function matchAccountForUrl(
   url: string,
   accounts: readonly AccountWithSite[]
 ): AccountWithSite | null {
-  const origin = safeOrigin(url).toLowerCase()
-  if (!origin) return null
-  let best: AccountWithSite | null = null
-  let bestUsedAt = ''
-  for (const account of accounts) {
-    if (!matches(origin, account)) continue
-    const usedAt = account.lastUsedAt ?? ''
-    if (!best || usedAt > bestUsedAt) {
-      best = account
-      bestUsedAt = usedAt
-    }
-  }
-  return best
+  return matchAccountsForUrl(url, accounts)[0] ?? null
 }

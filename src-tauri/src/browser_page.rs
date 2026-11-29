@@ -109,8 +109,39 @@ fn read_address_bar(hwnd: HWND) -> Option<String> {
         if text.starts_with("http://") || text.starts_with("https://") {
             return Some(text.to_string());
         }
+        // Chromium 系（Edge / Chrome / Brave）会把 https:// 从地址栏里隐掉，
+        // 只留 "github.com/path" 这种样子。第一个带值的输入框就是地址栏，
+        // 形状像「域名 + 可选路径」时按 https 补全，否则后面的页面搜索框
+        // 也可能被当成网址。
+        if index == 0 && is_bare_url(text) {
+            return Some(format!("https://{text}"));
+        }
     }
     None
+}
+
+/// 判断地址栏文本是不是省略了协议的网址：没有空白，主机部分像域名或
+/// localhost，可带端口和路径。
+fn is_bare_url(text: &str) -> bool {
+    if text.is_empty() || text.len() > 2048 {
+        return false;
+    }
+    if text.chars().any(|c| c.is_whitespace()) {
+        return false;
+    }
+    let host_end = text.find(['/', '?', '#']).unwrap_or(text.len());
+    let host = text[..host_end].split(':').next().unwrap_or_default();
+    if host.is_empty() {
+        return false;
+    }
+    if host.eq_ignore_ascii_case("localhost") {
+        return true;
+    }
+    if !host.contains('.') {
+        return false;
+    }
+    host.chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-' || c == '_')
 }
 
 struct ComGuard {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AccountWithSite } from '../../src/shared/types'
-import { matchAccountForUrl } from '../../src/shared/site-match'
+import { matchAccountForUrl, matchAccountsForUrl } from '../../src/shared/site-match'
 
 function account(
   id: string,
@@ -82,6 +82,22 @@ describe('site matching for the login bar', () => {
     expect(matchAccountForUrl('https://example.com', [newer, older])?.id).toBe(
       'newer'
     )
+  })
+
+  it('lists every account of the site, most recently used first', () => {
+    const older = account('older', 'https://example.com', {
+      lastUsedAt: '2026-01-01T00:00:00.000Z'
+    })
+    const newer = account('newer', 'https://example.com', {
+      lastUsedAt: '2026-05-01T00:00:00.000Z'
+    })
+    const other = account('other', 'https://example.org')
+    expect(
+      matchAccountsForUrl('https://example.com/login', [older, other, newer]).map(
+        (entry) => entry.id
+      )
+    ).toEqual(['newer', 'older'])
+    expect(matchAccountsForUrl('edge://settings', [older])).toEqual([])
   })
 
   it('returns null for pages that are not http or https', () => {

@@ -19,7 +19,7 @@ import type {
   LoginViewState,
   OtpCode
 } from '@shared/types'
-import { matchAccountForUrl } from '@shared/site-match'
+import { matchAccountsForUrl } from '@shared/site-match'
 import { resolveThemeColors } from '@shared/theme'
 
 // 设置还没读回来时先用默认预设，避免首帧闪一下别的配色。
@@ -171,10 +171,16 @@ function RecordingHudContent({
   const [busy, setBusy] = useState<'username' | 'password' | 'otp' | 'undo' | null>(null)
   const [open, setOpen] = useState(false)
   const [placement, setPlacement] = useState<'below' | 'above'>('below')
-  const [pageAccount, setPageAccount] = useState<AccountWithSite | null>(null)
+  // 同一个站点底下可能存着好几个账号，这里保留整份命中列表，菜单里可以切。
+  const [pageAccounts, setPageAccounts] = useState<AccountWithSite[]>([])
+  const [pageAccountId, setPageAccountId] = useState('')
   const [pageHost, setPageHost] = useState('')
+  const [pageUrl, setPageUrl] = useState('')
   const [otp, setOtp] = useState<OtpCode | null>(null)
   const menuRef = useRef<HTMLDivElement | null>(null)
+  const anchorRef = useRef<HTMLDivElement | null>(null)
+  // 收起时窗口宽度跟着「站点标签 + 圆球」一起变，记下上次设过的宽度，避免反复调 Rust。
+  const hudWidthRef = useRef(HUD_WINDOW_SIZE)
   const closeTimer = useRef(0)
   const autoCloseTimer = useRef(0)
   const dragOrigin = useRef<{ x: number; y: number } | null>(null)
@@ -251,18 +257,28 @@ function RecordingHudContent({
         if (disposed) return
         setAccounts(list)
         if (!next.browserUrlMatching || !next.hudEnabled) {
-          setPageAccount(null)
+          setPageAccounts((current) => (current.length ? [] : current))
           setPageHost('')
+          setPageUrl('')
         } else {
           const page = await window.autologin.browser.currentPage()
           if (disposed) return
-          setPageAccount(page ? matchAccountForUrl(page.url, list) : null)
-          setPageHost(page ? pageOriginHost(page.url) : '')
+          const matched = page ? matchAccountsForUrl(page.url, list) : []
+          // 1.5 秒一轮，账号没变就别换数组，免得浮条一直重渲染。
+          setPageAccounts((current) =>
+            current.length === matched.length &&
+            current.every((entry, index) => entry.id === matched[index]?.id)
+              ? current
+              : matched
+          )
+          setPageHost(page ? siteHostOf(page.url) : '')
+          setPageUrl(page?.url ?? '')
         }
       } catch {
         if (!disposed) {
-          setPageAccount(null)
+          setPageAccounts((current) => (current.length ? [] : current))
           setPageHost('')
+          setPageUrl('')
         }
       }
       if (!disposed) timer = window.setTimeout(() => void tick(), PAGE_POLL_MS)
@@ -274,6 +290,13 @@ function RecordingHudContent({
     }
   }, [])
 
+  const pageAccount = useMemo(
+    () =>
+      pageAccounts.find((entry) => entry.id === pageAccountId) ??
+      pageAccounts[0] ??
+      null,
+    [pageAccounts, pageAccountId]
+  )
   const recording = state?.recording === true
   const loginActive = state?.active === true && !recording
   const batchItem =
@@ -373,7 +396,7 @@ function RecordingHudContent({
             ? tr('需要手动完成', 'Manual step needed', '需要手動完成')
             : tr('正在登录', 'Signing in', '正在登入')
           : mode === 'page'
-            ? siteName || tr('当前网页', 'Current page', '目前網頁')
+            ? siteName || pageHost || tr('当前网页', 'Current page', '目前網頁')
             : tr('AutoLogin', 'AutoLogin', 'AutoLogin')
   const recordSummary =
     String(state?.recordingStepCount ?? 0) +
@@ -406,7 +429,7 @@ function RecordingHudContent({
           ? (state?.message ??
             tr('正在打开登录页面', 'Opening the sign-in page', '正在開啟登入頁面'))
           : mode === 'page'
-            ? pageHost || siteName
+            ? pageUrl || pageHost || siteName
             : tr(
                 '浏览器里没有可匹配的站点',
                 'No matching site in the browser',
@@ -415,6 +438,16 @@ function RecordingHudContent({
   // 圆球里就一个字母：有站点名取首字，没有就取标题首字。
   const bubbleInitial = (Array.from((siteName || title).trim())[0] ?? 'A').toUpperCase()
   const bubbleLabel = subtitle ? title + ' · ' + subtitle : title
+
+  // 圆球旁边挂一个站点标签：登录、录制、匹配到网页时显示当前地址的主机名，
+  // 让人一眼看出这个球此刻管的是哪个站点。
+  const activeUrl = mode === 'page' ? pageUrl : (state?.currentUrl ?? '')
+  const chipLabel =
+    mode === 'page'
+      ? pageHost
+      : recording || loginActive || mode === 'batch'
+        ? siteHostOf(activeUrl)
+        : ''
 
   const closeMenu = useCallback((): void => {
     window.clearTimeout(closeTimer.current)
@@ -453,6 +486,32 @@ function RecordingHudContent({
       disposed = true
     }
   }, [open, mode, hasOtp, temporaryMessage, busy])
+
+  // 收起时窗口要和「站点标签 + 圆球」一样宽：变宽时往左长，圆球在屏幕上的位置不动。
+  // 用 ResizeObserver 盯住内容宽度，换站点、换字号都会重新量一次。
+  useEffect(() => {
+    if (!isTauri() || open) return
+    const anchor = anchorRef.current
+    if (!anchor) return
+    const apply = () => {
+      const rect = anchor.getBoundingClientRect()
+      // 量出来是 0 说明这一帧还没排版好，等下一次再量。
+      if (rect.width < 1) return
+      const width = Math.max(
+        HUD_WINDOW_SIZE,
+        Math.ceil(rect.width) + HUD_ROOT_PADDING * 2
+      )
+      if (width === hudWidthRef.current) return
+      hudWidthRef.current = width
+      void invoke('set_hud_size', { width, height: HUD_WINDOW_SIZE }).catch(
+        () => undefined
+      )
+    }
+    apply()
+    const observer = new ResizeObserver(apply)
+    observer.observe(anchor)
+    return () => observer.disconnect()
+  }, [open])
 
   useEffect(
     () => () => {
@@ -667,7 +726,8 @@ function RecordingHudContent({
       onMouseLeave={scheduleClose}
     >
       <div
-        className={bubbleClass}
+        ref={anchorRef}
+        className="recording-hud-anchor"
         role="button"
         tabIndex={-1}
         title={bubbleLabel}
@@ -678,9 +738,16 @@ function RecordingHudContent({
         onMouseDown={beginDrag}
         onClick={handleBubbleClick}
       >
-        <span className="recording-hud__dot" aria-hidden="true" />
-        <span className="recording-hud__initial" aria-hidden="true">
-          {bubbleInitial}
+        {chipLabel ? (
+          <span className="recording-hud__host" title={activeUrl || chipLabel}>
+            {chipLabel}
+          </span>
+        ) : null}
+        <span className={bubbleClass} aria-hidden="true">
+          <span className="recording-hud__dot" aria-hidden="true" />
+          <span className="recording-hud__initial" aria-hidden="true">
+            {bubbleInitial}
+          </span>
         </span>
       </div>
       {open ? (
@@ -701,6 +768,35 @@ function RecordingHudContent({
             </span>
           </div>
           <div className="hud-menu__divider" />
+          {mode === 'page' && pageAccounts.length > 1 ? (
+            <>
+              <div
+                className="hud-menu__accounts"
+                role="group"
+                aria-label={tr('这个站点的账号', 'Accounts on this site', '這個站點的帳號')}
+              >
+                {pageAccounts.map((entry) => (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={entry.id === pageAccount?.id}
+                    className={
+                      'hud-menu__account' +
+                      (entry.id === pageAccount?.id ? ' is-active' : '')
+                    }
+                    title={entry.label + ' · ' + entry.username}
+                    onClick={() => setPageAccountId(entry.id)}
+                  >
+                    <span className="hud-menu__account-label">{entry.label}</span>
+                    <span className="hud-menu__account-user">{entry.username}</span>
+                    {entry.id === pageAccount?.id ? <Check size={12} /> : null}
+                  </button>
+                ))}
+              </div>
+              <div className="hud-menu__divider" />
+            </>
+          ) : null}
           {items.length > 0 ? (
             <div className="hud-menu__list">
               {items.map((item) => (
@@ -731,6 +827,12 @@ function RecordingHudContent({
       ) : null}
     </div>
   )
+}
+
+// 只有 http(s) 页面才算站点地址；about:blank、chrome:// 这些拿不到有意义的主机名。
+function siteHostOf(url: string): string {
+  if (!/^https?:\/\//i.test(url)) return ''
+  return pageOriginHost(url)
 }
 
 function pageOriginHost(url: string): string {

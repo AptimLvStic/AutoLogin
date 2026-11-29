@@ -925,6 +925,20 @@ fn remember_hud_position(window: &WebviewWindow) {
     }
 }
 
+// 当前屏幕的逻辑宽高（按显示器缩放折算），用于把浮条夹在屏幕内。
+fn hud_screen_size(window: &WebviewWindow) -> (f64, f64) {
+    window
+        .current_monitor()
+        .ok()
+        .flatten()
+        .map(|monitor| {
+            let scale = monitor.scale_factor();
+            let size = monitor.size();
+            (size.width as f64 / scale, size.height as f64 / scale)
+        })
+        .unwrap_or((1920.0, 1080.0))
+}
+
 fn position_hud_window(window: &WebviewWindow) -> Result<(), String> {
     let Some(monitor) = window
         .primary_monitor()
@@ -1080,15 +1094,7 @@ fn open_hud_menu(window: WebviewWindow, width: f64, height: f64) -> Result<Strin
     let current_width = size.width as f64 / scale;
     let current_height = size.height as f64 / scale;
 
-    let (screen_width, screen_height) = window
-        .current_monitor()
-        .map_err(|error| error.to_string())?
-        .map(|monitor| {
-            let scale = monitor.scale_factor();
-            let size = monitor.size();
-            (size.width as f64 / scale, size.height as f64 / scale)
-        })
-        .unwrap_or((1920.0, 1080.0));
+    let (screen_width, screen_height) = hud_screen_size(&window);
 
     let menu_width = if width.is_finite() {
         width.clamp(140.0, 520.0)
@@ -1103,7 +1109,8 @@ fn open_hud_menu(window: WebviewWindow, width: f64, height: f64) -> Result<Strin
 
     let next_width = menu_width.max(current_width);
     let next_height = current_height + HUD_MENU_GAP + menu_height;
-    let next_x = (x + current_width / 2.0 - next_width / 2.0)
+    // 右边钉住：菜单只在圆球左侧铺开，圆球本身不挪窝。
+    let next_x = (x + current_width - next_width)
         .clamp(0.0, (screen_width - next_width).max(0.0));
 
     // 下方放得下就往下展开；放不下就翻到上方，圆球底边保持不动。
@@ -1132,9 +1139,10 @@ fn open_hud_menu(window: WebviewWindow, width: f64, height: f64) -> Result<Strin
     Ok(placement.to_string())
 }
 
+// 浮条收起时的尺寸。圆球旁边的站点标签会让窗口变宽，这里按「右边缘不动」
+// 往左长，否则窗口一变宽就顶出屏幕右边。
 #[tauri::command]
 fn set_hud_size(window: WebviewWindow, width: f64, height: f64) -> Result<(), String> {
-    remember_hud_position(&window);
     let width = if width.is_finite() {
         width.clamp(40.0, 1200.0)
     } else {
@@ -1145,10 +1153,27 @@ fn set_hud_size(window: WebviewWindow, width: f64, height: f64) -> Result<(), St
     } else {
         48.0
     };
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let position = window
+        .outer_position()
+        .map_err(|error| error.to_string())?;
+    let size = window.outer_size().map_err(|error| error.to_string())?;
+    let (screen_width, screen_height) = hud_screen_size(&window);
+    let current_x = position.x as f64 / scale;
+    let current_y = position.y as f64 / scale;
+    let current_width = size.width as f64 / scale;
+    let next_x = (current_x + current_width - width)
+        .clamp(0.0, (screen_width - width).max(0.0));
+    let next_y = current_y.clamp(0.0, (screen_height - height).max(0.0));
     window
         .set_size(LogicalSize::new(width, height))
         .map_err(|error| error.to_string())?;
-    position_hud_window(&window)
+    window
+        .set_position(LogicalPosition::new(next_x, next_y))
+        .map_err(|error| error.to_string())?;
+    // 记住新位置：下次显示浮条时按这个坐标放，不再回到默认的贴右居中。
+    remember_hud_position(&window);
+    Ok(())
 }
 
 // 浮条没有标题栏，只能在页面里按下滑动时把窗口交给系统的拖动循环。

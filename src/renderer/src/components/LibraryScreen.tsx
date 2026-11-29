@@ -730,15 +730,10 @@ export function LibraryScreen({
   const [renameTabValue, setRenameTabValue] = useState('')
   const [tabBusy, setTabBusy] = useState(false)
   const [databaseOpenRequest, setDatabaseOpenRequest] = useState(0)
-  const [insightsOpenRequest, setInsightsOpenRequest] = useState(0)
   const [openSelectionRequest, setOpenSelectionRequest] = useState<{
     nonce: number
     selection: LocalDatabaseOpenSelection
   } | null>(null)
-  // 离开统计页就清零，回到统计页时不会自动弹「打开数据库」的选择框。
-  useEffect(() => {
-    if (view !== 'insights') setInsightsOpenRequest(0)
-  }, [view])
   const databaseMoreButtonRef = useRef<HTMLButtonElement | null>(null)
   const [missingTabFileTarget, setMissingTabFileTarget] =
     useState<AccountTab | null>(null)
@@ -6681,42 +6676,28 @@ export function LibraryScreen({
           )}
 
           {view === 'insights' && (
-            <>
-              <AccountInsights
-                accounts={allAccounts.filter((item) => !bookmarkTabIds.has(item.tabId))}
-                bookmarks={bookmarkAccounts}
-                libraries={insightLibraries}
-                activeLibraryId={activeTabId}
-                onSelectLibrary={(tabId) => {
-                  const tab = tabs.find((item) => item.id === tabId)
-                  if (!tab) return
-                  if (tab.source === 'bookmarks') setBookmarkTabId(tabId)
-                  else setAccountTabId(tabId)
-                }}
-                onUnlockLibrary={onUnlockTab}
-                onOpenAccount={(account) => setDrawer({ mode: 'edit', accountId: account.id })}
-                onExportReport={(list) => {
-                  setExportRecordsOnly(true)
-                  setExportTargets(list.map((item) => item.id))
-                  setExportOpen(true)
-                }}
-                onOpenDatabase={() => setInsightsOpenRequest((value) => value + 1)}
-                onOpenBookmarks={() => setView('bookmarks')}
-                notify={notify}
-              />
-              {insightLibraries.length === 0 && (
-                <AccountTransferControls
-                  tabId=""
-                  renderControls={false}
-                  openDatabaseRequest={insightsOpenRequest}
-                  onCreateTab={async () => {
-                    await createTab('local')
-                  }}
-                  onImported={(result) => void handleDataImported(result)}
-                  notify={notify}
-                />
-              )}
-              </>
+            <AccountInsights
+              accounts={allAccounts.filter((item) => !bookmarkTabIds.has(item.tabId))}
+              bookmarks={bookmarkAccounts}
+              libraries={insightLibraries}
+              activeLibraryId={activeTabId}
+              onSelectLibrary={(tabId) => {
+                const tab = tabs.find((item) => item.id === tabId)
+                if (!tab) return
+                if (tab.source === 'bookmarks') setBookmarkTabId(tabId)
+                else setAccountTabId(tabId)
+              }}
+              onUnlockLibrary={onUnlockTab}
+              onOpenAccount={(account) => setDrawer({ mode: 'edit', accountId: account.id })}
+              onExportReport={(list) => {
+                setExportRecordsOnly(true)
+                setExportTargets(list.map((item) => item.id))
+                setExportOpen(true)
+              }}
+              onOpenAccounts={() => switchView('accounts')}
+              onOpenBookmarks={() => switchView('bookmarks')}
+              notify={notify}
+            />
           )}
 
           {view === 'passwordGenerator' && (

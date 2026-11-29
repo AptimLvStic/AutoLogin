@@ -12,10 +12,10 @@ import {
   ChevronDown,
   Copy,
   Download,
-  FolderOpen,
   Globe2,
   KeyRound,
   Link2,
+  LoaderCircle,
   Lock,
   RefreshCw,
   Search,
@@ -54,7 +54,7 @@ interface AccountInsightsProps {
   onOpenAccount: (account: AccountWithSite) => void
   onExportReport?: (accounts: AccountWithSite[]) => void
   /** 一个库都没打开时，空状态里的两个入口。 */
-  onOpenDatabase?: () => void
+  onOpenAccounts?: () => void
   onOpenBookmarks?: () => void
   notify?: Notify
 }
@@ -213,7 +213,7 @@ export function AccountInsights({
   onUnlockLibrary,
   onOpenAccount,
   onExportReport,
-  onOpenDatabase,
+  onOpenAccounts,
   onOpenBookmarks,
   notify
 }: AccountInsightsProps): React.JSX.Element {
@@ -225,6 +225,7 @@ export function AccountInsights({
   const [unlockPassword, setUnlockPassword] = useState('')
   const [unlockBusy, setUnlockBusy] = useState(false)
   const [unlockError, setUnlockError] = useState('')
+  const [pendingNav, setPendingNav] = useState<'accounts' | 'bookmarks' | null>(null)
   const filterRef = useRef<HTMLDivElement | null>(null)
   const [jump, setJump] = useState({ canScroll: false, towardsBottom: true })
 
@@ -965,6 +966,15 @@ export function AccountInsights({
 
   // 一个库都没打开时给两个入口，而不是一张空表。
   if (!current) {
+    // 换页是同步渲染，先让按钮上的加载动画转一拍再切，否则点下去像没反应。
+    const goTo = (target: 'accounts' | 'bookmarks'): void => {
+      if (pendingNav) return
+      setPendingNav(target)
+      window.setTimeout(() => {
+        if (target === 'accounts') onOpenAccounts?.()
+        else onOpenBookmarks?.()
+      }, 320)
+    }
     return (
       <section className="page-section account-insights account-insights--empty">
         <div className="insights-empty">
@@ -976,28 +986,36 @@ export function AccountInsights({
           </h2>
           <p className="insights-unlock__copy">
             {tr(
-              '打开一个数据库，或者新建一个书签库，这里会显示站点的使用情况、风险与趋势。',
-              'Open a database or create a bookmark library, and this page charts how you use your sites, where the risks are, and how things trend.',
-              '開啟一個資料庫，或新增一個書籤庫，這裡會顯示站點的使用情況、風險與趨勢。'
+              '去账号页打开一个数据库，或者新建一个书签库，这里会显示站点的使用情况、风险与趋势。',
+              'Open a database on the accounts page or create a bookmark library, and this page charts how you use your sites, where the risks are, and how things trend.',
+              '去帳號頁開啟一個資料庫，或新增一個書籤庫，這裡會顯示站點的使用情況、風險與趨勢。'
             )}
           </p>
-          <div className="insights-empty__actions">
+          <div className="insights-empty__actions" aria-busy={pendingNav !== null}>
             <button
               type="button"
               className="button button--primary"
-              onClick={onOpenDatabase}
-              disabled={!onOpenDatabase}
+              onClick={() => goTo('accounts')}
+              disabled={!onOpenAccounts || pendingNav !== null}
             >
-              <FolderOpen size={16} />
-              {tr('打开数据库', 'Open database', '開啟資料庫')}
+              {pendingNav === 'accounts' ? (
+                <LoaderCircle size={16} className="spin" />
+              ) : (
+                <Users size={16} />
+              )}
+              {tr('打开账号', 'Open accounts', '開啟帳號')}
             </button>
             <button
               type="button"
               className="button button--ghost"
-              onClick={onOpenBookmarks}
-              disabled={!onOpenBookmarks}
+              onClick={() => goTo('bookmarks')}
+              disabled={!onOpenBookmarks || pendingNav !== null}
             >
-              <Bookmark size={16} />
+              {pendingNav === 'bookmarks' ? (
+                <LoaderCircle size={16} className="spin" />
+              ) : (
+                <Bookmark size={16} />
+              )}
               {tr('打开书签', 'Open bookmarks', '開啟書籤')}
             </button>
           </div>

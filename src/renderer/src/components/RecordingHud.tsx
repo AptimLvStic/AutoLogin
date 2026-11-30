@@ -771,7 +771,7 @@ function RecordingHudContent({
     if (hasOtp) {
       items.push({
         key: 'otp',
-        label: tr('复制验证码', 'Copy one-time code', '複製驗證碼'),
+        label: tr('复制2FA', 'Copy 2FA', '複製 2FA'),
         icon:
           busy === 'otp' ? (
             <LoaderCircle size={13} className="hud-menu__spin" />

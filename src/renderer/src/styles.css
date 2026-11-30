@@ -8546,46 +8546,6 @@ html[data-color-mode='dark'] .sidebar-nav::-webkit-scrollbar-thumb {
   padding: 0 24px 24px;
 }
 
-.batch-strategy-form .modal-description {
-  padding: 0;
-}
-
-.batch-strategy-form .account-strategy-options {
-  margin: 0;
-}
-
-.batch-icon-editor {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 13px 14px;
-  border: 1px solid var(--content-divider);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--surface-raised) 48%, var(--surface));
-}
-
-.batch-icon-editor__copy {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.batch-icon-editor__copy strong {
-  color: var(--ink);
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
-}
-
-.batch-icon-editor__copy small {
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.55;
-}
-
 .batch-icon-editor__actions {
   display: flex;
   flex-wrap: wrap;
@@ -21270,39 +21230,6 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   justify-content: center;
 }
 
-.batch-session-action {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--surface) 94%, var(--accent) 6%);
-}
-
-.batch-session-action > div {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.batch-session-action strong {
-  color: var(--ink);
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-}
-
-.batch-session-action small {
-  color: var(--muted);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: 1.55;
-}
-
-.batch-session-action .button {
-  flex: 0 0 auto;
-}
-
 /* Keep row selection deliberate and prevent drag-select text inside the table. */
 .account-table-scroll {
   -webkit-user-select: none;
@@ -30502,4 +30429,223 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
 .logs-page .log-table__header .table-column-settings {
   margin-right: 0;
   margin-left: 6px;
+}
+
+/* ==========================================================================
+   2026-12-01 批量操作抽屉：和账号编辑抽屉共用一套卡片语言
+   （面板 620 / 白卡 + 灰边 / 卡头 13px 16px / 卡身 14px 16px 16px / 底部白底操作栏）
+   ========================================================================== */
+.modal-panel.batch-strategy-drawer {
+  --drawer-radius-card: 14px;
+  --drawer-radius-inner: 10px;
+  --drawer-radius-control: 8px;
+  --drawer-gap: 14px;
+  --drawer-pad-x: 40px;
+  width: min(620px, calc(100vw - 24px));
+  border: 1px solid var(--card-border);
+  background: var(--sidebar-bg);
+}
+
+.batch-strategy-drawer .modal-header {
+  align-items: center;
+  gap: 16px;
+  padding: 20px var(--drawer-pad-x) 16px;
+  border-bottom: 1px solid var(--content-divider);
+}
+
+.batch-strategy-drawer .modal-header > div {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.batch-strategy-drawer .modal-header .eyebrow {
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.08em;
+  line-height: 1.4;
+}
+
+.batch-strategy-drawer .modal-header > div > h2 {
+  margin-top: 0;
+  font-size: calc(var(--text-title-m) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.batch-strategy-drawer .batch-strategy-form__body {
+  gap: var(--drawer-gap);
+  padding: 20px var(--drawer-pad-x) 32px;
+}
+
+.batch-strategy-form__scope {
+  margin: 0;
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: 1.5;
+}
+
+.batch-strategy-drawer .account-form__section {
+  border: 1px solid var(--card-border);
+  border-radius: var(--drawer-radius-card);
+  background: var(--card);
+}
+
+.batch-strategy-drawer .account-form__section-head {
+  justify-content: space-between;
+  gap: 12px;
+  padding-right: 16px;
+}
+
+.batch-strategy-drawer .account-form__section-title {
+  gap: 9px;
+  padding: 13px 16px;
+  color: var(--ink);
+  font-size: calc(var(--text-body) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+  letter-spacing: -0.005em;
+}
+
+.batch-strategy-drawer .account-form__section-title > svg {
+  color: var(--accent);
+}
+
+/* 卡片头：标题与副标题同一行（和编辑抽屉一样，高度从 62 收到 46 左右） */
+.batch-strategy-drawer .account-form__section-title > span {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  row-gap: 1px;
+}
+
+.batch-strategy-drawer .account-form__section-title small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.batch-strategy-drawer .account-form__section-title small {
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-regular);
+  letter-spacing: 0;
+  line-height: 1.45;
+}
+
+.batch-strategy-drawer .account-form__section-head > .button {
+  flex: 0 0 auto;
+}
+
+.batch-strategy-drawer .account-form__section-body {
+  gap: 12px;
+  padding: 14px 16px 16px;
+  border-top: 1px solid var(--content-divider);
+}
+
+/* 账号 Logo：左侧按钮组 + 右侧预览方块 */
+.batch-strategy-drawer .batch-icon-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.batch-strategy-drawer .batch-icon-editor__actions {
+  flex: 1 1 auto;
+  margin-top: 0;
+  gap: 8px;
+}
+
+.batch-strategy-drawer .batch-icon-editor__preview {
+  width: 52px;
+  height: 52px;
+  flex: 0 0 52px;
+  border: 1px dashed color-mix(in srgb, var(--ink) 16%, transparent);
+  border-radius: var(--drawer-radius-inner);
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.batch-strategy-drawer .batch-icon-fetch-progress {
+  margin-top: 0;
+}
+
+/* 登录方式：左标签 / 右分段，和编辑抽屉的 .drawer-setting-row 同口径 */
+.batch-strategy-drawer .account-form__section-body > .drawer-setting-rows {
+  margin: 0 -16px;
+}
+
+.batch-strategy-drawer .drawer-setting-row {
+  padding: 9px 16px;
+}
+
+.batch-strategy-drawer .drawer-setting-row + .drawer-setting-row {
+  border-top: 1px solid var(--content-divider);
+}
+
+.batch-strategy-drawer .drawer-setting-row__control.segmented-control {
+  width: auto;
+  height: 32px;
+  min-height: 32px;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--drawer-radius-control);
+  background: color-mix(in srgb, var(--ink) 5%, var(--card));
+}
+
+.batch-strategy-drawer .drawer-setting-row__control.segmented-control button {
+  height: 26px;
+  min-height: 26px;
+  padding: 0 11px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-medium);
+}
+
+.batch-strategy-drawer .drawer-setting-row__control.segmented-control button.is-active {
+  background: var(--card);
+  box-shadow: 0 1px 2px rgba(20, 25, 40, 0.14);
+  color: var(--ink);
+  font-weight: var(--weight-semi);
+}
+
+/* 手动配置：卡内嵌一块浅底容器 */
+.batch-strategy-drawer .batch-manual-selector.drawer-recipes {
+  gap: 10px;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--card-border);
+  border-radius: var(--drawer-radius-inner);
+  background: var(--surface);
+}
+
+.batch-strategy-drawer .drawer-recipes__header strong {
+  color: var(--ink);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+}
+
+.batch-strategy-drawer .drawer-recipes__header small {
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: 1.45;
+}
+
+.batch-strategy-drawer .batch-strategy-form__body > .form-error {
+  margin: 0;
+}
+
+/* 底部操作栏：白底 + 一条分隔线 */
+.batch-strategy-drawer .batch-strategy-form > .modal-actions {
+  gap: 8px;
+  padding: 14px var(--drawer-pad-x);
+  border-top: 1px solid var(--content-divider);
+  background: var(--card);
 }

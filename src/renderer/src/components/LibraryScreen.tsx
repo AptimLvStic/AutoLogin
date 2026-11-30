@@ -4779,7 +4779,7 @@ export function LibraryScreen({
           title={tr('批量操作', 'Batch actions', '批次操作')}
           eyebrow="BATCH ACTIONS"
           onClose={closeBatchStrategy}
-          width="720px"
+          width="620px"
           className="batch-strategy-modal batch-strategy-drawer"
           placement="right"
         >
@@ -4791,341 +4791,369 @@ export function LibraryScreen({
             }}
           >
             <div className="batch-strategy-form__body">
-            <section className="batch-icon-editor">
-              <div className="batch-icon-editor__copy">
-                <span className="field__label">
-                  {tr('账号 Logo', 'Account logo', '帳號 Logo')}
-                </span>
-                <strong>{tr('批量更新账号 Logo', 'Update account logos', '批次更新帳號 Logo')}</strong>
-                <small>
-                  {tr(
-                    '选择一张本地图片统一应用，或按每个账号的站点地址获取网站图标。',
-                    'Choose one local image for all accounts, or download each site icon from its sign-in URL.',
-                    '選擇一張本機圖片統一套用，或按每個帳號的站點網址取得網站圖示。'
+              <p className="batch-strategy-form__scope">
+                {tr(
+                  `已选 ${selectedIds.size} 个账号 · 修改会应用到所有选中账号`,
+                  `${selectedIds.size} selected · changes apply to every selected account`,
+                  `已選 ${selectedIds.size} 個帳號 · 修改會套用到所有所選帳號`
+                )}
+              </p>
+              <section
+                className="account-form__section"
+                aria-label={tr('账号 Logo', 'Account logo', '帳號 Logo')}
+              >
+                <div className="account-form__section-head">
+                  <span className="account-form__section-title">
+                    <ImagePlus size={15} />
+                    <span>
+                      {tr('账号 Logo', 'Account logo', '帳號 Logo')}
+                      <small>
+                        {tr(
+                          '统一换成同一张图片，或按站点自动抓取图标。',
+                          'Use one local image for all, or fetch each site icon.',
+                          '統一換成同一張圖片，或按站點自動抓取圖示。'
+                        )}
+                      </small>
+                    </span>
+                  </span>
+                </div>
+                <div className="account-form__section-body">
+                  <div className="batch-icon-row">
+                    <div className="batch-icon-editor__actions">
+                      <input
+                        ref={batchIconInputRef}
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,image/x-icon,.ico"
+                        className="batch-icon-editor__file-input"
+                        aria-label={tr('选择批量 Logo 文件', 'Choose batch logo file', '選擇批次 Logo 檔案')}
+                        onChange={(event) => void selectBatchIcon(event)}
+                      />
+                      <button
+                        type="button"
+                        className="button button--ghost button--small"
+                        onClick={() => batchIconInputRef.current?.click()}
+                        disabled={batchSessionClearBusy || batchIconBusy || batchIconFetchBusy}
+                      >
+                        <ImagePlus size={14} />
+                        {tr('选择图片', 'Choose image', '選擇圖片')}
+                      </button>
+                      <button
+                        type="button"
+                        className="button button--ghost button--small"
+                        onClick={() => void fetchBatchSiteIcons()}
+                        disabled={batchSessionClearBusy || batchIconBusy || batchIconFetchBusy}
+                        aria-busy={batchIconFetchBusy}
+                      >
+                        {batchIconFetchBusy ? (
+                          <LoaderCircle size={14} className="spin" />
+                        ) : (
+                          <Globe2 size={14} />
+                        )}
+                        {batchIconFetchBusy
+                          ? tr('正在获取…', 'Downloading…', '正在取得…')
+                          : tr('获取网站图标', 'Get site icons', '取得網站圖示')}
+                      </button>
+                      <button
+                        type="button"
+                        className="button button--soft button--small"
+                        onClick={() => void applyBatchIcon()}
+                        disabled={
+                          !batchIcon ||
+                          batchSessionClearBusy ||
+                          batchIconBusy ||
+                          batchIconFetchBusy
+                        }
+                      >
+                        {batchIconBusy ? (
+                          <LoaderCircle size={14} className="spin" />
+                        ) : (
+                          <Check size={14} />
+                        )}
+                        {batchIconBusy
+                          ? tr('正在更新…', 'Updating…', '正在更新…')
+                          : tr('应用 Logo', 'Apply logo', '套用 Logo')}
+                      </button>
+                    </div>
+                    <div className={`batch-icon-editor__preview${batchIcon ? ' has-image' : ''}`}>
+                      {batchIcon ? (
+                        <img src={batchIcon} alt="" />
+                      ) : (
+                        <ImagePlus size={22} aria-hidden="true" />
+                      )}
+                    </div>
+                  </div>
+                  {batchIconFetchBusy && batchIconFetchProgress && (
+                    <div className="batch-icon-fetch-progress">
+                      <div className="batch-icon-fetch-progress__content">
+                        <div className="batch-icon-fetch-progress__meta">
+                          <span>
+                            {tr(
+                              '正在获取网站图标',
+                              'Downloading site icons',
+                              '正在取得網站圖示'
+                            )}
+                          </span>
+                          <strong>
+                            {batchIconFetchProgress.completedAccounts} /{' '}
+                            {batchIconFetchProgress.totalAccounts}
+                          </strong>
+                        </div>
+                        <div
+                          className="batch-icon-fetch-progress__track"
+                          role="progressbar"
+                          aria-label={tr(
+                            '网站图标获取进度',
+                            'Site icon download progress',
+                            '網站圖示取得進度'
+                          )}
+                          aria-valuemin={0}
+                          aria-valuemax={Math.max(
+                            1,
+                            batchIconFetchProgress.totalAccounts
+                          )}
+                          aria-valuenow={batchIconFetchProgress.completedAccounts}
+                          aria-valuetext={tr(
+                            `已处理 ${batchIconFetchProgress.completedAccounts} / ${batchIconFetchProgress.totalAccounts} 个账号`,
+                            `${batchIconFetchProgress.completedAccounts} of ${batchIconFetchProgress.totalAccounts} accounts processed`,
+                            `已處理 ${batchIconFetchProgress.completedAccounts} / ${batchIconFetchProgress.totalAccounts} 個帳號`
+                          )}
+                        >
+                          <span
+                            style={{
+                              width: `${
+                                batchIconFetchProgress.totalAccounts > 0
+                                  ? Math.min(
+                                      100,
+                                      (batchIconFetchProgress.completedAccounts /
+                                        batchIconFetchProgress.totalAccounts) *
+                                        100
+                                    )
+                                  : 0
+                              }%`
+                            }}
+                          />
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        className="batch-icon-fetch-progress__cancel"
+                        onClick={() => void cancelBatchIconFetch()}
+                        disabled={batchIconFetchCancelBusy}
+                      >
+                        {batchIconFetchCancelBusy ? (
+                          <LoaderCircle size={13} className="spin" />
+                        ) : (
+                          <X size={13} />
+                        )}
+                        {batchIconFetchCancelBusy
+                          ? tr('正在中断…', 'Stopping…', '正在中斷…')
+                          : tr('中断获取', 'Stop', '中斷取得')}
+                      </button>
+                    </div>
                   )}
-                </small>
-                <div className="batch-icon-editor__actions">
-                  <input
-                    ref={batchIconInputRef}
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml,image/x-icon,.ico"
-                    className="batch-icon-editor__file-input"
-                    aria-label={tr('选择批量 Logo 文件', 'Choose batch logo file', '選擇批次 Logo 檔案')}
-                    onChange={(event) => void selectBatchIcon(event)}
-                  />
+                </div>
+              </section>
+              <section
+                className="account-form__section"
+                aria-label={tr('网站会话', 'Website sessions', '網站工作階段')}
+              >
+                <div className="account-form__section-head">
+                  <span className="account-form__section-title">
+                    <RefreshCw size={15} />
+                    <span>
+                      {tr('网站会话', 'Website sessions', '網站工作階段')}
+                      <small>
+                        {tr(
+                          '下次登录需要重新验证，账号数据不受影响。',
+                          'These accounts sign in again next time. Stored data is untouched.',
+                          '下次登入需要重新驗證，帳號資料不受影響。'
+                        )}
+                      </small>
+                    </span>
+                  </span>
                   <button
                     type="button"
                     className="button button--ghost button--small"
-                    onClick={() => batchIconInputRef.current?.click()}
-                    disabled={batchSessionClearBusy || batchIconBusy || batchIconFetchBusy}
+                    onClick={() => setBatchSessionClearConfirm(true)}
+                    disabled={batchSessionClearBusy || batchStrategyBusy}
                   >
-                    <ImagePlus size={14} />
-                    {tr('选择图片', 'Choose image', '選擇圖片')}
-                  </button>
-                  <button
-                    type="button"
-                    className="button button--ghost button--small"
-                    onClick={() => void fetchBatchSiteIcons()}
-                    disabled={batchSessionClearBusy || batchIconBusy || batchIconFetchBusy}
-                    aria-busy={batchIconFetchBusy}
-                  >
-                    {batchIconFetchBusy ? (
+                    {batchSessionClearBusy ? (
                       <LoaderCircle size={14} className="spin" />
                     ) : (
-                      <Globe2 size={14} />
+                      <RefreshCw size={14} />
                     )}
-                    {batchIconFetchBusy
-                      ? tr('正在获取…', 'Downloading…', '正在取得…')
-                      : tr('获取网站图标', 'Get site icons', '取得網站圖示')}
-                  </button>
-                  <button
-                    type="button"
-                    className="button button--primary button--small"
-                    onClick={() => void applyBatchIcon()}
-                    disabled={
-                      !batchIcon ||
-                      batchSessionClearBusy ||
-                      batchIconBusy ||
-                      batchIconFetchBusy
-                    }
-                  >
-                    {batchIconBusy ? (
-                      <LoaderCircle size={14} className="spin" />
-                    ) : (
-                      <Check size={14} />
-                    )}
-                    {batchIconBusy
-                      ? tr('正在更新…', 'Updating…', '正在更新…')
-                      : tr('应用 Logo', 'Apply logo', '套用 Logo')}
+                    {batchSessionClearBusy
+                      ? tr('正在清除…', 'Clearing…', '正在清除…')
+                      : tr('清除会话', 'Clear sessions', '清除工作階段')}
                   </button>
                 </div>
-                {batchIconFetchBusy && batchIconFetchProgress && (
-                  <div className="batch-icon-fetch-progress">
-                    <div className="batch-icon-fetch-progress__content">
-                      <div className="batch-icon-fetch-progress__meta">
-                        <span>
-                          {tr(
-                            '正在获取网站图标',
-                            'Downloading site icons',
-                            '正在取得網站圖示'
-                          )}
-                        </span>
-                        <strong>
-                          {batchIconFetchProgress.completedAccounts} /{' '}
-                          {batchIconFetchProgress.totalAccounts}
-                        </strong>
-                      </div>
+              </section>
+              <section
+                className="account-form__section"
+                aria-label={tr('登录方式', 'Login method', '登入方式')}
+              >
+                <div className="account-form__section-head">
+                  <span className="account-form__section-title">
+                    <SlidersHorizontal size={15} />
+                    <span>
+                      {tr('登录方式', 'Login method', '登入方式')}
+                      <small>
+                        {tr(
+                          `当前：${batchStrategy === 'manual' ? '手动配置' : '自动识别'} · ${batchBrowser === 'standalone' ? '独立浏览器' : '内置浏览器'}`,
+                          `Current: ${batchStrategy === 'manual' ? 'manual' : 'auto detect'} · ${batchBrowser === 'standalone' ? 'standalone browser' : 'built-in browser'}`,
+                          `目前：${batchStrategy === 'manual' ? '手動設定' : '自動識別'} · ${batchBrowser === 'standalone' ? '獨立瀏覽器' : '內建瀏覽器'}`
+                        )}
+                      </small>
+                    </span>
+                  </span>
+                </div>
+                <div className="account-form__section-body">
+                  <div className="drawer-setting-rows">
+                    <div className="drawer-setting-row">
+                      <span className="drawer-setting-row__label">
+                        {tr('识别方式', 'Detection', '辨識方式')}
+                        <small>
+                          {batchStrategy === 'manual'
+                            ? tr(
+                                '按顺序配置输入、点击和验证码步骤',
+                                'Order input, click and challenge steps explicitly',
+                                '按順序設定輸入、點擊和驗證碼步驟'
+                              )
+                            : tr(
+                                '优先回放已录制流程，失败时自动识别表单',
+                                'Replay recorded flows, then fall back to form detection',
+                                '優先回放已錄製流程，失敗時自動辨識表單'
+                              )}
+                        </small>
+                      </span>
                       <div
-                        className="batch-icon-fetch-progress__track"
-                        role="progressbar"
-                        aria-label={tr(
-                          '网站图标获取进度',
-                          'Site icon download progress',
-                          '網站圖示取得進度'
-                        )}
-                        aria-valuemin={0}
-                        aria-valuemax={Math.max(
-                          1,
-                          batchIconFetchProgress.totalAccounts
-                        )}
-                        aria-valuenow={batchIconFetchProgress.completedAccounts}
-                        aria-valuetext={tr(
-                          `已处理 ${batchIconFetchProgress.completedAccounts} / ${batchIconFetchProgress.totalAccounts} 个账号`,
-                          `${batchIconFetchProgress.completedAccounts} of ${batchIconFetchProgress.totalAccounts} accounts processed`,
-                          `已處理 ${batchIconFetchProgress.completedAccounts} / ${batchIconFetchProgress.totalAccounts} 個帳號`
-                        )}
+                        className="segmented-control drawer-setting-row__control"
+                        role="group"
+                        aria-label={tr('识别方式', 'Detection', '辨識方式')}
                       >
-                        <span
-                          style={{
-                            width: `${
-                              batchIconFetchProgress.totalAccounts > 0
-                                ? Math.min(
-                                    100,
-                                    (batchIconFetchProgress.completedAccounts /
-                                      batchIconFetchProgress.totalAccounts) *
-                                      100
-                                  )
-                                : 0
-                            }%`
+                        <button
+                          type="button"
+                          className={batchStrategy === 'auto' ? 'is-active' : undefined}
+                          aria-pressed={batchStrategy === 'auto'}
+                          onClick={() => {
+                            setBatchStrategy('auto')
+                            setBatchStrategyError('')
                           }}
-                        />
+                        >
+                          {tr('自动识别', 'Auto detect', '自動識別')}
+                        </button>
+                        <button
+                          type="button"
+                          className={batchStrategy === 'manual' ? 'is-active' : undefined}
+                          aria-pressed={batchStrategy === 'manual'}
+                          onClick={() => {
+                            setBatchStrategy('manual')
+                            setBatchStrategyError('')
+                          }}
+                        >
+                          {tr('手动配置', 'Manual', '手動設定')}
+                        </button>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      className="batch-icon-fetch-progress__cancel"
-                      onClick={() => void cancelBatchIconFetch()}
-                      disabled={batchIconFetchCancelBusy}
+                    <div className="drawer-setting-row">
+                      <span className="drawer-setting-row__label">
+                        {tr('打开位置', 'Open in', '開啟位置')}
+                        <small>
+                          {batchBrowser === 'standalone'
+                            ? tr(
+                                '在系统默认浏览器中打开独立会话',
+                                'Open isolated sessions in the system default browser',
+                                '在系統預設瀏覽器中開啟獨立工作階段'
+                              )
+                            : tr(
+                                '在 AutoLogin 内按账号打开多个标签页',
+                                'Open multiple account tabs inside AutoLogin',
+                                '在 AutoLogin 內依帳號開啟多個分頁'
+                              )}
+                        </small>
+                      </span>
+                      <div
+                        className="segmented-control drawer-setting-row__control"
+                        role="group"
+                        aria-label={tr('打开位置', 'Open in', '開啟位置')}
+                      >
+                        <button
+                          type="button"
+                          className={batchBrowser === 'builtin' ? 'is-active' : undefined}
+                          aria-pressed={batchBrowser === 'builtin'}
+                          onClick={() => {
+                            setBatchBrowser('builtin')
+                            setBatchStrategyError('')
+                          }}
+                        >
+                          {tr('内置浏览器', 'Built-in', '內建瀏覽器')}
+                        </button>
+                        <button
+                          type="button"
+                          className={batchBrowser === 'standalone' ? 'is-active' : undefined}
+                          aria-pressed={batchBrowser === 'standalone'}
+                          onClick={() => {
+                            setBatchBrowser('standalone')
+                            setBatchStrategyError('')
+                          }}
+                        >
+                          {tr('独立浏览器', 'Standalone', '獨立瀏覽器')}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  {batchStrategy === 'manual' && (
+                    <section
+                      className="drawer-recipes manual-selector-panel batch-manual-selector"
+                      aria-label={tr('批量手动配置', 'Batch manual configuration', '批次手動設定')}
                     >
-                      {batchIconFetchCancelBusy ? (
-                        <LoaderCircle size={13} className="spin" />
-                      ) : (
-                        <X size={13} />
-                      )}
-                      {batchIconFetchCancelBusy
-                        ? tr('正在中断…', 'Stopping…', '正在中斷…')
-                        : tr('中断获取', 'Stop', '中斷取得')}
-                    </button>
-                  </div>
-                )}
-              </div>
-              <div className={`batch-icon-editor__preview${batchIcon ? ' has-image' : ''}`}>
-                {batchIcon ? (
-                  <img src={batchIcon} alt="" />
-                ) : (
-                  <ImagePlus size={22} aria-hidden="true" />
-                )}
-              </div>
-            </section>
-            <section className="batch-session-action">
-              <div>
-                <span className="field__label">
-                  {tr('网站会话', 'Website sessions', '網站工作階段')}
-                </span>
-                <strong>{tr('清除所选账号的网站会话', 'Clear selected sessions', '清除所選帳號的網站工作階段')}</strong>
-                <small>
-                  {tr(
-                    '下次登录这些账号时需要重新验证；账号密码和历史记录不会受到影响。',
-                    'These accounts must sign in again next time. Credentials and history are not affected.',
-                    '下次登入這些帳號時需要重新驗證；帳號密碼和歷史記錄不會受到影響。'
+                      <header className="drawer-recipes__header">
+                        <div>
+                          <strong>{tr('元素定位器', 'Element selectors', '元素定位器')}</strong>
+                          <small>
+                            {tr(
+                              '这些步骤会应用到所有所选账号；留空则保留各账号现有配置',
+                              'These steps apply to every selected account. Leave empty to keep existing setup.',
+                              '這些步驟會套用到所有所選帳號；留空則保留各帳號現有設定'
+                            )}
+                          </small>
+                        </div>
+                      </header>
+                      <ManualStepEditor
+                        steps={batchSteps}
+                        onChange={(nextSteps, invalidatedStepId) => {
+                          setBatchSteps(nextSteps)
+                          if (!invalidatedStepId) return
+                          setBatchStepTests((current) => {
+                            if (!current[invalidatedStepId]) return current
+                            const next = { ...current }
+                            delete next[invalidatedStepId]
+                            return next
+                          })
+                        }}
+                        selectorTests={batchStepTests}
+                        selectorTesting={batchStepTesting}
+                        onTest={(step) => void testBatchManualStep(step)}
+                        disabled={
+                          batchSessionClearBusy ||
+                          batchStrategyBusy || batchIconBusy || batchIconFetchBusy
+                        }
+                        emptyText={tr(
+                          '留空会保留各账号现有手动配置；需要统一配置时，点击下方“添加步骤”。',
+                          'Leave empty to keep each account’s manual setup, or add steps to apply one shared flow.',
+                          '留空會保留各帳號現有手動設定；需要統一設定時，點擊下方「新增步驟」。'
+                        )}
+                        footerText={tr(
+                          '按从上到下的顺序执行，可拖拽调整',
+                          'Steps run top to bottom and can be reordered',
+                          '步驟由上到下執行，可拖曳調整'
+                        )}
+                      />
+                    </section>
                   )}
-                </small>
-              </div>
-              <button
-                type="button"
-                className="button button--ghost"
-                onClick={() => setBatchSessionClearConfirm(true)}
-                disabled={batchSessionClearBusy || batchStrategyBusy}
-              >
-                {batchSessionClearBusy ? (
-                  <LoaderCircle size={15} className="spin" />
-                ) : (
-                  <RefreshCw size={15} />
-                )}
-                {batchSessionClearBusy
-                  ? tr('正在清除…', 'Clearing…', '正在清除…')
-                  : tr('清除会话', 'Clear sessions', '清除工作階段')}
-              </button>
-            </section>
-            <span className="field__label">
-              {tr('登录配置', 'Login configuration', '登入設定')}
-            </span>
-            <div className="proxy-mode-options account-strategy-options">
-              <label
-                className={`proxy-mode-option${batchStrategy === 'auto' ? ' is-active' : ''}`}
-              >
-                <input
-                  type="radio"
-                  name="batch-login-strategy"
-                  value="auto"
-                  checked={batchStrategy === 'auto'}
-                  onChange={() => {
-                    setBatchStrategy('auto')
-                    setBatchStrategyError('')
-                  }}
-                />
-                <span>
-                  <strong>{tr('自动识别', 'Auto detect', '自動識別')}</strong>
-                  <small>
-                    {tr(
-                      '优先回放已录制流程，失败时自动识别表单',
-                      'Replay recorded flows, then fall back to form detection',
-                      '優先回放已錄製流程，失敗時自動辨識表單'
-                    )}
-                  </small>
-                </span>
-              </label>
-              <label
-                className={`proxy-mode-option${batchStrategy === 'manual' ? ' is-active' : ''}`}
-              >
-                <input
-                  type="radio"
-                  name="batch-login-strategy"
-                  value="manual"
-                  checked={batchStrategy === 'manual'}
-                  onChange={() => {
-                    setBatchStrategy('manual')
-                    setBatchStrategyError('')
-                  }}
-                />
-                <span>
-                  <strong>{tr('手动配置', 'Manual configuration', '手動設定')}</strong>
-                  <small>
-                    {tr(
-                      '按顺序配置输入、点击和验证码步骤',
-                      'Order input, click and challenge steps explicitly',
-                      '按順序設定輸入、點擊和驗證碼步驟'
-                    )}
-                  </small>
-                </span>
-              </label>
-            </div>
-
-            <span className="field__label">
-              {tr('登录方式', 'Login method', '登入方式')}
-            </span>
-            <div className="proxy-mode-options account-strategy-options">
-              <label
-                className={`proxy-mode-option${batchBrowser === 'builtin' ? ' is-active' : ''}`}
-              >
-                <input
-                  type="radio"
-                  name="batch-login-browser"
-                  value="builtin"
-                  checked={batchBrowser === 'builtin'}
-                  onChange={() => {
-                    setBatchBrowser('builtin')
-                    setBatchStrategyError('')
-                  }}
-                />
-                <span>
-                  <strong>{tr('内置浏览器', 'Built-in browser', '內建瀏覽器')}</strong>
-                  <small>
-                    {tr(
-                      '在 AutoLogin 内按账号打开多个标签页',
-                      'Open multiple account tabs inside AutoLogin',
-                      '在 AutoLogin 內依帳號開啟多個分頁'
-                    )}
-                  </small>
-                </span>
-              </label>
-              <label
-                className={`proxy-mode-option${batchBrowser === 'standalone' ? ' is-active' : ''}`}
-              >
-                <input
-                  type="radio"
-                  name="batch-login-browser"
-                  value="standalone"
-                  checked={batchBrowser === 'standalone'}
-                  onChange={() => {
-                    setBatchBrowser('standalone')
-                    setBatchStrategyError('')
-                  }}
-                />
-                <span>
-                  <strong>{tr('独立浏览器', 'Independent browser', '獨立瀏覽器')}</strong>
-                  <small>
-                    {tr(
-                      '在系统默认浏览器中打开独立会话',
-                      'Open isolated sessions in the system default browser',
-                      '在系統預設瀏覽器中開啟獨立工作階段'
-                    )}
-                  </small>
-                </span>
-              </label>
-            </div>
-
-            {batchStrategy === 'manual' && (
-              <section
-                className="drawer-recipes manual-selector-panel batch-manual-selector"
-                aria-label={tr('批量手动配置', 'Batch manual configuration', '批次手動設定')}
-              >
-                <header className="drawer-recipes__header">
-                  <div>
-                    <strong>{tr('元素定位器', 'Element selectors', '元素定位器')}</strong>
-                    <small>
-                      {tr(
-                        '这些步骤会应用到所有所选账号；留空则保留各账号现有配置',
-                        'These steps apply to every selected account. Leave empty to keep existing setup.',
-                        '這些步驟會套用到所有所選帳號；留空則保留各帳號現有設定'
-                      )}
-                    </small>
-                  </div>
-                </header>
-                <ManualStepEditor
-                  steps={batchSteps}
-                  onChange={(nextSteps, invalidatedStepId) => {
-                    setBatchSteps(nextSteps)
-                    if (!invalidatedStepId) return
-                    setBatchStepTests((current) => {
-                      if (!current[invalidatedStepId]) return current
-                      const next = { ...current }
-                      delete next[invalidatedStepId]
-                      return next
-                    })
-                  }}
-                  selectorTests={batchStepTests}
-                  selectorTesting={batchStepTesting}
-                  onTest={(step) => void testBatchManualStep(step)}
-                  disabled={
-                    batchSessionClearBusy ||
-                    batchStrategyBusy || batchIconBusy || batchIconFetchBusy
-                  }
-                  emptyText={tr(
-                    '留空会保留各账号现有手动配置；需要统一配置时，点击下方“添加步骤”。',
-                    'Leave empty to keep each account’s manual setup, or add steps to apply one shared flow.',
-                    '留空會保留各帳號現有手動設定；需要統一設定時，點擊下方「新增步驟」。'
-                  )}
-                  footerText={tr(
-                    '按从上到下的顺序执行，可拖拽调整',
-                    'Steps run top to bottom and can be reordered',
-                    '步驟由上到下執行，可拖曳調整'
-                  )}
-                />
+                </div>
               </section>
-            )}
-
-            {batchStrategyError && <p className="form-error">{batchStrategyError}</p>}
+              {batchStrategyError && <p className="form-error">{batchStrategyError}</p>}
             </div>
             <div className="modal-actions">
               <button

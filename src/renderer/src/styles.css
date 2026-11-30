@@ -18248,44 +18248,8 @@ html[data-color-mode='dark'] .browser-workspace__tab.is-active {
   font-size: calc(var(--text-body) * var(--font-scale, 1));
 }
 
-.browser-workspace__empty-art {
-  position: relative;
-  display: flex;
-  width: 134px;
-  height: 134px;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 16px;
-}
-
-.browser-workspace__empty-art > span {
-  position: absolute;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-}
-
-.browser-workspace__empty-art > span:first-child {
-  inset: 0;
-}
-
-.browser-workspace__empty-art > span:nth-child(2) {
-  inset: 18px;
-  border-color: color-mix(in srgb, var(--accent) 16%, transparent);
-}
-
-.browser-workspace__empty-art > span:last-child {
-  display: flex;
-  inset: 38px;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  background: var(--accent);
-  color: #ffffff;
-  box-shadow: 0 14px 30px color-mix(in srgb, var(--accent) 22%, transparent);
-}
-
 .browser-workspace__empty h2 {
-  margin: 3px 0 0;
+  margin: 0;
   color: var(--ink);
   font-size: calc(var(--text-title-l) * var(--font-scale, 1));
   letter-spacing: -0.035em;

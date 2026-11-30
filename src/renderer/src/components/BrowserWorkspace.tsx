@@ -11,7 +11,6 @@ import {
   ArrowLeft,
   Check,
   ChevronDown,
-  Globe2,
   KeyRound,
   LoaderCircle,
   LockKeyhole,
@@ -1099,16 +1098,6 @@ export function BrowserWorkspace({
           </div>
         ) : !active ? (
           <div className="browser-workspace__empty">
-            <div className="browser-workspace__empty-art" aria-hidden="true">
-              <span />
-              <span />
-              <span>
-                <Globe2 size={26} strokeWidth={1.5} />
-              </span>
-            </div>
-            <span className="eyebrow">
-              {tr('START BROWSING', 'START BROWSING', 'START BROWSING')}
-            </span>
             <h2>
               {newTabDraft
                 ? tr('新标签页', 'New tab', '新分頁')

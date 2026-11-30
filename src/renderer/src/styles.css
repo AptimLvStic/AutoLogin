@@ -30174,3 +30174,35 @@ html[data-color-mode='dark'] .insights-empty {
 .hud-logo-picker__input {
   display: none;
 }
+
+/* 2026-11-30 界面文字不可用鼠标选中：输入框、日志和可复制的只读内容除外。 */
+html,
+body {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input,
+textarea,
+select,
+[contenteditable='true'] {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+pre,
+code,
+kbd,
+.app-log-table,
+.app-log-table *,
+.log-table,
+.log-table *,
+.log-detail-summary,
+.log-detail-summary *,
+.log-detail-grid,
+.log-detail-grid *,
+.log-detail-reason,
+.log-detail-reason * {
+  -webkit-user-select: text;
+  user-select: text;
+}

@@ -107,6 +107,11 @@ const siteIconDataUrlSchema = z
     '账号图标格式无效'
   )
 
+const hudLogoDataUrlSchema = z
+  .string()
+  .max(750_000, '悬浮球图标不能超过 750 KB')
+  .regex(/^data:image\/[a-zA-Z0-9.+-]+;base64,[a-zA-Z0-9+/]+={0,2}$/, '悬浮球图标格式无效')
+
 export const selectorSpecSchema = z.object({
   candidates: z.array(z.string().min(1)).min(1).max(8),
   text: z.string().max(120).optional()
@@ -372,6 +377,7 @@ export const appSettingsSchema = z.object({
   keepClosedDatabases: z.boolean().default(true),
   browserUrlMatching: z.boolean().default(true),
   hudEnabled: z.boolean().default(true),
+  hudLogo: z.union([z.literal(''), hudLogoDataUrlSchema]).default(''),
   captchaOcrEnabled: z.boolean().default(true),
   groupOrder: groupOrderSchema.default([]),
   groupOrders: z.record(z.string(), groupOrderSchema).default({}),
@@ -410,6 +416,7 @@ export const appSettingsPatchSchema = z
     keepClosedDatabases: z.boolean().optional(),
     browserUrlMatching: z.boolean().optional(),
     hudEnabled: z.boolean().optional(),
+    hudLogo: z.union([z.literal(''), hudLogoDataUrlSchema]).optional(),
     captchaOcrEnabled: z.boolean().optional(),
     groupOrder: groupOrderSchema.optional(),
     groupOrders: z.record(z.string(), groupOrderSchema).optional()

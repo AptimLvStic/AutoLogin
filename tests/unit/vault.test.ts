@@ -298,6 +298,7 @@ describe('VaultManager', () => {
       keepClosedDatabases: true,
       browserUrlMatching: true,
       hudEnabled: true,
+      hudLogo: '',
       captchaOcrEnabled: true,
       customTheme: {
         background: '#EEF2F3',

@@ -147,6 +147,7 @@ describe('shared input schemas', () => {
       keepClosedDatabases: true,
       browserUrlMatching: true,
       hudEnabled: true,
+      hudLogo: '',
       captchaOcrEnabled: true,
       groupOrder: [],
       groupOrders: {},
@@ -219,6 +220,16 @@ describe('shared input schemas', () => {
       }).success
     ).toBe(false)
     expect(appSettingsPatchSchema.safeParse({}).success).toBe(false)
+    const pngLogo =
+      'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+    expect(appSettingsPatchSchema.safeParse({ hudLogo: pngLogo }).success).toBe(true)
+    expect(appSettingsPatchSchema.safeParse({ hudLogo: '' }).success).toBe(true)
+    expect(
+      appSettingsPatchSchema.safeParse({ hudLogo: 'https://example.test/logo.png' }).success
+    ).toBe(false)
+    expect(
+      appSettingsPatchSchema.safeParse({ hudLogo: 'data:image/png;base64,not base64!' }).success
+    ).toBe(false)
   })
 
   it('limits each account to three recorded flows', () => {

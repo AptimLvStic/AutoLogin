@@ -179,6 +179,8 @@ export interface AppSettings {
   browserUrlMatching: boolean
   /** 桌面上那个圆形悬浮球，关掉后不再出现。 */
   hudEnabled: boolean
+  /** 悬浮球上显示的图标：空字符串表示用软件 logo，否则是 data URL。 */
+  hudLogo: string
   /** 登录时用本地模型离线识别图形验证码并自动填写，识别不出仍然停下来等人工。 */
   captchaOcrEnabled: boolean
   /** 关闭标签后仍保留在库列表中（关闭 = 从标签条移除，记录保留）。 */

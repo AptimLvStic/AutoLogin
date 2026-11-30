@@ -26,6 +26,7 @@ import { resolveThemeColors } from '@shared/theme'
 // 设置还没读回来时先用默认预设，避免首帧闪一下别的配色。
 const DEFAULT_THEME_PRESET = 'magpie' as const
 import { I18nProvider, useI18n } from '../i18n'
+import appLogoUrl from '../assets/app-logo.png'
 
 interface ShortcutPayload {
   action?: 'copy-username' | 'copy-password' | 'copy-otp' | 'finish-recording'
@@ -34,6 +35,8 @@ interface ShortcutPayload {
 // 前台窗口换了页面要能跟上，但不必太勤：读地址栏本身要跨进程问一次。
 const PAGE_POLL_MS = 1500
 const HUD_MENU_WIDTH = 236
+// 只看得到站点标题、没有可复制项时，菜单不需要那么宽。
+const HUD_MENU_WIDTH_COMPACT = 200
 // .recording-hud-root 的四周留白，窗口尺寸要把它算进去。
 const HUD_ROOT_PADDING = 4
 // 收起时就是一个圆球，窗口比它大一圈留给投影。
@@ -147,6 +150,7 @@ function sameSettings(left: AppSettings, right: AppSettings): boolean {
     left.colorMode === right.colorMode &&
     left.themePreset === right.themePreset &&
     left.fontSizeScale === right.fontSizeScale &&
+    left.hudLogo === right.hudLogo &&
     left.browserUrlMatching === right.browserUrlMatching &&
     JSON.stringify(left.customTheme) === JSON.stringify(right.customTheme)
   )
@@ -174,6 +178,10 @@ function RecordingHudContent({
   const [pageHost, setPageHost] = useState('')
   const [pageUrl, setPageUrl] = useState('')
   const [otp, setOtp] = useState<OtpCode | null>(null)
+  // 圆球上的图标：默认用软件 logo，设置里换过就是那张图的 data URL。
+  const hudLogo = settings?.hudLogo?.trim() ? settings.hudLogo : appLogoUrl
+  // 图片读不出来时退回站点首字母，不要把圆球留成空白。
+  const [logoBroken, setLogoBroken] = useState(false)
   const menuRef = useRef<HTMLDivElement | null>(null)
   const anchorRef = useRef<HTMLDivElement | null>(null)
   // 收起时窗口宽度跟着「站点标签 + 圆球」一起变，记下上次设过的宽度，避免反复调 Rust。
@@ -191,6 +199,10 @@ function RecordingHudContent({
   useEffect(() => {
     openedRef.current = open
   }, [open])
+
+  useEffect(() => {
+    setLogoBroken(false)
+  }, [hudLogo])
 
   // 窗口尺寸由 Rust 端建窗时的尺寸决定，但系统对无边框窗口有个最小宽度，
   // 所以这里显式把浮条收成圆形窗口大小，保证载入后就是个圆球。
@@ -832,16 +844,26 @@ function RecordingHudContent({
       >
         <span className={bubbleClass} aria-hidden="true">
           <span className="recording-hud__dot" aria-hidden="true" />
-          <span className="recording-hud__initial" aria-hidden="true">
-            {bubbleInitial}
-          </span>
+          {logoBroken ? (
+            <span className="recording-hud__initial" aria-hidden="true">
+              {bubbleInitial}
+            </span>
+          ) : (
+            <img
+              className="recording-hud__logo"
+              src={hudLogo}
+              alt=""
+              draggable={false}
+              onError={() => setLogoBroken(true)}
+            />
+          )}
         </span>
       </div>
       {open ? (
         <div
           ref={menuRef}
           className="hud-menu"
-          style={{ width: HUD_MENU_WIDTH }}
+          style={{ width: items.length === 0 ? HUD_MENU_WIDTH_COMPACT : HUD_MENU_WIDTH }}
           role="menu"
           aria-label={bubbleLabel}
         >

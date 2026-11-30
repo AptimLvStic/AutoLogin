@@ -58,6 +58,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   keepClosedDatabases: true,
   browserUrlMatching: true,
   hudEnabled: true,
+  hudLogo: '',
   captchaOcrEnabled: true,
   groupOrder: [],
   groupOrders: {},

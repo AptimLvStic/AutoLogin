@@ -21,7 +21,6 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Sun,
-  Trash2,
   TriangleAlert,
   Type,
   UserRound,
@@ -135,9 +134,6 @@ export function SettingsPage({
   const [recordingDraftBusy, setRecordingDraftBusy] = useState(false)
   const [openingRecordingDraftDirectory, setOpeningRecordingDraftDirectory] =
     useState(false)
-  const [resetBrowserProfileConfirm, setResetBrowserProfileConfirm] =
-    useState(false)
-  const [resettingBrowserProfile, setResettingBrowserProfile] = useState(false)
   const [restartingApp, setRestartingApp] = useState(false)
   const [privacyOpen, setPrivacyOpen] = useState(false)
   const [openingPrivacyFile, setOpeningPrivacyFile] = useState(false)
@@ -980,36 +976,6 @@ export function SettingsPage({
       )
     } finally {
       setOpeningRecordingDraftDirectory(false)
-    }
-  }
-
-  async function resetBrowserProfile(): Promise<void> {
-    if (resettingBrowserProfile) return
-    setResettingBrowserProfile(true)
-    try {
-      await window.autologin.app.resetBrowserProfile()
-      setResetBrowserProfileConfirm(false)
-      notify(
-        'success',
-        tr(
-          '共享浏览器配置已重置，下次登录会重新导入本机配置',
-          'Shared browser profile reset. The local profile will be imported on the next sign-in.',
-          '共用瀏覽器設定已重設，下次登入會重新匯入本機設定'
-        )
-      )
-    } catch (error) {
-      notify(
-        'error',
-        error instanceof Error
-          ? error.message
-          : tr(
-              '重置浏览器配置失败',
-              'Could not reset the browser profile.',
-              '重設瀏覽器設定失敗'
-            )
-      )
-    } finally {
-      setResettingBrowserProfile(false)
     }
   }
 
@@ -1965,39 +1931,6 @@ export function SettingsPage({
               </div>
             </div>
 
-            <div className="settings-card">
-              <SettingsCardHeading
-                icon={<ShieldCheck size={17} />}
-                title={tr(
-                  '外部浏览器配置',
-                  'External browser profile',
-                  '外部瀏覽器設定'
-                )}
-                tip={tr(
-                  '登录时会复用 AutoLogin 管理的独立配置并清除扩展、崩溃恢复等干扰项。若窗口仍出现异常，可重置后重新导入。',
-                  'Sign-in reuses an AutoLogin-managed profile and clears extensions and crash-restore state. Reset and re-import if the window still looks wrong.',
-                  '登入時會重用 AutoLogin 管理的獨立設定並清除擴充功能、當機還原等干擾項。若視窗仍異常，可重設後重新匯入。'
-                )}
-              />
-              <div className="settings-profile-row">
-                <p className="settings-hint settings-hint--danger">
-                  {tr(
-                    '重置会关闭当前外部浏览器，并清除共享配置中的 Cookie 和登录状态；账号密码与保险库不受影响。',
-                    'Reset closes the external browser and clears cookies and sign-in state in the shared profile. Accounts and the vault are unaffected.',
-                    '重設會關閉目前外部瀏覽器，並清除共用設定中的 Cookie 和登入狀態；帳號密碼與保險庫不受影響。'
-                  )}
-                </p>
-                <button
-                  type="button"
-                  className="button button--danger-ghost button--small"
-                  onClick={() => setResetBrowserProfileConfirm(true)}
-                >
-                  <Trash2 size={14} />
-                  {tr('重置浏览器配置', 'Reset browser profile', '重設瀏覽器設定')}
-                </button>
-              </div>
-            </div>
-
             <div className="settings-card backup-card">
               <SettingsCardHeading
                 icon={<ArchiveRestore size={17} />}
@@ -2476,28 +2409,6 @@ export function SettingsPage({
           onConfirm={() => void restoreDefaultLocation()}
           onClose={() => {
             if (!locationBusy) setRestoreLocationOpen(false)
-          }}
-        />
-      )}
-
-      {resetBrowserProfileConfirm && (
-        <ConfirmDialog
-          title={tr(
-            '重置共享浏览器配置？',
-            'Reset the shared browser profile?',
-            '重設共用瀏覽器設定？'
-          )}
-          description={tr(
-            '将关闭当前外部浏览器，并清除共享配置中的 Cookie 与登录状态。账号密码和保险库不会受影响，下次登录需要重新验证部分站点。',
-            'This closes the external browser and clears cookies and sign-in state from the shared profile. Accounts and the vault are unaffected, but some sites may require sign-in again.',
-            '將關閉目前外部瀏覽器，並清除共用設定中的 Cookie 與登入狀態。帳號密碼和保險庫不會受影響，下次登入需要重新驗證部分站點。'
-          )}
-          confirmLabel={tr('确认重置', 'Reset profile', '確認重設')}
-          danger
-          busy={resettingBrowserProfile}
-          onConfirm={() => void resetBrowserProfile()}
-          onClose={() => {
-            if (!resettingBrowserProfile) setResetBrowserProfileConfirm(false)
           }}
         />
       )}

@@ -348,7 +348,6 @@ const api: AutologinApi = {
       call('app:resolve-data-location-conflict', { directory, action }),
     restoreDefaultDataLocation: () => call('app:restore-default-data-location'),
     openDataLocation: () => call('app:open-data-location'),
-    resetBrowserProfile: () => call('app:reset-browser-profile'),
     openRecordingDraftDirectory: () =>
       call('app:open-recording-draft-directory'),
     openFailureLog: () => call('app:open-failure-log'),

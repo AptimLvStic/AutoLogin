@@ -3045,23 +3045,6 @@ function registerIpc(): void {
       throw new Error(`无法打开数据目录：${error}`)
     }
   })
-  ipcMain.handle('app:reset-browser-profile', async (event) => {
-    assertTrustedSender(event)
-    await closeLoginManagers()
-    for (const name of ['personal', 'batch']) {
-      rmSync(join(dataDirectory, 'BrowserProfiles', name), {
-        recursive: true,
-        force: true,
-        maxRetries: 3,
-        retryDelay: 120
-      })
-    }
-    appendAppLog(dataDirectory, {
-      level: 'info',
-      category: 'settings',
-      message: '共享浏览器配置已重置'
-    })
-  })
   ipcMain.handle('app:open-backup-location', async (event) => {
     assertTrustedSender(event)
     mkdirSync(backupDirectory, { recursive: true })

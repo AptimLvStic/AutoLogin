@@ -1248,7 +1248,6 @@ export interface AutologinApi {
     ) => Promise<DataLocationInfo>
     restoreDefaultDataLocation: () => Promise<DataLocationInfo>
     openDataLocation: () => Promise<void>
-    resetBrowserProfile: () => Promise<void>
     openRecordingDraftDirectory: () => Promise<void>
     openFailureLog: () => Promise<void>
     listLoginLogs: (query?: LoginLogQuery) => Promise<LoginLogEntry[]>

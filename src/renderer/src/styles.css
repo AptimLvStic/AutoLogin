@@ -22550,10 +22550,6 @@ html.recording-hud-window #root {
   }
 }
 
-.settings-hint--danger {
-  color: var(--danger);
-}
-
 /* 2026-11-20 暗色空状态标题不可读：显式钉住颜色，不再依赖 --ink 的继承链。 */
 html[data-color-mode='dark'] .empty-state h2,
 html[data-color-mode='dark'] .empty-state h2 strong,
@@ -25391,25 +25387,6 @@ html[data-color-mode='dark'] .reuse-pop {
   color: var(--muted-light);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
   line-height: 1.6;
-}
-
-/* 2026-11-26 外部浏览器配置：说明在左、按钮在右，同一行垂直居中（原为按钮在上、说明在下）。 */
-.settings-profile-row {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  margin-top: 12px;
-}
-
-.settings-profile-row .settings-hint {
-  flex: 1 1 auto;
-  max-width: none;
-  margin: 0;
-}
-
-.settings-profile-row > .button {
-  flex: 0 0 auto;
-  margin-left: auto;
 }
 
 /* 2026-11-25 审计：账号行键盘可达。行可 Tab 到，Enter 编辑、空格选中、Shift+F10 打开右键菜单、↑↓/Home/End 在行间移动。 */
@@ -30056,11 +30033,6 @@ html[data-color-mode='dark'] .insights-empty {
 
 .settings-page--controlled .settings-location-actions .reset-setting-button {
   margin-left: 0;
-}
-
-/* 外部浏览器配置：说明在左、按钮在右，同一行垂直居中。 */
-.settings-page--controlled .settings-profile-row {
-  align-items: center;
 }
 
 /* 2026-11-30 统计页：内容区自己滚，左侧分隔线固定在视口高度内，上下滚动时不再跟着移动。 */

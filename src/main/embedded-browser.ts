@@ -54,15 +54,16 @@ export class EmbeddedBrowserController implements EmbeddedBrowserProvider {
     accountLabel: string
     groupName: string
   }): Promise<EmbeddedBrowserOpenResult> {
-    const label = `embedded-${input.accountId}-${randomUUID().slice(0, 8)}`
-    const result = await requestNative<EmbeddedBrowserOpenResult>(
-      'embedded-browser-open',
-      {
-        label,
-        url: input.initialUrl,
-        profileDirectory: input.profileDirectory
-      }
-    )
+    // 同一个账号上一个内置页面可能还开着（登录成功后故意保留给用户看），
+    // 它的用户数据目录被占用着，直接再开一个会报「无法创建页面标签」。
+    const stale = [...this.tabs.values()].filter((tab) => tab.accountId === input.accountId)
+    for (const tab of stale) {
+      this.close(tab.label)
+    }
+    if (stale.length > 0) {
+      await new Promise((resolve) => setTimeout(resolve, 350))
+    }
+    const result = await this.createTab(input)
     this.tabs.set(result.label, {
       label: result.label,
       accountId: input.accountId,
@@ -78,6 +79,32 @@ export class EmbeddedBrowserController implements EmbeddedBrowserProvider {
     })
     this.publish()
     return result
+  }
+
+  private async createTab(input: {
+    accountId: string
+    initialUrl: string
+    profileDirectory: string
+  }): Promise<EmbeddedBrowserOpenResult> {
+    let lastError: unknown = null
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      if (attempt > 0) {
+        await new Promise((resolve) => setTimeout(resolve, 400))
+      }
+      const label = `embedded-${input.accountId}-${randomUUID().slice(0, 8)}`
+      try {
+        return await requestNative<EmbeddedBrowserOpenResult>('embedded-browser-open', {
+          label,
+          url: input.initialUrl,
+          profileDirectory: input.profileDirectory
+        })
+      } catch (error) {
+        lastError = error
+        // 旧页面的 WebView2 进程还没退干净时也会报同样的错，等一下再试。
+        if (!String(error).includes('无法创建页面标签')) break
+      }
+    }
+    throw lastError
   }
 
   async openUrl(

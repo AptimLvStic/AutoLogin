@@ -30375,3 +30375,34 @@ html[data-color-mode='dark'] .account-subnav-collapse-toggle:hover {
 .accounts-table__header > [data-column-key]:not(.account-col--actions)::after {
   content: none;
 }
+
+/* 2026-11-30 「未分组」行与其它一级分组对齐：其它行的圆点排在左侧 26px 拖拽把手内，
+   圆点起点 115px、名字起点 132px；未分组行没有把手，圆点直接排在 label 里，
+   会比别的行右移 17px、名字被挤到 146px。这里把内缩统一到 26px，
+   圆点改为绝对定位回到把手圆点的 115px，名字自然落回 132px。 */
+.account-workspace
+  .account-subnav__group-row--ungrouped
+  .account-subnav__item--group {
+  padding-left: calc(26px + var(--group-depth, 0) * 18px);
+}
+
+.account-workspace
+  .account-subnav__group-row--ungrouped
+  .account-subnav__group-label {
+  position: relative;
+  /* label 默认 overflow: hidden（给名字做省略号），会把 -17px 的圆点裁掉；
+     名字自己已有 overflow/ellipsis，这里放开裁切不会溢出。 */
+  overflow: visible;
+}
+
+.account-workspace
+  .account-subnav__group-row--ungrouped
+  .account-subnav__group-label
+  .account-subnav__group-dot {
+  position: absolute;
+  left: -17px;
+  top: 50%;
+  margin: 0;
+  transform: translateY(-50%);
+}
+

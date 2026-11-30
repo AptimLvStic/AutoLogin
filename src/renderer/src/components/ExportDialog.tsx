@@ -36,7 +36,6 @@ export function ExportDialog({
   accountIds,
   defaultName,
   otpCount,
-  recordsOnly = false,
   onClose,
   notify
 }: {
@@ -47,7 +46,6 @@ export function ExportDialog({
   accountIds?: string[]
   defaultName: string
   otpCount: number
-  recordsOnly?: boolean
   onClose: () => void
   notify: Notify
 }): React.JSX.Element {
@@ -72,9 +70,7 @@ export function ExportDialog({
       ? tr('数据库主密码', 'Database master password', '資料庫主密碼')
       : tr('导出密码', 'Export password', '匯出密碼')
   const includePasswords = selected.has('password')
-  const fieldOptions = recordsOnly
-    ? ACCOUNT_EXPORT_FIELDS.filter((item) => item.key !== 'password')
-    : ACCOUNT_EXPORT_FIELDS
+  const fieldOptions = ACCOUNT_EXPORT_FIELDS
 
   const vaultFormats: Array<{
     id: VaultFormat
@@ -176,7 +172,7 @@ export function ExportDialog({
         notify(
           'success',
           tr('已导出：' + (result.fileName ?? ''), 'Exported: ' + (result.fileName ?? ''), '已匯出：' + (result.fileName ?? '')),
-          fileToastActions(tr, result.filePath)
+          fileToastActions(tr, result.filePath, notify)
         )
         onClose()
       } catch (reason) {
@@ -227,7 +223,7 @@ export function ExportDialog({
       notify(
         'success',
         tr('已导出：' + (result.fileName ?? ''), 'Exported: ' + (result.fileName ?? ''), '已匯出：' + (result.fileName ?? '')),
-        fileToastActions(tr, result.filePath)
+        fileToastActions(tr, result.filePath, notify)
       )
       onClose()
     } catch (reason) {
@@ -264,37 +260,35 @@ export function ExportDialog({
               )}
         </p>
 
-        {!recordsOnly && (
-          <div className="export-dialog__section">
-            <span className="export-dialog__section-title">
-              {tr('账号数据（可备份、可迁移）', 'Account data (backup / migration)', '帳號資料（可備份、可移轉）')}
-            </span>
-            <div
-              className="export-dialog__formats export-dialog__formats--vault"
-              role="radiogroup"
-              aria-label={tr('账号数据导出格式', 'Account data format', '帳號資料匯出格式')}
-            >
-              {vaultFormats.map((item) => {
-                const Icon = item.icon
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={mode === item.id}
-                    className={'export-dialog__format' + (mode === item.id ? ' is-active' : '')}
-                    onClick={() => selectMode(item.id)}
-                    disabled={busy || item.disabled}
-                  >
-                    <Icon size={17} />
-                    <strong>{item.label}</strong>
-                    <small>{item.hint}</small>
-                  </button>
-                )
-              })}
-            </div>
+        <div className="export-dialog__section">
+          <span className="export-dialog__section-title">
+            {tr('账号数据（可备份、可迁移）', 'Account data (backup / migration)', '帳號資料（可備份、可移轉）')}
+          </span>
+          <div
+            className="export-dialog__formats export-dialog__formats--vault"
+            role="radiogroup"
+            aria-label={tr('账号数据导出格式', 'Account data format', '帳號資料匯出格式')}
+          >
+            {vaultFormats.map((item) => {
+              const Icon = item.icon
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={mode === item.id}
+                  className={'export-dialog__format' + (mode === item.id ? ' is-active' : '')}
+                  onClick={() => selectMode(item.id)}
+                  disabled={busy || item.disabled}
+                >
+                  <Icon size={17} />
+                  <strong>{item.label}</strong>
+                  <small>{item.hint}</small>
+                </button>
+              )
+            })}
           </div>
-        )}
+        </div>
 
         <div className="export-dialog__section">
           <span className="export-dialog__section-title">
@@ -332,17 +326,11 @@ export function ExportDialog({
 
         {mode === 'records' && otpCount > 0 && recordFormat !== 'json' && (
           <p className="export-dialog__warning">
-            {recordsOnly
-              ? tr(
-                  otpCount + ' 个账号含有 OTP 密钥。记录导出不会写入 OTP 密钥。',
-                  otpCount + ' accounts have OTP secrets. Record exports omit them.',
-                  otpCount + ' 個帳號含有 OTP 密鑰。記錄匯出不會寫入 OTP 密鑰。'
-                )
-              : tr(
-                  otpCount + ' 个账号含有 OTP 密钥。记录导出不会写入 OTP 密钥，需要完整备份请选择「AutoLogin 格式」。',
-                  otpCount + ' accounts have OTP secrets. Record exports omit them; use the AutoLogin format for a full backup.',
-                  otpCount + ' 個帳號含有 OTP 密鑰。記錄匯出不會寫入 OTP 密鑰，需要完整備份請選擇「AutoLogin 格式」。'
-                )}
+            {tr(
+                otpCount + ' 个账号含有 OTP 密钥。记录导出不会写入 OTP 密钥，需要完整备份请选择「AutoLogin 格式」。',
+                otpCount + ' accounts have OTP secrets. Record exports omit them; use the AutoLogin format for a full backup.',
+                otpCount + ' 個帳號含有 OTP 密鑰。記錄匯出不會寫入 OTP 密鑰，需要完整備份請選擇「AutoLogin 格式」。'
+              )}
           </p>
         )}
 

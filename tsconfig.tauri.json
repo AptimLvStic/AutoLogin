@@ -27,6 +27,7 @@
     "src/tauri/**/*.ts",
     "src/renderer/src/env.d.ts",
     "src/renderer/src/i18n.tsx",
+    "src/renderer/src/insights-csv.ts",
     "src/renderer/src/native-browser-bounds.ts",
     "src/renderer/src/components/BrowserWorkspace.tsx",
     "src/renderer/src/components/ImportPreviewDialog.tsx",

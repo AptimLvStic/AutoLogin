@@ -372,7 +372,7 @@ export function AccountTransferControls({
             `CSV template saved: ${result.fileName ?? ''}`,
             `CSV 範本已儲存：${result.fileName ?? ''}`
           ),
-          fileToastActions(tr, result.filePath)
+          fileToastActions(tr, result.filePath, notify)
         )
       } else {
         notify('info', tr('已取消保存 CSV 模板', 'CSV template save cancelled.', '已取消儲存 CSV 範本'))

@@ -27,6 +27,7 @@ import {
 } from 'lucide-react'
 import type { AccountTabSource, AccountWithSite } from '@shared/types'
 import { useI18n } from '../i18n'
+import { buildCsv } from '../insights-csv'
 import { fileToastActions } from '../toast-actions'
 import { SiteMark } from './SiteMark'
 import type { Notify } from './Toast'
@@ -53,7 +54,6 @@ interface AccountInsightsProps {
   onSelectLibrary?: (tabId: string) => void
   onUnlockLibrary?: (tabId: string, password: string) => Promise<void>
   onOpenAccount: (account: AccountWithSite) => void
-  onExportReport?: (accounts: AccountWithSite[]) => void
   /** 一个库都没打开时，空状态里的两个入口。 */
   onOpenAccounts?: () => void
   onOpenBookmarks?: () => void
@@ -221,7 +221,6 @@ export function AccountInsights({
   onSelectLibrary,
   onUnlockLibrary,
   onOpenAccount,
-  onExportReport,
   onOpenAccounts,
   onOpenBookmarks,
   notify
@@ -721,52 +720,88 @@ export function AccountInsights({
 
   async function exportReport(): Promise<void> {
     if (exporting || !current) return
-    if (dataset === 'accounts' && onExportReport) {
-      onExportReport(visibleAccounts)
-      return
-    }
     setExporting(true)
     try {
-      const title =
-        dataset === 'accounts'
-          ? tr('账号统计', 'Account insights', '帳號統計')
-          : tr('书签统计', 'Bookmark insights', '書籤統計')
-      const lines = [
-        `# AutoLogin ${title}`,
-        '',
-        `范围：仅「${current.name}」· 不跨库合并`,
-        `导出时间：${new Date().toLocaleString()}`,
-        dataset === 'accounts'
-          ? `计数：${libraryAccounts.length} 个账号 / ${identities.length} 个身份`
-          : `计数：${libraryBookmarks.length} 个书签 / ${bookmarkHosts.size} 个域名`,
-        ''
-      ]
-      if (dataset === 'bookmarks') {
-        lines.push('## 域名分布', '', '| 域名 | 书签数 |', '| --- | --- |')
-        for (const [host, items] of [...bookmarkHosts.entries()].sort((a, b) => b[1].length - a[1].length).slice(0, 50))
-          lines.push(`| ${host || '其他'} | ${items.length} |`)
-      }
       const safeName = current.name.replace(/[\\/:*?"<>|]/g, '-')
+      const stamp = new Date().toISOString().slice(0, 10)
+      let header: string[]
+      const rows: string[][] = []
+      if (dataset === 'accounts') {
+        header = [
+          tr('分类', 'Category', '分類'),
+          tr('站点', 'Site', '站點'),
+          tr('登录地址', 'Address', '登入網址'),
+          tr('用户名', 'Username', '使用者名稱'),
+          tr('分组', 'Group', '分組'),
+          tr('最后更新', 'Updated', '最後更新'),
+          tr('标签', 'Tags', '標籤')
+        ]
+        for (const bucket of accountBuckets) {
+          for (const account of bucket.items) {
+            const tags = [
+              account.sharesPassword ? tr('密码重复', 'Reused password', '重複密碼') : '',
+              (daysSince(account.updatedAt) ?? 0) >= 90 ? tr('90 天未更新', 'Untouched 90 days', '90 天未更新') : '',
+              !hasCredential(account) ? tr('缺凭证', 'No credentials', '缺憑證') : '',
+              account.hasOtp ? 'OTP' : ''
+            ]
+              .filter(Boolean)
+              .join(' / ')
+            rows.push([
+              bucket.title,
+              account.site.name,
+              account.site.startUrl,
+              account.username,
+              account.site.group || tr('未分组', 'Ungrouped', '未分組'),
+              (account.updatedAt ?? '').slice(0, 10),
+              tags
+            ])
+          }
+        }
+      } else {
+        header = [
+          tr('分类', 'Category', '分類'),
+          tr('标题', 'Title', '標題'),
+          tr('网址', 'Address', '網址'),
+          tr('用户名', 'Username', '使用者名稱'),
+          tr('凭证', 'Credentials', '憑證'),
+          tr('备注', 'Note', '備註')
+        ]
+        for (const bucket of bookmarkBuckets) {
+          for (const bookmark of bucket.items) {
+            rows.push([
+              bucket.title,
+              bookmark.site.name,
+              bookmarkUrl(bookmark),
+              bookmark.username,
+              hasCredential(bookmark)
+                ? tr('有凭证', 'Has credentials', '有憑證')
+                : tr('缺凭证', 'No credentials', '缺憑證'),
+              (bookmark.note || bookmark.site.note || '').trim()
+            ])
+          }
+        }
+      }
       const saved = await window.autologin.data.saveText({
-        content: lines.join('\n'),
-        fileName: `AutoLogin-统计-${safeName}-${new Date().toISOString().slice(0, 10)}.md`,
-        extension: 'md'
+        content: buildCsv(header, rows),
+        fileName: `AutoLogin-统计-${safeName}-${stamp}.csv`,
+        extension: 'csv'
       })
+      if (saved.canceled) {
+        notify?.('info', tr('已取消导出', 'Export cancelled', '已取消匯出'))
+        return
+      }
       notify?.(
         'success',
         tr('统计报表已导出', 'Report exported', '統計報表已匯出'),
-        fileToastActions(tr, saved.filePath)
+        fileToastActions(tr, saved.filePath, notify)
       )
     } catch (reason) {
-      if (reason instanceof Error && /取消|cancel/i.test(reason.message)) {
-        notify?.('info', tr('已取消导出', 'Export cancelled', '已取消匯出'))
-      } else {
-        notify?.('error', reason instanceof Error ? reason.message : tr('导出失败', 'Export failed', '匯出失敗'))
-      }
+      notify?.('error', reason instanceof Error ? reason.message : tr('导出失败', 'Export failed', '匯出失敗'))
     } finally {
       setExporting(false)
     }
   }
+
 
   function renderAccountRow(account: AccountWithSite): React.JSX.Element {
     return (

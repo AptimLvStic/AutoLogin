@@ -768,9 +768,15 @@ export const shell = {
     }
     return ''
   },
-  showItemInFolder: (path: string): void => {
-    if (!existsSync(path)) return
-    void runDetachedProcess('explorer.exe', ['/select,', path]).catch(() => undefined)
+  /** 在资源管理器里选中文件；返回空串表示成功，否则是给用户看的错误文案。 */
+  showItemInFolder: async (path: string): Promise<string> => {
+    if (!existsSync(path)) return '文件已不存在'
+    try {
+      await requestNative('reveal-path', { path })
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error)
+    }
+    return ''
   }
 }
 

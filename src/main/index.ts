@@ -2448,7 +2448,8 @@ function registerIpc(): void {
       if (typeof input?.path !== 'string' || !input.path) {
         throw new Error('缺少文件路径')
       }
-      shell.showItemInFolder(input.path)
+      const error = await shell.showItemInFolder(input.path)
+      if (error) throw new Error(error)
     }
   )
 

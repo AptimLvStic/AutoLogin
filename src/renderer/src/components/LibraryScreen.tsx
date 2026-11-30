@@ -750,7 +750,6 @@ export function LibraryScreen({
   const accountSort: AccountSortKey = 'recent'
   const [exportOpen, setExportOpen] = useState(false)
   const [exportTargets, setExportTargets] = useState<string[] | null>(null)
-  const [exportRecordsOnly, setExportRecordsOnly] = useState(false)
   const [accountPage, setAccountPage] = useState(1)
   const [drawer, setDrawer] = useState<DrawerState | null>(null)
   const [draggedGroupPath, setDraggedGroupPath] = useState<string | null>(null)
@@ -5452,8 +5451,7 @@ export function LibraryScreen({
                         openDatabaseRequest={databaseOpenRequest}
                         onImported={(result) => void handleDataImported(result)}
                         onExportRecords={() => {
-                          setExportRecordsOnly(false)
-                          setExportTargets(null)
+                                        setExportTargets(null)
                           setExportOpen(true)
                         }}
                         moreButtonRef={databaseMoreButtonRef}
@@ -6686,11 +6684,6 @@ export function LibraryScreen({
               }}
               onUnlockLibrary={onUnlockTab}
               onOpenAccount={(account) => setDrawer({ mode: 'edit', accountId: account.id })}
-              onExportReport={(list) => {
-                setExportRecordsOnly(true)
-                setExportTargets(list.map((item) => item.id))
-                setExportOpen(true)
-              }}
               onOpenAccounts={() => switchView('accounts')}
               onOpenBookmarks={() => switchView('bookmarks')}
               notify={notify}
@@ -7229,11 +7222,9 @@ export function LibraryScreen({
           accountIds={exportTargets ?? undefined}
           defaultName={`${activeTab?.name ?? 'AutoLogin 导出'}-${new Date().toISOString().slice(0, 10)}`}
           otpCount={(exportTargets ? accounts.filter((item) => exportTargets.includes(item.id)) : filteredAccounts).filter((item) => item.hasOtp).length}
-          recordsOnly={exportRecordsOnly}
           onClose={() => {
             setExportOpen(false)
             setExportTargets(null)
-            setExportRecordsOnly(false)
           }}
           notify={notify}
         />

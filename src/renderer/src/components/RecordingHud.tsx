@@ -296,8 +296,12 @@ function RecordingHudContent({
   )
   const recording = state?.recording === true
   const loginActive = state?.active === true && !recording
+  // 跑完的批量任务别再占着浮条：它还挂着「正在登录」的旧提示时，
+  // 浮条就永远认不出你刚打开的那个网站。
   const batchItem =
-    batch && (batch.active || batch.manual > 0) ? focusBatchItem(batch) : null
+    batch && (batch.active || (batch.manual > 0 && !batch.finishedAt))
+      ? focusBatchItem(batch)
+      : null
   // 同一个站点底下可能存着好几个账号：会话里那个账号先定住站点，再把这个站点下的
   // 账号全挑出来，浮条菜单里才能从正在登录的那一个切到别的账号。
   const siteAccounts = useMemo(() => {
@@ -685,44 +689,37 @@ function RecordingHudContent({
     await invoke('request_recording_finish')
   }
 
-  // 圆球没有标题栏，拖动交给系统的移动循环。但不能一按下就交给它：
-  // start_dragging 会进入 Windows 的 modal 拖动循环，mouseup 被它吃掉，
-  // 原地点击就再也收不到 click 事件（表现为「点图标没反应」）。
-  // 所以先自己盯着指针，真的移动超过阈值了才把拖动交出去。
+  // 圆球没有标题栏，拖动交给 Rust 端：按下就开始盯着指针（见 drag_hud_window）。
+  // 不能等页面里的 mousemove：圆球只有 40px，鼠标一快就跑到窗口外，页面再也
+  // 收不到移动事件，窗口就永远不动了（用户报的「悬浮球不能拖动」就是这个）。
+  // 这里只管记下按下点，拖动还是点击交给 handleBubbleClick 一起判断。
   function beginDrag(event: React.MouseEvent<HTMLDivElement>): void {
     if (!isTauri() || event.button !== 0) return
     if (openedRef.current) return
     event.preventDefault()
-    const origin = { x: event.clientX, y: event.clientY }
-    dragOrigin.current = origin
-    let handedOff = false
-    const stopWatching = (): void => {
-      window.removeEventListener('mousemove', onMove, true)
-      window.removeEventListener('mouseup', stopWatching, true)
-    }
-    const onMove = (moveEvent: MouseEvent): void => {
-      if (handedOff) return
-      const distance = Math.hypot(
-        moveEvent.clientX - origin.x,
-        moveEvent.clientY - origin.y
-      )
-      if (distance <= HUD_DRAG_THRESHOLD) return
-      handedOff = true
-      stopWatching()
-      void invoke('start_hud_drag').catch(() => undefined)
-    }
-    window.addEventListener('mousemove', onMove, true)
-    window.addEventListener('mouseup', stopWatching, true)
+    dragOrigin.current = { x: event.clientX, y: event.clientY }
+    void invoke('start_hud_drag').catch(() => undefined)
   }
 
-  function handleBubbleClick(event: React.MouseEvent<HTMLDivElement>): void {
+  async function handleBubbleClick(
+    event: React.MouseEvent<HTMLDivElement>
+  ): Promise<void> {
     const origin = dragOrigin.current
     dragOrigin.current = null
+    // 拖动的是窗口本身：窗口跟着指针走，鼠标相对窗口几乎不动，页面里量不出
+    // 位移。这一下到底算拖动还是点击，问 Rust 那边的记账结果。
     if (
       origin &&
-      Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > HUD_DRAG_THRESHOLD
+      Math.hypot(event.clientX - origin.x, event.clientY - origin.y) >
+        HUD_DRAG_THRESHOLD
     ) {
       return
+    }
+    if (isTauri()) {
+      const dragged = await invoke<boolean>('take_hud_drag_moved').catch(
+        () => false
+      )
+      if (dragged) return
     }
     if (openedRef.current) closeMenu()
     else openMenu()

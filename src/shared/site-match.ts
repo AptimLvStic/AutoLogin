@@ -20,14 +20,26 @@ function sameHost(origin: string, candidate: string): boolean {
   try {
     const left = new URL(origin)
     const right = new URL(candidate)
+    // 地址栏（尤其 Chrome）会把协议隐掉，读回来的 http/https 只能靠猜；
+    // 同一个主机加端口就是同一个网站，协议不同也认，否则 http 站点永远对不上。
+    const samePort =
+      normalizePort(left) === normalizePort(right)
     return (
-      left.port === right.port &&
-      left.protocol === right.protocol &&
+      samePort &&
       stripWww(left.hostname) === stripWww(right.hostname)
     )
   } catch {
     return false
   }
+}
+
+// 协议不分了之后，默认端口也要按「没写」算：http://example.com（80）和
+// https://example.com（443）是同一个网站，不能因为端口差一位就认不出来。
+function normalizePort(url: URL): string {
+  if (!url.port) return ''
+  if (url.port === '80' && url.protocol === 'http:') return ''
+  if (url.port === '443' && url.protocol === 'https:') return ''
+  return url.port
 }
 
 function stripWww(host: string): string {

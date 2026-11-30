@@ -49,11 +49,22 @@ describe('site matching for the login bar', () => {
     )
   })
 
-  it('does not match another origin, port or scheme', () => {
+  it('does not match another origin or an explicit different port', () => {
     const site = account('site', 'https://example.com')
     expect(matchAccountForUrl('https://example.org', [site])).toBeNull()
-    expect(matchAccountForUrl('http://example.com', [site])).toBeNull()
     expect(matchAccountForUrl('https://example.com:8443', [site])).toBeNull()
+  })
+
+  it('still matches when the address bar hides the scheme', () => {
+    // Chrome 把协议从地址栏里隐掉，读回来的 http/https 是猜的：同主机同端口
+    // 就当同一个网站，否则 http 站点（比如本机测试站）永远对不上。
+    const site = account('site', 'https://example.com')
+    expect(matchAccountForUrl('http://example.com', [site])?.id).toBe('site')
+    const local = account('local', 'http://127.0.0.1:8899/login')
+    expect(matchAccountForUrl('https://127.0.0.1:8899/login', [local])?.id).toBe(
+      'local'
+    )
+    expect(matchAccountForUrl('https://127.0.0.1:9999/login', [local])).toBeNull()
   })
 
   it('keeps subdomains apart so a shared domain does not leak across sites', () => {

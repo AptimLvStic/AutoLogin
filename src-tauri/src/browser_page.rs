@@ -109,15 +109,49 @@ fn read_address_bar(hwnd: HWND) -> Option<String> {
         if text.starts_with("http://") || text.starts_with("https://") {
             return Some(text.to_string());
         }
-        // Chromium 系（Edge / Chrome / Brave）会把 https:// 从地址栏里隐掉，
+        // Chromium 系（Edge / Chrome / Brave）会把协议从地址栏里隐掉，
         // 只留 "github.com/path" 这种样子。第一个带值的输入框就是地址栏，
-        // 形状像「域名 + 可选路径」时按 https 补全，否则后面的页面搜索框
-        // 也可能被当成网址。
+        // 形状像「域名 + 可选路径」时补一个协议，否则后面的页面搜索框
+        // 也可能被当成网址。协议只能猜：本机 / 内网地址基本都是 http，
+        // 公网按 https 算（真上了 http 的站也能靠 matchAccountsForUrl 的
+        // 「同主机同端口、不分 http/https」对上）。
         if index == 0 && is_bare_url(text) {
-            return Some(format!("https://{text}"));
+            return Some(format!("{}://{text}", assumed_scheme(text)));
         }
     }
     None
+}
+
+/// 地址栏隐掉协议时只能猜：localhost / 回环 / 内网地址按 http，其余按 https。
+fn assumed_scheme(text: &str) -> &'static str {
+    let host_part = text
+        .find(['/', '?', '#'])
+        .map(|end| &text[..end])
+        .unwrap_or(text);
+    let host = host_part
+        .rsplit_once(':')
+        .map(|(head, _)| head)
+        .unwrap_or(host_part)
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .to_ascii_lowercase();
+    let private = host == "localhost"
+        || host == "::1"
+        || host == "0.0.0.0"
+        || host.starts_with("127.")
+        || host.starts_with("10.")
+        || host.starts_with("192.168.")
+        || host
+            .strip_prefix("172.")
+            .and_then(|rest| rest.split('.').next())
+            .and_then(|octet| octet.parse::<u8>().ok())
+            .map(|octet| (16..=31).contains(&octet))
+            .unwrap_or(false)
+        || host.ends_with(".local")
+        || host.ends_with(".lan")
+        || host.ends_with(".internal")
+        || host.ends_with(".localhost");
+    if private { "http" } else { "https" }
 }
 
 /// 判断地址栏文本是不是省略了协议的网址：没有空白，主机部分像域名或

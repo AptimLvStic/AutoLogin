@@ -1183,10 +1183,92 @@ fn set_hud_size(window: WebviewWindow, width: f64, height: f64) -> Result<(), St
     Ok(())
 }
 
-// 浮条没有标题栏，只能在页面里按下滑动时把窗口交给系统的拖动循环。
+// 拖过窗口的那次按下结束时，页面还会收到一次 click：圆球要据此判断这是
+// 「拖动」而不是「点开菜单」。窗口跟着指针走，页面里量不出位移，所以由这边记账。
+static HUD_DRAG_MOVED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+// 浮条没有标题栏，只能在页面里按下滑动时自己搬窗口。
+//
+// 这里不走 `start_dragging`（系统的 WM_NCLBUTTONDOWN + HTCAPTION 拖动循环）：
+// 浮条是 WS_EX_NOACTIVATE 窗口，从不抢焦点，交给那个循环按下去没有任何反应，
+// 而且循环会把 mouseup 吃掉，点一下也没法再合成 click。
+// 改成按下之后自己盯指针：左键按着就每 8ms 读一次光标，位移超过阈值就把
+// 窗口搬到「原位 + 位移」。mouseup 照常回到页面，原地点击仍能打开菜单。
 #[tauri::command]
 fn start_hud_drag(window: WebviewWindow) -> Result<(), String> {
-    window.start_dragging().map_err(|error| error.to_string())
+    #[cfg(windows)]
+    {
+        drag_hud_window(window)
+    }
+    #[cfg(not(windows))]
+    {
+        window.start_dragging().map_err(|error| error.to_string())
+    }
+}
+
+#[cfg(windows)]
+fn drag_hud_window(window: WebviewWindow) -> Result<(), String> {
+    use std::sync::atomic::AtomicBool;
+    use tauri::PhysicalPosition;
+    use windows_sys::Win32::Foundation::POINT;
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetCursorPos;
+
+    // 一次按下只挂一个轮询线程：按住时系统会连发 mousedown，重复挂线程会互相抢窗口。
+    static DRAGGING: AtomicBool = AtomicBool::new(false);
+    if DRAGGING.swap(true, Ordering::SeqCst) {
+        return Ok(());
+    }
+
+    let mut origin = POINT { x: 0, y: 0 };
+    unsafe {
+        GetCursorPos(&mut origin);
+    }
+    let start = match window.outer_position() {
+        Ok(position) => position,
+        Err(error) => {
+            DRAGGING.store(false, Ordering::SeqCst);
+            return Err(error.to_string());
+        }
+    };
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let threshold = (4.0 * scale).round() as i32;
+
+    std::thread::spawn(move || {
+        let mut moved = false;
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(8));
+            let pressed = unsafe { GetAsyncKeyState(VK_LBUTTON as i32) } as u16 & 0x8000 != 0;
+            if !pressed {
+                break;
+            }
+            let mut cursor = POINT { x: 0, y: 0 };
+            unsafe {
+                GetCursorPos(&mut cursor);
+            }
+            let dx = cursor.x - origin.x;
+            let dy = cursor.y - origin.y;
+            if !moved && dx * dx + dy * dy <= threshold * threshold {
+                continue;
+            }
+            if !moved {
+                HUD_DRAG_MOVED.store(true, Ordering::SeqCst);
+            }
+            moved = true;
+            let _ = window.set_position(PhysicalPosition::new(start.x + dx, start.y + dy));
+        }
+        if moved {
+            remember_hud_position(&window);
+        }
+        DRAGGING.store(false, Ordering::SeqCst);
+    });
+    Ok(())
+}
+
+#[tauri::command]
+fn take_hud_drag_moved() -> bool {
+    HUD_DRAG_MOVED.swap(false, Ordering::SeqCst)
 }
 
 #[cfg(windows)]
@@ -1255,6 +1337,7 @@ pub fn run() {
             close_hud_menu,
             set_hud_size,
             start_hud_drag,
+            take_hud_drag_moved,
             request_recording_finish
         ])
         .setup(|app| {

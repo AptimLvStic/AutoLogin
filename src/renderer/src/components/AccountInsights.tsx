@@ -11,6 +11,7 @@ import {
   Check,
   ChevronDown,
   Copy,
+  Database,
   Download,
   Globe2,
   KeyRound,
@@ -932,6 +933,18 @@ export function AccountInsights({
   const bookmarkLibraries = libraries.filter((library) => library.source === 'bookmarks')
   const groupedLibraries = accountLibraries.length > 0 && bookmarkLibraries.length > 0
 
+  // 每个库下面挂一个用量数字，左侧栏才不至于只剩一行库名。
+  const libraryCounts = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const account of accounts) {
+      counts.set(account.tabId, (counts.get(account.tabId) ?? 0) + 1)
+    }
+    for (const bookmark of bookmarks) {
+      counts.set(bookmark.tabId, (counts.get(bookmark.tabId) ?? 0) + 1)
+    }
+    return counts
+  }, [accounts, bookmarks])
+
   function renderNavOption(library: InsightLibrary): React.JSX.Element {
     const active = library.id === libraryId
     return (
@@ -947,17 +960,54 @@ export function AccountInsights({
       >
         <span className="insights-nav__dot" style={{ background: library.color }} />
         <span className="insights-nav__name">{library.name}</span>
-        {library.locked && <Lock size={12} />}
+        {library.locked ? (
+          <Lock size={12} />
+        ) : (
+          <span className="insights-nav__count">{libraryCounts.get(library.id) ?? 0}</span>
+        )}
       </button>
     )
   }
+
+  // 左侧栏底部的两块内容：当前库的概况与本机合计，避免整列只剩一行库名。
+  const navTiles = useMemo(() => {
+    if (!current || current.locked) return []
+    if (dataset === 'bookmarks') {
+      return [
+        { label: tr('书签', 'Bookmarks', '書籤'), value: libraryBookmarks.length },
+        { label: tr('站点', 'Sites', '站點'), value: bookmarkHosts.size },
+        { label: tr('同站多条', 'Same site', '同站多筆'), value: counts.bookmarks.sameHost },
+        { label: tr('缺密码', 'No password', '缺密碼'), value: counts.bookmarks.missingCredential }
+      ]
+    }
+    return [
+      { label: tr('账号', 'Accounts', '帳號'), value: libraryAccounts.length },
+      { label: tr('站点', 'Sites', '站點'), value: new Set(libraryAccounts.map((account) => account.site.id)).size },
+      { label: tr('重复密码', 'Reused', '重複密碼'), value: counts.accounts.duplicate },
+      { label: tr('待更新', 'Stale', '待更新'), value: counts.accounts.stale }
+    ]
+  }, [bookmarkHosts.size, counts, current, dataset, libraryAccounts, libraryBookmarks.length, tr])
+
+  const deviceTotals = useMemo(() => {
+    let accountTotal = 0
+    let bookmarkTotal = 0
+    for (const library of libraries) {
+      const value = libraryCounts.get(library.id) ?? 0
+      if (library.source === 'bookmarks') bookmarkTotal += value
+      else accountTotal += value
+    }
+    return { accounts: accountTotal, bookmarks: bookmarkTotal }
+  }, [libraries, libraryCounts])
 
   // 库列表放到页面左侧：锁定态下就是唯一的切库入口，解锁态下和顶部库卡并存。
   function renderLibraryNav(): React.JSX.Element {
     return (
       <div className="insights-nav-shell">
         <aside className="insights-nav" aria-label={tr('数据库', 'Databases', '資料庫')}>
-          <div className="insights-nav__heading">{tr('数据库', 'Databases', '資料庫')}</div>
+          <div className="insights-nav__heading">
+            <Database size={13} />
+            <span>{tr('数据库', 'Databases', '資料庫')}</span>
+          </div>
           <div className="insights-nav__list">
             {groupedLibraries ? (
               <>
@@ -970,6 +1020,36 @@ export function AccountInsights({
               libraries.map(renderNavOption)
             )}
           </div>
+          {navTiles.length > 0 && (
+            <div className="insights-nav__summary">
+              <span className="insights-nav__footer-label">
+                {tr('本库概况', 'This library', '本庫概況')}
+              </span>
+              <div className="insights-nav__tiles">
+                {navTiles.map((tile) => (
+                  <div className="insights-nav__tile" key={tile.label}>
+                    <span>{tile.label}</span>
+                    <strong>{tile.value}</strong>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {(deviceTotals.accounts > 0 || deviceTotals.bookmarks > 0) && (
+            <div className="insights-nav__footer">
+              <span className="insights-nav__footer-label">
+                {tr('本机合计', 'On this device', '本機合計')}
+              </span>
+              <span className="insights-nav__footer-stat">
+                <span>{tr('账号', 'Accounts', '帳號')}</span>
+                <strong>{deviceTotals.accounts}</strong>
+              </span>
+              <span className="insights-nav__footer-stat">
+                <span>{tr('书签', 'Bookmarks', '書籤')}</span>
+                <strong>{deviceTotals.bookmarks}</strong>
+              </span>
+            </div>
+          )}
         </aside>
       </div>
     )

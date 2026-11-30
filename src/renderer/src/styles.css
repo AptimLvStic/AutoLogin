@@ -30206,3 +30206,111 @@ kbd,
   -webkit-user-select: text;
   user-select: text;
 }
+
+/* 统计页左侧栏：库行带用量数字，底部给出本机合计，避免整列只剩一行库名。 */
+.insights-nav__heading {
+  gap: 7px;
+}
+
+.insights-nav__heading svg {
+  flex: 0 0 auto;
+  color: var(--muted-light);
+}
+
+.insights-nav__item {
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  column-gap: 8px;
+}
+
+.insights-nav__count {
+  color: var(--muted-light);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.01em;
+}
+
+.insights-nav__item.is-active .insights-nav__count {
+  color: var(--accent-strong);
+}
+
+.insights-nav__footer {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: auto;
+  padding: 13px 9px 2px;
+  border-top: 1px solid var(--content-divider);
+}
+
+.insights-nav__footer-label {
+  color: var(--muted-light);
+  font-size: calc(var(--text-micro) * var(--font-scale, 1));
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.04em;
+}
+
+.insights-nav__footer-stat {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+.insights-nav__footer-stat strong {
+  color: var(--ink);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-semi);
+}
+
+.insights-nav {
+  min-height: 100%;
+  box-sizing: border-box;
+}
+
+.insights-nav__summary {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 14px 9px 2px;
+  border-top: 1px solid var(--content-divider);
+}
+
+.insights-nav__tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.insights-nav__tile {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+  padding: 7px 8px;
+  border: 1px solid var(--content-divider);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ink) 2%, transparent);
+}
+
+.insights-nav__tile > span {
+  overflow: hidden;
+  color: var(--muted-light);
+  font-size: calc(var(--text-micro) * var(--font-scale, 1));
+  letter-spacing: 0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.insights-nav__tile > strong {
+  color: var(--ink);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-semi);
+}

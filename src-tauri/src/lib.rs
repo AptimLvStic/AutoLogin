@@ -1089,10 +1089,15 @@ fn open_hud_menu(window: WebviewWindow, width: f64, height: f64) -> Result<Strin
         .outer_position()
         .map_err(|error| error.to_string())?;
     let size = window.outer_size().map_err(|error| error.to_string())?;
-    let x = position.x as f64 / scale;
-    let y = position.y as f64 / scale;
-    let current_width = size.width as f64 / scale;
-    let current_height = size.height as f64 / scale;
+    let live_x = position.x as f64 / scale;
+    let live_y = position.y as f64 / scale;
+    let live_width = size.width as f64 / scale;
+    let live_height = size.height as f64 / scale;
+    // 菜单开着时内容还会变（多一个账号、验证码倒计时），前端会再量一次；
+    // 基准要用收起时的矩形，不能拿已经撑开的窗口再往上加，否则每量一次就长一截。
+    let saved = HUD_COLLAPSED_RECT.lock().ok().and_then(|slot| *slot);
+    let (x, y, current_width, current_height) =
+        saved.unwrap_or((live_x, live_y, live_width, live_height));
 
     let (screen_width, screen_height) = hud_screen_size(&window);
 
@@ -1125,9 +1130,11 @@ fn open_hud_menu(window: WebviewWindow, width: f64, height: f64) -> Result<Strin
     };
 
     // 菜单里的内容变了会再调一次，只记第一次（收起时的真实矩形）。
-    if let Ok(mut slot) = HUD_COLLAPSED_RECT.lock() {
-        if slot.is_none() {
-            *slot = Some((x, y, current_width, current_height));
+    if saved.is_none() {
+        if let Ok(mut slot) = HUD_COLLAPSED_RECT.lock() {
+            if slot.is_none() {
+                *slot = Some((live_x, live_y, live_width, live_height));
+            }
         }
     }
     window

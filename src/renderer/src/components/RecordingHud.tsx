@@ -4,6 +4,7 @@ import { listen } from '@tauri-apps/api/event'
 import {
   Check,
   KeyRound,
+  LogIn,
   LoaderCircle,
   ShieldCheck,
   Square,
@@ -301,10 +302,50 @@ function RecordingHudContent({
   const loginActive = state?.active === true && !recording
   const batchItem =
     batch && (batch.active || batch.manual > 0) ? focusBatchItem(batch) : null
-  const accountId =
-    recording || loginActive
-      ? state?.accountId
-      : (batchItem?.accountId ?? pageAccount?.id)
+  // 同一个站点底下可能存着好几个账号：会话里那个账号先定住站点，再把这个站点下的
+  // 账号全挑出来，浮条菜单里才能从正在登录的那一个切到别的账号。
+  const siteAccounts = useMemo(() => {
+    if (recording) return []
+    const anchorId = loginActive ? state?.accountId : batchItem?.accountId
+    const anchor = anchorId
+      ? (accounts.find((entry) => entry.id === anchorId) ?? null)
+      : null
+    const bySite = anchor
+      ? accounts.filter((entry) => entry.site.id === anchor.site.id)
+      : []
+    if (bySite.length > 1) {
+      return [...bySite].sort((left, right) =>
+        (right.lastUsedAt ?? '').localeCompare(left.lastUsedAt ?? '')
+      )
+    }
+    const byUrl =
+      loginActive && state?.currentUrl
+        ? matchAccountsForUrl(state.currentUrl, accounts)
+        : []
+    if (byUrl.length > 1) return byUrl
+    return bySite.length > 0 ? bySite : pageAccounts
+  }, [
+    recording,
+    loginActive,
+    state?.accountId,
+    state?.currentUrl,
+    batchItem?.accountId,
+    accounts,
+    pageAccounts
+  ])
+  const pickedAccount = useMemo(
+    () => siteAccounts.find((entry) => entry.id === pageAccountId) ?? null,
+    [siteAccounts, pageAccountId]
+  )
+  const accountId = recording
+    ? state?.accountId
+    : (pickedAccount?.id ??
+        (loginActive ? state?.accountId : (batchItem?.accountId ?? pageAccount?.id)))
+  // 换了正在登录的账号、换了批量任务，选择收回默认（自动盯住当前那个账号），
+  // 免得上一轮在别的站点挑过的账号还挂在这儿。
+  useEffect(() => {
+    setPageAccountId('')
+  }, [state?.accountId, batch?.batchId])
   const mode: 'record' | 'login' | 'batch' | 'page' | 'idle' = recording
     ? 'record'
     : batchItem
@@ -467,25 +508,33 @@ function RecordingHudContent({
   }, [closeMenu])
 
   // 菜单先按真实高度量一次，再把窗口撑到刚好装下它（屏幕底部放不下就翻到上方）。
+  // 用 ResizeObserver 盯住菜单本身：换字号、站点多出一个账号、验证码出现，都会重新量。
   useLayoutEffect(() => {
     if (!open) return
     const menu = menuRef.current
     if (!menu || !isTauri()) return
-    const rect = menu.getBoundingClientRect()
-    // .recording-hud-root 四周各留 4px，窗口要把这圈留白算进去。
-    const width = (Math.round(rect.width) || HUD_MENU_WIDTH) + HUD_ROOT_PADDING * 2
-    const height = Math.round(rect.height)
-    if (height < 1) return
     let disposed = false
-    void invoke<string>('open_hud_menu', { width, height })
-      .then((next) => {
-        if (!disposed && (next === 'above' || next === 'below')) setPlacement(next)
-      })
-      .catch(() => undefined)
+    const apply = (): void => {
+      if (disposed) return
+      const rect = menu.getBoundingClientRect()
+      // .recording-hud-root 四周各留 4px，窗口要把这圈留白算进去。
+      const width = (Math.round(rect.width) || HUD_MENU_WIDTH) + HUD_ROOT_PADDING * 2
+      const height = Math.round(rect.height)
+      if (height < 1) return
+      void invoke<string>('open_hud_menu', { width, height })
+        .then((next) => {
+          if (!disposed && (next === 'above' || next === 'below')) setPlacement(next)
+        })
+        .catch(() => undefined)
+    }
+    apply()
+    const observer = new ResizeObserver(apply)
+    observer.observe(menu)
     return () => {
       disposed = true
+      observer.disconnect()
     }
-  }, [open, mode, hasOtp, temporaryMessage, busy])
+  }, [open])
 
   // 收起时窗口要和「站点标签 + 圆球」一样宽：变宽时往左长，圆球在屏幕上的位置不动。
   // 用 ResizeObserver 盯住内容宽度，换站点、换字号都会重新量一次。
@@ -534,6 +583,33 @@ function RecordingHudContent({
 
   function cancelClose(): void {
     window.clearTimeout(closeTimer.current)
+  }
+
+  // 同一站点多账号时，从这个菜单直接切到另一个账号去登录。
+  async function signInAs(target: AccountWithSite): Promise<void> {
+    if (busy) return
+    try {
+      if (batch?.active) await window.autologin.login.cancelBatch()
+      await window.autologin.login.startBatch([target.id])
+      setPageAccountId('')
+      setTemporaryMessage(
+        tr(
+          '正在用“' + target.label + '”登录',
+          'Signing in as “' + target.label + '”',
+          '正在用「' + target.label + '」登入'
+        )
+      )
+    } catch (error) {
+      setTemporaryMessage(
+        error instanceof Error
+          ? error.message
+          : tr(
+              '无法用这个账号登录',
+              'Could not sign in with this account',
+              '無法用這個帳號登入'
+            )
+      )
+    }
   }
 
   async function copyCredential(kind: 'username' | 'password'): Promise<void> {
@@ -657,6 +733,24 @@ function RecordingHudContent({
   }
 
   const items: MenuItem[] = []
+  // 选中的不是正在登录的那个账号时，给一条「用选中的账号登录」。
+  const canSignInAs =
+    pickedAccount !== null &&
+    ((loginActive && pickedAccount.id !== state?.accountId) ||
+      (batchItem !== null && pickedAccount.id !== batchItem.accountId))
+  if (pickedAccount && canSignInAs) {
+    items.push({
+      key: 'signin',
+      label: tr(
+        '用选中的账号登录',
+        'Sign in with the selected account',
+        '用選取的帳號登入'
+      ),
+      icon: <LogIn size={13} />,
+      disabled: busy !== null,
+      onSelect: () => void signInAs(pickedAccount)
+    })
+  }
   if (accountId) {
     items.push({
       key: 'username',
@@ -768,29 +862,28 @@ function RecordingHudContent({
             </span>
           </div>
           <div className="hud-menu__divider" />
-          {mode === 'page' && pageAccounts.length > 1 ? (
+          {siteAccounts.length > 1 ? (
             <>
               <div
                 className="hud-menu__accounts"
                 role="group"
                 aria-label={tr('这个站点的账号', 'Accounts on this site', '這個站點的帳號')}
               >
-                {pageAccounts.map((entry) => (
+                {siteAccounts.map((entry) => (
                   <button
                     key={entry.id}
                     type="button"
                     role="menuitemradio"
-                    aria-checked={entry.id === pageAccount?.id}
+                    aria-checked={entry.id === accountId}
                     className={
-                      'hud-menu__account' +
-                      (entry.id === pageAccount?.id ? ' is-active' : '')
+                      'hud-menu__account' + (entry.id === accountId ? ' is-active' : '')
                     }
                     title={entry.label + ' · ' + entry.username}
                     onClick={() => setPageAccountId(entry.id)}
                   >
                     <span className="hud-menu__account-label">{entry.label}</span>
                     <span className="hud-menu__account-user">{entry.username}</span>
-                    {entry.id === pageAccount?.id ? <Check size={12} /> : null}
+                    {entry.id === accountId ? <Check size={12} /> : null}
                   </button>
                 ))}
               </div>

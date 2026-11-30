@@ -49,6 +49,9 @@ type AgentCommand =
     }
   | { type: 'capture-login-form' }
   | { type: 'detect-challenge' }
+  | { type: 'captcha-probe' }
+  | { type: 'captcha-fill'; value: string; submit: boolean }
+  | { type: 'captcha-refresh' }
   | { type: 'run-step'; step: RecipeStep; username: string; password: string }
 
 interface AgentBridge {
@@ -148,6 +151,70 @@ if (!window.__autologinAgent) {
         focusChallenge(challenge)
       }
       return { detected: Boolean(challenge) }
+    }
+
+    if (command.type === 'captcha-probe') {
+      const challenge = findChallengeField()
+      if (!challenge) {
+        return { detected: false }
+      }
+      const image = findChallengeImage(challenge)
+      return {
+        detected: true,
+        input: pageRect(challenge),
+        image: image ? pageRect(image) : null,
+        imageKey: image ? challengeImageKey(image) : '',
+        imageDataUrl: image ? challengeImageDataUrl(image) : '',
+        submit: Boolean(findSubmitElementForInput(challenge))
+      }
+    }
+
+    if (command.type === 'captcha-fill') {
+      const challenge = findChallengeField()
+      if (!challenge) {
+        return { filled: false, submitted: false }
+      }
+      fillInput(challenge, command.value)
+      if (!command.submit) {
+        return { filled: true, submitted: false }
+      }
+      await delay(90)
+      const submit = findSubmitElementForInput(challenge)
+      if (submit) {
+        submit.click()
+        return { filled: true, submitted: true }
+      }
+      const form = challenge.closest('form')
+      if (form) {
+        if (typeof form.requestSubmit === 'function') {
+          form.requestSubmit()
+        } else {
+          form.submit()
+        }
+        return { filled: true, submitted: true }
+      }
+      challenge.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true })
+      )
+      challenge.dispatchEvent(
+        new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', bubbles: true })
+      )
+      return { filled: true, submitted: false }
+    }
+
+    if (command.type === 'captcha-refresh') {
+      const control = findChallengeRefreshControl()
+      if (control) {
+        control.click()
+        return { refreshed: true }
+      }
+      const challenge = findChallengeField()
+      const image = challenge ? findChallengeImage(challenge) : null
+      if (image && !(image as Element).closest('a[href]')) {
+        ;(image as Element).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+        return { refreshed: true }
+      }
+      return { refreshed: false }
     }
 
     if (command.type === 'fill-generic') {
@@ -494,6 +561,138 @@ if (!window.__autologinAgent) {
     if (candidates[0]) return candidates[0]
     const submit = scope.querySelector('button[type="submit"], input[type="submit"]')
     return submit instanceof HTMLElement && isVisibleElement(submit) ? submit : null
+  }
+
+  interface AgentRect {
+    x: number
+    y: number
+    width: number
+    height: number
+  }
+
+  function pageRect(element: Element): AgentRect {
+    const rect = element.getBoundingClientRect()
+    return {
+      x: Math.round((rect.left + window.scrollX) * 100) / 100,
+      y: Math.round((rect.top + window.scrollY) * 100) / 100,
+      width: Math.round(rect.width * 100) / 100,
+      height: Math.round(rect.height * 100) / 100
+    }
+  }
+
+  function challengeMetadata(element: Element): string {
+    return [
+      element.tagName,
+      element.getAttribute('src') ?? '',
+      element.getAttribute('alt') ?? '',
+      element.getAttribute('title') ?? '',
+      element.getAttribute('class') ?? '',
+      element.getAttribute('id') ?? '',
+      element.getAttribute('name') ?? ''
+    ].join(' ')
+  }
+
+  function findChallengeImage(challenge: HTMLInputElement): Element | null {
+    const inputRect = challenge.getBoundingClientRect()
+    const inputForm = challenge.closest('form')
+    const candidates = Array.from(
+      document.querySelectorAll(
+        'img, canvas, [style*="background-image"], [class*="captcha" i], [class*="verify" i], [id*="captcha" i], [id*="verify" i]'
+      )
+    ).filter((element): element is HTMLElement => {
+      if (!(element instanceof HTMLElement)) return false
+      if (!isVisibleElement(element)) return false
+      const text = (element.textContent ?? '').trim()
+      if (text.length > 24) return false
+      if (element.querySelector('input, textarea, button')) return false
+      const rect = element.getBoundingClientRect()
+      if (rect.width < 32 || rect.width > 520) return false
+      if (rect.height < 14 || rect.height > 220) return false
+      const ratio = rect.width / rect.height
+      return ratio >= 0.8 && ratio <= 8
+    })
+    let best: { element: HTMLElement; score: number } | null = null
+    for (const element of candidates) {
+      const rect = element.getBoundingClientRect()
+      const metadata = challengeMetadata(element)
+      let score = 0
+      if (/(captcha|验证码|校验码|图形码|imgcode|checkcode|verify|verification)/i.test(metadata)) {
+        score += 6
+      }
+      if (element.tagName === 'IMG' || element.tagName === 'CANVAS') score += 3
+      if (/\.(png|jpe?g|gif|webp)(\?|$)/i.test(element.getAttribute('src') ?? '')) score += 1
+      if (inputForm && element.closest('form') === inputForm) score += 3
+      const verticalGap = Math.abs(
+        rect.top + rect.height / 2 - (inputRect.top + inputRect.height / 2)
+      )
+      if (verticalGap <= 60) score += 3
+      else if (verticalGap <= 140) score += 1
+      if (rect.width / rect.height >= 1.6) score += 1
+      if (/(登录|登入|提交|sign\s*in|log\s*in|submit)/i.test(element.textContent ?? '')) score -= 8
+      if (!best || score > best.score) {
+        best = { element, score }
+      }
+    }
+    if (!best || best.score < 4) {
+      return null
+    }
+    return best.element
+  }
+
+  function challengeImageDataUrl(image: Element): string {
+    const MAX_IMAGE_WIDTH = 520
+    try {
+      if (image instanceof HTMLImageElement) {
+        const width = image.naturalWidth || image.width
+        const height = image.naturalHeight || image.height
+        if (!width || !height || width > MAX_IMAGE_WIDTH * 2) return ''
+        const canvas = document.createElement('canvas')
+        canvas.width = width
+        canvas.height = height
+        const context = canvas.getContext('2d')
+        if (!context) return ''
+        context.drawImage(image, 0, 0, width, height)
+        return canvas.toDataURL('image/png')
+      }
+      if (image instanceof HTMLCanvasElement) {
+        if (!image.width || !image.height || image.width > MAX_IMAGE_WIDTH * 2) return ''
+        return image.toDataURL('image/png')
+      }
+    } catch {
+      return ''
+    }
+    return ''
+  }
+
+  function challengeImageKey(image: Element): string {
+  if (image instanceof HTMLImageElement) {
+    return (image.currentSrc || image.src || '').slice(-160)
+  }
+  if (image instanceof HTMLCanvasElement) {
+    try {
+      return 'canvas:' + image.toDataURL().slice(-64)
+    } catch {
+      return 'canvas'
+    }
+  }
+  const background = window.getComputedStyle(image).backgroundImage || ''
+  return background.slice(0, 160)
+}
+
+function findChallengeRefreshControl(): HTMLElement | null {
+    const challenge = findChallengeField()
+    const scope: ParentNode = challenge?.closest('form') ?? document
+    const candidates = Array.from(scope.querySelectorAll('a, button, span, div')).filter(
+      (element): element is HTMLElement => {
+        if (!(element instanceof HTMLElement)) return false
+        if (!isVisibleElement(element)) return false
+        const text = (element.textContent ?? '').trim()
+        if (!text || text.length > 12) return false
+        if (element.querySelector('a, button, input, img')) return false
+        return /^(换一张|换一个|换张|刷新|看不清|点击刷新|点击更换|重新获取|refresh|change)$/i.test(text)
+      }
+    )
+    return candidates[0] ?? null
   }
 
   function recordInputStep(

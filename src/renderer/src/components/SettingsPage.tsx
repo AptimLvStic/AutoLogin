@@ -372,6 +372,10 @@ export function SettingsPage({
     await saveInstant({ hudEnabled: enabled })
   }
 
+  async function changeCaptchaOcrEnabled(enabled: boolean): Promise<void> {
+    await saveInstant({ captchaOcrEnabled: enabled })
+  }
+
   async function captureCopyShortcut(
     event: React.KeyboardEvent<HTMLInputElement>
   ): Promise<void> {
@@ -1153,6 +1157,26 @@ export function SettingsPage({
                     checked={settings.hudEnabled}
                     onChange={(event) => void changeHudEnabled(event.target.checked)}
                     aria-label={tr('显示悬浮球', 'Show the floating badge', '顯示懸浮球')}
+                  />
+                  <span className="switch" aria-hidden="true" />
+                </label>
+              </SettingsRow>
+              <SettingsRow
+                label={tr('自动识别验证码', 'Fill the captcha automatically', '自動辨識驗證碼')}
+                hint={tr(
+                  '页面上出现图形验证码时，用内置的离线模型认字并自动填入、提交，最多尝试三次（先按小写，被拒再换大写）。认不出来的仍然停下来等你手动输入；图片不会离开这台电脑。',
+                  'When a picture captcha appears, a built-in offline model reads it and fills it in, trying up to three times (lower case first, upper case when rejected). If it cannot read it, AutoLogin still stops and waits for you; the image never leaves this computer.',
+                  '頁面上出現圖形驗證碼時，用內建的離線模型辨識並自動填入、提交，最多嘗試三次（先按小寫，被拒再換大寫）。辨識不出來的仍會停下來等你手動輸入；圖片不會離開這台電腦。'
+                )}
+              >
+                <label className="switch-row__hit">
+                  <input
+                    type="checkbox"
+                    checked={settings.captchaOcrEnabled}
+                    onChange={(event) =>
+                      void changeCaptchaOcrEnabled(event.target.checked)
+                    }
+                    aria-label={tr('自动识别验证码', 'Fill the captcha automatically', '自動辨識驗證碼')}
                   />
                   <span className="switch" aria-hidden="true" />
                 </label>

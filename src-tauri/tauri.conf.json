@@ -56,7 +56,8 @@
       "../resources/icon.ico": "icon.ico",
       "../resources/icon.png": "icon.png",
       "../resources/update-config.json": "update-config.json",
-      "resources/bin/node.exe": "bin/node.exe"
+      "resources/bin/node.exe": "bin/node.exe",
+      "../resources/ocr": "ocr"
     },
     "windows": {
       "webviewInstallMode": {

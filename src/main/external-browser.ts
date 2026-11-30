@@ -50,9 +50,33 @@ export type BrowserAgentCommand =
     }
   | { type: 'capture-login-form' }
   | { type: 'detect-challenge' }
+  | { type: 'captcha-probe' }
+  | { type: 'captcha-fill'; value: string; submit: boolean }
+  | { type: 'captcha-refresh' }
   | { type: 'detect-cert-warning' }
   | { type: 'accept-cert-warning' }
   | { type: 'run-step'; step: RecipeStep; username: string; password: string }
+
+export interface CaptchaRect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export interface CaptchaProbeResult {
+  detected: boolean
+  input?: CaptchaRect | null
+  image?: CaptchaRect | null
+  imageKey?: string
+  imageDataUrl?: string
+  submit?: boolean
+}
+
+export interface CaptchaFillResult {
+  filled: boolean
+  submitted: boolean
+}
 
 export type BrowserAgentEvent =
   | { type: 'record-action'; step: unknown; frameId?: string }
@@ -560,6 +584,25 @@ export class ExternalBrowserPage {
     throw new Error('等待页面加载完成超时')
   }
 
+  async captureScreenshotRegion(clip: CaptchaRect): Promise<Buffer> {
+    const width = Math.max(1, Math.round(clip.width))
+    const height = Math.max(1, Math.round(clip.height))
+    const response = await this.requireClient().send<{ data?: string }>(
+      'Page.captureScreenshot',
+      {
+        format: 'png',
+        clip: { x: clip.x, y: clip.y, width, height, scale: 1 },
+        captureBeyondViewport: true
+      },
+      this.sessionId,
+      10_000
+    )
+    if (!response?.data) {
+      throw new Error('截取验证码图片失败')
+    }
+    return Buffer.from(response.data, 'base64')
+  }
+
   async runAgentCommand(command: BrowserAgentCommand): Promise<unknown> {
     if (command.type === 'record-start') {
       this.recordingRequested = true
@@ -592,7 +635,10 @@ export class ExternalBrowserPage {
       command.type === 'fill-generic' ||
       command.type === 'fill-manual' ||
       command.type === 'test-selector' ||
-      command.type === 'detect-challenge'
+      command.type === 'detect-challenge' ||
+      command.type === 'captcha-probe' ||
+      command.type === 'captcha-fill' ||
+      command.type === 'captcha-refresh'
     ) {
       return this.runBestAgentCommand(command)
     }

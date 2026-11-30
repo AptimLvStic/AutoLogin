@@ -32,10 +32,13 @@ import {
 } from './browser-discovery'
 import {
   ExternalBrowserHost,
+  type CaptchaFillResult,
+  type CaptchaProbeResult,
   type ExternalBrowserPage,
   type BrowserAgentCommand,
   type ExternalBrowserEvent
 } from './external-browser'
+import { isCaptchaOcrAvailable, recognizeCaptcha } from './captcha-ocr'
 import { appendAppLog } from './app-log'
 import { markStage } from './block-watchdog'
 import type { EmbeddedBrowserProvider } from './embedded-browser'
@@ -114,6 +117,8 @@ export class LoginSessionManager {
   private recipeRunning = false
   private hadSubmission = false
   private challengeSeen = false
+  private captchaAttempt = 0
+  private captchaInFlight: Promise<boolean> | null = null
   private genericFallbackTried = false
   private autoFillRetries = 0
   private recordingSteps: RecipeStep[] = []
@@ -1227,10 +1232,14 @@ export class LoginSessionManager {
       } else if (event.event.type === 'challenge-detected') {
         this.challengeSeen = true
         this.recordingChallengeDetected = true
-        this.emit({
-          status: 'awaiting_manual_challenge',
-          message: '检测到验证码或二次验证，请在默认浏览器中人工完成'
-        })
+        if (this.mode === 'record') {
+          this.emit({
+            status: 'awaiting_manual_challenge',
+            message: '检测到验证码或二次验证，请在默认浏览器中人工完成'
+          })
+        } else {
+          void this.resolveChallenge('检测到验证码或二次验证，请在默认浏览器中人工完成')
+        }
       } else if (event.event.type === 'activity') {
         this.vault.touch()
       }
@@ -1540,12 +1549,7 @@ export class LoginSessionManager {
         return
       }
       if (result.challengeDetected) {
-        this.challengeSeen = true
-        this.recordingChallengeDetected = true
-        this.emit({
-          status: 'awaiting_manual_challenge',
-          message: '已定位验证码输入框，请在默认浏览器中人工完成验证'
-        })
+        await this.resolveChallenge('已定位验证码输入框，请在默认浏览器中人工完成验证')
         return
       }
 
@@ -1577,12 +1581,7 @@ export class LoginSessionManager {
     await delay(350)
     try {
       if (await this.sendChallengeCommand()) {
-        this.challengeSeen = true
-        this.recordingChallengeDetected = true
-        this.emit({
-          status: 'awaiting_manual_challenge',
-          message: '已定位验证码输入框，请在默认浏览器中人工完成验证'
-        })
+        await this.resolveChallenge('已定位验证码输入框，请在默认浏览器中人工完成验证')
         return
       }
     } catch {
@@ -1650,12 +1649,7 @@ export class LoginSessionManager {
           return true
         }
         if (result.challengeDetected) {
-          this.challengeSeen = true
-          this.recordingChallengeDetected = true
-          this.emit({
-            status: 'awaiting_manual_challenge',
-            message: '已定位验证码输入框，请在默认浏览器中人工完成验证'
-          })
+          await this.resolveChallenge('已定位验证码输入框，请在默认浏览器中人工完成验证')
           return true
         }
         this.stepIndex += 1
@@ -1673,12 +1667,7 @@ export class LoginSessionManager {
           }
           try {
             if (await this.sendChallengeCommand()) {
-              this.challengeSeen = true
-              this.recordingChallengeDetected = true
-              this.emit({
-                status: 'awaiting_manual_challenge',
-                message: '已定位验证码输入框，请在默认浏览器中人工完成验证'
-              })
+              await this.resolveChallenge('已定位验证码输入框，请在默认浏览器中人工完成验证')
               return true
             }
           } catch {
@@ -1693,12 +1682,7 @@ export class LoginSessionManager {
         await delay(900)
         try {
           if (await this.sendChallengeCommand()) {
-            this.challengeSeen = true
-            this.recordingChallengeDetected = true
-            this.emit({
-              status: 'awaiting_manual_challenge',
-              message: '已定位验证码输入框，请在默认浏览器中人工完成验证'
-            })
+            await this.resolveChallenge('已定位验证码输入框，请在默认浏览器中人工完成验证')
             return true
           }
         } catch {
@@ -1752,14 +1736,133 @@ export class LoginSessionManager {
     return false
   }
 
+  private async resolveChallenge(message: string): Promise<boolean> {
+    this.challengeSeen = true
+    this.recordingChallengeDetected = true
+    if (!this.captchaInFlight) {
+      this.captchaInFlight = this.tryAutoCaptcha()
+        .catch(() => false)
+        .finally(() => {
+          this.captchaInFlight = null
+        })
+    }
+    const solved = await this.captchaInFlight
+    if (solved) {
+      if (!this.hadSubmission) {
+        this.hadSubmission = true
+        this.emit({
+          status: 'submitting',
+          message: '验证码已自动填写并提交，正在等待页面响应'
+        })
+      }
+      this.startSubmissionWatch()
+      return true
+    }
+    this.emit({ status: 'awaiting_manual_challenge', message })
+    return false
+  }
+
+  private async tryAutoCaptcha(): Promise<boolean> {
+    const browser = this.browser
+    if (!browser) return false
+    if (!this.vault.getSettings().captchaOcrEnabled) return false
+    if (!isCaptchaOcrAvailable()) return false
+    for (let round = 0; round < 3; round += 1) {
+      const probe = await this.probeCaptcha()
+      if (!probe?.detected || !probe.image) return false
+      const imageKey = probe.imageKey ?? ''
+      let text = ''
+      const inline = this.decodeCaptchaDataUrl(probe.imageDataUrl)
+      try {
+        const png = inline ?? (await browser.captureScreenshotRegion(probe.image))
+        text = await recognizeCaptcha(png, { uppercase: this.captchaAttempt >= 1 })
+      } catch {
+        text = ''
+        if (!inline) return false
+      }
+      if (!text) {
+        await this.runAgentCommand({ type: 'captcha-refresh' }).catch(() => null)
+        await delay(600)
+        continue
+      }
+      this.captchaAttempt += 1
+      this.emit({
+        status: 'filling',
+        message: `已识别验证码，正在自动填写（第 ${this.captchaAttempt} 次）`
+      })
+      const filled = await this.fillCaptcha(text)
+      if (!filled) return false
+      const outcome = await this.waitChallengeOutcome(imageKey)
+      if (outcome === 'cleared') return true
+      if (outcome === 'stuck') {
+        await this.runAgentCommand({ type: 'captcha-refresh' }).catch(() => null)
+        await delay(700)
+      }
+    }
+    return false
+  }
+
+  private async waitChallengeOutcome(
+    imageKey: string
+  ): Promise<'cleared' | 'changed' | 'stuck'> {
+    for (let step = 0; step < 10; step += 1) {
+      await delay(450)
+      const probe = await this.probeCaptcha(1)
+      if (!probe) continue
+      if (!probe.detected) return 'cleared'
+      const nextKey = probe.imageKey ?? ''
+      if (!imageKey || nextKey !== imageKey) return 'changed'
+    }
+    return 'stuck'
+  }
+
+  private async probeCaptcha(retries = 5): Promise<CaptchaProbeResult | null> {
+    for (let attempt = 0; attempt < retries; attempt += 1) {
+      try {
+        const result = (await this.runAgentCommand({ type: 'captcha-probe' })) as
+          | CaptchaProbeResult
+          | null
+        if (result) return result
+      } catch {
+        // Page may be mid-navigation; wait and retry.
+      }
+      await delay(350)
+    }
+    return null
+  }
+
+  private decodeCaptchaDataUrl(dataUrl: string | undefined): Buffer | null {
+    if (!dataUrl || !dataUrl.startsWith('data:image/')) return null
+    const comma = dataUrl.indexOf(',')
+    if (comma < 0) return null
+    try {
+      const buffer = Buffer.from(dataUrl.slice(comma + 1), 'base64')
+      return buffer.length > 200 ? buffer : null
+    } catch {
+      return null
+    }
+  }
+
+  private async fillCaptcha(text: string): Promise<boolean> {
+    try {
+      const result = (await this.runAgentCommand({
+        type: 'captcha-fill',
+        value: text,
+        submit: true
+      })) as CaptchaFillResult | null
+      return Boolean(result?.filled)
+    } catch {
+      return false
+    }
+  }
+
   private handleFillResult(result: FillResult): void {
     if (result.challengeDetected) {
       this.challengeSeen = true
       this.recordingChallengeDetected = true
-      this.emit({
-        status: 'awaiting_manual_challenge',
-        message: '账号密码已填充，请在默认浏览器中人工完成验证码或二次验证'
-      })
+      void this.resolveChallenge(
+        '账号密码已填充，请在默认浏览器中人工完成验证码或二次验证'
+      )
       return
     }
 
@@ -1783,6 +1886,7 @@ export class LoginSessionManager {
 
     if (this.hadSubmission || this.challengeSeen) {
       this.clearSubmissionTimer()
+      this.captchaAttempt = 0
       this.emit({ status: 'authenticated', message: '登录页面已离开，登录流程完成' })
       return
     }
@@ -1796,6 +1900,7 @@ export class LoginSessionManager {
       isHttpUrl(currentUrl)
     ) {
       this.clearSubmissionTimer()
+      this.captchaAttempt = 0
       this.emit({ status: 'authenticated', message: '已有会话仍然有效，已直接打开站点' })
       return
     }

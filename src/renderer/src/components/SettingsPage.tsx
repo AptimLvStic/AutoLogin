@@ -1342,17 +1342,17 @@ export function SettingsPage({
               icon={<Keyboard size={16} />}
               title={tr('快捷键', 'Keyboard shortcuts', '快速鍵')}
               description={tr(
-                '只管 AutoLogin 内部，不占用系统快捷键。',
-                'Only inside AutoLogin; system shortcuts stay untouched.',
-                '只管 AutoLogin 內部，不佔用系統快速鍵。'
+                '「复制账号」只在 AutoLogin 窗口内生效；下面三个悬浮球快捷键在系统范围内生效，浏览器里也能按。',
+                '“Copy accounts” works inside AutoLogin only. The three badge shortcuts below work system-wide, even in the browser.',
+                '「複製帳號」只在 AutoLogin 視窗內生效；下面三個浮球快速鍵在系統範圍內生效，瀏覽器裡也能按。'
               )}
             >
               <SettingsRow
                 label={tr('启用内部快捷键', 'Enable shortcuts', '啟用內部快速鍵')}
                 hint={tr(
-                  '默认关闭。开启后下面各项才生效。',
-                  'Off by default. The copy row below only works when this is on.',
-                  '預設關閉。開啟後下面各項才生效。'
+                  '默认关闭。开启后「复制账号」才生效。',
+                  'Off by default. Turns on the “Copy accounts” shortcut below.',
+                  '預設關閉。開啟後「複製帳號」才生效。'
                 )}
               >
                 <label className="switch-row__hit">
@@ -1389,6 +1389,51 @@ export function SettingsPage({
                     'Click and press a new key combination',
                     '點擊後按下新的組合鍵'
                   )}
+                />
+              </SettingsRow>
+              <SettingsRow
+                label={tr('复制用户名', 'Copy username', '複製使用者名稱')}
+                hint={tr(
+                  '浏览器里直接按也能复制用户名。',
+                  'Also works inside the browser.',
+                  '在瀏覽器裡直接按也能複製使用者名稱。'
+                )}
+              >
+                <input
+                  className="shortcut-capture-input shortcut-capture-input--fixed"
+                  value={displayKeyboardShortcut('Ctrl+Shift+U')}
+                  readOnly
+                  aria-label={tr('复制用户名快捷键', 'Copy username shortcut', '複製使用者名稱快速鍵')}
+                />
+              </SettingsRow>
+              <SettingsRow
+                label={tr('复制密码', 'Copy password', '複製密碼')}
+                hint={tr(
+                  '浏览器里直接按也能复制密码。',
+                  'Also works inside the browser.',
+                  '在瀏覽器裡直接按也能複製密碼。'
+                )}
+              >
+                <input
+                  className="shortcut-capture-input shortcut-capture-input--fixed"
+                  value={displayKeyboardShortcut('Ctrl+Shift+P')}
+                  readOnly
+                  aria-label={tr('复制密码快捷键', 'Copy password shortcut', '複製密碼快速鍵')}
+                />
+              </SettingsRow>
+              <SettingsRow
+                label={tr('复制2FA', 'Copy 2FA', '複製 2FA')}
+                hint={tr(
+                  '浏览器里直接按也能复制 6 位动态码。',
+                  'Also copies the 6-digit code.',
+                  '在瀏覽器裡直接按也能複製 6 位動態碼。'
+                )}
+              >
+                <input
+                  className="shortcut-capture-input shortcut-capture-input--fixed"
+                  value={displayKeyboardShortcut('Ctrl+Shift+O')}
+                  readOnly
+                  aria-label={tr('复制两步验证码快捷键', 'Copy 2FA shortcut', '複製 2FA 快速鍵')}
                 />
               </SettingsRow>
             </SettingsDomainCard>

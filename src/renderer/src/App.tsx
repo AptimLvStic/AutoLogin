@@ -291,6 +291,11 @@ export default function App(): React.JSX.Element {
         void window.autologin.accounts.copyUsername(accountId)
       } else if (event.payload.action === 'copy-password') {
         void window.autologin.accounts.copy(accountId)
+      } else if (event.payload.action === 'copy-otp') {
+        void window.autologin.accounts
+          .getOtp(accountId)
+          .then((code) => window.autologin.clipboard.writeSecret(code.code))
+          .catch(() => undefined)
       }
     }).then((dispose) => {
       if (disposed) dispose()

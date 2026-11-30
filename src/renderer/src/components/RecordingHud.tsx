@@ -28,7 +28,7 @@ const DEFAULT_THEME_PRESET = 'magpie' as const
 import { I18nProvider, useI18n } from '../i18n'
 
 interface ShortcutPayload {
-  action?: 'copy-username' | 'copy-password' | 'finish-recording'
+  action?: 'copy-username' | 'copy-password' | 'copy-otp' | 'finish-recording'
 }
 
 // 前台窗口换了页面要能跟上，但不必太勤：读地址栏本身要跨进程问一次。
@@ -369,6 +369,7 @@ function RecordingHudContent({
       if (disposed) return
       if (event.payload.action === 'copy-username') void copyCredential('username')
       if (event.payload.action === 'copy-password') void copyCredential('password')
+      if (event.payload.action === 'copy-otp') void copyOtp()
     }).then((dispose) => {
       if (disposed) dispose()
       else unlisten = dispose

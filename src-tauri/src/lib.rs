@@ -1274,7 +1274,7 @@ fn take_hud_drag_moved() -> bool {
 #[cfg(windows)]
 fn install_recording_hotkeys(app: tauri::AppHandle) {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        RegisterHotKey, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, VK_P, VK_RETURN, VK_U,
+        RegisterHotKey, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, VK_O, VK_P, VK_RETURN, VK_U,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         GetMessageW, MSG, WM_HOTKEY,
@@ -1283,11 +1283,13 @@ fn install_recording_hotkeys(app: tauri::AppHandle) {
     std::thread::spawn(move || {
         const COPY_USERNAME_ID: i32 = 0xA101;
         const COPY_PASSWORD_ID: i32 = 0xA102;
+        const COPY_OTP_ID: i32 = 0xA104;
         const FINISH_ID: i32 = 0xA103;
         let modifiers = MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT;
         unsafe {
             RegisterHotKey(std::ptr::null_mut(), COPY_USERNAME_ID, modifiers, VK_U as u32);
             RegisterHotKey(std::ptr::null_mut(), COPY_PASSWORD_ID, modifiers, VK_P as u32);
+            RegisterHotKey(std::ptr::null_mut(), COPY_OTP_ID, modifiers, VK_O as u32);
             RegisterHotKey(std::ptr::null_mut(), FINISH_ID, modifiers, VK_RETURN as u32);
             let mut message: MSG = std::mem::zeroed();
             while GetMessageW(&mut message, std::ptr::null_mut(), 0, 0) > 0 {
@@ -1297,6 +1299,7 @@ fn install_recording_hotkeys(app: tauri::AppHandle) {
                 let action = match message.wParam as i32 {
                     COPY_USERNAME_ID => "copy-username",
                     COPY_PASSWORD_ID => "copy-password",
+                    COPY_OTP_ID => "copy-otp",
                     FINISH_ID => "finish-recording",
                     _ => continue,
                 };

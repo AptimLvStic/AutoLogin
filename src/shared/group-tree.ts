@@ -78,16 +78,8 @@ export function flattenGroupTree(
     result.push(group)
     visit(group.actualName)
   }
+  // 「未分组」固定钉在最前面：其它分组拖到它上面也不会生效，存下来的顺序
+  // 即使把它排在后面（旧数据），渲染时也照样回到第一个。
   if (ungrouped.length === 0) return result
-  const ungroupedOrder = order.get(UNGROUPED_GROUP_KEY) ?? Number.MAX_SAFE_INTEGER
-  const insertIndex = result.findIndex((group) => {
-    if (group.parentPath !== null) return false
-    const groupOrder =
-      order.get(group.actualName ?? group.key) ??
-      order.get(group.name) ??
-      Number.MAX_SAFE_INTEGER
-    return groupOrder > ungroupedOrder
-  })
-  result.splice(insertIndex < 0 ? result.length : insertIndex, 0, ...ungrouped)
-  return result
+  return [...ungrouped, ...result]
 }

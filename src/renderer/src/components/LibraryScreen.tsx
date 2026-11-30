@@ -3302,6 +3302,8 @@ export function LibraryScreen({
     if (draggedIsUngrouped || targetIsUngrouped) {
       if (draggedIsUngrouped && target.parentPath !== null) return null
       if (targetIsUngrouped && groupParentPath(draggedPath) !== null) return null
+      // 「未分组」固定在最上面，别的分组不能拖到它前面去。
+      if (targetIsUngrouped && resolvedPosition === 'before') return null
       if (resolvedPosition === 'inside') resolvedPosition = 'after'
     }
     if (targetPath.startsWith(`${draggedPath}${GROUP_PATH_SEPARATOR}`)) return null

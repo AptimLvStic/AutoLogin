@@ -16,6 +16,18 @@ function group(path: string, parentPath: string | null): GroupSummary {
   }
 }
 
+function ungroupedGroup(): GroupSummary {
+  return {
+    key: '__ungrouped__',
+    name: '未分组',
+    actualName: null,
+    parentPath: null,
+    level: 1,
+    count: 0,
+    accounts: []
+  }
+}
+
 describe('group tree flattening', () => {
   it('does not duplicate descendants when a partially loaded parent is recovered later', () => {
     const parent = group('导入分组', null)
@@ -39,5 +51,25 @@ describe('group tree flattening', () => {
       orphanedLeaf.key
     ])
     expect(new Set(flattened.map((entry) => entry.key)).size).toBe(flattened.length)
+  })
+
+  it('keeps the ungrouped row above every named group', () => {
+    const ungrouped = ungroupedGroup()
+    const alpha = group('研发', null)
+    const beta = group('个人', null)
+    // 旧数据可能把某个分组排在「未分组」前面，渲染时仍要把未分组顶到最上。
+    const order = new Map([
+      [alpha.actualName!, 0],
+      [ungrouped.key, 1],
+      [beta.actualName!, 2]
+    ])
+
+    const flattened = flattenGroupTree([alpha, ungrouped, beta], order, 'zh-CN')
+
+    expect(flattened.map((entry) => entry.key)).toEqual([
+      ungrouped.key,
+      alpha.key,
+      beta.key
+    ])
   })
 })

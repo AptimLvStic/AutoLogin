@@ -5913,9 +5913,9 @@ export function LibraryScreen({
                     }
                   >
                     {accountSubnavHidden ? (
-                      <PanelLeftOpen size={15} />
+                      <PanelLeftOpen size={16} strokeWidth={1.9} />
                     ) : (
-                      <PanelLeftClose size={15} />
+                      <PanelLeftClose size={16} strokeWidth={1.9} />
                     )}
                   </button>
                   <nav

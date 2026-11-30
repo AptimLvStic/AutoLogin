@@ -30308,3 +30308,63 @@ kbd,
 .settings-page--controlled .proxy-card__footer-row {
   justify-content: flex-end;
 }
+
+/* 2026-11-30 账号侧边栏折叠按钮：改成和页头其它图标按钮同一套外观（32×32 白底描边、悬停浅灰底），
+   原来的无边框小图标挤在面包屑左边，既看不出是按钮，也认不出图标含义。 */
+.account-subnav-collapse-toggle,
+.account-subnav-collapse-toggle.is-collapsed {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  align-self: center;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--muted);
+  box-shadow: none;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;
+}
+
+.account-subnav-collapse-toggle:hover {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+
+.account-subnav-collapse-toggle:active {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
+.account-subnav-collapse-toggle:focus-visible {
+  outline: none;
+  border-color: color-mix(in srgb, var(--accent) 52%, var(--line));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.account-subnav-collapse-toggle svg {
+  box-sizing: border-box;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.account-subnav-collapse-toggle:hover svg,
+.account-subnav-collapse-toggle:focus-visible svg {
+  background: transparent;
+}
+
+html[data-color-mode='dark'] .account-subnav-collapse-toggle,
+html[data-color-mode='dark'] .account-subnav-collapse-toggle.is-collapsed {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: var(--card);
+}
+
+html[data-color-mode='dark'] .account-subnav-collapse-toggle:hover {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--ink);
+}

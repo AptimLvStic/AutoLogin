@@ -1503,7 +1503,7 @@ export function SettingsPage({
                   />
                 </SettingsRow>
                 <SettingsRow
-                  label={tr('高级配置 · 测试地址', 'Advanced · Test URL', '進階設定 · 測試網址')}
+                  label={tr('测试地址', 'Test URL', '測試網址')}
                   hint={tr(
                     '此地址仅用于连通性测试，不受上方代理模式影响。',
                     'This URL is only used for connectivity tests and is independent of proxy mode.',

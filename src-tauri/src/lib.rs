@@ -479,6 +479,12 @@ fn handle_backend_control(
                     .ok_or_else(|| "缺少文件路径".to_string())
                     .and_then(|path| open_path(path.to_string()))
                     .map(|_| Value::Null),
+                "reveal-path" => payload
+                    .get("path")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| "缺少文件路径".to_string())
+                    .and_then(|path| reveal_path(path.to_string()))
+                    .map(|_| Value::Null),
                 "install-update" => install_update(&app, Some(&payload)),
                 _ => Err(format!("未知的本地窗口操作：{action}")),
             };
@@ -830,6 +836,94 @@ fn open_path(path: String) -> Result<(), String> {
     #[cfg(windows)]
     {
         open_path_native(&path)
+    }
+    #[cfg(not(windows))]
+    {
+        Err("当前平台不支持打开本地文件夹".to_string())
+    }
+}
+
+/// 在资源管理器里选中文件。优先用 SHOpenFolderAndSelectItems（会把窗口提到前台并选中文件），
+/// 失败时退回 explorer.exe 的 /select 参数。
+#[cfg(windows)]
+fn reveal_path_native(path: &std::path::Path) -> Result<(), String> {
+    use std::{ffi::c_void, os::windows::ffi::OsStrExt, ptr::null_mut};
+
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn SHParseDisplayName(
+            psz_name: *const u16,
+            pbc: *mut c_void,
+            ppidl: *mut *mut c_void,
+            sfgao_in: u32,
+            psfgao_out: *mut u32,
+        ) -> i32;
+        fn SHOpenFolderAndSelectItems(
+            pidl_folder: *const c_void,
+            cidl: u32,
+            apidl: *const *const c_void,
+            flags: u32,
+        ) -> i32;
+        fn ILFree(pidl: *mut c_void);
+    }
+
+    #[link(name = "ole32")]
+    unsafe extern "system" {
+        fn CoInitializeEx(reserved: *mut c_void, coinit: u32) -> i32;
+        fn CoUninitialize();
+    }
+
+    let wide: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let mut failure: Option<String> = None;
+    unsafe {
+        // COINIT_APARTMENTTHREADED = 0x2
+        let init = CoInitializeEx(null_mut(), 0x2);
+        // S_FALSE 表示已经初始化过；失败（负值）时仍可继续，只是要自己负责不调用 CoUninitialize。
+        let owns_com = init >= 0;
+        let mut pidl: *mut c_void = null_mut();
+        let mut attributes: u32 = 0;
+        let parsed = SHParseDisplayName(wide.as_ptr(), null_mut(), &mut pidl, 0, &mut attributes);
+        if parsed < 0 || pidl.is_null() {
+            failure = Some(format!("无法定位文件（错误码 0x{:08X}）", parsed as u32));
+        } else {
+            let items: [*const c_void; 1] = [pidl as *const c_void];
+            let opened = SHOpenFolderAndSelectItems(std::ptr::null(), 1, items.as_ptr(), 0);
+            ILFree(pidl);
+            if opened < 0 {
+                failure = Some(format!("无法打开资源管理器（错误码 0x{:08X}）", opened as u32));
+            }
+        }
+        if owns_com {
+            CoUninitialize();
+        }
+    }
+    match failure {
+        None => Ok(()),
+        Some(error) => {
+            use std::os::windows::process::CommandExt;
+            std::process::Command::new("explorer.exe")
+                .arg(format!("/select,{}", path.display()))
+                .creation_flags(0x0800_0000)
+                .spawn()
+                .map(|_| ())
+                .map_err(|_| error)
+        }
+    }
+}
+
+#[tauri::command]
+fn reveal_path(path: String) -> Result<(), String> {
+    let path = PathBuf::from(path);
+    if !path.exists() {
+        return Err("文件已不存在".to_string());
+    }
+    #[cfg(windows)]
+    {
+        reveal_path_native(&path)
     }
     #[cfg(not(windows))]
     {

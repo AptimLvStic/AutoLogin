@@ -4,6 +4,7 @@ import type { Notify } from './Toast'
 import {
   ArchiveRestore,
   Check,
+  CircleDot,
   Database,
   Download,
   FolderOpen,
@@ -16,6 +17,7 @@ import {
   Network,
   RefreshCw,
   RotateCcw,
+  ScanText,
   ShieldCheck,
   SlidersHorizontal,
   Sun,
@@ -67,12 +69,12 @@ import { DatabaseSettings } from './DatabaseSettings'
 import { UpdateProgress } from './UpdateDialog'
 import { LoadingSpinner } from './LoadingSpinner'
 import { ThemedSelect } from './ThemedSelect'
+import appLogoUrl from '../assets/app-logo.png'
 
 export type SettingsModule =
   | 'general'
   | 'accounts'
   | 'databases'
-  | 'security'
   | 'data'
   | 'about'
 
@@ -88,7 +90,6 @@ export function SettingsPage({
   onRefresh,
   activeTabId,
   activeTabName,
-  onClearAllData,
   onDownloadUpdate,
   onCancelUpdate,
   onInstallUpdate,
@@ -106,7 +107,6 @@ export function SettingsPage({
   onRefresh: () => Promise<void>
   activeTabId: string
   activeTabName: string
-  onClearAllData: () => Promise<void>
   onDownloadUpdate: () => Promise<void>
   onCancelUpdate: () => Promise<void>
   onInstallUpdate: () => Promise<void>
@@ -118,8 +118,6 @@ export function SettingsPage({
   const { tr } = useI18n()
 
   const [autoLock, setAutoLock] = useState<AutoLockMinutes>(settings.autoLockMinutes)
-  const [clearOpen, setClearOpen] = useState(false)
-  const [clearBusy, setClearBusy] = useState(false)
   const [about, setAbout] = useState<AboutInfo | null>(null)
   const [dataLocation, setDataLocation] = useState<DataLocationInfo | null>(null)
   const [dataLocationLoading, setDataLocationLoading] = useState(true)
@@ -173,6 +171,8 @@ export function SettingsPage({
   const [resettingSettings, setResettingSettings] = useState(false)
   const scaleSaveTimer = useRef<number | null>(null)
   const fontSizeSaveTimer = useRef<number | null>(null)
+  const hudLogoInputRef = useRef<HTMLInputElement | null>(null)
+  const [hudLogoBusy, setHudLogoBusy] = useState(false)
   const [saveStates, setSaveStates] = useState<
     Record<string, { phase: SettingSavePhase; message?: string }>
   >({})
@@ -210,6 +210,60 @@ export function SettingsPage({
       )
       return false
     }
+  }
+
+  async function pickHudLogo(file: File | undefined): Promise<void> {
+    if (!file) return
+    if (!file.type.startsWith('image/')) {
+      notify(
+        'error',
+        tr(
+          '请选择 PNG、JPG 或 WebP 图片',
+          'Pick a PNG, JPG or WebP image',
+          '請選擇 PNG、JPG 或 WebP 圖片'
+        )
+      )
+      return
+    }
+    if (file.size > HUD_LOGO_MAX_SOURCE_BYTES) {
+      notify(
+        'error',
+        tr(
+          '图片太大了，请换一张 8 MB 以内的',
+          'That image is too big; pick one under 8 MB',
+          '圖片太大了，請換一張 8 MB 以內的'
+        )
+      )
+      return
+    }
+    setHudLogoBusy(true)
+    try {
+      const dataUrl = await hudLogoDataUrlFromFile(file)
+      if (await saveInstant({ hudLogo: dataUrl })) {
+        notify(
+          'success',
+          tr('悬浮球图标已更新', 'Floating badge icon updated', '懸浮球圖示已更新')
+        )
+      }
+    } catch (error) {
+      notify(
+        'error',
+        error instanceof Error
+          ? error.message
+          : tr('读不出这张图片', 'Could not read that image', '讀不出這張圖片')
+      )
+    } finally {
+      setHudLogoBusy(false)
+      if (hudLogoInputRef.current) hudLogoInputRef.current.value = ''
+    }
+  }
+
+  async function resetHudLogo(): Promise<void> {
+    if (!(await saveInstant({ hudLogo: '' }))) return
+    notify(
+      'success',
+      tr('已恢复软件默认图标', 'Back to the app logo', '已恢復軟體預設圖示')
+    )
   }
 
   useEffect(() => {
@@ -655,23 +709,6 @@ export function SettingsPage({
     }
   }
 
-  async function clearAll(): Promise<void> {
-    setClearBusy(true)
-    try {
-      await onClearAllData()
-      setClearOpen(false)
-    } catch (error) {
-      notify(
-        'error',
-        error instanceof Error
-          ? error.message
-          : tr('清除数据失败', 'Could not clear data.', '清除資料失敗')
-      )
-    } finally {
-      setClearBusy(false)
-    }
-  }
-
   async function changeColorMode(colorMode: ColorMode): Promise<void> {
     await saveInstant({ colorMode })
   }
@@ -1037,10 +1074,9 @@ export function SettingsPage({
   }
 
   const settingsModules: Array<[SettingsModule, string]> = [
-    ['general', tr('通用配置', 'General', '一般設定')],
+    ['general', tr('常规', 'General', '一般設定')],
     ['accounts', tr('账号管理', 'Accounts', '帳號管理')],
     ['databases', tr('数据库', 'Databases', '資料庫')],
-    ['security', tr('安全', 'Security', '安全')],
     ['data', tr('数据与备份', 'Data & backups', '資料與備份')],
     ['about', tr('关于与更新', 'About & updates', '關於與更新')]
   ]
@@ -1072,7 +1108,7 @@ export function SettingsPage({
         {module === 'general' && (
           <SettingsPanel
             icon={<SlidersHorizontal size={18} />}
-            title={tr('通用配置', 'General', '一般設定')}
+            title={tr('常规', 'General', '一般設定')}
             description={tr(
               '控制浏览器、外观、快捷键和网络代理等全局默认配置。',
               'Control global defaults such as browser, appearance, shortcuts and the network proxy.',
@@ -1143,6 +1179,18 @@ export function SettingsPage({
                   <span className="switch" aria-hidden="true" />
                 </label>
               </SettingsRow>
+
+            </SettingsDomainCard>
+
+            <SettingsDomainCard
+              icon={<CircleDot size={16} />}
+              title={tr('悬浮球', 'Floating badge', '懸浮球')}
+              description={tr(
+                '桌面上那个圆形小图标，以及它跟网页的联动。',
+                'The round badge on your desktop and how it follows the page you are on.',
+                '桌面上那個圓形小圖示，以及它跟網頁的連動。'
+              )}
+            >
               <SettingsRow
                 label={tr('显示悬浮球', 'Show the floating badge', '顯示懸浮球')}
                 hint={tr(
@@ -1162,24 +1210,45 @@ export function SettingsPage({
                 </label>
               </SettingsRow>
               <SettingsRow
-                label={tr('自动识别验证码', 'Fill the captcha automatically', '自動辨識驗證碼')}
+                label={tr('悬浮球图标', 'Floating badge icon', '懸浮球圖示')}
                 hint={tr(
-                  '页面上出现图形验证码时，用内置的离线模型认字并自动填入、提交，最多尝试三次（先按小写，被拒再换大写）。认不出来的仍然停下来等你手动输入；图片不会离开这台电脑。',
-                  'When a picture captcha appears, a built-in offline model reads it and fills it in, trying up to three times (lower case first, upper case when rejected). If it cannot read it, AutoLogin still stops and waits for you; the image never leaves this computer.',
-                  '頁面上出現圖形驗證碼時，用內建的離線模型辨識並自動填入、提交，最多嘗試三次（先按小寫，被拒再換大寫）。辨識不出來的仍會停下來等你手動輸入；圖片不會離開這台電腦。'
+                  '默认用软件 logo。想换的话选一张图片（建议正方形），会自动缩到 192px 存进保险库。',
+                  'The app logo by default. Pick your own square image and it is scaled to 192px and stored in the vault.',
+                  '預設用軟體 logo。想換的話選一張圖片（建議正方形），會自動縮到 192px 存進保險庫。'
                 )}
+                dimmed={!settings.hudEnabled}
               >
-                <label className="switch-row__hit">
+                <div className="hud-logo-picker">
+                  <span className="hud-logo-picker__preview">
+                    <img src={settings.hudLogo || appLogoUrl} alt="" />
+                  </span>
+                  <button
+                    type="button"
+                    className="button button--soft button--small"
+                    onClick={() => hudLogoInputRef.current?.click()}
+                    disabled={hudLogoBusy}
+                  >
+                    {hudLogoBusy
+                      ? tr('处理中…', 'Working…', '處理中…')
+                      : tr('选择图片', 'Choose image', '選擇圖片')}
+                  </button>
+                  {settings.hudLogo ? (
+                    <button
+                      type="button"
+                      className="button button--ghost button--small"
+                      onClick={() => void resetHudLogo()}
+                    >
+                      {tr('恢复默认', 'Use the app logo', '恢復預設')}
+                    </button>
+                  ) : null}
                   <input
-                    type="checkbox"
-                    checked={settings.captchaOcrEnabled}
-                    onChange={(event) =>
-                      void changeCaptchaOcrEnabled(event.target.checked)
-                    }
-                    aria-label={tr('自动识别验证码', 'Fill the captcha automatically', '自動辨識驗證碼')}
+                    ref={hudLogoInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif,image/bmp"
+                    className="hud-logo-picker__input"
+                    onChange={(event) => void pickHudLogo(event.target.files?.[0])}
                   />
-                  <span className="switch" aria-hidden="true" />
-                </label>
+                </div>
               </SettingsRow>
               <SettingsRow
                 label={tr('按网页自动匹配', 'Match from the open page', '依網頁自動比對')}
@@ -1202,6 +1271,38 @@ export function SettingsPage({
                   <span className="switch" aria-hidden="true" />
                 </label>
               </SettingsRow>
+            </SettingsDomainCard>
+
+            <SettingsDomainCard
+              icon={<ScanText size={16} />}
+              title={tr('验证码', 'Captchas', '驗證碼')}
+              description={tr(
+                '页面上出现图形验证码时，交给内置的离线模型认字。',
+                'Hand picture captchas to the built-in offline model.',
+                '頁面上出現圖形驗證碼時，交給內建的離線模型辨識。'
+              )}
+            >
+              <SettingsRow
+                label={tr('自动识别验证码', 'Fill the captcha automatically', '自動辨識驗證碼')}
+                hint={tr(
+                  '页面上出现图形验证码时，用内置的离线模型认字并自动填入、提交，最多尝试三次（先按小写，被拒再换大写）。认不出来的仍然停下来等你手动输入；图片不会离开这台电脑。',
+                  'When a picture captcha appears, a built-in offline model reads it and fills it in, trying up to three times (lower case first, upper case when rejected). If it cannot read it, AutoLogin still stops and waits for you; the image never leaves this computer.',
+                  '頁面上出現圖形驗證碼時，用內建的離線模型辨識並自動填入、提交，最多嘗試三次（先按小寫，被拒再換大寫）。辨識不出來的仍會停下來等你手動輸入；圖片不會離開這台電腦。'
+                )}
+              >
+                <label className="switch-row__hit">
+                  <input
+                    type="checkbox"
+                    checked={settings.captchaOcrEnabled}
+                    onChange={(event) =>
+                      void changeCaptchaOcrEnabled(event.target.checked)
+                    }
+                    aria-label={tr('自动识别验证码', 'Fill the captcha automatically', '自動辨識驗證碼')}
+                  />
+                  <span className="switch" aria-hidden="true" />
+                </label>
+              </SettingsRow>
+
             </SettingsDomainCard>
 
             <SettingsDomainCard
@@ -1585,49 +1686,7 @@ export function SettingsPage({
                 </div>
               </div>
             </section>
-
-            <div className="settings-card settings-card--split">
-              <div>
-                <h4>{tr('重置默认配置', 'Reset defaults', '重設預設設定')}</h4>
-                <p>
-                  {tr(
-                    '恢复亮色主题、简体中文、100% 界面缩放、100% 文字大小、10 分钟自动锁定和直连网络。',
-                    'Restore the light theme, Simplified Chinese, 100% interface scale, 100% text size, a 10-minute auto-lock and direct networking.',
-                    '恢復亮色主題、簡體中文、100% 介面縮放、100% 文字大小、10 分鐘自動鎖定和直連網路。'
-                  )}
-                </p>
-              </div>
-              <button
-                type="button"
-                className="reset-setting-button"
-                onClick={() => void resetAllSettings()}
-                disabled={resettingSettings}
-              >
-                {resettingSettings ? (
-                  <LoaderCircle size={15} className="spin" />
-                ) : (
-                  <RotateCcw size={15} />
-                )}
-                {resettingSettings
-                  ? tr('正在恢复…', 'Restoring…', '正在恢復…')
-                  : tr('恢复默认设置', 'Restore defaults', '恢復預設設定')}
-              </button>
-            </div>
-          </SettingsPanel>
-        )}
-
-        {module === 'security' && (
-          <SettingsPanel
-            icon={<ShieldCheck size={18} />}
-            title={tr('安全', 'Security', '安全')}
-            description={tr(
-              '多久不操作就自动锁定，以及清除本机上保存的全部数据。库密码请到「数据库」页的库菜单里修改。',
-              'Auto-lock when idle, and clear all data stored on this device. Change a database password from its menu on the Databases page.',
-              '多久不操作就自動鎖定，以及清除本機上儲存的所有資料。資料庫密碼請到「資料庫」頁的庫選單裡修改。'
-            )}
-          >
-
-            <SettingsDomainCard
+            <SettingsDomainCard
               icon={<ShieldCheck size={16} />}
               title={tr('安全', 'Security', '安全')}
               description={tr(
@@ -1663,26 +1722,35 @@ export function SettingsPage({
               </SettingsRow>
             </SettingsDomainCard>
 
-            <div className="settings-card settings-card--danger">
-              <SettingsCardHeading
-                icon={<Trash2 size={17} />}
-                title={tr('清除所有本地数据', 'Clear all local data', '清除所有本機資料')}
-                description={tr(
-                  '删除保险库、账号密码、录制流程、备份和全部网站会话。',
-                  'Delete the vault, credentials, recorded flows, backups and all website sessions.',
-                  '刪除保險庫、帳號密碼、錄製流程、備份和全部網站工作階段。'
+
+            <div className="settings-card settings-card--split">
+              <div>
+                <h4>{tr('重置默认配置', 'Reset defaults', '重設預設設定')}</h4>
+                <p>
+                  {tr(
+                    '恢复亮色主题、简体中文、100% 界面缩放、100% 文字大小、10 分钟自动锁定和直连网络。',
+                    'Restore the light theme, Simplified Chinese, 100% interface scale, 100% text size, a 10-minute auto-lock and direct networking.',
+                    '恢復亮色主題、簡體中文、100% 介面縮放、100% 文字大小、10 分鐘自動鎖定和直連網路。'
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="reset-setting-button"
+                onClick={() => void resetAllSettings()}
+                disabled={resettingSettings}
+              >
+                {resettingSettings ? (
+                  <LoaderCircle size={15} className="spin" />
+                ) : (
+                  <RotateCcw size={15} />
                 )}
-                action={
-                  <button
-                    className="button button--danger-ghost button--small"
-                    onClick={() => setClearOpen(true)}
-                  >
-                    <Trash2 size={14} />
-                    {tr('清除全部数据', 'Clear all data', '清除全部資料')}
-                  </button>
-                }
-              />
+                {resettingSettings
+                  ? tr('正在恢复…', 'Restoring…', '正在恢復…')
+                  : tr('恢复默认设置', 'Restore defaults', '恢復預設設定')}
+              </button>
             </div>
+
           </SettingsPanel>
         )}
 
@@ -2388,22 +2456,6 @@ export function SettingsPage({
         </Modal>
       )}
 
-      {clearOpen && (
-        <ConfirmDialog
-          title={tr('清除所有本地数据？', 'Clear all local data?', '清除所有本機資料？')}
-          description={tr(
-            '所有账号、密码、录制流程、备份和网站会话都会被永久删除，无法恢复。',
-            'All accounts, passwords, recorded flows, backups and website sessions will be permanently deleted.',
-            '所有帳號、密碼、錄製流程、備份和網站工作階段都會被永久刪除，無法復原。'
-          )}
-          confirmLabel={tr('永久清除', 'Delete permanently', '永久清除')}
-          danger
-          busy={clearBusy}
-          onConfirm={() => void clearAll()}
-          onClose={() => setClearOpen(false)}
-        />
-      )}
-
       {confirmBackup && (
         <ConfirmDialog
           title={tr('恢复这份备份？', 'Restore this backup?', '還原這份備份？')}
@@ -2591,6 +2643,57 @@ async function waitForLoadingFeedback(startedAt: number): Promise<void> {
   if (remaining > 0) {
     await new Promise((resolve) => window.setTimeout(resolve, remaining))
   }
+}
+
+// 悬浮球图标统一缩成 192px 的正方形 PNG：圆球只有 40px，2 倍屏也够用，
+// 存进保险库一个 30~60 KB 的 data URL，不会把库文件撑大。
+const HUD_LOGO_SIZE = 192
+const HUD_LOGO_MAX_SOURCE_BYTES = 8 * 1024 * 1024
+
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () =>
+      typeof reader.result === 'string'
+        ? resolve(reader.result)
+        : reject(new Error('无法读取图片'))
+    reader.onerror = () => reject(reader.error ?? new Error('无法读取图片'))
+    reader.readAsDataURL(file)
+  })
+}
+
+function loadImageElement(dataUrl: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image()
+    image.onload = () => resolve(image)
+    image.onerror = () => reject(new Error('这张图片打不开'))
+    image.src = dataUrl
+  })
+}
+
+async function hudLogoDataUrlFromFile(file: File): Promise<string> {
+  const raw = await readFileAsDataUrl(file)
+  const image = await loadImageElement(raw)
+  const canvas = window.document.createElement('canvas')
+  canvas.width = HUD_LOGO_SIZE
+  canvas.height = HUD_LOGO_SIZE
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('无法处理这张图片')
+  context.clearRect(0, 0, HUD_LOGO_SIZE, HUD_LOGO_SIZE)
+  const scale = Math.min(
+    HUD_LOGO_SIZE / (image.naturalWidth || HUD_LOGO_SIZE),
+    HUD_LOGO_SIZE / (image.naturalHeight || HUD_LOGO_SIZE)
+  )
+  const width = Math.max(1, Math.round((image.naturalWidth || HUD_LOGO_SIZE) * scale))
+  const height = Math.max(1, Math.round((image.naturalHeight || HUD_LOGO_SIZE) * scale))
+  context.drawImage(
+    image,
+    (HUD_LOGO_SIZE - width) / 2,
+    (HUD_LOGO_SIZE - height) / 2,
+    width,
+    height
+  )
+  return canvas.toDataURL('image/png')
 }
 
 function formatBytes(value: number): string {

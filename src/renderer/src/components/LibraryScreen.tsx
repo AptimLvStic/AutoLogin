@@ -4253,11 +4253,6 @@ export function LibraryScreen({
     }
   }
 
-  async function clearAllData(): Promise<void> {
-    await window.autologin.app.clearAllData()
-    onCleared()
-  }
-
   function handleSaved(_account: AccountWithSite, message: string): void {
     setDrawer(null)
     void refreshAll()
@@ -7186,9 +7181,7 @@ export function LibraryScreen({
               }}
               onRefresh={onRefresh}
               activeTabId={activeTabId}
-              activeTabName={activeTab?.name ?? ''}
-              onClearAllData={clearAllData}
-              onDownloadUpdate={onDownloadUpdate}
+              activeTabName={activeTab?.name ?? ''}              onDownloadUpdate={onDownloadUpdate}
               onCancelUpdate={onCancelUpdate}
               onInstallUpdate={onInstallUpdate}
               onVaultStatusChange={onVaultStatusChange}

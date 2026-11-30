@@ -204,6 +204,14 @@ function Highlight({ text, query }: { text: string; query: string }): React.JSX.
   )
 }
 
+// 统计页的滚动容器：内容区自己滚（.insights-main），左侧分隔线因此固定在视口高度内。
+// 兜底仍兼容外层滚动容器，避免布局回退时跳转按钮失效。
+function insightsScrollBox(): HTMLElement | null {
+  const main = document.querySelector('.account-insights .insights-main') as HTMLElement | null
+  if (main) return main
+  return document.querySelector('.library-content-scroll--insights') as HTMLElement | null
+}
+
 export function AccountInsights({
   accounts,
   bookmarks,
@@ -679,11 +687,11 @@ export function AccountInsights({
     return () => document.removeEventListener('pointerdown', onPointerDown)
   }, [filterOpen])
 
-  // 右下角的「回到顶部 / 回到底部」：真正滚动的是外层的 .library-content-scroll。
+  // 右下角的「回到顶部 / 回到底部」：统计页真正滚动的是 .insights-main。
   useEffect(() => {
-    const found = document.querySelector('.library-content-scroll--insights') as HTMLElement | null
-    if (!found) return
-    const scroller: HTMLElement = found
+    const box = insightsScrollBox()
+    if (!box) return
+    const scroller: HTMLElement = box
     function sync(): void {
       const max = scroller.scrollHeight - scroller.clientHeight
       const progress = max > 0 ? scroller.scrollTop / max : 1
@@ -694,14 +702,17 @@ export function AccountInsights({
     const observer = new ResizeObserver(sync)
     observer.observe(scroller)
     if (scroller.firstElementChild) observer.observe(scroller.firstElementChild)
+    const mutations = new MutationObserver(sync)
+    mutations.observe(scroller, { childList: true, subtree: true })
     return () => {
       scroller.removeEventListener('scroll', sync)
       observer.disconnect()
+      mutations.disconnect()
     }
   }, [dataset, keyword, libraryId, locked])
 
   function scrollInsights(to: 'top' | 'bottom'): void {
-    const scroller = document.querySelector('.library-content-scroll--insights') as HTMLElement | null
+    const scroller = insightsScrollBox()
     if (!scroller) return
     scroller.scrollTo({ top: to === 'top' ? 0 : scroller.scrollHeight, behavior: 'smooth' })
   }

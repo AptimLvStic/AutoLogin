@@ -160,7 +160,6 @@ export function SettingsPage({
   const [fontSizeScale, setFontSizeScale] = useState(settings.fontSizeScale)
   const [proxy, setProxy] = useState<ProxySettings>(settings.proxy)
   const [proxySaving, setProxySaving] = useState(false)
-  const proxyDirty = JSON.stringify(proxy) !== JSON.stringify(settings.proxy)
   const [proxyTesting, setProxyTesting] = useState(false)
   const [proxyResult, setProxyResult] = useState<ProxyTestResult | null>(null)
   const [backups, setBackups] = useState<BackupRecord[]>([])
@@ -1503,18 +1502,7 @@ export function SettingsPage({
                   'Follow system reads the current Windows proxy. A custom proxy applies only to AutoLogin and browsers it launches.',
                   '跟隨系統會自動讀取 Windows 目前代理設定；自訂代理只作用於 AutoLogin 與其啟動的瀏覽器。'
                 )}
-                action={
-                  <span className="settings-card__save-scope">
-                    <span
-                      className={`settings-save-requirement${proxyDirty ? ' is-dirty' : ''}`}
-                    >
-                      {proxyDirty
-                        ? tr('有未保存修改', 'Unsaved changes', '有未儲存修改')
-                        : tr('需点击保存', 'Requires save', '需點擊儲存')}
-                    </span>
-                    <SettingSaveHint state={saveStates['proxy']} />
-                  </span>
-                }
+                action={<SettingSaveHint state={saveStates['proxy']} />}
               />
               <div className="settings-domain__rows">
                 <SettingsRow label={tr('代理模式', 'Proxy mode', '代理模式')}>
@@ -1630,6 +1618,21 @@ export function SettingsPage({
                     >
                       <RotateCcw size={13} />
                     </button>
+                    <button
+                      type="button"
+                      className={`settings-icon-action${proxyTesting ? ' is-busy' : ''}`}
+                      onClick={() => void testProxyConnection()}
+                      disabled={proxyTesting}
+                      aria-busy={proxyTesting}
+                      title={
+                        proxyTesting
+                          ? tr('测试中…', 'Testing…', '測試中…')
+                          : tr('测试连接', 'Test connection', '測試連線')
+                      }
+                      aria-label={tr('测试连接', 'Test connection', '測試連線')}
+                    >
+                      {proxyTesting ? <LoadingSpinner /> : <Network size={15} />}
+                    </button>
                   </span>
                 </SettingsRow>
               </div>
@@ -1643,31 +1646,16 @@ export function SettingsPage({
                   </div>
                 )}
                 <div className="proxy-card__footer-row">
-                  <span className="settings-hint">
-                    {proxy.mode === 'system'
-                      ? tr(
-                          '将自动读取并应用 Windows/macOS 当前系统代理配置。',
-                          'The current Windows/macOS system proxy will be read and applied automatically.',
-                          '將自動讀取並套用 Windows/macOS 目前系統代理設定。'
-                        )
-                      : tr(
-                          '该配置不会修改 Windows 全局代理。',
-                          'This configuration does not change the Windows system proxy.',
-                          '此設定不會修改 Windows 全域代理。'
-                        )}
-                  </span>
+                  {proxy.mode === 'system' && (
+                    <span className="settings-hint">
+                      {tr(
+                        '将自动读取并应用 Windows/macOS 当前系统代理配置。',
+                        'The current Windows/macOS system proxy will be read and applied automatically.',
+                        '將自動讀取並套用 Windows/macOS 目前系統代理設定。'
+                      )}
+                    </span>
+                  )}
                   <div className="proxy-card__footer-actions">
-                    <button
-                      className="button button--ghost button--small proxy-test-button"
-                      onClick={() => void testProxyConnection()}
-                      disabled={proxyTesting}
-                      aria-busy={proxyTesting}
-                    >
-                      {proxyTesting ? <LoadingSpinner /> : <Network size={15} />}
-                      {proxyTesting
-                        ? tr('测试中…', 'Testing…', '測試中…')
-                        : tr('测试连接', 'Test connection', '測試連線')}
-                    </button>
                     <button
                       className="button button--primary button--small"
                       onClick={() => void saveProxy()}
@@ -1680,7 +1668,7 @@ export function SettingsPage({
                       )}
                       {proxySaving
                         ? tr('保存中…', 'Saving…', '儲存中…')
-                        : tr('保存代理配置', 'Save proxy', '儲存代理設定')}
+                        : tr('保存', 'Save', '儲存')}
                     </button>
                   </div>
                 </div>

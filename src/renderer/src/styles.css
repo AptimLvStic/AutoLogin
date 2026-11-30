@@ -17833,37 +17833,8 @@ html[data-color-mode='dark'] .browser-workspace__tab.is-active {
   }
 }
 
-.settings-card__save-scope {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-}
-
 .settings-card__heading > .setting-save-state {
   margin-left: auto;
-}
-
-.settings-save-requirement {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  height: 19px;
-  padding: 0 7px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
-  color: var(--muted);
-  font-size: calc(var(--text-micro) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
-  white-space: nowrap;
-}
-
-.settings-save-requirement.is-dirty {
-  border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
-  color: var(--accent-strong);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -29292,7 +29263,7 @@ html[data-color-mode='dark'] .db-shelf__search:focus-within {
 
 .settings-page--controlled .proxy-card__url {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 26px;
+  grid-template-columns: minmax(0, 1fr) 26px 26px;
   align-items: center;
   gap: 6px;
   width: 420px;
@@ -30322,4 +30293,46 @@ kbd,
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
   font-variant-numeric: tabular-nums;
   font-weight: var(--weight-semi);
+}
+
+/* 代理卡：测试连接收成测试地址右侧的图标按钮（26px，和恢复默认图标同规格）。 */
+.settings-page--controlled .settings-icon-action {
+  display: inline-flex;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
+}
+
+.settings-page--controlled .settings-icon-action:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+
+.settings-page--controlled .settings-icon-action:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.settings-page--controlled .settings-icon-action:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.settings-page--controlled .settings-icon-action.is-busy {
+  color: var(--accent-strong);
+}
+
+/* 底栏只剩保存按钮时靠右收尾（跟随系统模式下左侧仍有提示文案）。 */
+.settings-page--controlled .proxy-card__footer-row {
+  justify-content: flex-end;
 }

@@ -8356,18 +8356,20 @@ html[data-color-mode='dark'] .sidebar-nav::-webkit-scrollbar-thumb {
 
 /* v0.8.0 account workflows and compact settings */
 .window-titlebar__logo {
-  border-radius: 0;
-  object-fit: contain;
-  box-shadow: none;
-  filter: drop-shadow(0 1px 2px rgba(17, 20, 24, 0.16));
+  border-radius: 6px;
+  object-fit: cover;
+  box-shadow:
+    0 1px 3px rgba(17, 20, 24, 0.18),
+    0 0 0 1px rgba(17, 20, 24, 0.1);
 }
 
 .brand-mark--image {
-  overflow: visible;
-  border-radius: 0;
-  object-fit: contain;
-  box-shadow: none;
-  filter: drop-shadow(0 2px 4px rgba(17, 20, 24, 0.14));
+  overflow: hidden;
+  border-radius: 11px;
+  object-fit: cover;
+  box-shadow:
+    0 2px 6px rgba(17, 20, 24, 0.16),
+    0 0 0 1px rgba(17, 20, 24, 0.08);
 }
 
 .sidebar-nav--grouped {
@@ -26894,6 +26896,26 @@ html[data-color-mode='dark'] .db-library__badge.is-missing {
 .db-shelf__mark.is-kdbx {
   background: color-mix(in srgb, var(--ink) 9%, var(--surface-raised));
   color: var(--ink);
+}
+
+.db-shelf__mark--image {
+  display: block;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  padding: 0;
+  border-radius: 9px;
+  background: transparent;
+  object-fit: cover;
+  box-shadow:
+    0 1px 3px rgba(17, 20, 24, 0.14),
+    0 0 0 1px rgba(17, 20, 24, 0.06);
+}
+
+html[data-color-mode='dark'] .db-shelf__mark--image {
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.4),
+    0 0 0 1px rgba(255, 255, 255, 0.08);
 }
 
 .db-shelf__text {

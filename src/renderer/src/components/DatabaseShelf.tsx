@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import type { DatabaseLibrary, DatabaseLibraryEntry, LocalDatabaseOpenSelection } from '@shared/types'
 import { useI18n } from '../i18n'
+import databaseMarkUrl from '../assets/database-mark.png'
 
 interface DatabaseShelfProps {
   /** 打开系统文件对话框：首次打开与重新定位都走它。 */
@@ -239,9 +240,12 @@ export function DatabaseShelf({
                 onClick={() => void openEntry(entry)}
                 disabled={loading}
               >
-                <span className={`db-shelf__mark is-${entry.kind}`}>
-                  {entry.name.slice(0, 1).toLocaleUpperCase()}
-                </span>
+                <img
+                  className="db-shelf__mark db-shelf__mark--image"
+                  src={databaseMarkUrl}
+                  alt=""
+                  aria-hidden="true"
+                />
                 <span className="db-shelf__text">
                   <span className="db-shelf__name">
                     <strong>{entry.name}</strong>

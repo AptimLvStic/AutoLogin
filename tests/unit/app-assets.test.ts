@@ -8,41 +8,31 @@ const iconPaths = [
   resolve(process.cwd(), 'src', 'renderer', 'src', 'assets', 'app-logo.png')
 ]
 
+/**
+ * 2026-11-30 起应用图标是整块湖蓝底的角色插画（不是旧的白底/透明底图形），
+ * 四边不留描边。这里守住「512 见方 + 顶部两角是品牌蓝」，避免再退回白底旧素材。
+ */
 describe('application icons', () => {
-  it.each(iconPaths)('uses a transparent square canvas without a white edge: %s', async (path) => {
+  it.each(iconPaths)('ships a 512 square icon on the brand blue canvas: %s', async (path) => {
     const metadata = await sharp(path).metadata()
     expect(metadata.width).toBe(512)
     expect(metadata.height).toBe(512)
-    expect(metadata.hasAlpha).toBe(true)
 
     const { data, info } = await sharp(path)
       .ensureAlpha()
       .raw()
       .toBuffer({ resolveWithObject: true })
-    const alphaAt = (x: number, y: number): number =>
-      data[(y * info.width + x) * 4 + 3] ?? 255
-
-    expect(alphaAt(0, 0)).toBe(0)
-    expect(alphaAt(info.width - 1, 0)).toBe(0)
-    expect(alphaAt(0, info.height - 1)).toBe(0)
-    expect(alphaAt(info.width - 1, info.height - 1)).toBe(0)
-
-    let opaqueWhiteEdgePixels = 0
-    for (let y = 0; y < info.height; y += 1) {
-      for (let x = 0; x < info.width; x += 1) {
-        if (x >= 2 && y >= 2 && x < info.width - 2 && y < info.height - 2) continue
-        const offset = (y * info.width + x) * 4
-        if (
-          data[offset + 3]! > 200 &&
-          data[offset]! > 245 &&
-          data[offset + 1]! > 245 &&
-          data[offset + 2]! > 245
-        ) {
-          opaqueWhiteEdgePixels += 1
-        }
-      }
+    const pixelAt = (x: number, y: number): number[] => {
+      const offset = (y * info.width + x) * 4
+      return [data[offset]!, data[offset + 1]!, data[offset + 2]!]
     }
-    expect(opaqueWhiteEdgePixels).toBe(0)
+    const nearBrandBlue = (pixel: number[]): boolean =>
+      Math.abs(pixel[0]! - 49) <= 16 &&
+      Math.abs(pixel[1]! - 108) <= 16 &&
+      Math.abs(pixel[2]! - 246) <= 16
+
+    expect(nearBrandBlue(pixelAt(3, 3))).toBe(true)
+    expect(nearBrandBlue(pixelAt(info.width - 4, 3))).toBe(true)
   })
 
   it('keeps the Windows icon container valid', () => {

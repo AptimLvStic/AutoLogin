@@ -262,4 +262,69 @@ describe('login batch browser startup', () => {
     expect(ensureHost).not.toHaveBeenCalled()
     await manager.close()
   })
+
+  it('rewrites the manual entry when the same login later succeeds', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'autologin-manual-'))
+    directories.push(directory)
+    const manager = new LoginBatchManager(
+      {
+        requireData: () => ({ accounts: [], sites: [] }),
+        getSettings: () => ({})
+      } as never,
+      directory,
+      undefined,
+      true,
+      () => undefined
+    )
+    const internals = manager as unknown as {
+      state: LoginBatchState
+      generation: number
+      markManual: (accountId: string, reason: string) => void
+      handleLoginState: (
+        accountId: string,
+        state: { status: string; message?: string },
+        generation: number
+      ) => void
+    }
+    internals.state = {
+      batchId: 'batch-manual',
+      active: true,
+      total: 1,
+      pending: 0,
+      success: 0,
+      failed: 0,
+      manual: 1,
+      canceled: 0,
+      startedAt: '2026-11-30T12:00:00.000Z',
+      items: [
+        {
+          accountId: 'account-1',
+          siteId: 'site-1',
+          accountLabel: 'Portal',
+          siteName: 'Portal',
+          groupName: 'Work',
+          loginBrowser: 'standalone',
+          status: 'filling',
+          message: '正在填充'
+        }
+      ]
+    }
+
+    internals.markManual('account-1', '页面尚未跳转，请在默认浏览器中确认')
+    expect(readLoginLogs(directory, { status: 'manual' })).toHaveLength(1)
+
+    internals.handleLoginState(
+      'account-1',
+      { status: 'authenticated', message: '登录成功' },
+      internals.generation
+    )
+
+    const logs = readLoginLogs(directory)
+    expect(logs).toHaveLength(1)
+    expect(logs[0]).toMatchObject({
+      accountId: 'account-1',
+      status: 'success',
+      reason: '登录成功'
+    })
+  })
 })

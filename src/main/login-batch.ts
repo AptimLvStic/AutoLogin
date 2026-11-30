@@ -45,7 +45,7 @@ export class LoginBatchManager {
   private readonly embeddedLabels = new Map<string, string>()
   private activeEmbeddedAccountId: string | null = null
   private readonly timers = new Map<string, NodeJS.Timeout>()
-  private readonly loggedResults = new Set<string>()
+  private readonly loggedResults = new Map<string, { id: string; status: LoginLogEntry['status'] }>()
   private readonly activeBatchAccountIds = new Set<string>()
   private host: ExternalBrowserHost | null = null
   private hostStart: Promise<ExternalBrowserHost> | null = null
@@ -559,13 +559,9 @@ export class LoginBatchManager {
     status: LoginLogEntry['status']
   ): void {
     const key = `${this.state?.batchId ?? ''}:${item.accountId}`
-    if (this.loggedResults.has(key)) {
-      return
-    }
-    this.loggedResults.add(key)
-
+    const existing = this.loggedResults.get(key)
     const entry: LoginLogEntry = {
-      id: randomUUID(),
+      id: existing?.id ?? randomUUID(),
       timestamp: new Date().toISOString(),
       batchId: this.state?.batchId ?? '',
       accountId: item.accountId,
@@ -576,6 +572,22 @@ export class LoginBatchManager {
       status,
       reason
     }
+    if (existing) {
+      // 同一次登录先暂停等人工、随后验证码 watcher 把它救回来时，改写原来那行而不是再追加一条。
+      if (existing.status === status || existing.status === 'success') {
+        return
+      }
+      if (!this.rewriteLoginLog(entry)) {
+        this.appendLoginLog(entry)
+      }
+      existing.status = status
+      return
+    }
+    this.loggedResults.set(key, { id: entry.id, status })
+    this.appendLoginLog(entry)
+  }
+
+  private appendLoginLog(entry: LoginLogEntry): void {
     try {
       const directory = join(this.userDataPath, 'logs')
       const path = failureLogPath(this.userDataPath)
@@ -586,6 +598,33 @@ export class LoginBatchManager {
       appendFileSync(path, `${JSON.stringify(entry)}\n`, { encoding: 'utf8', mode: 0o600 })
     } catch {
       // Login logging must never turn a login result into an app crash.
+    }
+  }
+
+  private rewriteLoginLog(next: LoginLogEntry): boolean {
+    const path = failureLogPath(this.userDataPath)
+    try {
+      const lines = readFileSync(path, 'utf8')
+        .split(/\r?\n/)
+        .filter((line) => line.trim())
+      let replaced = false
+      const updated = lines.map((line) => {
+        const entry = parseLoginLogLine(line)
+        if (!entry || entry.id !== next.id) {
+          return line
+        }
+        replaced = true
+        return JSON.stringify(next)
+      })
+      if (!replaced) {
+        return false
+      }
+      const tempPath = `${path}.${process.pid}.tmp`
+      writeFileSync(tempPath, `${updated.join('\n')}\n`, { encoding: 'utf8', mode: 0o600 })
+      renameSync(tempPath, path)
+      return true
+    } catch {
+      return false
     }
   }
 

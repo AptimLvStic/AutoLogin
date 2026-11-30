@@ -30406,3 +30406,26 @@ html[data-color-mode='dark'] .account-subnav-collapse-toggle:hover {
   transform: translateY(-50%);
 }
 
+
+/* 2026-12-01 账号表头「操作」与操作按钮对齐：齿轮按钮原来是 margin-left: auto 把
+   「操作」挤到列首，而下方的登录按钮靠右（悬停时让出 ⋯ 的位置），两者对不上。
+   现在把「操作 + 齿轮」当成一个靠右的簇：齿轮右缘与行内 ⋯ 按钮右缘重合，
+   「操作」落在登录按钮正上方（中文/英文下都基本居中）。 */
+.accounts-table__header > .account-col--actions {
+  justify-content: flex-end;
+}
+
+.account-list__header .account-column-settings {
+  margin-right: 0;
+  margin-left: 6px;
+}
+
+/* 窄窗（≤620px 容器）下行内登录按钮收成 34px 图标，右侧只剩图标本身：
+   把齿轮挪到「操作」左边，文字右缘贴住按钮右缘，避免文字落在按钮左侧的空处。 */
+@container account-main (max-width: 620px) {
+  .accounts-table__header > .account-col--actions .account-column-settings {
+    order: -1;
+    margin-right: 6px;
+    margin-left: 0;
+  }
+}

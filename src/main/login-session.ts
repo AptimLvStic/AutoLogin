@@ -133,6 +133,10 @@ export class LoginSessionManager {
   private navigationPending = false
   private destroyed = false
   private submissionTimer: NodeJS.Timeout | null = null
+  private challengeWatchTimer: NodeJS.Timeout | null = null
+  private challengeWatchBusy = false
+  private challengeWatchKey = ''
+  private challengeWatchFails = 0
   private sessionToken = 0
   private embeddedLabel: string | null = null
   private finishInFlight: {
@@ -273,6 +277,8 @@ export class LoginSessionManager {
     this.recipeRunning = false
     this.navigationPending = false
     this.embeddedLabel = null
+    this.challengeWatchKey = ''
+    this.stopChallengeWatch()
 
     account.lastUsedAt = new Date().toISOString()
     account.updatedAt = account.lastUsedAt
@@ -392,6 +398,7 @@ export class LoginSessionManager {
         return this.getState()
       }
       this.browser = page
+      this.armChallengeWatch()
       if (mode === 'record') {
         await this.focusBrowser().catch(() => undefined)
       }
@@ -1105,6 +1112,7 @@ export class LoginSessionManager {
     this.clearPageTimer()
     this.clearCertificateTimer()
     this.clearSubmissionTimer()
+    this.stopChallengeWatch()
     const browser = this.browser
     const host = this.host
     const embeddedProvider = this.embeddedProvider
@@ -1147,6 +1155,8 @@ export class LoginSessionManager {
       this.autoFillRetries = 0
       this.clearPageTimer()
       this.clearSubmissionTimer()
+      this.challengeWatchKey = ''
+      this.challengeWatchFails = 0
       if (
         this.mode === 'record' &&
         this.recordingCertificatePending &&
@@ -1736,11 +1746,22 @@ export class LoginSessionManager {
     return false
   }
 
+  private shouldAutoSubmitChallenge(): boolean {
+    // 录制流程沿用旧行为（识别成功后连带提交），登录流程尊重「自动提交」开关。
+    if (this.mode === 'record') return true
+    return Boolean(this.site?.autoSubmit)
+  }
+
+  private captchaOcrReady(): boolean {
+    return this.vault.getSettings().captchaOcrEnabled && isCaptchaOcrAvailable()
+  }
+
   private async resolveChallenge(message: string): Promise<boolean> {
     this.challengeSeen = true
     this.recordingChallengeDetected = true
+    const autoSubmit = this.shouldAutoSubmitChallenge()
     if (!this.captchaInFlight) {
-      this.captchaInFlight = this.tryAutoCaptcha()
+      this.captchaInFlight = this.tryAutoCaptcha(autoSubmit)
         .catch(() => false)
         .finally(() => {
           this.captchaInFlight = null
@@ -1748,6 +1769,13 @@ export class LoginSessionManager {
     }
     const solved = await this.captchaInFlight
     if (solved) {
+      if (!autoSubmit) {
+        this.emit({
+          status: 'needs_action',
+          message: '验证码已本地识别并填好，确认后请手动提交'
+        })
+        return true
+      }
       if (!this.hadSubmission) {
         this.hadSubmission = true
         this.emit({
@@ -1758,19 +1786,24 @@ export class LoginSessionManager {
       this.startSubmissionWatch()
       return true
     }
-    this.emit({ status: 'awaiting_manual_challenge', message })
+    this.emit({
+      status: 'awaiting_manual_challenge',
+      message: this.captchaOcrReady()
+        ? '没能本地识别这个验证码，请手动输入'
+        : message
+    })
     return false
   }
 
-  private async tryAutoCaptcha(): Promise<boolean> {
+  private async tryAutoCaptcha(autoSubmit: boolean): Promise<boolean> {
     const browser = this.browser
     if (!browser) return false
-    if (!this.vault.getSettings().captchaOcrEnabled) return false
-    if (!isCaptchaOcrAvailable()) return false
+    if (!this.captchaOcrReady()) return false
     for (let round = 0; round < 3; round += 1) {
       const probe = await this.probeCaptcha()
       if (!probe?.detected || !probe.image) return false
       const imageKey = probe.imageKey ?? ''
+      if (imageKey) this.challengeWatchKey = imageKey
       let text = ''
       const inline = this.decodeCaptchaDataUrl(probe.imageDataUrl)
       try {
@@ -1790,8 +1823,9 @@ export class LoginSessionManager {
         status: 'filling',
         message: `已识别验证码，正在自动填写（第 ${this.captchaAttempt} 次）`
       })
-      const filled = await this.fillCaptcha(text)
+      const filled = await this.fillCaptcha(text, autoSubmit)
       if (!filled) return false
+      if (!autoSubmit) return true
       const outcome = await this.waitChallengeOutcome(imageKey)
       if (outcome === 'cleared') return true
       if (outcome === 'stuck') {
@@ -1843,12 +1877,12 @@ export class LoginSessionManager {
     }
   }
 
-  private async fillCaptcha(text: string): Promise<boolean> {
+  private async fillCaptcha(text: string, submit: boolean): Promise<boolean> {
     try {
       const result = (await this.runAgentCommand({
         type: 'captcha-fill',
         value: text,
-        submit: true
+        submit
       })) as CaptchaFillResult | null
       return Boolean(result?.filled)
     } catch {
@@ -2081,6 +2115,56 @@ export class LoginSessionManager {
     if (this.pageRunTimer) {
       clearTimeout(this.pageRunTimer)
       this.pageRunTimer = null
+    }
+  }
+
+  /** 页面停在被处理状态时持续探测验证码，覆盖「手动提交后才出现验证码」的场景。 */
+  private armChallengeWatch(): void {
+    if (this.challengeWatchTimer) return
+    this.challengeWatchTimer = setInterval(() => {
+      void this.tickChallengeWatch()
+    }, 1_600)
+    this.challengeWatchTimer.unref()
+  }
+
+  private stopChallengeWatch(): void {
+    if (this.challengeWatchTimer) {
+      clearInterval(this.challengeWatchTimer)
+      this.challengeWatchTimer = null
+    }
+    this.challengeWatchBusy = false
+    this.challengeWatchFails = 0
+  }
+
+  private async tickChallengeWatch(): Promise<void> {
+    if (this.challengeWatchBusy || this.destroyed || !this.browser) return
+    if (this.mode !== 'login') return
+    if (
+      this.state.status !== 'needs_action' &&
+      this.state.status !== 'awaiting_manual_challenge'
+    ) {
+      return
+    }
+    if (this.captchaInFlight || !this.captchaOcrReady()) return
+    // 连续两次识别失败就停手，避免反复刷新验证码打扰用户。
+    if (this.challengeWatchFails >= 2) return
+    this.challengeWatchBusy = true
+    try {
+      const probe = await this.probeCaptcha(1)
+      if (!probe?.detected) return
+      // 用户已经手动输入内容时不再代填。
+      if (probe.value && probe.value.trim()) return
+      const key = probe.imageKey ?? ''
+      if (key && key === this.challengeWatchKey) return
+      this.challengeWatchKey = key
+      const solved = await this.resolveChallenge(
+        '检测到验证码，请在默认浏览器中人工完成验证'
+      )
+      this.challengeWatchFails = solved ? 0 : this.challengeWatchFails + 1
+    } catch {
+      // 页面可能正在跳转，下一轮再试。
+    } finally {
+      this.challengeWatchBusy = false
     }
   }
 

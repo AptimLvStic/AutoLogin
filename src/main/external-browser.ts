@@ -71,6 +71,7 @@ export interface CaptchaProbeResult {
   imageKey?: string
   imageDataUrl?: string
   submit?: boolean
+  value?: string | null
 }
 
 export interface CaptchaFillResult {

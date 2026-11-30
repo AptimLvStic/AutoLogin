@@ -165,7 +165,8 @@ if (!window.__autologinAgent) {
         image: image ? pageRect(image) : null,
         imageKey: image ? challengeImageKey(image) : '',
         imageDataUrl: image ? challengeImageDataUrl(image) : '',
-        submit: Boolean(findSubmitElementForInput(challenge))
+        submit: Boolean(findSubmitElementForInput(challenge)),
+        value: challenge.value ?? ''
       }
     }
 

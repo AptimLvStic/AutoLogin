@@ -3018,11 +3018,17 @@ export function AccountDrawer({
                           <span className="drawer-setting-row__label">
                             {tr('自动提交', 'Auto submit', '自動提交')}
                             <small>
-                              {tr(
-                                '检测到验证码时自动暂停',
-                                'Pauses when a challenge is detected',
-                                '偵測到驗證碼時會自動暫停'
-                              )}
+                              {autoSubmit
+                                ? tr(
+                                    '填好后自动登录；验证码优先本地识别，识别不了才暂停',
+                                    'Signs in after filling; captchas are solved locally first',
+                                    '填好後自動登入；驗證碼優先本地辨識，辨識不了才暫停'
+                                  )
+                                : tr(
+                                    '只自动填写，不替你提交；验证码识别后也会先填好',
+                                    'Fills only; never submits. Captchas are filled but left to you',
+                                    '只自動填寫，不替你提交；驗證碼辨識後也會先填好'
+                                  )}
                             </small>
                           </span>
                           <label className="switch-row__hit">

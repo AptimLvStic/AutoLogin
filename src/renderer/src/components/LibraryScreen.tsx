@@ -8027,14 +8027,6 @@ function DatabaseLockedState({
       className="empty-state library-database-empty-state library-database-locked-state"
       aria-label={tr('数据库已锁定', 'Database locked', '資料庫已鎖定')}
     >
-      <div className="empty-state__art" aria-hidden="true">
-        <span />
-        <span />
-        <span>
-          <LockKeyhole size={27} strokeWidth={1.6} />
-        </span>
-      </div>
-      <span className="eyebrow">DATABASE LOCKED</span>
       <h2>{tab.name}</h2>
       <p>
         {tr(

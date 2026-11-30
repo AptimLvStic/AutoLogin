@@ -25321,9 +25321,10 @@ html[data-color-mode='dark'] .reuse-pop {
   max-width: 560px;
 }
 
-/* 数据库锁定态：沿用空态的画幅与排版，只把两枚动作按钮换成密码表单。 */
-.library-database-locked-state .empty-state__art span:nth-child(2) {
-  border-color: color-mix(in srgb, var(--accent) 22%, transparent);
+/* 数据库锁定态：沿用空态的画幅与排版，只把两枚动作按钮换成密码表单。
+   2026-11-30：去掉顶部的环形锁图标与 DATABASE LOCKED 标签，标题直接作为开场。 */
+.library-database-locked-state > h2 {
+  margin-top: 0;
 }
 
 .library-database-locked-state__form {

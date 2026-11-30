@@ -30452,3 +30452,54 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
 .account-insights .insights-main.is-scrolled > .insights-toolbar {
   box-shadow: 0 1px 0 var(--content-divider);
 }
+
+/* 2026-12-01 日志页表头对齐账号页表头：账号页表头是 42px、11px 小字、
+   --muted-light 颜色、上下各一条 --line 细线，列与列之间不画竖线，只靠留白分列；
+   日志页原来是 34px、12px、--muted，而且每列之间有 18px 高的竖分割线，
+   并排看像两套表格。这里把日志页（登录日志 + 软件日志）换成同一套口径：
+   1) 高度 / 字号 / 颜色 / 字重都和账号页一致；
+   2) 去掉列间竖线，鼠标悬停或拖拽列宽时仍然显示蓝线，保留改列宽的可发现性；
+   3) 「操作」和齿轮一起靠右，齿轮右缘与行内操作按钮右缘重合，
+      和账号页「操作」压在登录按钮正上方是同一个位置关系。
+   左右内边距继续用 11px（与日志行一致），保证表头文字与下面单元格严格对齐。 */
+.logs-page .log-table__header,
+.logs-page .app-log-table__header {
+  min-height: 42px;
+  padding: 0 11px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: var(--card);
+  color: var(--muted-light);
+  font-family: var(--font-ui);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* 列间竖线来自列宽拖拽把手的 ::after（1px × 18px，--muted 22%）。
+   账号页已经没有这条线，日志页同样去掉；hover / 拖拽时仍然显示一条蓝线。 */
+.logs-page .log-table__header .account-column-resizer::after,
+.logs-page .app-log-table__header .account-column-resizer::after {
+  content: none;
+}
+
+.logs-page .log-table__header .account-column-resizer:hover::after,
+.logs-page .log-table__header .account-column-resizer:active::after,
+.logs-page .app-log-table__header .account-column-resizer:hover::after,
+.logs-page .app-log-table__header .account-column-resizer:active::after {
+  content: '';
+  background: color-mix(in srgb, var(--accent) 58%, transparent);
+}
+
+/* 「操作」+ 齿轮靠右：齿轮右缘与行内操作按钮右缘重合。
+   只对登录日志的「操作」列这样做——软件日志的最后一列是「时间」，
+   行内时间是左对齐的，整簇右移会让表头与下面时间对不上，保持原样。 */
+.logs-page .log-table__header > [data-column-key='action'] {
+  justify-content: flex-end;
+}
+
+.logs-page .log-table__header .table-column-settings {
+  margin-right: 0;
+  margin-left: 6px;
+}

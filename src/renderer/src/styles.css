@@ -30052,16 +30052,3 @@ html[data-color-mode='dark'] .insights-empty {
   padding: 0;
   gap: 8px;
 }
-
-/* 固定快捷键（悬浮球全局热键）：只做展示，点不出输入态。 */
-.shortcut-capture-input--fixed,
-.settings-page--controlled .settings-row .shortcut-capture-input--fixed {
-  cursor: default;
-  background: color-mix(in srgb, var(--card) 94%, var(--ink) 6%);
-  color: var(--ink-soft);
-}
-
-.shortcut-capture-input--fixed:focus {
-  border-color: var(--card-border);
-  outline: none;
-}

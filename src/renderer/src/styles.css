@@ -20862,7 +20862,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   --table-header-divider-height: 18px;
   --table-header-divider-color: color-mix(
     in srgb,
-    var(--muted) 62%,
+    var(--muted) 22%,
     transparent
   );
 }
@@ -30367,4 +30367,11 @@ html[data-color-mode='dark'] .account-subnav-collapse-toggle:hover {
   border-color: rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.07);
   color: var(--ink);
+}
+
+/* 2026-11-30 账号表头去掉竖分割线：`--muted 62%` 的细竖线比页面里任何一条分隔线都深，
+   在整套「只用横向细线分隔」的风格里非常跳；列宽与左对齐本身已经能区分列。
+   日志 / 回收站表头仍保留分割线，但同一枚令牌已经调浅到 22%，不再抢眼。 */
+.accounts-table__header > [data-column-key]:not(.account-col--actions)::after {
+  content: none;
 }

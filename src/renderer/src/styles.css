@@ -21618,31 +21618,13 @@ html.recording-hud-window #root {
   transform: scale(0.96);
 }
 
-/* 圆球和站点标签拼成一条：标签贴左边，圆球钉在右边。 */
+/* 浮条锚点只装圆球本身。 */
 .recording-hud-anchor {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
   gap: 6px;
   cursor: pointer;
-}
-
-/* 站点地址标签：显示当前网页的主机名，太长就省略。 */
-.recording-hud__host {
-  display: block;
-  max-width: 132px;
-  height: 26px;
-  overflow: hidden;
-  padding: 0 9px;
-  border: 1px solid var(--hud-border);
-  border-radius: 13px;
-  background: var(--hud-surface);
-  color: var(--hud-muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-medium);
-  line-height: 24px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .recording-hud__initial {

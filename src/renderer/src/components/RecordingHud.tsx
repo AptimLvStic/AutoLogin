@@ -480,16 +480,6 @@ function RecordingHudContent({
   const bubbleInitial = (Array.from((siteName || title).trim())[0] ?? 'A').toUpperCase()
   const bubbleLabel = subtitle ? title + ' · ' + subtitle : title
 
-  // 圆球旁边挂一个站点标签：登录、录制、匹配到网页时显示当前地址的主机名，
-  // 让人一眼看出这个球此刻管的是哪个站点。
-  const activeUrl = mode === 'page' ? pageUrl : (state?.currentUrl ?? '')
-  const chipLabel =
-    mode === 'page'
-      ? pageHost
-      : recording || loginActive || mode === 'batch'
-        ? siteHostOf(activeUrl)
-        : ''
-
   const closeMenu = useCallback((): void => {
     window.clearTimeout(closeTimer.current)
     window.clearTimeout(autoCloseTimer.current)
@@ -536,7 +526,7 @@ function RecordingHudContent({
     }
   }, [open])
 
-  // 收起时窗口要和「站点标签 + 圆球」一样宽：变宽时往左长，圆球在屏幕上的位置不动。
+  // 收起时窗口就是圆球本身：换字号或换站点重排后重新量一次宽度。
   // 用 ResizeObserver 盯住内容宽度，换站点、换字号都会重新量一次。
   useEffect(() => {
     if (!isTauri() || open) return
@@ -825,11 +815,6 @@ function RecordingHudContent({
         onMouseDown={beginDrag}
         onClick={handleBubbleClick}
       >
-        {chipLabel ? (
-          <span className="recording-hud__host" title={activeUrl || chipLabel}>
-            {chipLabel}
-          </span>
-        ) : null}
         <span className={bubbleClass} aria-hidden="true">
           <span className="recording-hud__dot" aria-hidden="true" />
           <span className="recording-hud__initial" aria-hidden="true">

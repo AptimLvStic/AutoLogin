@@ -30429,3 +30429,26 @@ html[data-color-mode='dark'] .account-subnav-collapse-toggle:hover {
     margin-left: 0;
   }
 }
+
+/* 2026-12-01 统计页：搜索 / 筛选 / 导出这一行吸顶，不随内容滚走。
+   .insights-main 是滚动容器（overflow-y: auto），原来的 margin 改成 padding，
+   让吸顶时的位置与未滚动时完全一致（不留跳动），并用页面底色当不透明背景。 */
+.account-insights .insights-main > .insights-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  margin: 0 -4px 0 0;
+  padding: 14px 4px 10px 0;
+  background: var(--card);
+  transition: box-shadow 140ms ease;
+}
+
+html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolbar {
+  background: var(--workspace-bg);
+}
+
+/* 滚动之后在吸顶栏底部补一条发丝线，让被压在下面的卡片有个明确的边界。
+   未滚动时提前用 JS 打 .is-scrolled，避免静止状态下凭空多一条线。 */
+.account-insights .insights-main.is-scrolled > .insights-toolbar {
+  box-shadow: 0 1px 0 var(--content-divider);
+}

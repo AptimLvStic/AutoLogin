@@ -696,6 +696,7 @@ export function AccountInsights({
     function sync(): void {
       const max = scroller.scrollHeight - scroller.clientHeight
       const progress = max > 0 ? scroller.scrollTop / max : 1
+      scroller.classList.toggle('is-scrolled', scroller.scrollTop > 2)
       setJump({ canScroll: max > 48, towardsBottom: progress < 0.5 })
     }
     sync()

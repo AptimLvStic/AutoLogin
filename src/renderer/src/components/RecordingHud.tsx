@@ -120,10 +120,6 @@ export function RecordingHud(): React.JSX.Element {
       '--hud-hover',
       isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(23, 25, 28, 0.05)'
     )
-    style.setProperty(
-      '--hud-shadow',
-      isDark ? '0 8px 22px rgba(0, 0, 0, 0.46)' : '0 8px 22px rgba(23, 25, 28, 0.16)'
-    )
     style.setProperty('--hud-accent', colors.accent)
     style.setProperty('--hud-danger', isDark ? '#F08579' : '#C3423A')
     style.setProperty('--font-scale', String((settings?.fontSizeScale ?? 100) / 100))

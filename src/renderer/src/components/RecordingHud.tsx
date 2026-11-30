@@ -433,6 +433,9 @@ function RecordingHudContent({
     (recording || loginActive ? state?.siteName : batchItem?.siteName) ??
     pageAccount?.site.name ??
     ''
+  // 右上角小圆点：当前网页能对上站点就亮绿，对不上就亮红。
+  // 录制中另有红/灰配色（表示正在录制），不参与这套站点配色。
+  const siteMatched = siteAccounts.length > 0
   const title =
     mode === 'record'
       ? state?.recordingPaused
@@ -816,7 +819,8 @@ function RecordingHudContent({
     'recording-hud' +
     (recording ? ' is-recording' : '') +
     (recording && state?.recordingPaused ? ' is-paused' : '') +
-    (mode === 'login' || mode === 'batch' || mode === 'page' ? ' is-login' : '')
+    (mode === 'login' || mode === 'batch' || mode === 'page' ? ' is-login' : '') +
+    (recording ? '' : siteMatched ? ' is-site-matched' : ' is-site-missing')
 
   return (
     // 浮条上不弹原生右键菜单，右键就是什么都没发生。

@@ -21612,7 +21612,7 @@ html.recording-hud-window #root {
   line-height: 1;
 }
 
-/* 右上角小圆点表示浮条当前在做什么：录制红、登录/页面匹配主题色、空闲灰。 */
+/* 右上角小圆点：录制红/暂停灰；其余状态看站点匹配——对上站点绿、对不上红。 */
 .recording-hud__dot {
   position: absolute;
   top: 1px;
@@ -21634,6 +21634,15 @@ html.recording-hud-window #root {
 
 .recording-hud.is-login .recording-hud__dot {
   background: var(--hud-accent);
+}
+
+/* 认得出当前网页属于哪个站点就是绿灯，认不出来是红灯；录制中沿用上面的红/灰。 */
+.recording-hud.is-site-matched .recording-hud__dot {
+  background: #22b573;
+}
+
+.recording-hud.is-site-missing .recording-hud__dot {
+  background: #ef5b4c;
 }
 
 .hud-menu {

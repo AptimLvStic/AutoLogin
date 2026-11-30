@@ -606,6 +606,31 @@ fn embedded_label(value: &str) -> Result<String, String> {
     Ok(value.to_string())
 }
 
+#[cfg(windows)]
+fn isolate_embedded_debug_port() {
+    // A debugging shell may pin WebView2 to a single CDP port through
+    // WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS. Every embedded profile would then
+    // fight the main window for that port, so drop just that switch before the
+    // child environment is created.
+    let Some(raw) = std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") else {
+        return;
+    };
+    let raw = raw.to_string_lossy();
+    if !raw.contains("--remote-debugging-port") {
+        return;
+    }
+    let cleaned = raw
+        .split_whitespace()
+        .filter(|token| !token.starts_with("--remote-debugging-port"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    // SAFETY: the main window environment already exists; only environments
+    // created after this point read the variable.
+    unsafe {
+        std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", cleaned);
+    }
+}
+
 fn open_embedded_browser(app: &tauri::AppHandle, payload: &Value) -> Result<Value, String> {
     let label = payload
         .get("label")
@@ -642,6 +667,8 @@ fn open_embedded_browser(app: &tauri::AppHandle, payload: &Value) -> Result<Valu
     let initial_url = tauri::Url::parse("about:blank").expect("about:blank is a valid URL");
     #[cfg(not(windows))]
     let initial_url = url.clone();
+    #[cfg(windows)]
+    isolate_embedded_debug_port();
     let webview = window
         .add_child(
             WebviewBuilder::new(&label, WebviewUrl::External(initial_url))

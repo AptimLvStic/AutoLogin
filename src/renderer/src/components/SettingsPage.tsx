@@ -1672,14 +1672,16 @@ export function SettingsPage({
                   'Delete the vault, credentials, recorded flows, backups and all website sessions.',
                   '刪除保險庫、帳號密碼、錄製流程、備份和全部網站工作階段。'
                 )}
+                action={
+                  <button
+                    className="button button--danger-ghost button--small"
+                    onClick={() => setClearOpen(true)}
+                  >
+                    <Trash2 size={14} />
+                    {tr('清除全部数据', 'Clear all data', '清除全部資料')}
+                  </button>
+                }
               />
-              <button
-                className="button button--danger-ghost"
-                onClick={() => setClearOpen(true)}
-              >
-                <Trash2 size={15} />
-                {tr('清除全部数据', 'Clear all data', '清除全部資料')}
-              </button>
             </div>
           </SettingsPanel>
         )}
@@ -1792,7 +1794,7 @@ export function SettingsPage({
               )}
               <div className="settings-inline-actions settings-location-actions">
                 <button
-                  className={`button button--soft${locationBusy ? ' is-loading' : ''}`}
+                  className={`button button--soft button--small${locationBusy ? ' is-loading' : ''}`}
                   onClick={() => void chooseLocation()}
                   disabled={locationBusy}
                   aria-busy={locationBusy}
@@ -1807,7 +1809,7 @@ export function SettingsPage({
                     : tr('更改位置', 'Change location', '變更位置')}
                 </button>
                 <button
-                  className="button button--ghost"
+                  className="button button--ghost button--small"
                   onClick={() => void openDataLocation()}
                   disabled={openingDataLocation || dataLocationLoading || Boolean(dataLocationError)}
                   aria-busy={openingDataLocation}
@@ -1866,7 +1868,7 @@ export function SettingsPage({
               </div>
               <div className="settings-inline-actions settings-location-actions">
                 <button
-                  className={`button button--soft${recordingDraftBusy ? ' is-loading' : ''}`}
+                  className={`button button--soft button--small${recordingDraftBusy ? ' is-loading' : ''}`}
                   onClick={() => void chooseRecordingDraftDirectory()}
                   disabled={recordingDraftBusy}
                   aria-busy={recordingDraftBusy}
@@ -1881,7 +1883,7 @@ export function SettingsPage({
                     : tr('更改位置', 'Change location', '變更位置')}
                 </button>
                 <button
-                  className="button button--ghost"
+                  className="button button--ghost button--small"
                   onClick={() => void openRecordingDraftDirectory()}
                   disabled={openingRecordingDraftDirectory || recordingDraftBusy}
                   aria-busy={openingRecordingDraftDirectory}
@@ -1931,7 +1933,7 @@ export function SettingsPage({
                 </p>
                 <button
                   type="button"
-                  className="button button--danger-ghost"
+                  className="button button--danger-ghost button--small"
                   onClick={() => setResetBrowserProfileConfirm(true)}
                 >
                   <Trash2 size={14} />
@@ -1987,7 +1989,7 @@ export function SettingsPage({
               )}
               <div className="settings-inline-actions settings-location-actions">
                 <button
-                  className={`button button--soft${choosingBackupLocation ? ' is-loading' : ''}`}
+                  className={`button button--soft button--small${choosingBackupLocation ? ' is-loading' : ''}`}
                   onClick={() => void chooseBackupLocation()}
                   disabled={choosingBackupLocation || backupLocationLoading}
                   aria-busy={choosingBackupLocation}
@@ -2002,7 +2004,7 @@ export function SettingsPage({
                     : tr('更改位置', 'Change location', '變更位置')}
                 </button>
                 <button
-                  className="button button--ghost"
+                  className="button button--ghost button--small"
                   onClick={() => void openBackupLocation()}
                   disabled={
                     openingBackupLocation ||
@@ -2185,24 +2187,20 @@ export function SettingsPage({
                   'Read version information from the official update source without uploading local data.',
                   '從官方更新來源取得版本資訊，不會上傳任何本機資料。'
                 )}
+                action={
+                  <button
+                    className={`button button--soft button--small${checkingUpdates ? ' is-loading' : ''}`}
+                    onClick={() => void checkUpdates()}
+                    disabled={checkingUpdates}
+                    aria-busy={checkingUpdates}
+                  >
+                    {checkingUpdates ? <LoadingSpinner /> : <RefreshCw size={14} />}
+                    {checkingUpdates
+                      ? tr('正在检查…', 'Checking…', '正在檢查…')
+                      : tr('检查更新', 'Check now', '檢查更新')}
+                  </button>
+                }
               />
-              <div className="settings-update-row">
-                <button
-                  className={`button button--soft${checkingUpdates ? ' is-loading' : ''}`}
-                  onClick={() => void checkUpdates()}
-                  disabled={checkingUpdates}
-                  aria-busy={checkingUpdates}
-                >
-                  {checkingUpdates ? (
-                    <LoadingSpinner />
-                  ) : (
-                    <RefreshCw size={15} />
-                  )}
-                  {checkingUpdates
-                    ? tr('正在检查…', 'Checking…', '正在檢查…')
-                    : tr('检查更新', 'Check now', '檢查更新')}
-                </button>
-              </div>
               {updateResult && (
                 <div className={`settings-update-status is-${updateResult.status}`}>
                   {updateResult.status === 'available' ? (

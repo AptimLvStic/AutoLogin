@@ -30039,3 +30039,34 @@ html[data-color-mode='dark'] .insights-empty {
   padding: 0;
   gap: 8px;
 }
+
+/* 2026-11-30 设置页按钮统一：安全 / 数据与备份 / 关于与更新的按钮跟「通用配置」同一口径——
+   小号 32px、右侧一条轴，能和标题或说明并排就并排。 */
+.settings-page--controlled .settings-card__heading {
+  align-items: center;
+}
+
+.settings-page--controlled .settings-card__heading > div {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.settings-page--controlled .settings-card__heading > .button {
+  flex: 0 0 auto;
+  margin-top: 0;
+  margin-left: auto;
+}
+
+/* 位置卡：路径盒子占满一行，三个按钮靠右贴同一条右边界（原来两个在左、一个在右）。 */
+.settings-page--controlled .settings-location-actions {
+  justify-content: flex-end;
+}
+
+.settings-page--controlled .settings-location-actions .reset-setting-button {
+  margin-left: 0;
+}
+
+/* 外部浏览器配置：说明在左、按钮在右，同一行垂直居中。 */
+.settings-page--controlled .settings-profile-row {
+  align-items: center;
+}

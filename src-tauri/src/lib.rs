@@ -1122,7 +1122,14 @@ fn open_hud_menu(window: WebviewWindow, width: f64, height: f64) -> Result<Strin
     let live_height = size.height as f64 / scale;
     // 菜单开着时内容还会变（多一个账号、验证码倒计时），前端会再量一次；
     // 基准要用收起时的矩形，不能拿已经撑开的窗口再往上加，否则每量一次就长一截。
-    let saved = HUD_COLLAPSED_RECT.lock().ok().and_then(|slot| *slot);
+    // 记账有时是残留的（菜单开着时页面被热更新刷新，React 那边直接把菜单忘了，
+    // 没人调 close_hud_menu）。窗口此刻还是收着的圆球时，一律以真实位置为准。
+    let collapsed_now = live_width <= 60.0 && live_height <= 60.0;
+    let saved = HUD_COLLAPSED_RECT
+        .lock()
+        .ok()
+        .and_then(|slot| *slot)
+        .filter(|_| !collapsed_now);
     let (x, y, current_width, current_height) =
         saved.unwrap_or((live_x, live_y, live_width, live_height));
 
@@ -1159,7 +1166,7 @@ fn open_hud_menu(window: WebviewWindow, width: f64, height: f64) -> Result<Strin
     // 菜单里的内容变了会再调一次，只记第一次（收起时的真实矩形）。
     if saved.is_none() {
         if let Ok(mut slot) = HUD_COLLAPSED_RECT.lock() {
-            if slot.is_none() {
+            if slot.is_none() || collapsed_now {
                 *slot = Some((live_x, live_y, live_width, live_height));
             }
         }
@@ -1252,14 +1259,45 @@ fn drag_hud_window(window: WebviewWindow) -> Result<(), String> {
     unsafe {
         GetCursorPos(&mut origin);
     }
-    let start = match window.outer_position() {
-        Ok(position) => position,
-        Err(error) => {
-            DRAGGING.store(false, Ordering::SeqCst);
-            return Err(error.to_string());
-        }
-    };
+    // 菜单展开时窗口是「圆球 + 菜单」那么大：先按记住的收起矩形收回来，
+    // 拖动起点也用它，圆球才会跟着指针走而不是从大窗口左上角起算。
     let scale = window.scale_factor().unwrap_or(1.0);
+    let live_size = window.outer_size().ok();
+    let start = match HUD_COLLAPSED_RECT.lock().ok().and_then(|mut slot| slot.take()) {
+        Some((x, y, width, height)) => {
+            // 只有窗口真的还撑着（菜单开着）才需要先收回来：否则这条记账是残留，
+            // 照它摆会让窗口白跳一下，指针可能落到圆球外面，点击也就丢了。
+            let expanded = live_size
+                .map(|size| {
+                    size.width as f64 / scale > width + 4.0
+                        || size.height as f64 / scale > height + 4.0
+                })
+                .unwrap_or(false);
+            if expanded {
+                let _ = window.set_size(LogicalSize::new(width, height));
+                let _ = window.set_position(LogicalPosition::new(x, y));
+                PhysicalPosition::new(
+                    (x * scale).round() as i32,
+                    (y * scale).round() as i32,
+                )
+            } else {
+                match window.outer_position() {
+                    Ok(position) => position,
+                    Err(error) => {
+                        DRAGGING.store(false, Ordering::SeqCst);
+                        return Err(error.to_string());
+                    }
+                }
+            }
+        }
+        None => match window.outer_position() {
+            Ok(position) => position,
+            Err(error) => {
+                DRAGGING.store(false, Ordering::SeqCst);
+                return Err(error.to_string());
+            }
+        },
+    };
     let threshold = (4.0 * scale).round() as i32;
 
     std::thread::spawn(move || {
@@ -1287,6 +1325,7 @@ fn drag_hud_window(window: WebviewWindow) -> Result<(), String> {
         }
         if moved {
             remember_hud_position(&window);
+            // 记住的是收起来之后的圆球坐标：下次展开菜单要按它算位置。
         }
         DRAGGING.store(false, Ordering::SeqCst);
     });

@@ -181,6 +181,8 @@ function RecordingHudContent({
   const closeTimer = useRef(0)
   const autoCloseTimer = useRef(0)
   const dragOrigin = useRef<{ x: number; y: number } | null>(null)
+  // 按下时如果菜单是开着的，先在按下那一下收起来；抬起后那声 click 不该再把它打开。
+  const closedOnPress = useRef(false)
   // 定时器回调里也要拿到最新值，用 ref 存一份，免得闭包停在旧状态。
   const openedRef = useRef(false)
   const onSettingsRef = useRef(onSettings)
@@ -686,8 +688,13 @@ function RecordingHudContent({
   // 这里只管记下按下点，拖动还是点击交给 handleBubbleClick 一起判断。
   function beginDrag(event: React.MouseEvent<HTMLDivElement>): void {
     if (!isTauri() || event.button !== 0) return
-    if (openedRef.current) return
     event.preventDefault()
+    // 菜单开着也能拖：先把菜单收起（窗口缩回圆球大小），Rust 端会按收起后的
+    // 矩形当拖动起点，否则起点会是「圆球 + 菜单」那个大窗口的左上角。
+    if (openedRef.current) {
+      closeMenu()
+      closedOnPress.current = true
+    }
     dragOrigin.current = { x: event.clientX, y: event.clientY }
     void invoke('start_hud_drag').catch(() => undefined)
   }
@@ -697,21 +704,28 @@ function RecordingHudContent({
   ): Promise<void> {
     const origin = dragOrigin.current
     dragOrigin.current = null
+    const closedAtPress = closedOnPress.current
+    closedOnPress.current = false
     // 拖动的是窗口本身：窗口跟着指针走，鼠标相对窗口几乎不动，页面里量不出
-    // 位移。这一下到底算拖动还是点击，问 Rust 那边的记账结果。
+    // 位移。这一下到底算拖动还是点击，以 Rust 那边的记账为准。
+    // 先无条件取一次：记账结果只在这次点击里有效，留着不取会把下一次点击吞掉。
+    let dragged = false
+    if (isTauri()) {
+      dragged = await invoke<boolean>('take_hud_drag_moved').catch(
+        () => false
+      )
+    }
     if (
+      !dragged &&
       origin &&
       Math.hypot(event.clientX - origin.x, event.clientY - origin.y) >
         HUD_DRAG_THRESHOLD
     ) {
-      return
+      dragged = true
     }
-    if (isTauri()) {
-      const dragged = await invoke<boolean>('take_hud_drag_moved').catch(
-        () => false
-      )
-      if (dragged) return
-    }
+    if (dragged) return
+    // 按下那一下已经把菜单收掉了：这一声 click 就是「关掉菜单」本身，别再打开。
+    if (closedAtPress) return
     if (openedRef.current) closeMenu()
     else openMenu()
   }

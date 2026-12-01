@@ -25,6 +25,7 @@ import type { Notify } from './Toast'
 import { useI18n } from '../i18n'
 import { InfoTip } from './InfoTip'
 import { Modal } from './Modal'
+import { PLATFORM_TINT, PlatformMark } from './PlatformMark'
 import { ThemedSelect } from './ThemedSelect'
 
 const PLATFORM_OPTIONS: Array<{ value: IdentityPlatform; label: string }> = [
@@ -35,16 +36,6 @@ const PLATFORM_OPTIONS: Array<{ value: IdentityPlatform; label: string }> = [
   { value: 'feishu', label: '飞书' },
   { value: 'custom', label: '自定义…' }
 ]
-
-/** 平台色只用来给徽标上色，和品牌主色接近即可，不追求像素级一致。 */
-const PLATFORM_TINT: Record<IdentityPlatform, string> = {
-  google: '#4285f4',
-  github: '#24292f',
-  apple: '#1f2328',
-  microsoft: '#2f6fed',
-  feishu: '#3370ff',
-  custom: 'var(--accent)'
-}
 
 type IdentityFilter = 'all' | 'enabled' | 'disabled' | 'unused'
 
@@ -65,11 +56,6 @@ type DeleteState = {
   mode: '' | 'keep' | 'remove'
   busy: boolean
   error: string
-}
-
-function initialFor(identity: { platformName: string }): string {
-  const text = identity.platformName.trim()
-  return text ? text.slice(0, 1).toUpperCase() : '?'
 }
 
 function platformLabel(platform: IdentityPlatform, platformName: string): string {
@@ -511,7 +497,7 @@ export function IdentityManager({
                 style={{ '--identity-tint': PLATFORM_TINT[identity.platform] } as React.CSSProperties}
                 aria-hidden="true"
               >
-                {initialFor(identity)}
+                <PlatformMark platform={identity.platform} label={identity.platformName} />
               </span>
               <button
                 type="button"
@@ -597,7 +583,7 @@ export function IdentityManager({
               style={{ '--identity-tint': PLATFORM_TINT[editor.platform] } as React.CSSProperties}
             >
               <span className="identity-form__banner-mark" aria-hidden="true">
-                {initialFor({ platformName: editorPlatformName })}
+                <PlatformMark platform={editor.platform} label={editorPlatformName} />
               </span>
               <span className="identity-form__banner-text">
                 <strong>{editorPlatformName}</strong>

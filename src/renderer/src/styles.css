@@ -24163,7 +24163,7 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
   position: fixed;
   z-index: 2000;
   display: flex;
-  width: min(360px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
   flex-direction: column;
   gap: 8px;
   padding: 10px;
@@ -24197,11 +24197,6 @@ html[data-color-mode='dark'] .reuse-pop {
   color: var(--ink-soft);
 }
 
-.reuse-pop__head small {
-  width: 100%;
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  color: var(--muted);
-}
 
 .reuse-pop .reuse-panel__search {
   min-height: 32px;
@@ -24251,24 +24246,6 @@ html[data-color-mode='dark'] .reuse-pop {
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
 }
 
-.reuse-panel__identity {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  gap: 1px;
-}
-.reuse-panel__identity strong {
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.reuse-panel__identity small {
-  font-size: calc(var(--text-micro) * var(--font-scale, 1));
-  color: var(--ink-muted);
-}
 
 /* 1.0.9 · identity-first insights */
 .account-insights__header {
@@ -24728,22 +24705,6 @@ html[data-color-mode='dark'] .reuse-pop {
   gap: 5px;
 }
 
-.account-otp__editor-foot {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-}
-
-.account-otp__editor-foot .form-hint {
-  flex: 1 1 auto;
-  margin: 0;
-}
-
-.account-otp__editor-foot > button {
-  flex: 0 0 auto;
-  align-self: center;
-  white-space: nowrap;
-}
 
 /* 1.0.10 · drawer top breathing room and markdown notes */
 .account-drawer.account-editor-page .account-drawer__header {
@@ -24873,6 +24834,27 @@ html[data-color-mode='dark'] .reuse-pop {
 
 .account-otp__chip-note.is-manual {
   color: var(--accent-strong);
+}
+
+/* 取消按钮跟参数标签同一行，贴在右侧，不再单独占一行留下大片空白 */
+.account-otp__chip-cancel {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  margin-left: auto;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  cursor: pointer;
+}
+
+.account-otp__chip-cancel:hover {
+  border-color: var(--drawer-border-control, var(--line));
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  color: var(--ink);
 }
 
 .account-otp__scan {
@@ -25182,10 +25164,6 @@ html[data-color-mode='dark'] .reuse-pop {
   font-size: calc(var(--text-body) * var(--font-scale, 1));
 }
 
-/* OTP 编辑器：支持说明收进 Tooltip，取消按钮不再被长文案挤成两行 */
-.account-otp__editor-foot {
-  justify-content: flex-end;
-}
 .account-otp__info {
   display: grid;
   width: 24px;
@@ -25820,25 +25798,7 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
   color: var(--accent-strong);
   background: color-mix(in srgb, var(--accent) 14%, var(--surface));
 }
-.reuse-panel__tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  flex: 0 0 auto;
-  padding: 1px 7px;
-  border-radius: 999px;
-  font-size: calc(var(--text-micro) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
-  color: var(--accent-strong);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-}
-.reuse-panel__tag.is-active {
-  background: var(--accent);
-  color: #fff;
-}
-.reuse-panel__row--identity .reuse-panel__identity strong {
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-}
+
 .reuse-panel__group {
   margin: 6px 0 2px;
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
@@ -25846,35 +25806,7 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
   letter-spacing: .02em;
   color: var(--ink-muted);
 }
-.reuse-panel__selected {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: nowrap;
-  padding: 9px 11px;
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line));
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
-}
-.reuse-panel__selected .reuse-panel__identity {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.reuse-panel__selected .reuse-panel__identity strong,
-.reuse-panel__selected .reuse-panel__identity small {
-  display: block;
-  overflow: hidden;
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.reuse-panel__selected .reuse-panel__identity small {
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  color: var(--ink-muted);
-}
-.reuse-panel__selected .button {
-  margin-left: auto;
-}/* 1.0.12 · settings → unified accounts */
+/* 1.0.12 · settings → unified accounts */
 .identity-manager {
   display: flex;
   flex-direction: column;
@@ -28312,136 +28244,6 @@ html[data-color-mode='dark'] .account-tabs__library[aria-expanded='true'] {
   margin-left: auto;
 }
 
-/* 「隐私说明」改为应用内气泡卡片，替代原生 Windows 消息框。 */
-.settings-privacy {
-  position: relative;
-  display: inline-flex;
-}
-
-/* 气泡通过 portal 挂到 body 上，坐标由 JS 写入 inline style。 */
-.settings-privacy__popover {
-  position: fixed;
-  z-index: 2000;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  width: min(360px, calc(100vw - 32px));
-  gap: 10px;
-  padding: 14px 16px 12px;
-  border: 1px solid color-mix(in srgb, var(--line-strong) 58%, transparent);
-  border-radius: var(--radius-md);
-  background: var(--surface-raised);
-  box-shadow:
-    0 18px 40px rgba(17, 22, 32, 0.18),
-    0 2px 6px rgba(17, 22, 32, 0.06);
-  color: var(--ink);
-  animation: settings-privacy-pop 150ms ease-out;
-}
-
-.settings-privacy__popover::before {
-  content: '';
-  position: absolute;
-  top: -6px;
-  left: 22px;
-  border-top: 1px solid color-mix(in srgb, var(--line-strong) 58%, transparent);
-  width: 11px;
-  height: 11px;
-  border-left: 1px solid color-mix(in srgb, var(--line-strong) 58%, transparent);
-  border-radius: 2px 0 0 0;
-  background: var(--surface-raised);
-  transform: rotate(45deg);
-}
-
-.settings-privacy__popover[data-placement='above']::before {
-  top: auto;
-  bottom: -6px;
-  border-top: 0;
-  border-left: 0;
-  border-right: 1px solid color-mix(in srgb, var(--line-strong) 58%, transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--line-strong) 58%, transparent);
-  border-radius: 0 0 2px 0;
-}
-
-@keyframes settings-privacy-pop {
-  from {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.985);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-.settings-privacy__head {
-  display: grid;
-  align-items: center;
-  gap: 9px;
-  grid-template-columns: 26px minmax(0, 1fr) auto;
-  min-width: 0;
-}
-
-.settings-privacy__head strong {
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
-  letter-spacing: -0.01em;
-  line-height: var(--leading-snug);
-}
-
-.settings-privacy__badge {
-  display: grid;
-  width: 26px;
-  height: 26px;
-  place-items: center;
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--accent) 11%, transparent);
-  color: var(--accent-strong);
-}
-
-.settings-privacy__close {
-  display: grid;
-  width: 22px;
-  height: 22px;
-  place-items: center;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--muted-light);
-  cursor: pointer;
-}
-
-.settings-privacy__close:hover {
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
-  color: var(--ink);
-}
-
-.settings-privacy__body {
-  margin: 0;
-  color: var(--muted);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: var(--leading-normal);
-  overflow-wrap: anywhere;
-}
-
-.settings-privacy__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  padding-top: 2px;
-}
-
-.settings-privacy__actions .button {
-  min-height: 32px;
-  padding: 0 13px;
-}
-
-/* 气泡展开时，触发按钮保持"当前项"的强调色。 */
-.settings-privacy__trigger[aria-expanded='true'],
-.settings-privacy__trigger[aria-expanded='true']:hover {
-  color: var(--accent-strong);
-}
 
 /* ------------------------------------------------------------------
    2026-11-27 设置页布局重构：卡片浮起来、一张卡一件事、控件走右侧一条轴。
@@ -31152,35 +30954,6 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
   color: var(--ink-muted);
   text-wrap: pretty;
 }
-.about-hero__chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 11px;
-}
-.about-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--card);
-  color: var(--ink-muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.about-chip svg {
-  opacity: 0.7;
-}
-.about-chip--version {
-  border-color: color-mix(in srgb, var(--accent) 26%, var(--line));
-  background: color-mix(in srgb, var(--accent) 11%, var(--card));
-  color: var(--accent-strong);
-  font-weight: var(--weight-semi);
-}
 .about-features {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -31244,16 +31017,6 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
   line-height: 1.55;
   color: var(--ink-muted);
   text-wrap: pretty;
-}
-.about-footer {
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 12px;
-  flex-wrap: wrap;
-  width: 100%;
-  padding: 2px 4px;
-  animation: fade-up 320ms cubic-bezier(0.22, 1, 0.36, 1) 90ms both;
 }
 html[data-color-mode='dark'] .about-hero {
   border-color: color-mix(in srgb, var(--accent) 26%, var(--line));
@@ -31467,9 +31230,9 @@ html[data-color-mode='dark'] .database-crypto__chip {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 8px;
-  margin-top: 10px;
-  padding-top: 10px;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 12px;
   border-top: 1px dashed var(--drawer-border-control);
 }
 
@@ -31498,16 +31261,173 @@ html[data-color-mode='dark'] .database-crypto__chip {
   cursor: default;
 }
 
-.account-drawer.account-editor-page .account-otp__backup > small {
-  flex: 1 0 100%;
-  color: var(--muted-light);
-  font-size: calc(var(--text-micro) * var(--font-scale, 1));
-  line-height: var(--leading-snug);
-}
 
 .account-drawer.account-editor-page .account-otp__backup-note {
   margin: 8px 0 0;
   color: var(--ink-soft);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
   line-height: var(--leading-snug);
+}
+
+/* 2026-12-01 · 复用统一账号浮层重设计：一行一项、去掉引用计数与标签 */
+.reuse-pop .reuse-panel__search {
+  min-height: 38px;
+  height: 38px;
+  border-radius: 8px;
+}
+.reuse-pop .reuse-panel__list {
+  padding: 0;
+  gap: 2px;
+  scrollbar-gutter: auto;
+}
+.reuse-panel__row {
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 7px;
+}
+.reuse-panel__name {
+  display: flex;
+  align-items: baseline;
+  flex: 1;
+  gap: 6px;
+  min-width: 0;
+}
+.reuse-panel__name strong {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reuse-panel__name em {
+  flex: 0 0 auto;
+  max-width: 46%;
+  overflow: hidden;
+  font-size: calc(var(--text-micro) * var(--font-scale, 1));
+  font-style: normal;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reuse-panel__current {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+}
+.reuse-panel__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.reuse-panel__icon:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+.reuse-panel__check {
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+
+/* 吸底动作条与 OTP 备份按钮统一靠右，并留出与卡片一致的内边距 */
+.account-drawer.account-editor-page .account-drawer__footer {
+  justify-content: flex-end;
+}
+.account-drawer.account-editor-page .account-otp__backup {
+  justify-content: flex-end;
+  padding: 12px 16px 16px;
+}
+.account-drawer.account-editor-page .account-otp__backup-note {
+  padding: 0 16px 16px;
+}
+
+/* 2026-12-02 · 统一账号的平台徽标（GitHub / Google / Apple / 微软画品牌图形，其余退回首字母） */
+.platform-glyph {
+  display: block;
+  flex: 0 0 auto;
+  width: 58%;
+  height: 58%;
+}
+
+.reuse-panel__mark {
+  color: var(--identity-tint, var(--accent-strong));
+  background: color-mix(in srgb, var(--identity-tint, var(--accent)) 12%, var(--surface));
+}
+
+html[data-color-mode='dark'] .reuse-panel__mark {
+  color: color-mix(in srgb, var(--identity-tint, var(--accent)) 42%, #ffffff);
+  background: color-mix(in srgb, var(--identity-tint, var(--accent)) 16%, var(--surface));
+}
+
+/* 2026-12-02 · 隐私说明独立成栏：只放摘要，完整文本走「打开完整隐私说明」 */
+.privacy-summary .privacy-points {
+  display: grid;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.privacy-summary .privacy-point {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 3px;
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ink) 3%, transparent);
+}
+.privacy-summary .privacy-point strong {
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+  color: var(--ink);
+}
+.privacy-summary .privacy-point p {
+  margin: 0;
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: var(--leading-normal);
+  color: var(--ink-muted);
+  text-wrap: pretty;
+}
+.privacy-summary__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.privacy-summary__foot > span {
+  font-size: calc(var(--text-micro) * var(--font-scale, 1));
+  line-height: var(--leading-snug);
+  color: var(--muted-light);
+}
+.about-update__action {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.about-update__version {
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+html[data-color-mode='dark'] .privacy-summary .privacy-point {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
 }

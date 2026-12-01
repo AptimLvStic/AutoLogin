@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Notify } from './Toast'
 import { useAnchoredMenu } from './useAnchoredMenu'
+import { fileToastActions } from '../toast-actions'
 import jsQR from 'jsqr'
 import {
   ArrowRight,
@@ -77,6 +78,7 @@ import {
 import { ConfirmDialog, Modal } from './Modal'
 import { CredentialHistoryDialog } from './CredentialHistoryDialog'
 import { PasswordGeneratorPopover } from './PasswordGenerator'
+import { PlatformMark, PLATFORM_TINT } from './PlatformMark'
 import { SiteMark } from './SiteMark'
 import { Markdown } from './UpdateDialog'
 import { ThemedSelect } from './ThemedSelect'
@@ -173,6 +175,7 @@ export function AccountDrawer({
     left: number
     top: number
     placement: 'below' | 'above'
+    width: number
   } | null>(null)
   // 第二轮界面优化：表单分层的折叠态。备注（补充）默认展开，登录配置默认收起；
   // 折叠头右侧的徽标显示「已填 / 未启用 / 默认」这类摘要。
@@ -183,6 +186,8 @@ export function AccountDrawer({
   const [identities, setIdentities] = useState<ReusableIdentityView[]>([])
   const [identityChoice, setIdentityChoice] = useState<ReusableIdentityView | null>(null)
   const [identityReleased, setIdentityReleased] = useState(false)
+  // 已引用时点「更换」重新进列表；不新增状态的话只能先解除引用再重选。
+  const [reusePicking, setReusePicking] = useState(false)
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [revealedPassword, setRevealedPassword] = useState('')
@@ -506,20 +511,25 @@ export function AccountDrawer({
     const place = (): void => {
       const trigger = reuseTriggerRef.current
       if (!trigger) return
-      const rect = trigger.getBoundingClientRect()
-      const width = Math.min(360, window.innerWidth - 24)
-      const left = Math.min(Math.max(12, rect.right - width), window.innerWidth - width - 12)
+      // 浮层贴在用户名输入框正下方，宽度与输入框一致（原来右对齐到触发器按钮，会向左溢出到表单外）。
+      const field = trigger.closest('.input-shell') ?? trigger
+      const rect = field.getBoundingClientRect()
+      // 浮层比输入框略宽，让「用户名 + 平台」一行放得下，别把用户名截成半截
+      const width = Math.min(Math.max(268, rect.width), window.innerWidth - 24)
+      const left = Math.min(Math.max(12, rect.left), window.innerWidth - width - 12)
       const pop = reusePopRef.current
       const height = pop?.offsetHeight ?? 320
       const fitsBelow = rect.bottom + 8 + height <= window.innerHeight - 12
       setReuseAnchor((current) => {
-        const next: { left: number; top: number; placement: 'below' | 'above' } = fitsBelow
-          ? { left, top: rect.bottom + 8, placement: 'below' }
-          : { left, top: Math.max(12, rect.top - height - 8), placement: 'above' }
+        const next: { left: number; top: number; placement: 'below' | 'above'; width: number } =
+          fitsBelow
+            ? { left, top: rect.bottom + 8, placement: 'below', width }
+            : { left, top: Math.max(12, rect.top - height - 8), placement: 'above', width }
         if (
           current &&
           Math.abs(current.left - next.left) < 0.5 &&
           Math.abs(current.top - next.top) < 0.5 &&
+          Math.abs(current.width - next.width) < 0.5 &&
           current.placement === next.placement
         ) {
           return current
@@ -1200,14 +1210,16 @@ export function AccountDrawer({
         extension: 'json'
       })
       if (result.canceled) return
-      setOtpBackupMessage(
+      setOtpBackupMessage('')
+      notify(
+        'success',
         tr(
-          '已导出令牌备份。文件里是明文密钥，请存放在安全的地方。',
+          '令牌备份已导出，文件里是明文密钥，请存放在安全的地方。',
           'Token backup exported. The file holds the secret in plain text — keep it somewhere safe.',
           '已匯出令牌備份。檔案裡是明文密鑰，請存放在安全的地方。'
-        )
+        ),
+        fileToastActions(tr, result.filePath, notify)
       )
-      notify('success', tr('令牌备份已导出', 'Token backup exported.', '令牌備份已匯出'))
     } catch (reason) {
       const message =
         reason instanceof Error
@@ -1268,6 +1280,11 @@ export function AccountDrawer({
 
   function selectIdentity(entry: ReusableIdentityView): void {
     if (identityChoice?.id === entry.id) {
+      // 「更换」面板里点回原来那个，直接收回面板，不要把引用丢掉
+      if (reusePicking) {
+        setReusePicking(false)
+        return
+      }
       // 已在引用态的账号要靠「解除引用」退出，避免误点把引用悄悄丢掉
       if (account?.identityId) return
       setIdentityChoice(null)
@@ -1282,16 +1299,21 @@ export function AccountDrawer({
     setShowPassword(false)
     hideRevealedPassword()
     setReuseOpen(false)
+    setReusePicking(false)
   }
 
   function toggleReusePopover(): void {
-    setReuseOpen((value) => !value)
+    setReuseOpen((value) => {
+      if (!value) setReusePicking(false)
+      return !value
+    })
   }
 
   function releaseIdentity(): void {
     setIdentityChoice(null)
     setIdentityReleased(Boolean(account?.identityId))
     setReuseOpen(false)
+    setReusePicking(false)
     notify(
       'info',
       tr(
@@ -2798,7 +2820,9 @@ export function AccountDrawer({
                     <span className="account-form__section-title">
                       {tr('两步验证', 'Two-step verification', '兩步驗證')}
                       <small>
-                        {tr('每 30 秒刷新，来自已保存的密钥', 'Refreshes every 30 seconds from the saved secret', '每 30 秒重新整理，來自已儲存的密鑰')}
+                        {otpEditing && account?.hasOtp && !otpCleared
+                          ? tr('正在编辑：粘贴新密钥会覆盖已保存的', 'Editing — a new secret replaces the saved one', '正在編輯：貼上新密鑰會覆蓋已儲存的')
+                          : tr('每 30 秒刷新，来自已保存的密钥', 'Refreshes every 30 seconds from the saved secret', '每 30 秒重新整理，來自已儲存的密鑰')}
                       </small>
                     </span>
                     <span
@@ -2991,15 +3015,15 @@ export function AccountDrawer({
                           autoComplete="off"
                           spellCheck={false}
                         />
+                        <button
+                          type="button"
+                          className="input-action"
+                          onClick={() => setShowOtpSecret((value) => !value)}
+                          aria-label={showOtpSecret ? tr('隐藏密钥', 'Hide secret', '隱藏密鑰') : tr('显示密钥', 'Show secret', '顯示密鑰')}
+                        >
+                          {showOtpSecret ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
                       </span>
-                      <button
-                        type="button"
-                        className="button button--ghost button--small"
-                        onClick={() => setShowOtpSecret((value) => !value)}
-                        aria-label={showOtpSecret ? tr('隐藏密钥', 'Hide secret', '隱藏密鑰') : tr('显示密钥', 'Show secret', '顯示密鑰')}
-                      >
-                        {showOtpSecret ? <EyeOff size={15} /> : <Eye size={15} />}
-                      </button>
                     </div>
                     <label className="field">
                       <span className="field__label">
@@ -3064,6 +3088,19 @@ export function AccountDrawer({
                           ? tr('已手动指定', 'Manual override', '已手動指定')
                           : tr('自动识别', 'Detected', '自動辨識')}
                       </span>
+                      {account?.hasOtp && !otpCleared && (
+                        <button
+                          type="button"
+                          className="account-otp__chip-cancel"
+                          onClick={() => {
+                            setOtpEditing(false)
+                            setOtpSecret('')
+                            setOtpError('')
+                          }}
+                        >
+                          {tr('取消', 'Cancel', '取消')}
+                        </button>
+                      )}
                     </div>
                     <div className="account-otp__scan">
                       <QrCode size={22} aria-hidden="true" />
@@ -3094,21 +3131,6 @@ export function AccountDrawer({
                       />
                     </div>
                     {otpError && <p className="form-error">{otpError}</p>}
-                    <div className="account-otp__editor-foot">
-                      {account?.hasOtp && !otpCleared && (
-                        <button
-                          type="button"
-                          className="button button--ghost"
-                          onClick={() => {
-                            setOtpEditing(false)
-                            setOtpSecret('')
-                            setOtpError('')
-                          }}
-                        >
-                          {tr('取消', 'Cancel', '取消')}
-                        </button>
-                      )}
-                    </div>
                   </div>
                 )}
 
@@ -3148,13 +3170,6 @@ export function AccountDrawer({
                         if (file) void importOtpBackup(file)
                       }}
                     />
-                    <small>
-                      {tr(
-                        '备份文件含明文密钥，只放在自己信任的位置',
-                        'The backup file holds a plain-text secret; keep it somewhere trusted',
-                        '備份檔案含明文密鑰，只放在自己信任的位置'
-                      )}
-                    </small>
                   </div>
                 )}
                 {otpExpanded && otpBackupMessage && (
@@ -3617,47 +3632,53 @@ export function AccountDrawer({
             data-placement={reuseAnchor.placement}
             style={{
               left: reuseAnchor.left,
-              top: reuseAnchor.top
+              top: reuseAnchor.top,
+              width: reuseAnchor.width
             }}
           >
-            <div className="reuse-pop__head">
+            <div
+              className="reuse-pop__head"
+              title={tr(
+                '密码由统一账号提供，不能手改',
+                'The unified account supplies the password',
+                '密碼由統一帳號提供，不能手改'
+              )}
+            >
               <Layers3 size={14} />
               <strong>{tr('复用统一账号', 'Reuse a unified account', '重用統一帳號')}</strong>
-              <small>
-                {tr(
-                  '密码由统一账号提供，不能手改',
-                  'The unified account supplies the password',
-                  '密碼由統一帳號提供，不能手改'
-                )}
-              </small>
             </div>
-            {identityChoice ? (
-              <div className="reuse-panel__selected">
-                <span className="reuse-panel__mark" aria-hidden="true">
-                  {(identityChoice.platformName || '?').slice(0, 1).toUpperCase()}
+            {identityChoice && !reusePicking ? (
+              <div className="reuse-panel__current">
+                <span
+                  className="reuse-panel__mark"
+                  aria-hidden="true"
+                  style={{ '--identity-tint': PLATFORM_TINT[identityChoice.platform] } as React.CSSProperties}
+                >
+                  <PlatformMark platform={identityChoice.platform} label={identityChoice.platformName} />
                 </span>
-                <span className="reuse-panel__identity">
+                <span
+                  className="reuse-panel__name"
+                  title={`${identityChoice.username} · ${identityChoice.platformName}`}
+                >
                   <strong>{identityChoice.username}</strong>
-                  <small>
-                    {identityChoice.platformName}
-                    {' · '}
-                    {tr(
-                      `被 ${identityChoice.referenceCount} 个账号引用`,
-                      `Used by ${identityChoice.referenceCount} account(s)`,
-                      `被 ${identityChoice.referenceCount} 個帳號引用`
-                    )}
-                  </small>
-                </span>
-                <span className="reuse-panel__tag is-active">
-                  <Check size={12} />
-                  {tr('引用中', 'Referenced', '引用中')}
                 </span>
                 <button
                   type="button"
-                  className="button button--ghost button--small"
-                  onClick={releaseIdentity}
+                  className="reuse-panel__icon"
+                  onClick={() => setReusePicking(true)}
+                  title={tr('更换统一账号', 'Change unified account', '更換統一帳號')}
+                  aria-label={tr('更换统一账号', 'Change unified account', '更換統一帳號')}
                 >
-                  {tr('解除引用', 'Unlink', '解除引用')}
+                  <RefreshCw size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="reuse-panel__icon"
+                  onClick={releaseIdentity}
+                  title={tr('解除引用', 'Unlink', '解除引用')}
+                  aria-label={tr('解除引用', 'Unlink', '解除引用')}
+                >
+                  <X size={14} />
                 </button>
               </div>
             ) : (
@@ -3684,28 +3705,23 @@ export function AccountDrawer({
                       onClick={() => selectIdentity(entry)}
                       disabled={!entry.enabled}
                     >
-                      <span className="reuse-panel__mark" aria-hidden="true">
-                        {(entry.platformName || '?').slice(0, 1).toUpperCase()}
+                      <span
+                        className="reuse-panel__mark"
+                        aria-hidden="true"
+                        style={{ '--identity-tint': PLATFORM_TINT[entry.platform] } as React.CSSProperties}
+                      >
+                        <PlatformMark platform={entry.platform} label={entry.platformName} />
                       </span>
-                      <span className="reuse-panel__identity">
+                      <span className="reuse-panel__name">
                         <strong>{entry.username}</strong>
-                        <small>
+                        <em>
                           {entry.platformName}
-                          {entry.referenceCount > 0
-                            ? ` · ${tr(
-                                `被 ${entry.referenceCount} 个账号引用`,
-                                `Used by ${entry.referenceCount} account(s)`,
-                                `被 ${entry.referenceCount} 個帳號引用`
-                              )}`
-                            : ''}
-                          {entry.enabled
-                            ? ''
-                            : ` · ${tr('已停用', 'Disabled', '已停用')}`}
-                        </small>
+                          {entry.enabled ? '' : ` · ${tr('已停用', 'Disabled', '已停用')}`}
+                        </em>
                       </span>
-                      <span className="reuse-panel__tag">
-                        {tr('引用', 'Reference', '引用')}
-                      </span>
+                      {entry.id === account?.identityId && (
+                        <Check size={13} className="reuse-panel__check" />
+                      )}
                     </button>
                   ))}
                   {identityOptions.length === 0 && credentialOptions.length === 0 && (
@@ -3726,9 +3742,9 @@ export function AccountDrawer({
                   {credentialOptions.length > 0 && (
                     <p className="reuse-panel__group">
                       {tr(
-                        '普通账号 · 未纳入统一管理',
-                        'Regular accounts · not unified',
-                        '普通帳號 · 未納入統一管理'
+                        '普通账号 · 点击复制一次',
+                        'Regular accounts · copy once',
+                        '普通帳號 · 點擊複製一次'
                       )}
                     </p>
                   )}
@@ -3741,23 +3757,14 @@ export function AccountDrawer({
                       disabled={credentialBusy}
                     >
                       <SiteMark site={entry.site} />
-                      <span className="reuse-panel__identity">
+                      <span className="reuse-panel__name">
                         <strong>{entry.username}</strong>
-                        <small>
+                        <em>
                           {entry.site.name}
-                          {' · '}
-                          {entry.hasOtp
-                            ? tr('已录入 OTP', 'OTP saved', '已錄入 OTP')
-                            : tr('已录入', 'Saved', '已錄入')}
-                        </small>
+                          {entry.hasOtp ? ` · ${tr('含 OTP', 'with OTP', '含 OTP')}` : ''}
+                        </em>
                       </span>
-                      <span className="reuse-panel__tag">
-                        {credentialBusy ? (
-                          <LoaderCircle size={13} className="spin" />
-                        ) : (
-                          tr('复制一次', 'Copy once', '複製一次')
-                        )}
-                      </span>
+                      {credentialBusy && <LoaderCircle size={13} className="spin" />}
                     </button>
                   ))}
                 </div>

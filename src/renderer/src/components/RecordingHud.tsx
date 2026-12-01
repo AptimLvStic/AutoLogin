@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { invoke, isTauri } from '@tauri-apps/api/core'
-import { listen } from '@tauri-apps/api/event'
+import { emit, listen } from '@tauri-apps/api/event'
 import {
   Check,
+  EyeOff,
   KeyRound,
   LogIn,
   LoaderCircle,
@@ -745,6 +746,24 @@ function RecordingHudContent({
     else openMenu()
   }
 
+  // 右键菜单里的「隐藏悬浮球」：写进设置（下次启动也不再出现），再把窗口收掉。
+  // 想找回来就去 设置 → 悬浮球 重新打开。
+  const hideHud = useCallback(async (): Promise<void> => {
+    setOpen(false)
+    try {
+      const next = await window.autologin.settings.update({ hudEnabled: false })
+      onSettingsRef.current(next)
+      void emit('autologin://settings-changed', null).catch(() => undefined)
+    } catch {
+      // 设置没写成也要把球收起来，至少这一次先藏掉
+    }
+    try {
+      await invoke('set_recording_hud_visible', { visible: false, focusMain: false })
+    } catch {
+      // 主窗口已经关掉时这里会失败，忽略即可
+    }
+  }, [])
+
   const items: MenuItem[] = []
   // 选中的不是正在登录的那个账号时，给一条「用选中的账号登录」。
   const canSignInAs =
@@ -935,6 +954,20 @@ function RecordingHudContent({
               )}
             </div>
           )}
+          <div className="hud-menu__divider" />
+          <button
+            type="button"
+            role="menuitem"
+            className="hud-menu__item"
+            onClick={() => void hideHud()}
+          >
+            <span className="hud-menu__icon">
+              <EyeOff size={13} />
+            </span>
+            <span className="hud-menu__label">
+              {tr('隐藏悬浮球', 'Hide the badge', '隱藏懸浮球')}
+            </span>
+          </button>
         </div>
       ) : null}
     </div>

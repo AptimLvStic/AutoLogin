@@ -274,6 +274,25 @@ export default function App(): React.JSX.Element {
     })
   }, [authState, settings.hudEnabled])
 
+  // 悬浮球自己也能改设置：右键「隐藏悬浮球」会写 hudEnabled=false 并发这条事件。
+  // 这里跟着重读一次，免得设置页还显示开关是打开的。
+  useEffect(() => {
+    if (!isTauri()) return
+    let disposed = false
+    const unlisten = listen('autologin://settings-changed', () => {
+      void window.autologin.settings
+        .get()
+        .then((next) => {
+          if (!disposed) setSettings(next)
+        })
+        .catch(() => undefined)
+    })
+    return () => {
+      disposed = true
+      void unlisten.then((dispose) => dispose()).catch(() => undefined)
+    }
+  }, [])
+
   useEffect(() => {
     if (!isTauri()) return
     let disposed = false

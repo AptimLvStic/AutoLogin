@@ -75,6 +75,7 @@ import {
   selectorTestInputSchema,
   siteIconFetchInputSchema,
   siteInputSchema,
+  vaultTabCryptoSchema,
   vaultTabPasswordSchema,
   vaultTabUnlockSchema
 } from '@shared/schemas'
@@ -180,9 +181,11 @@ import type {
   SiteInput,
   StoredAccount,
   UpdateCheckResult,
+  VaultCryptoInfo,
   VaultData,
   VaultStatus
 } from '@shared/types'
+import { kdfParamsFor } from '@shared/vault-crypto'
 import { BackupManager } from './backups'
 import { DatabaseIndex } from './database-index'
 import { generateTotp, normalizeOtpSecret } from './totp'
@@ -1023,6 +1026,26 @@ function registerIpc(): void {
       level: 'success',
       category: 'vault',
       message: '数据库密码已更新'
+    })
+  })
+
+  ipcMain.handle('vault:tab-crypto', (event, tabId: unknown): VaultCryptoInfo | null => {
+    assertTrustedSender(event)
+    return vault.tabCrypto(requireId(tabId))
+  })
+
+  ipcMain.handle('vault:tab-crypto-change', async (event, payload: unknown): Promise<void> => {
+    assertTrustedSender(event)
+    const parsed = vaultTabCryptoSchema.safeParse(payload)
+    if (!parsed.success) {
+      throw new Error(firstIssue(parsed.error))
+    }
+    const { tabId, password, cipher, kdf } = parsed.data
+    await vault.changeTabCrypto(tabId, password, cipher, kdfParamsFor(kdf))
+    appendAppLog(dataDirectory, {
+      level: 'success',
+      category: 'vault',
+      message: `数据库加密方式已更新（${cipher} · ${kdf}）`
     })
   })
 

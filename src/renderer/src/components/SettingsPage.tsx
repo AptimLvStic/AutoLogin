@@ -63,6 +63,12 @@ import {
   displayKeyboardShortcut,
   shortcutFromKeyboardEvent
 } from '@shared/shortcuts'
+import {
+  VAULT_CIPHERS,
+  VAULT_KDF_PARAMS,
+  VAULT_KDF_PRESETS,
+  kdfParamsFor
+} from '@shared/vault-crypto'
 import { translate, useI18n } from '../i18n'
 import { ConfirmDialog, Modal } from './Modal'
 import { InfoTip } from './InfoTip'
@@ -346,6 +352,14 @@ export function SettingsPage({
     setAutoLock(value)
     const saved = await saveInstant({ autoLockMinutes: value })
     if (!saved) setAutoLock(settings.autoLockMinutes)
+  }
+
+  /** 数据库加密方式：新建数据库的默认值，改完立刻生效（已有库不受影响）。 */
+  async function changeDatabaseCrypto(
+    patch: Partial<AppSettings['databaseCrypto']>
+  ): Promise<void> {
+    const next = { ...settings.databaseCrypto, ...patch }
+    await saveInstant({ databaseCrypto: next })
   }
 
   async function saveAppearance(
@@ -1677,6 +1691,79 @@ export function SettingsPage({
                   ))}
                 </div>
               </SettingsRow>
+              <SettingsRow
+                label={tr('加密算法', 'Cipher', '加密演算法')}
+                hint={tr(
+                  'AES-256-GCM 兼容性最好；ChaCha20-Poly1305 在没有 AES 硬件加速的机器上更快。',
+                  'AES-256-GCM is the most compatible; ChaCha20-Poly1305 is faster on machines without AES acceleration.',
+                  'AES-256-GCM 相容性最好；ChaCha20-Poly1305 在沒有 AES 硬體加速的機器上更快。'
+                )}
+              >
+                <div
+                  className="segmented-control"
+                  role="group"
+                  aria-label={tr('加密算法', 'Cipher', '加密演算法')}
+                >
+                  {VAULT_CIPHERS.map((value) => (
+                    <button
+                      key={value}
+                      type="button"
+                      className={settings.databaseCrypto.cipher === value ? 'is-active' : ''}
+                      onClick={() => void changeDatabaseCrypto({ cipher: value })}
+                    >
+                      {value === 'aes-256-gcm' ? 'AES-256-GCM' : 'ChaCha20'}
+                    </button>
+                  ))}
+                </div>
+              </SettingsRow>
+              <SettingsRow
+                label={tr('密钥派生强度', 'Key derivation', '金鑰派生強度')}
+                hint={tr(
+                  `argon2id 的内存与轮数：标准 ${VAULT_KDF_PARAMS.standard.memoryKiB / 1024} MiB · ${VAULT_KDF_PARAMS.standard.iterations} 轮，加强 ${VAULT_KDF_PARAMS.hardened.memoryKiB / 1024} MiB · ${VAULT_KDF_PARAMS.hardened.iterations} 轮，极限 ${VAULT_KDF_PARAMS.maximum.memoryKiB / 1024} MiB · ${VAULT_KDF_PARAMS.maximum.iterations} 轮。`,
+                  `argon2id memory and rounds: Standard ${VAULT_KDF_PARAMS.standard.memoryKiB / 1024} MiB · ${VAULT_KDF_PARAMS.standard.iterations}, Hardened ${VAULT_KDF_PARAMS.hardened.memoryKiB / 1024} MiB · ${VAULT_KDF_PARAMS.hardened.iterations}, Maximum ${VAULT_KDF_PARAMS.maximum.memoryKiB / 1024} MiB · ${VAULT_KDF_PARAMS.maximum.iterations}.`,
+                  `argon2id 的記憶體與輪數：標準 ${VAULT_KDF_PARAMS.standard.memoryKiB / 1024} MiB · ${VAULT_KDF_PARAMS.standard.iterations} 輪，加強 ${VAULT_KDF_PARAMS.hardened.memoryKiB / 1024} MiB · ${VAULT_KDF_PARAMS.hardened.iterations} 輪，極限 ${VAULT_KDF_PARAMS.maximum.memoryKiB / 1024} MiB · ${VAULT_KDF_PARAMS.maximum.iterations} 輪。`
+                )}
+              >
+                <div
+                  className="segmented-control"
+                  role="group"
+                  aria-label={tr('密钥派生强度', 'Key derivation', '金鑰派生強度')}
+                >
+                  {VAULT_KDF_PRESETS.map((preset) => (
+                    <button
+                      key={preset}
+                      type="button"
+                      className={settings.databaseCrypto.kdf === preset ? 'is-active' : ''}
+                      onClick={() => void changeDatabaseCrypto({ kdf: preset })}
+                    >
+                      {tr(
+                        preset === 'standard'
+                          ? '标准'
+                          : preset === 'hardened'
+                            ? '加强'
+                            : '极限',
+                        preset === 'standard'
+                          ? 'Standard'
+                          : preset === 'hardened'
+                            ? 'Hardened'
+                            : 'Maximum',
+                        preset === 'standard'
+                          ? '標準'
+                          : preset === 'hardened'
+                            ? '加強'
+                            : '極限'
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </SettingsRow>
+              <p className="settings-hint settings-hint--crypto">
+                {tr(
+                  `对新建的数据库生效：${kdfParamsFor(settings.databaseCrypto.kdf).memoryKiB / 1024} MiB 内存 · ${kdfParamsFor(settings.databaseCrypto.kdf).iterations} 轮。已有数据库在「数据库」页的「⋯」里可以单独切换。`,
+                  `Applies to new databases: ${kdfParamsFor(settings.databaseCrypto.kdf).memoryKiB / 1024} MiB memory · ${kdfParamsFor(settings.databaseCrypto.kdf).iterations} rounds. Existing databases can be switched from the "⋯" menu on the Databases page.`,
+                  `對新建的資料庫生效：${kdfParamsFor(settings.databaseCrypto.kdf).memoryKiB / 1024} MiB 記憶體 · ${kdfParamsFor(settings.databaseCrypto.kdf).iterations} 輪。已有資料庫在「資料庫」頁的「⋯」裡可以單獨切換。`
+                )}
+              </p>
             </SettingsDomainCard>
 
 

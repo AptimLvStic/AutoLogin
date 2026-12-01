@@ -15,7 +15,26 @@ import { dirname, join } from 'node:path'
 import { markStage } from './block-watchdog'
 import { randomBytes } from 'node:crypto'
 import { createCipheriv, createDecipheriv } from 'node:crypto'
+import type { Cipheriv, Decipheriv } from 'node:crypto'
 import { argon2id } from 'hash-wasm'
+import {
+  DEFAULT_VAULT_CRYPTO,
+  VAULT_IV_LENGTH,
+  VAULT_KEY_LENGTH,
+  VAULT_SALT_LENGTH,
+  VAULT_TAG_LENGTH,
+  isVaultCipher,
+  isValidKdfParams,
+  kdfParamsFor,
+  kdfPresetFor,
+  normalizeVaultCrypto
+} from '@shared/vault-crypto'
+import type {
+  VaultCipher,
+  VaultCryptoInfo,
+  VaultCryptoProfile,
+  VaultKdfParams
+} from '@shared/vault-crypto'
 import { vaultDataSchema } from '@shared/schemas'
 import { DEFAULT_APP_SETTINGS } from '@shared/theme'
 import {
@@ -31,12 +50,9 @@ import type {
   VaultStatus
 } from '@shared/types'
 
-const KDF_MEMORY_KIB = 64 * 1024
-const KDF_ITERATIONS = 3
-const KDF_PARALLELISM = 1
-const KEY_LENGTH = 32
-const SALT_LENGTH = 16
-const IV_LENGTH = 12
+const KEY_LENGTH = VAULT_KEY_LENGTH
+const SALT_LENGTH = VAULT_SALT_LENGTH
+const IV_LENGTH = VAULT_IV_LENGTH
 
 /**
  * fsync 在慢盘、接近写满的机械盘或被同步软件占用的目录上可能长时间不返回，
@@ -60,7 +76,7 @@ interface VaultEnvelope {
     keyLength: number
   }
   cipher: {
-    name: 'aes-256-gcm'
+    name: VaultCipher
     iv: string
     tag: string
   }
@@ -90,6 +106,9 @@ export class VaultError extends Error {
 interface VaultTabKey {
   key: Buffer
   salt: Buffer
+  /** 这个库信封里记录的加密方式：保存时按它重新封装，不跟随设置变化。 */
+  cipher: VaultCipher
+  kdf: VaultKdfParams
 }
 
 interface VaultShell {
@@ -310,7 +329,9 @@ export class VaultManager {
           Buffer.from(JSON.stringify(slice), 'utf8'),
           decrypted.key,
           salt,
-          'autologin-vault'
+          'autologin-vault',
+          envelope.cipher.name,
+          envelopeKdf(envelope)
         )
       )
     }
@@ -337,7 +358,12 @@ export class VaultManager {
     this.tabKeys.clear()
     for (const tab of data.tabs) {
       if (tab.source === 'bookmarks') continue
-      this.tabKeys.set(tab.id, { key: Buffer.from(decrypted.key), salt: Buffer.from(salt) })
+      this.tabKeys.set(tab.id, {
+        key: Buffer.from(decrypted.key),
+        salt: Buffer.from(salt),
+        cipher: envelope.cipher.name,
+        kdf: envelopeKdf(envelope)
+      })
     }
     this.autoLockMinutes = data.settings.autoLockMinutes
     this.scheduleLock()
@@ -389,7 +415,9 @@ export class VaultManager {
     const slice = parseTabSlice(decrypted.data, tab)
     this.tabKeys.set(tabId, {
       key: decrypted.key,
-      salt: Buffer.from(envelope.kdf.salt, 'base64')
+      salt: Buffer.from(envelope.kdf.salt, 'base64'),
+      cipher: envelope.cipher.name,
+      kdf: envelopeKdf(envelope)
     })
     this.mergeSlice(tabId, slice)
     this.scheduleLock()
@@ -416,9 +444,11 @@ export class VaultManager {
     if (tab.source === 'bookmarks') {
       return this.status()
     }
+    const profile = this.defaultCryptoProfile()
+    const params = kdfParamsFor(profile.kdf)
     const salt = randomBytes(SALT_LENGTH)
-    const key = await deriveKey(password, salt)
-    this.tabKeys.set(tabId, { key, salt })
+    const key = await deriveKey(password, salt, params)
+    this.tabKeys.set(tabId, { key, salt, cipher: profile.cipher, kdf: params })
     // 有了密钥、行也在内存里，就不需要再从 KDBX 副本恢复这个库了。
     shell.recoveredTabs[tabId] = new Date().toISOString()
     this.scheduleLock()
@@ -471,9 +501,11 @@ export class VaultManager {
     }
     const blob = shell.tabBlobs[tabId]
     if (!blob) {
+      const profile = this.defaultCryptoProfile()
+      const params = kdfParamsFor(profile.kdf)
       const salt = randomBytes(SALT_LENGTH)
-      const key = await deriveKey(nextPassword, salt)
-      this.tabKeys.set(tabId, { key, salt })
+      const key = await deriveKey(nextPassword, salt, params)
+      this.tabKeys.set(tabId, { key, salt, cipher: profile.cipher, kdf: params })
       this.save()
       return
     }
@@ -484,13 +516,74 @@ export class VaultManager {
       : parseTabSlice(decrypted.data, tab)
     decrypted.key.fill(0)
     const salt = randomBytes(SALT_LENGTH)
-    const key = await deriveKey(nextPassword, salt)
-    this.tabKeys.set(tabId, { key, salt })
+    const kdf = envelopeKdf(envelope)
+    const key = await deriveKey(nextPassword, salt, kdf)
+    this.tabKeys.set(tabId, { key, salt, cipher: envelope.cipher.name, kdf })
     if (!this.data) {
       this.assembleData()
     }
     this.mergeSlice(tabId, slice)
     this.save()
+  }
+
+  /** 这个库当前用的加密方式（只读信封元数据，不需要密码）。 */
+  tabCrypto(tabId: string): VaultCryptoInfo | null {
+    this.initShell()
+    const blob = this.shell?.tabBlobs[tabId]
+    if (!blob) return null
+    try {
+      const envelope = parseEnvelope(blob, 'autologin-vault')
+      const kdf = envelopeKdf(envelope)
+      return { cipher: envelope.cipher.name, ...kdf, kdfPreset: kdfPresetFor(kdf) }
+    } catch {
+      return null
+    }
+  }
+
+  /**
+   * 换加密方式：用当前密码解开这个库，再用新的算法与强度重新派生密钥并重写信封。
+   * 密码不变，所以调用方只需要一次密码输入。
+   */
+  async changeTabCrypto(
+    tabId: string,
+    password: string,
+    cipher: VaultCipher,
+    kdf: VaultKdfParams
+  ): Promise<void> {
+    const shell = this.requireShell()
+    const tab = shell.tabs.find((item) => item.id === tabId)
+    if (!tab) {
+      throw new VaultError('数据库不存在', 'INVALID')
+    }
+    if (tab.source === 'bookmarks') {
+      throw new VaultError('书签数据库不需要密码', 'INVALID')
+    }
+    const blob = shell.tabBlobs[tabId]
+    if (!blob) {
+      throw new VaultError('这个数据库还没有可解锁的数据', 'INVALID')
+    }
+    if (!isValidKdfParams(kdf)) {
+      throw new VaultError('加密参数不合法', 'INVALID')
+    }
+    const envelope = parseEnvelope(blob, 'autologin-vault')
+    const decrypted = await decryptEnvelope(envelope, password)
+    const slice = this.tabKeys.has(tabId) && this.data
+      ? sliceForTab(this.data, tabId)
+      : parseTabSlice(decrypted.data, tab)
+    decrypted.key.fill(0)
+    const salt = randomBytes(SALT_LENGTH)
+    const key = await deriveKey(password, salt, kdf)
+    this.tabKeys.set(tabId, { key, salt, cipher, kdf })
+    if (!this.data) {
+      this.assembleData()
+    }
+    this.mergeSlice(tabId, slice)
+    this.save()
+  }
+
+  /** 新建/导入数据库时使用的默认加密方式（来自设置）。 */
+  private defaultCryptoProfile(): VaultCryptoProfile {
+    return normalizeVaultCrypto(this.getSettings().databaseCrypto)
   }
 
   requireData(): VaultData {
@@ -648,7 +741,9 @@ export class VaultManager {
             Buffer.from(JSON.stringify(slice), 'utf8'),
             tabKey.key,
             tabKey.salt,
-            'autologin-vault'
+            'autologin-vault',
+            tabKey.cipher,
+            tabKey.kdf
           )
         )
       } else {
@@ -725,7 +820,9 @@ export class VaultManager {
       Buffer.from(JSON.stringify(snapshot), 'utf8'),
       tabKey.key,
       tabKey.salt,
-      'autologin-vault'
+      'autologin-vault',
+      tabKey.cipher,
+      tabKey.kdf
     )
     writeSerializedEnvelope(destination, JSON.stringify(envelope))
   }
@@ -787,13 +884,26 @@ export class VaultManager {
     }
   }
 }
-async function deriveKey(password: string, salt: Buffer): Promise<Buffer> {
+/** 信封里记录的 argon2id 参数：解锁一律按文件里的值派生，不按当前设置。 */
+function envelopeKdf(envelope: VaultEnvelope): VaultKdfParams {
+  return {
+    memoryKiB: envelope.kdf.memoryKiB,
+    iterations: envelope.kdf.iterations,
+    parallelism: envelope.kdf.parallelism
+  }
+}
+
+async function deriveKey(
+  password: string,
+  salt: Buffer,
+  params: VaultKdfParams
+): Promise<Buffer> {
   const key = await argon2id({
     password,
     salt,
-    parallelism: KDF_PARALLELISM,
-    iterations: KDF_ITERATIONS,
-    memorySize: KDF_MEMORY_KIB,
+    parallelism: params.parallelism,
+    iterations: params.iterations,
+    memorySize: params.memoryKiB,
     hashLength: KEY_LENGTH,
     outputType: 'binary'
   })
@@ -805,13 +915,13 @@ async function decryptEnvelope(
   password: string
 ): Promise<{ data: unknown; key: Buffer }> {
   const salt = Buffer.from(envelope.kdf.salt, 'base64')
-  const key = await deriveKey(password, salt)
+  const key = await deriveKey(password, salt, envelopeKdf(envelope))
   try {
     const decipher = createDecipheriv(
-      'aes-256-gcm',
+      envelope.cipher.name,
       key,
       Buffer.from(envelope.cipher.iv, 'base64')
-    )
+    ) as Decipheriv & { setAuthTag(tag: Buffer): void }
     decipher.setAuthTag(Buffer.from(envelope.cipher.tag, 'base64'))
     const plaintext = Buffer.concat([
       decipher.update(Buffer.from(envelope.ciphertext, 'base64')),
@@ -834,9 +944,12 @@ export async function encryptBufferWithPassword(
   format: ExportEnvelopeFormat
 ): Promise<string> {
   const salt = randomBytes(SALT_LENGTH)
-  const key = await deriveKey(password, salt)
+  const params = kdfParamsFor(DEFAULT_VAULT_CRYPTO.kdf)
+  const key = await deriveKey(password, salt, params)
   try {
-    return JSON.stringify(buildEnvelopeFromKey(plaintext, key, salt, format))
+    return JSON.stringify(
+      buildEnvelopeFromKey(plaintext, key, salt, format, DEFAULT_VAULT_CRYPTO.cipher, params)
+    )
   } finally {
     key.fill(0)
   }
@@ -849,13 +962,13 @@ export async function decryptBufferWithPassword(
 ): Promise<Buffer> {
   const envelope = parseEnvelope(serialized, format)
   const salt = Buffer.from(envelope.kdf.salt, 'base64')
-  const key = await deriveKey(password, salt)
+  const key = await deriveKey(password, salt, envelopeKdf(envelope))
   try {
     const decipher = createDecipheriv(
-      'aes-256-gcm',
+      envelope.cipher.name,
       key,
       Buffer.from(envelope.cipher.iv, 'base64')
-    )
+    ) as Decipheriv & { setAuthTag(tag: Buffer): void }
     decipher.setAuthTag(Buffer.from(envelope.cipher.tag, 'base64'))
     return Buffer.concat([
       decipher.update(Buffer.from(envelope.ciphertext, 'base64')),
@@ -885,10 +998,14 @@ function buildEnvelopeFromKey(
   plaintext: Buffer,
   key: Buffer,
   salt: Buffer,
-  format: ExportEnvelopeFormat
+  format: ExportEnvelopeFormat,
+  cipherName: VaultCipher,
+  kdf: VaultKdfParams
 ): VaultEnvelope {
   const iv = randomBytes(IV_LENGTH)
-  const cipher = createCipheriv('aes-256-gcm', key, iv)
+  const cipher = createCipheriv(cipherName, key, iv) as Cipheriv & {
+    getAuthTag(): Buffer
+  }
   const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()])
   const tag = cipher.getAuthTag()
 
@@ -898,13 +1015,13 @@ function buildEnvelopeFromKey(
     kdf: {
       name: 'argon2id',
       salt: salt.toString('base64'),
-      memoryKiB: KDF_MEMORY_KIB,
-      iterations: KDF_ITERATIONS,
-      parallelism: KDF_PARALLELISM,
+      memoryKiB: kdf.memoryKiB,
+      iterations: kdf.iterations,
+      parallelism: kdf.parallelism,
       keyLength: KEY_LENGTH
     },
     cipher: {
-      name: 'aes-256-gcm',
+      name: cipherName,
       iv: iv.toString('base64'),
       tag: tag.toString('base64')
     },
@@ -916,18 +1033,24 @@ function parseEnvelope(text: string, format: ExportEnvelopeFormat): VaultEnvelop
   const label = format === 'autologin-vault' ? '保险库文件' : 'CSV 文件'
   try {
     const parsed = JSON.parse(text) as Partial<VaultEnvelope>
+    const kdf = parsed.kdf
+    const cipher = parsed.cipher
     if (
       parsed.format !== format ||
       parsed.version !== 1 ||
-      parsed.kdf?.name !== 'argon2id' ||
-      parsed.kdf.memoryKiB !== KDF_MEMORY_KIB ||
-      parsed.kdf.iterations !== KDF_ITERATIONS ||
-      parsed.kdf.parallelism !== KDF_PARALLELISM ||
-      parsed.kdf.keyLength !== KEY_LENGTH ||
-      parsed.cipher?.name !== 'aes-256-gcm' ||
-      !isBase64OfLength(parsed.kdf.salt, SALT_LENGTH) ||
-      !isBase64OfLength(parsed.cipher.iv, IV_LENGTH) ||
-      !isBase64OfLength(parsed.cipher.tag, 16) ||
+      !kdf ||
+      kdf.name !== 'argon2id' ||
+      kdf.keyLength !== KEY_LENGTH ||
+      !isValidKdfParams({
+        memoryKiB: kdf.memoryKiB,
+        iterations: kdf.iterations,
+        parallelism: kdf.parallelism
+      }) ||
+      !cipher ||
+      !isVaultCipher(cipher.name) ||
+      !isBase64OfLength(kdf.salt, SALT_LENGTH) ||
+      !isBase64OfLength(cipher.iv, IV_LENGTH) ||
+      !isBase64OfLength(cipher.tag, VAULT_TAG_LENGTH) ||
       !isNonEmptyBase64(parsed.ciphertext)
     ) {
       throw new Error('invalid envelope')

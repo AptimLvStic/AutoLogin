@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { isDatabaseNameFileSafe } from './database-files'
+import { DEFAULT_VAULT_CRYPTO, VAULT_CIPHERS, VAULT_KDF_PRESETS } from './vault-crypto'
 import {
   ACCOUNT_TAB_COLORS,
   ACCOUNT_TAB_SOURCES,
@@ -349,6 +350,12 @@ const defaultProxySettings = {
   testUrl: DEFAULT_PROXY_TEST_URL
 }
 
+/** 数据库加密方式：算法 + argon2id 强度档位。 */
+const vaultCryptoProfileSchema = z.object({
+  cipher: z.enum(VAULT_CIPHERS),
+  kdf: z.enum(VAULT_KDF_PRESETS)
+})
+
 const defaultThemeColors = {
   background: '#F7F8FA',
   surface: '#FFFFFF',
@@ -379,6 +386,7 @@ export const appSettingsSchema = z.object({
   hudEnabled: z.boolean().default(true),
   hudLogo: z.union([z.literal(''), hudLogoDataUrlSchema]).default(''),
   captchaOcrEnabled: z.boolean().default(true),
+  databaseCrypto: vaultCryptoProfileSchema.default(DEFAULT_VAULT_CRYPTO),
   groupOrder: groupOrderSchema.default([]),
   groupOrders: z.record(z.string(), groupOrderSchema).default({}),
   recentDatabases: z
@@ -418,6 +426,7 @@ export const appSettingsPatchSchema = z
     hudEnabled: z.boolean().optional(),
     hudLogo: z.union([z.literal(''), hudLogoDataUrlSchema]).optional(),
     captchaOcrEnabled: z.boolean().optional(),
+    databaseCrypto: vaultCryptoProfileSchema.optional(),
     groupOrder: groupOrderSchema.optional(),
     groupOrders: z.record(z.string(), groupOrderSchema).optional()
   })
@@ -718,6 +727,15 @@ export const vaultTabPasswordSchema = z
     tabId: idSchema,
     currentPassword: z.string().min(1).max(256),
     nextPassword: databasePasswordSchema
+  })
+  .strict()
+
+export const vaultTabCryptoSchema = z
+  .object({
+    tabId: idSchema,
+    password: z.string().min(1).max(256),
+    cipher: z.enum(VAULT_CIPHERS),
+    kdf: z.enum(VAULT_KDF_PRESETS)
   })
   .strict()
 

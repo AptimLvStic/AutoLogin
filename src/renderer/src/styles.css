@@ -31327,3 +31327,148 @@ html[data-color-mode='dark'] .about-meta__row {
     display: none;
   }
 }
+
+/* 2026-12-01 · settings → 常规 → 安全 → 数据库加密方式 */
+.settings-hint--crypto,
+.settings-page--controlled .settings-hint--crypto {
+  max-width: none;
+  margin: 0;
+  padding: 2px 18px 16px;
+  color: var(--muted-light);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: var(--leading-snug, 1.4);
+  text-wrap: pretty;
+}
+
+/* 数据库加密方式弹框：沿用导出备份弹框的 28px 边距节奏。 */
+.database-crypto-dialog {
+  scrollbar-gutter: auto;
+}
+
+.database-crypto-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 0 28px 28px;
+}
+
+.database-crypto-dialog .modal-description {
+  margin: 0;
+  padding: 0;
+  line-height: 1.65;
+}
+
+.database-crypto-form .field {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+}
+
+.database-crypto-form .field__label {
+  color: var(--ink-soft);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+}
+
+.database-crypto__current {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--content-divider);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ink) 2.5%, transparent);
+}
+
+.database-crypto__current-label {
+  margin-right: 4px;
+  color: var(--muted-light);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+  letter-spacing: 0.02em;
+}
+
+.database-crypto__chip {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink-soft);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-medium);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.database-crypto__chip--mono {
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  letter-spacing: -0.01em;
+}
+
+/* 弹框里的分段控件跟设置页一致：选中是白底，紫色只留给主按钮。 */
+.database-crypto-form .segmented-control {
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ink) 5%, var(--card));
+}
+
+.database-crypto-form .segmented-control button {
+  min-height: 28px;
+  padding: 0 12px;
+  border-radius: 6px;
+  font-weight: var(--weight-medium);
+}
+
+.database-crypto-form .segmented-control button.is-active {
+  background: var(--card);
+  box-shadow: 0 1px 2px rgba(20, 25, 40, 0.14);
+  color: var(--ink);
+  font-weight: var(--weight-semi);
+}
+
+.database-crypto-form .segmented-control button.is-active:hover:not(:disabled) {
+  background: var(--card);
+  color: var(--ink);
+}
+
+.database-crypto-form .segmented-control button:not(.is-active):hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  color: var(--ink);
+}
+
+.database-crypto__hint {
+  margin: -8px 0 0;
+  color: var(--muted-light);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: var(--leading-snug, 1.4);
+}
+
+.database-crypto-dialog .modal-actions {
+  margin-top: 2px;
+  padding-top: 0;
+}
+
+html[data-color-mode='dark'] .database-crypto-form .segmented-control {
+  background: color-mix(in srgb, #ffffff 7%, var(--card));
+}
+
+html[data-color-mode='dark'] .database-crypto-form .segmented-control button.is-active {
+  background: color-mix(in srgb, #ffffff 16%, var(--card));
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+html[data-color-mode='dark'] .database-crypto__current {
+  background: color-mix(in srgb, #ffffff 5%, transparent);
+}
+
+html[data-color-mode='dark'] .database-crypto__chip {
+  background: color-mix(in srgb, #ffffff 9%, var(--card));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, #ffffff 10%, transparent);
+  color: var(--ink);
+}

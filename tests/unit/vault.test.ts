@@ -300,6 +300,7 @@ describe('VaultManager', () => {
       hudEnabled: true,
       hudLogo: '',
       captchaOcrEnabled: true,
+      databaseCrypto: { cipher: 'aes-256-gcm', kdf: 'standard' },
       customTheme: {
         background: '#EEF2F3',
         surface: '#F8FAFA',
@@ -338,6 +339,69 @@ describe('VaultManager', () => {
     )
     await manager.unlockTab('local', 'a different long database password')
     expect(manager.status().tabs[0]?.locked).toBe(false)
+  })
+
+  it('re-encrypts a database with a different cipher and derivation strength', async () => {
+    const { manager, directory } = createManager()
+    await manager.create()
+    await openDemoTab(manager)
+    addDemoAccount(manager)
+
+    expect(manager.tabCrypto('local')).toMatchObject({
+      cipher: 'aes-256-gcm',
+      memoryKiB: 64 * 1024,
+      iterations: 3,
+      parallelism: 1,
+      kdfPreset: 'standard'
+    })
+
+    await manager.changeTabCrypto('local', DATABASE_PASSWORD, 'chacha20-poly1305', {
+      memoryKiB: 128 * 1024,
+      iterations: 4,
+      parallelism: 1
+    })
+
+    const raw = readFileSync(join(directory, 'vault.json'), 'utf8')
+    expect(raw).toContain('chacha20-poly1305')
+    expect(raw).not.toContain('never-write-this-in-plaintext')
+    expect(manager.tabCrypto('local')).toMatchObject({
+      cipher: 'chacha20-poly1305',
+      memoryKiB: 128 * 1024,
+      iterations: 4,
+      kdfPreset: 'hardened'
+    })
+
+    manager.lock()
+    await expect(manager.unlockTab('local', 'not the password')).rejects.toBeInstanceOf(
+      VaultError
+    )
+    await manager.unlockTab('local', DATABASE_PASSWORD)
+    expect(manager.status().tabs[0]?.locked).toBe(false)
+    expect(manager.requireData().accounts[0]?.password).toBe('never-write-this-in-plaintext')
+  })
+
+  it('uses the configured profile for newly adopted databases', async () => {
+    const { manager, directory } = createManager()
+    await manager.create()
+    manager.updateSettings({
+      databaseCrypto: { cipher: 'chacha20-poly1305', kdf: 'maximum' }
+    })
+    manager.requireData().tabs.push({ ...DEMO_TAB, name: '导入库', source: 'kdbx' })
+    manager.save()
+    addDemoAccount(manager)
+    await manager.adoptTabKey('local', DATABASE_PASSWORD)
+
+    expect(manager.tabCrypto('local')).toMatchObject({
+      cipher: 'chacha20-poly1305',
+      memoryKiB: 256 * 1024,
+      iterations: 6,
+      kdfPreset: 'maximum'
+    })
+    expect(readFileSync(join(directory, 'vault.json'), 'utf8')).toContain('chacha20-poly1305')
+
+    manager.lock()
+    await manager.unlockTab('local', DATABASE_PASSWORD)
+    expect(manager.requireData().accounts[0]?.username).toBe('tester@example.test')
   })
 
   it('exports and restores the encrypted shell without exposing plaintext', async () => {

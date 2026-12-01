@@ -13,10 +13,25 @@ import {
   PinOff,
   RotateCcw,
   Search,
+  ShieldCheck,
   Trash2,
   X
 } from 'lucide-react'
-import type { AppSettings, AppSettingsPatch, DatabaseLibrary, DatabaseLibraryEntry } from '@shared/types'
+import type {
+  AppSettings,
+  AppSettingsPatch,
+  DatabaseLibrary,
+  DatabaseLibraryEntry,
+  VaultCipher,
+  VaultCryptoInfo,
+  VaultKdfPreset
+} from '@shared/types'
+import {
+  DEFAULT_VAULT_CRYPTO,
+  VAULT_CIPHERS,
+  VAULT_KDF_PARAMS,
+  VAULT_KDF_PRESETS
+} from '@shared/vault-crypto'
 import { useI18n } from '../i18n'
 import { ConfirmDialog, Modal } from './Modal'
 import { DatabasePasswordDialog } from './DatabasePasswordDialog'
@@ -29,6 +44,18 @@ interface BackupEditor {
   name: string
   password: string
   confirm: string
+  busy: boolean
+  error: string
+}
+
+interface CryptoEditor {
+  tabId: string
+  name: string
+  password: string
+  cipher: VaultCipher
+  kdf: VaultKdfPreset
+  /** 这个库当前信封里的参数；读不到时为 null。 */
+  current: VaultCryptoInfo | null
   busy: boolean
   error: string
 }
@@ -67,6 +94,7 @@ export function DatabaseSettings({
   const [menuPath, setMenuPath] = useState<string | null>(null)
   const [changeTarget, setChangeTarget] = useState<DatabaseLibraryEntry | null>(null)
   const [backupEditor, setBackupEditor] = useState<BackupEditor | null>(null)
+  const [cryptoEditor, setCryptoEditor] = useState<CryptoEditor | null>(null)
   const [unlockTarget, setUnlockTarget] = useState<DatabaseLibraryEntry | null>(null)
   const [removeTarget, setRemoveTarget] = useState<DatabaseLibraryEntry | null>(null)
   const [removing, setRemoving] = useState(false)
@@ -245,6 +273,65 @@ export function DatabaseSettings({
           error instanceof Error
             ? error.message
             : tr('导出备份失败', 'Could not export the backup.', '匯出備份失敗')
+      })
+    }
+  }
+
+  async function openCryptoEditor(entry: DatabaseLibraryEntry): Promise<void> {
+    const tabId = entry.openTabId
+    if (!tabId) return
+    let current: VaultCryptoInfo | null = null
+    try {
+      current = await window.autologin.vault.tabCrypto(tabId)
+    } catch {
+      current = null
+    }
+    const profile = current
+      ? { cipher: current.cipher, kdf: current.kdfPreset ?? DEFAULT_VAULT_CRYPTO.kdf }
+      : settings.databaseCrypto
+    setCryptoEditor({
+      tabId,
+      name: entry.name,
+      password: '',
+      cipher: profile.cipher,
+      kdf: profile.kdf,
+      current,
+      busy: false,
+      error: ''
+    })
+  }
+
+  async function submitCryptoEditor(event: React.FormEvent): Promise<void> {
+    event.preventDefault()
+    const editor = cryptoEditor
+    if (!editor || editor.busy) return
+    setCryptoEditor({ ...editor, busy: true, error: '' })
+    try {
+      await window.autologin.vault.changeTabCrypto({
+        tabId: editor.tabId,
+        password: editor.password,
+        cipher: editor.cipher,
+        kdf: editor.kdf
+      })
+      setCryptoEditor(null)
+      await onVaultStatusChange()
+      await load()
+      notify(
+        'success',
+        tr(
+          `「${editor.name}」的加密方式已更新`,
+          `Encryption updated for "${editor.name}".`,
+          `「${editor.name}」的加密方式已更新`
+        )
+      )
+    } catch (error) {
+      setCryptoEditor({
+        ...editor,
+        busy: false,
+        error:
+          error instanceof Error
+            ? error.message
+            : tr('更新加密方式失败', 'Could not update the encryption.', '更新加密方式失敗')
       })
     }
   }
@@ -455,6 +542,28 @@ export function DatabaseSettings({
                       </button>
                       <button
                         type="button"
+                        disabled={!opened || entry.kind === 'kdbx'}
+                        title={
+                          entry.kind === 'kdbx'
+                            ? tr(
+                                'KDBX 数据库的加密方式由 KeePass 管理',
+                                'KDBX encryption is managed by KeePass',
+                                'KDBX 資料庫的加密方式由 KeePass 管理'
+                              )
+                            : !opened
+                              ? tr('先打开这个库才能改加密方式', 'Open the database first', '先開啟這個資料庫才能改加密方式')
+                              : undefined
+                        }
+                        onClick={() => {
+                          setMenuPath(null)
+                          void openCryptoEditor(entry)
+                        }}
+                      >
+                        <ShieldCheck size={14} />
+                        {tr('加密方式…', 'Encryption…', '加密方式…')}
+                      </button>
+                      <button
+                        type="button"
                         disabled={!opened}
                         onClick={() => {
                           setMenuPath(null)
@@ -628,6 +737,125 @@ export function DatabaseSettings({
             )
           }}
         />
+      )}
+
+      {cryptoEditor && (
+        <Modal
+          className="database-crypto-dialog"
+          title={tr('数据库加密方式', 'Database encryption', '資料庫加密方式')}
+          width="480px"
+          onClose={() => {
+            if (!cryptoEditor.busy) setCryptoEditor(null)
+          }}
+        >
+          <form className="database-crypto-form" onSubmit={(event) => void submitCryptoEditor(event)}>
+            <p className="modal-description">
+              {tr(
+                `用「${cryptoEditor.name}」当前的密码重新加密全部内容。密码不会变，只换加密算法与派生强度；过程中不会上传任何数据。`,
+                `Re-encrypt everything in "${cryptoEditor.name}" with its current password. The password stays the same; only the cipher and key-derivation strength change.`,
+                `用「${cryptoEditor.name}」目前的密碼重新加密全部內容。密碼不會變，只換加密演算法與派生強度。`
+              )}
+            </p>
+            {cryptoEditor.current && (
+              <div className="database-crypto__current">
+                <span className="database-crypto__current-label">
+                  {tr('当前', 'Current', '目前')}
+                </span>
+                <span className="database-crypto__chip database-crypto__chip--mono">
+                  {cryptoEditor.current.cipher}
+                </span>
+                <span className="database-crypto__chip">
+                  {cryptoEditor.current.memoryKiB / 1024} MiB
+                </span>
+                <span className="database-crypto__chip">
+                  {cryptoEditor.current.iterations} {tr('轮', 'rounds', '輪')}
+                </span>
+              </div>
+            )}
+            <label className="field">
+              <span className="field__label">
+                {tr('数据库密码', 'Database password', '資料庫密碼')}
+              </span>
+              <span className="input-shell">
+                <input
+                  type="password"
+                  value={cryptoEditor.password}
+                  placeholder={tr('这个数据库的密码', 'This database password', '這個資料庫的密碼')}
+                  onChange={(event) =>
+                    setCryptoEditor({ ...cryptoEditor, password: event.target.value })
+                  }
+                  autoComplete="current-password"
+                  data-autofocus
+                />
+              </span>
+            </label>
+            <div className="field">
+              <span className="field__label">{tr('加密算法', 'Cipher', '加密演算法')}</span>
+              <div className="segmented-control" role="group" aria-label={tr('加密算法', 'Cipher', '加密演算法')}>
+                {VAULT_CIPHERS.map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    className={cryptoEditor.cipher === value ? 'is-active' : ''}
+                    onClick={() => setCryptoEditor((prev) => (prev ? { ...prev, cipher: value } : prev))}
+                  >
+                    {value === 'aes-256-gcm' ? 'AES-256-GCM' : 'ChaCha20'}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="field">
+              <span className="field__label">
+                {tr('密钥派生强度', 'Key derivation', '金鑰派生強度')}
+              </span>
+              <div className="segmented-control" role="group" aria-label={tr('密钥派生强度', 'Key derivation', '金鑰派生強度')}>
+                {VAULT_KDF_PRESETS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    className={cryptoEditor.kdf === preset ? 'is-active' : ''}
+                    onClick={() => setCryptoEditor((prev) => (prev ? { ...prev, kdf: preset } : prev))}
+                  >
+                    {tr(
+                      preset === 'standard' ? '标准' : preset === 'hardened' ? '加强' : '极限',
+                      preset === 'standard' ? 'Standard' : preset === 'hardened' ? 'Hardened' : 'Maximum',
+                      preset === 'standard' ? '標準' : preset === 'hardened' ? '加強' : '極限'
+                    )}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <p className="database-crypto__hint">
+              {tr(
+                `${VAULT_KDF_PARAMS[cryptoEditor.kdf].memoryKiB / 1024} MiB 内存 · ${VAULT_KDF_PARAMS[cryptoEditor.kdf].iterations} 轮。强度越高，解锁越慢，暴力破解越难。`,
+                `${VAULT_KDF_PARAMS[cryptoEditor.kdf].memoryKiB / 1024} MiB memory · ${VAULT_KDF_PARAMS[cryptoEditor.kdf].iterations} rounds. Higher is slower to unlock and harder to brute-force.`,
+                `${VAULT_KDF_PARAMS[cryptoEditor.kdf].memoryKiB / 1024} MiB 記憶體 · ${VAULT_KDF_PARAMS[cryptoEditor.kdf].iterations} 輪。強度越高解鎖越慢，暴力破解越難。`
+              )}
+            </p>
+            {cryptoEditor.error && <p className="form-error">{cryptoEditor.error}</p>}
+            <div className="modal-actions">
+              <button
+                className="button button--ghost"
+                type="button"
+                onClick={() => setCryptoEditor(null)}
+                disabled={cryptoEditor.busy}
+              >
+                {tr('取消', 'Cancel', '取消')}
+              </button>
+              <button
+                className="button button--primary"
+                type="submit"
+                disabled={cryptoEditor.busy || !cryptoEditor.password}
+                aria-busy={cryptoEditor.busy}
+              >
+                {cryptoEditor.busy && <LoaderCircle size={14} className="spin" />}
+                {cryptoEditor.busy
+                  ? tr('正在重新加密…', 'Re-encrypting…', '正在重新加密…')
+                  : tr('重新加密', 'Re-encrypt', '重新加密')}
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
 
       {unlockTarget && unlockTarget.openTabId && (

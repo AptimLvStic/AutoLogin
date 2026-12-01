@@ -201,7 +201,9 @@ const api: AutologinApi = {
     lock: () => call('vault:lock'),
     unlockTab: (input) => call('vault:tab-unlock', input),
     lockTab: (tabId) => call('vault:tab-lock', tabId),
-    changeTabPassword: (input) => call('vault:tab-password', input)
+    changeTabPassword: (input) => call('vault:tab-password', input),
+    tabCrypto: (tabId) => call('vault:tab-crypto', tabId),
+    changeTabCrypto: (input) => call('vault:tab-crypto-change', input)
   },
   sites: {
     list: (tabId) => call('sites:list', tabId),

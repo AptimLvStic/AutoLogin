@@ -10,6 +10,7 @@ import {
   INTERFACE_SCALE_MAX,
   INTERFACE_SCALE_MIN
 } from './types'
+import { DEFAULT_VAULT_CRYPTO } from './vault-crypto'
 
 export const INTERFACE_SCALE_DISPLAY_OFFSET = 10
 export const INTERFACE_SCALE_DISPLAY_MIN =
@@ -60,6 +61,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   hudEnabled: true,
   hudLogo: '',
   captchaOcrEnabled: true,
+  databaseCrypto: DEFAULT_VAULT_CRYPTO,
   groupOrder: [],
   groupOrders: {},
   recentDatabases: []

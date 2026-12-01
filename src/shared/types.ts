@@ -1,3 +1,10 @@
+import type {
+  VaultCipher,
+  VaultCryptoInfo,
+  VaultCryptoProfile,
+  VaultKdfPreset
+} from './vault-crypto'
+
 export const AUTO_LOCK_OPTIONS = [5, 10, 15, 30] as const
 export type AutoLockMinutes = (typeof AUTO_LOCK_OPTIONS)[number]
 
@@ -158,6 +165,16 @@ export type LoginStatus =
 
 export type LoginMode = 'login' | 'record'
 
+/** 数据库加密方式的选择（见 shared/vault-crypto）。 */
+export type { VaultCipher, VaultCryptoInfo, VaultCryptoProfile, VaultKdfPreset }
+
+export interface VaultTabCryptoInput {
+  tabId: string
+  password: string
+  cipher: VaultCryptoProfile['cipher']
+  kdf: VaultCryptoProfile['kdf']
+}
+
 export interface AppSettings {
   autoLockMinutes: AutoLockMinutes
   trashRetentionDays: TrashRetentionDays
@@ -183,6 +200,8 @@ export interface AppSettings {
   hudLogo: string
   /** 登录时用本地模型离线识别图形验证码并自动填写，识别不出仍然停下来等人工。 */
   captchaOcrEnabled: boolean
+  /** 新建数据库时使用的加密方式；已有数据库可在「数据库」页单独切换。 */
+  databaseCrypto: VaultCryptoProfile
   /** 关闭标签后仍保留在库列表中（关闭 = 从标签条移除，记录保留）。 */
   keepClosedDatabases: boolean
   groupOrder: string[]
@@ -1113,6 +1132,8 @@ export interface AutologinApi {
     unlockTab: (input: VaultTabUnlockInput) => Promise<VaultStatus>
     lockTab: (tabId: string) => Promise<VaultStatus>
     changeTabPassword: (input: VaultTabPasswordInput) => Promise<void>
+    tabCrypto: (tabId: string) => Promise<VaultCryptoInfo | null>
+    changeTabCrypto: (input: VaultTabCryptoInput) => Promise<void>
   }
   sites: {
     list: (tabId?: string) => Promise<Site[]>

@@ -149,6 +149,7 @@ describe('shared input schemas', () => {
       hudEnabled: true,
       hudLogo: '',
       captchaOcrEnabled: true,
+      databaseCrypto: { cipher: 'aes-256-gcm', kdf: 'standard' },
       groupOrder: [],
       groupOrders: {},
       recentDatabases: []

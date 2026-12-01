@@ -2,7 +2,7 @@
   "appName": "AutoLogin",
   "appDisplayName": "AutoLogin",
   "appPublisher": "AptimLvStic",
-  "appVersion": "1.0.14",
+  "appVersion": "1.0.15",
   "exeName": "AutoLogin.exe",
   "appDescription": "AutoLogin 是一个本地优先的密码保险库",
   "appIdentifier": "com.autologin.app",

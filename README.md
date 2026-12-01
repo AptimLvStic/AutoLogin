@@ -5,8 +5,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.14">
-    <img alt="Version" src="https://img.shields.io/badge/version-1.0.14-5457E5" />
+  <a href="https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.15">
+    <img alt="Version" src="https://img.shields.io/badge/version-1.0.15-5457E5" />
   </a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4" />
   <img alt="Tauri" src="https://img.shields.io/badge/Tauri-2-24C8DB" />
@@ -14,7 +14,7 @@
 
 AutoLogin 是一款面向 Windows 10/11 x64 的本地优先登录工作台。它不只保存密码，还会记住你在某个站点上的完整登录流程，下次点一下即可重放。
 
-当前版本为 `1.0.14`。桌面外壳使用 Tauri 2，账号、密码、配置、书签和日志都保存在本机；没有 AutoLogin 云账号、云同步或遥测。软件不破解短信验证、扫码或行为验证，也不规避网站风控；图片验证码可选在本机离线识别后自动填入，识别与填写都不离开本机。
+当前版本为 `1.0.15`。桌面外壳使用 Tauri 2，账号、密码、配置、书签和日志都保存在本机；没有 AutoLogin 云账号、云同步或遥测。软件不破解短信验证、扫码或行为验证，也不规避网站风控；图片验证码可选在本机离线识别后自动填入，识别与填写都不离开本机。
 
 ## 为什么还要一个密码管理器
 
@@ -60,13 +60,16 @@ AutoLogin 的做法是：把一次成功的登录过程完整演一遍，记录�
 - 支持多个数据库标签页，格式包括 `.autologin`、`.kdbx`、`.csv` 和浏览器书签 `.html` / `.htm`。
 - 标签名称与数据库文件名绑定；重命名数据库时同步重命名磁盘文件，并保留原文件后缀。
 - 支持导入 KDBX、标准 CSV 和浏览器导出的书签 HTML；支持导出 AutoLogin、CSV、KDBX 和浏览器书签格式。
+- 导入同名数据库时自动加序号（例如 `bookmarks 2`），不会因为标签重名而失败；单库导出的 `.autologin` 快照以文件名作为标签名。
 - KDBX / CSV 导入会先显示可选预览；缺地址、缺用户名或缺密码的条目由用户决定是否导入，并在列表中标记待补全状态。
 - 账号支持站点、分组、多账号、搜索、批量打开、列宽调整和显示列配置。
 - 改密码时保留历史版本，可按时间查看、逐条复制或一键还原。
-- 设置 → 账号管理里的「统一账号」可以集中维护 Google / GitHub / Microsoft 等身份，被引用的账号会同步更新。
+- 两步验证（OTP）在账号抽屉里可以查看密钥、复制当前验证码，也能导出或导入令牌备份（JSON 含明文密钥，需自行妥善保管）。
+- 设置 → 账号管理里的「统一账号」可以集中维护 Google / GitHub / Microsoft 等身份，被引用的账号会同步更新；统一账号卡片和账号引用处显示对应平台的图标。
 - 书签支持分组、访问默认浏览器和批量打开，不包含账号密码、自动提交或登录流程。
 - 账号与书签共用回收站，可恢复或永久删除，并显示记录来源标签。
 - 内置密码生成器、闲置自动锁定、三语界面、亮暗模式、主题与界面比例、网络代理、数据目录迁移和自动备份位置设置。
+- 设置分为常规、账号管理、数据库、数据与备份、隐私说明、关于与更新六栏；「隐私说明」用五条要点概述本机数据怎么处理，可单独打开完整说明。
 - 默认使用内置浏览器；独立浏览器默认启用纯净模式，启动前清洗扩展和崩溃恢复配置。
 
 ## 安全设计
@@ -113,8 +116,8 @@ AutoLogin 提供内置浏览器和独立浏览器两种启动方式，默认使�
 
 ## 下载安装
 
-- 最新版本：[AutoLogin v1.0.14](https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.14)
-- 当前安装包：`AutoLogin_1.0.14_x64-setup.exe`
+- 最新版本：[AutoLogin v1.0.15](https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.15)
+- 当前安装包：`AutoLogin_1.0.15_x64-setup.exe`
 - 安装向导与软件同一套界面设计（不是 Windows 原生安装框），可在欢迎页自选是否创建桌面快捷方式与开始菜单项。
 - 安装包尚未配置 Authenticode 代码签名，Windows SmartScreen 可能显示“未知发布者”提示。
 
@@ -264,7 +267,7 @@ npm run package
 
 ## 隐私
 
-AutoLogin 不收集遥测，不上传保险库、账号、密码或浏览记录。只有执行应用更新检查或用户主动打开站点时，才会发起相应的 HTTPS 请求。
+AutoLogin 不收集遥测，不上传保险库、账号、密码或浏览记录。只有执行应用更新检查或用户主动打开站点时，才会发起相应的 HTTPS 请求。软件内「设置 → 隐私说明」有一份要点摘要，完整条款见下一节与 [PRIVACY.md](PRIVACY.md)。
 
 详见 [PRIVACY.md](PRIVACY.md)。
 

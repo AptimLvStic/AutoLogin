@@ -91,6 +91,7 @@ import {
   type AccountTagKey
 } from '@shared/tags'
 import { useI18n } from '../i18n'
+import databaseMarkUrl from '../assets/database-mark.png'
 import { AccountDrawer } from './AccountDrawer'
 import { AccountInsights, type InsightLibrary } from './AccountInsights'
 import { AccountTabs } from './AccountTabs'
@@ -8041,6 +8042,9 @@ function DatabaseLockedState({
       className="empty-state library-database-empty-state library-database-locked-state"
       aria-label={tr('数据库已锁定', 'Database locked', '資料庫已鎖定')}
     >
+      <span className="library-database-locked-state__mark" aria-hidden="true">
+        <img src={databaseMarkUrl} alt="" />
+      </span>
       <h2>{tab.name}</h2>
       <p>
         {tr(

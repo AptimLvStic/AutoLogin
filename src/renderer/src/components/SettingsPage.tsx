@@ -8,7 +8,9 @@ import {
   Database,
   Download,
   FolderOpen,
+  Globe2,
   Info,
+  KeyRound,
   Keyboard,
   Languages,
   LoaderCircle,
@@ -20,6 +22,7 @@ import {
   ScanText,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Sun,
   TriangleAlert,
   Type,
@@ -2076,101 +2079,130 @@ export function SettingsPage({
         {module === 'about' && (
           <SettingsPanel
             icon={<Info size={18} />}
-            title={tr('版本与发布', 'Version and releases', '版本與發佈')}
+            title={tr('关于与更新', 'About & updates', '關於與更新')}
             description={tr(
-              '查看当前版本和更新信息。',
-              'View the current version and update information.',
-              '查看目前版本和更新資訊。'
+              '版本信息、产品介绍与更新检查。',
+              'Version, product overview and update checks.',
+              '版本資訊、產品介紹與更新檢查。'
             )}
           >
-            <div className="settings-card">
+            <section className="about-hero" aria-label={tr('产品信息', 'Product information', '產品資訊')}>
+              <span className="about-hero__glow" aria-hidden="true" />
+              <div className="about-hero__brand">
+                <span className="about-hero__logo">
+                  <img src={appLogoUrl} alt="" />
+                </span>
+                <div className="about-hero__identity">
+                  <h2>AutoLogin</h2>
+                  <p>
+                    {tr(
+                      '本地优先的密码保险库：账号、密码和两步验证都加密保存在这台电脑上，打开网站就能自动登录。',
+                      'A local-first password vault. Accounts, passwords and 2FA live encrypted on this device, and sites sign in for you.',
+                      '本機優先的密碼保險庫：帳號、密碼和兩步驗證都加密保存在這台電腦上，開啟網站就能自動登入。'
+                    )}
+                  </p>
+                  <div className="about-hero__chips">
+                    <span className="about-chip about-chip--version">v{about?.version ?? appVersion}</span>
+                    <span className="about-chip">
+                      <Monitor size={12} />
+                      {about ? platformLabel(about.platform) : 'Windows'}
+                    </span>
+                    <span className="about-chip">
+                      <ShieldCheck size={12} />
+                      {tr('离线运行 · 不含遥测', 'Offline · no telemetry', '離線執行 · 不含遙測')}
+                    </span>
+                  </div>
+                </div>
+              </div>
+              <span className="about-hero__seal" aria-hidden="true">
+                <ShieldCheck size={44} strokeWidth={1.5} />
+              </span>
+            </section>
+
+            <div className="settings-card about-intro">
               <SettingsCardHeading
-                icon={<Info size={17} />}
-                title={tr('关于 AutoLogin', 'About AutoLogin', '關於 AutoLogin')}
-                tip={tr(
-                  '本地优先的 Windows 登录入口管理工具。',
-                  'A local-first login workspace for Windows.',
-                  '本機優先的 Windows 登入入口管理工具。'
+                icon={<Sparkles size={17} />}
+                title={tr('AutoLogin 能做什么', 'What AutoLogin does', 'AutoLogin 能做什麼')}
+                description={tr(
+                  '一个入口管住所有网站账号，数据始终留在本机。',
+                  'One place for every site account, with the data kept on this device.',
+                  '一個入口管理所有網站帳號，資料始終留在本機。'
                 )}
               />
-              <div className="settings-about-grid">
-                <span>{tr('版本', 'Version', '版本')}</span>
-                <strong>v{about?.version ?? appVersion}</strong>
-                <span>{tr('平台', 'Platform', '平台')}</span>
-                <strong>{about ? platformLabel(about.platform) : 'Windows'}</strong>
-              </div>
-              <div className="settings-privacy" ref={privacyRef}>
-                <button
-                  className="text-button settings-privacy__trigger"
-                  onClick={() => setPrivacyOpen((open) => !open)}
-                  aria-haspopup="dialog"
-                  aria-expanded={privacyOpen}
-                >
-                  <ShieldCheck size={13} />
-                  {tr('隐私说明', 'Privacy notice', '隱私說明')}
-                </button>
-                {privacyOpen && privacyAnchor
-                  ? createPortal(
-                      <div
-                        className="settings-privacy__popover"
-                        role="dialog"
-                        aria-label={tr('隐私说明', 'Privacy notice', '隱私說明')}
-                        ref={privacyPopoverRef}
-                        data-placement={privacyAnchor.placement}
-                        style={{
-                          position: 'fixed',
-                          left: privacyAnchor.left,
-                          top: privacyAnchor.top,
-                          width: 'min(360px, calc(100vw - 32px))',
-                          zIndex: 2000
-                        }}
-                      >
-                    <div className="settings-privacy__head">
-                      <span className="settings-privacy__badge">
-                        <ShieldCheck size={15} />
-                      </span>
-                      <strong>{tr('AutoLogin 采用本地优先设计', 'AutoLogin is local-first by design', 'AutoLogin 採用本機優先設計')}</strong>
-                      <button
-                        className="settings-privacy__close"
-                        onClick={() => setPrivacyOpen(false)}
-                        aria-label={tr('关闭', 'Close', '關閉')}
-                      >
-                        <X size={14} />
-                      </button>
-                    </div>
-                    <p className="settings-privacy__body">
-                      {tr(
-                        '账号密码保存在本机加密保险库中，不会上传到 AutoLogin 服务器。应用不含遥测和广告追踪。网站会话由 Windows 用户级机制保护。',
-                        'Accounts and passwords stay in the encrypted vault on this device and are never uploaded to an AutoLogin server. The app contains no telemetry or ad tracking. Website sessions are protected by Windows user-level mechanisms.',
-                        '帳號密碼保存在本機加密保險庫中，不會上傳到 AutoLogin 伺服器。應用程式不含遙測和廣告追蹤。網站工作階段由 Windows 使用者層級機制保護。'
-                      )}
-                    </p>
-                    <div className="settings-privacy__actions">
-                      <button
-                        className="text-button"
-                        onClick={() => void openPrivacyFile()}
-                        disabled={openingPrivacyFile}
-                      >
-                        {openingPrivacyFile ? <LoaderCircle size={13} className="spin" /> : null}
-                        {openingPrivacyFile
-                          ? tr('打开中…', 'Opening…', '開啟中…')
-                          : tr('打开完整隐私说明', 'Open the full notice', '開啟完整隱私說明')}
-                      </button>
-                      <button className="button button--primary" onClick={() => setPrivacyOpen(false)}>
-                        {tr('知道了', 'Got it', '知道了')}
-                      </button>
-                    </div>
-                      </div>,
-                      document.body
+              <ul className="about-features">
+                {[
+                  {
+                    icon: <ShieldCheck size={16} />,
+                    title: tr('本地加密保险库', 'Encrypted local vault', '本機加密保險庫'),
+                    copy: tr(
+                      '主密码派生密钥，账号密码以 AES-256-GCM 加密保存，不上传任何服务器。',
+                      'A key derived from your master password encrypts every entry with AES-256-GCM. Nothing is uploaded.',
+                      '主密碼派生金鑰，帳號密碼以 AES-256-GCM 加密保存，不上傳任何伺服器。'
                     )
-                  : null}
-              </div>
+                  },
+                  {
+                    icon: <KeyRound size={16} />,
+                    title: tr('打开网站自动登录', 'Automatic sign-in', '開啟網站自動登入'),
+                    copy: tr(
+                      '识别登录表单并自动填好用户名和密码，需要两步验证时也能自动补上。',
+                      'Detects the login form and fills the username and password, including the second factor when needed.',
+                      '辨識登入表單並自動填好使用者名稱和密碼，需要兩步驗證時也能自動補上。'
+                    )
+                  },
+                  {
+                    icon: <ScanText size={16} />,
+                    title: tr('离线图片验证码', 'Offline captcha solving', '離線圖片驗證碼'),
+                    copy: tr(
+                      '本机 ONNX 模型识别图片验证码，图片不落盘、不出本机。',
+                      'An on-device ONNX model reads image captchas. The image never leaves this machine.',
+                      '本機 ONNX 模型辨識圖片驗證碼，圖片不落盤、不出本機。'
+                    )
+                  },
+                  {
+                    icon: <Globe2 size={16} />,
+                    title: tr('内置浏览器', 'Built-in browser', '內建瀏覽器'),
+                    copy: tr(
+                      '不用装插件，用独立会话打开站点；也可以继续用自己习惯的浏览器。',
+                      'No extension needed — sites open in an isolated session, or keep using your own browser.',
+                      '不用裝外掛，用獨立工作階段開啟網站；也可以繼續用自己習慣的瀏覽器。'
+                    )
+                  },
+                  {
+                    icon: <CircleDot size={16} />,
+                    title: tr('悬浮球', 'Floating badge', '懸浮球'),
+                    copy: tr(
+                      '登录时浮在页面边上，随时复制当前站点的用户名、密码和 2FA 验证码。',
+                      'A badge floats beside the page while you sign in, ready to copy the username, password and 2FA code.',
+                      '登入時浮在頁面邊上，隨時複製目前網站的使用者名稱、密碼和 2FA 驗證碼。'
+                    )
+                  },
+                  {
+                    icon: <Database size={16} />,
+                    title: tr('多数据库与备份', 'Multiple vaults and backups', '多資料庫與備份'),
+                    copy: tr(
+                      '工作、个人各用一个库，各自独立密码；数据自动加密备份到本地。',
+                      'Keep work and personal vaults apart, each with its own password, with automatic encrypted backups.',
+                      '工作、個人各用一個庫，各自獨立密碼；資料自動加密備份到本機。'
+                    )
+                  }
+                ].map((feature) => (
+                  <li className="about-feature" key={feature.title}>
+                    <span className="about-feature__icon" aria-hidden="true">
+                      {feature.icon}
+                    </span>
+                    <div className="about-feature__text">
+                      <strong>{feature.title}</strong>
+                      <p>{feature.copy}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
             </div>
 
             <div className="settings-card">
               <SettingsCardHeading
                 icon={<RefreshCw size={17} />}
-                title={tr('检查更新', 'Check for updates', '檢查更新')}
+                title={tr('版本与更新', 'Version and updates', '版本與更新')}
                 description={tr(
                   '从官方更新源获取版本信息，不会上传任何本地数据。',
                   'Read version information from the official update source without uploading local data.',
@@ -2178,7 +2210,7 @@ export function SettingsPage({
                 )}
                 action={
                   <button
-                    className={`button button--soft button--small${checkingUpdates ? ' is-loading' : ''}`}
+                    className={'button button--soft button--small' + (checkingUpdates ? ' is-loading' : '')}
                     onClick={() => void checkUpdates()}
                     disabled={checkingUpdates}
                     aria-busy={checkingUpdates}
@@ -2190,6 +2222,20 @@ export function SettingsPage({
                   </button>
                 }
               />
+              <div className="about-meta">
+                <div className="about-meta__row">
+                  <span>{tr('当前版本', 'Current version', '目前版本')}</span>
+                  <strong>v{about?.version ?? appVersion}</strong>
+                </div>
+                <div className="about-meta__row">
+                  <span>{tr('平台', 'Platform', '平台')}</span>
+                  <strong>{about ? platformLabel(about.platform) : 'Windows'}</strong>
+                </div>
+                <div className="about-meta__row about-meta__row--wide">
+                  <span>{tr('数据目录', 'Data directory', '資料目錄')}</span>
+                  <code title={about?.dataDirectory}>{about?.dataDirectory ?? '—'}</code>
+                </div>
+              </div>
               {updateResult && (
                 <div className={`settings-update-status is-${updateResult.status}`}>
                   {updateResult.status === 'available' ? (
@@ -2297,6 +2343,82 @@ export function SettingsPage({
                     )}
                   </section>
                 )}
+            </div>
+
+            <div className="about-footer">
+              <div className="settings-privacy" ref={privacyRef}>
+                <button
+                  className="text-button settings-privacy__trigger"
+                  onClick={() => setPrivacyOpen((open) => !open)}
+                  aria-haspopup="dialog"
+                  aria-expanded={privacyOpen}
+                >
+                  <ShieldCheck size={13} />
+                  {tr('隐私说明', 'Privacy notice', '隱私說明')}
+                </button>
+                {privacyOpen && privacyAnchor
+                  ? createPortal(
+                      <div
+                        className="settings-privacy__popover"
+                        role="dialog"
+                        aria-label={tr('隐私说明', 'Privacy notice', '隱私說明')}
+                        ref={privacyPopoverRef}
+                        data-placement={privacyAnchor.placement}
+                        style={{
+                          position: 'fixed',
+                          left: privacyAnchor.left,
+                          top: privacyAnchor.top,
+                          width: 'min(360px, calc(100vw - 32px))',
+                          zIndex: 2000
+                        }}
+                      >
+                    <div className="settings-privacy__head">
+                      <span className="settings-privacy__badge">
+                        <ShieldCheck size={15} />
+                      </span>
+                      <strong>{tr('AutoLogin 采用本地优先设计', 'AutoLogin is local-first by design', 'AutoLogin 採用本機優先設計')}</strong>
+                      <button
+                        className="settings-privacy__close"
+                        onClick={() => setPrivacyOpen(false)}
+                        aria-label={tr('关闭', 'Close', '關閉')}
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                    <p className="settings-privacy__body">
+                      {tr(
+                        '账号密码保存在本机加密保险库中，不会上传到 AutoLogin 服务器。应用不含遥测和广告追踪。网站会话由 Windows 用户级机制保护。',
+                        'Accounts and passwords stay in the encrypted vault on this device and are never uploaded to an AutoLogin server. The app contains no telemetry or ad tracking. Website sessions are protected by Windows user-level mechanisms.',
+                        '帳號密碼保存在本機加密保險庫中，不會上傳到 AutoLogin 伺服器。應用程式不含遙測和廣告追蹤。網站工作階段由 Windows 使用者層級機制保護。'
+                      )}
+                    </p>
+                    <div className="settings-privacy__actions">
+                      <button
+                        className="text-button"
+                        onClick={() => void openPrivacyFile()}
+                        disabled={openingPrivacyFile}
+                      >
+                        {openingPrivacyFile ? <LoaderCircle size={13} className="spin" /> : null}
+                        {openingPrivacyFile
+                          ? tr('打开中…', 'Opening…', '開啟中…')
+                          : tr('打开完整隐私说明', 'Open the full notice', '開啟完整隱私說明')}
+                      </button>
+                      <button className="button button--primary" onClick={() => setPrivacyOpen(false)}>
+                        {tr('知道了', 'Got it', '知道了')}
+                      </button>
+                    </div>
+                      </div>,
+                      document.body
+                    )
+                  : null}
+              </div>
+              <small>
+                {tr(
+                  'AutoLogin · 本地优先，不含广告与遥测',
+                  'AutoLogin · local-first, no ads, no telemetry',
+                  'AutoLogin · 本機優先，不含廣告與遙測'
+                )}
+              </small>
             </div>
           </SettingsPanel>
         )}

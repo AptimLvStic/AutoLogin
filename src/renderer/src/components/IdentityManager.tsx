@@ -1,5 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Check, Download, LoaderCircle, Plus, Trash2 } from 'lucide-react'
+import {
+  Check,
+  Clock3,
+  Download,
+  Eye,
+  EyeOff,
+  History,
+  KeyRound,
+  Link2,
+  LoaderCircle,
+  Pencil,
+  Plus,
+  Power,
+  Search,
+  Trash2,
+  X
+} from 'lucide-react'
 import type {
   IdentityImportCandidate,
   IdentityPlatform,
@@ -20,6 +36,18 @@ const PLATFORM_OPTIONS: Array<{ value: IdentityPlatform; label: string }> = [
   { value: 'custom', label: '自定义…' }
 ]
 
+/** 平台色只用来给徽标上色，和品牌主色接近即可，不追求像素级一致。 */
+const PLATFORM_TINT: Record<IdentityPlatform, string> = {
+  google: '#4285f4',
+  github: '#24292f',
+  apple: '#1f2328',
+  microsoft: '#2f6fed',
+  feishu: '#3370ff',
+  custom: 'var(--accent)'
+}
+
+type IdentityFilter = 'all' | 'enabled' | 'disabled' | 'unused'
+
 type EditorState = {
   identityId?: string
   platform: IdentityPlatform
@@ -27,6 +55,7 @@ type EditorState = {
   username: string
   password: string
   enabled: boolean
+  revealPassword: boolean
   busy: boolean
   error: string
 }
@@ -41,6 +70,11 @@ type DeleteState = {
 function initialFor(identity: { platformName: string }): string {
   const text = identity.platformName.trim()
   return text ? text.slice(0, 1).toUpperCase() : '?'
+}
+
+function platformLabel(platform: IdentityPlatform, platformName: string): string {
+  if (platform === 'custom') return platformName.trim() || '自定义'
+  return PLATFORM_OPTIONS.find((option) => option.value === platform)?.label ?? platform
 }
 
 /** 统一账号变更会同步改写引用它的账号，账号库需要重新拉取，避免编辑抽屉拿到旧值后覆盖。 */
@@ -59,7 +93,7 @@ export function IdentityManager({
   tabId: string
   notify: Notify
 }): React.JSX.Element {
-  const { tr } = useI18n()
+  const { tr, formatDate } = useI18n()
   const [rows, setRows] = useState<ReusableIdentityView[] | null>(null)
   const [error, setError] = useState('')
   const [editor, setEditor] = useState<EditorState | null>(null)
@@ -70,6 +104,8 @@ export function IdentityManager({
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [convertAccounts, setConvertAccounts] = useState(false)
   const [importBusy, setImportBusy] = useState(false)
+  const [query, setQuery] = useState('')
+  const [filter, setFilter] = useState<IdentityFilter>('all')
 
   const load = useCallback(async () => {
     try {
@@ -86,7 +122,57 @@ export function IdentityManager({
     void load()
   }, [load])
 
-  const visible = useMemo(() => rows ?? [], [rows])
+  const list = useMemo(() => rows ?? [], [rows])
+
+  const stats = useMemo(() => {
+    const enabled = list.filter((row) => row.enabled).length
+    const referenced = list.reduce((sum, row) => sum + row.referenceCount, 0)
+    return {
+      total: list.length,
+      enabled,
+      disabled: list.length - enabled,
+      referenced,
+      unused: list.filter((row) => row.referenceCount === 0).length
+    }
+  }, [list])
+
+  const visible = useMemo(() => {
+    const keyword = query.trim().toLowerCase()
+    return list
+      .filter((row) => {
+        if (!keyword) return true
+        return (
+          row.username.toLowerCase().includes(keyword) ||
+          row.platformName.toLowerCase().includes(keyword)
+        )
+      })
+      .filter((row) => {
+        if (filter === 'enabled') return row.enabled
+        if (filter === 'disabled') return !row.enabled
+        if (filter === 'unused') return row.referenceCount === 0
+        return true
+      })
+      .slice()
+      .sort(
+        (left, right) =>
+          Number(right.enabled) - Number(left.enabled) ||
+          (right.updatedAt || '').localeCompare(left.updatedAt || '')
+      )
+  }, [list, query, filter])
+
+  const filterOptions: Array<{ value: IdentityFilter; label: string; count: number }> = [
+    { value: 'all', label: tr('全部', 'All', '全部'), count: stats.total },
+    { value: 'enabled', label: tr('已启用', 'Enabled', '已啟用'), count: stats.enabled },
+    { value: 'disabled', label: tr('已停用', 'Disabled', '已停用'), count: stats.disabled },
+    { value: 'unused', label: tr('未被引用', 'Unused', '未被引用'), count: stats.unused }
+  ]
+
+  function formatMoment(value?: string): string {
+    if (!value) return tr('尚未使用', 'Not used yet', '尚未使用')
+    const date = new Date(value)
+    if (Number.isNaN(date.getTime())) return tr('时间未知', 'Unknown time', '時間未知')
+    return formatDate(date, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  }
 
   function openCreate(): void {
     setEditor({
@@ -95,6 +181,7 @@ export function IdentityManager({
       username: '',
       password: '',
       enabled: true,
+      revealPassword: false,
       busy: false,
       error: ''
     })
@@ -108,6 +195,7 @@ export function IdentityManager({
       username: identity.username,
       password: '',
       enabled: identity.enabled,
+      revealPassword: false,
       busy: false,
       error: ''
     })
@@ -189,14 +277,14 @@ export function IdentityManager({
         'success',
         mode === 'keep'
           ? tr(
-              `已删除统一账号，${result.affectedAccounts} 个账号保留了自己的凭据`,
-              `Unified account removed; ${result.affectedAccounts} account(s) kept their own credentials`,
-              `已刪除統一帳號，${result.affectedAccounts} 個帳號保留了自己的憑證`
+              '已删除统一账号，' + result.affectedAccounts + ' 个账号保留了自己的凭据',
+              'Unified account removed; ' + result.affectedAccounts + ' account(s) kept their own credentials',
+              '已刪除統一帳號，' + result.affectedAccounts + ' 個帳號保留了自己的憑證'
             )
           : tr(
-              `已删除统一账号，${result.affectedAccounts} 个账号移入回收站`,
-              `Unified account removed; ${result.affectedAccounts} account(s) moved to the recycle bin`,
-              `已刪除統一帳號，${result.affectedAccounts} 個帳號移入回收筒`
+              '已删除统一账号，' + result.affectedAccounts + ' 个账号移入回收站',
+              'Unified account removed; ' + result.affectedAccounts + ' account(s) moved to the recycle bin',
+              '已刪除統一帳號，' + result.affectedAccounts + ' 個帳號移入回收筒'
             )
       )
       setDeleting(null)
@@ -257,7 +345,11 @@ export function IdentityManager({
       }
       notify(
         'success',
-        tr(`已导入 ${picked.length} 个统一账号`, `Imported ${picked.length} unified account(s)`, `已匯入 ${picked.length} 個統一帳號`)
+        tr(
+          '已导入 ' + picked.length + ' 个统一账号',
+          'Imported ' + picked.length + ' unified account(s)',
+          '已匯入 ' + picked.length + ' 個統一帳號'
+        )
       )
       setImportOpen(false)
       await load()
@@ -269,10 +361,14 @@ export function IdentityManager({
     }
   }
 
+  const editingReferences =
+    editor?.identityId ? (list.find((row) => row.id === editor.identityId)?.referenceCount ?? 0) : 0
+  const editorPlatformName = editor ? platformLabel(editor.platform, editor.platformName) : ''
+
   return (
     <div className="identity-manager">
       <div className="identity-manager__head">
-        <div>
+        <div className="identity-manager__intro">
           <h3>
             {tr('统一账号', 'Unified accounts', '統一帳號')}
             <InfoTip>
@@ -283,6 +379,13 @@ export function IdentityManager({
               )}
             </InfoTip>
           </h3>
+          <p>
+            {tr(
+              '一处保存，多处复用。改动会自动同步到所有引用它的账号。',
+              'Store once, reuse everywhere. Edits sync to every account that references it.',
+              '一處儲存，多處重用。改動會自動同步到所有引用它的帳號。'
+            )}
+          </p>
         </div>
         <div className="identity-manager__actions">
           <button type="button" className="button button--ghost button--small" onClick={() => void openImport()}>
@@ -297,67 +400,221 @@ export function IdentityManager({
       </div>
 
       {error && <p className="form-error">{error}</p>}
+
       {rows === null && (
         <p className="identity-manager__empty">
           <LoaderCircle size={14} className="spin" /> {tr('加载中…', 'Loading…', '載入中…')}
         </p>
       )}
-      {rows !== null && visible.length === 0 && (
+
+      {rows !== null && list.length > 0 && (
+        <>
+          <div className="identity-stats">
+            <div className="identity-stat">
+              <span className="identity-stat__value">{stats.total}</span>
+              <span className="identity-stat__label">{tr('统一账号', 'Unified accounts', '統一帳號')}</span>
+            </div>
+            <div className="identity-stat">
+              <span className="identity-stat__value">{stats.enabled}</span>
+              <span className="identity-stat__label">{tr('已启用', 'Enabled', '已啟用')}</span>
+            </div>
+            <div className="identity-stat">
+              <span className="identity-stat__value">{stats.disabled}</span>
+              <span className="identity-stat__label">{tr('已停用', 'Disabled', '已停用')}</span>
+            </div>
+            <div className="identity-stat">
+              <span className="identity-stat__value">{stats.referenced}</span>
+              <span className="identity-stat__label">{tr('被引用账号', 'Referenced accounts', '被引用帳號')}</span>
+            </div>
+          </div>
+
+          <div className="identity-toolbar">
+            <label className="identity-search">
+              <Search size={14} />
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder={tr('搜索平台或用户名', 'Search platform or username', '搜尋平台或使用者名稱')}
+                aria-label={tr('搜索统一账号', 'Search unified accounts', '搜尋統一帳號')}
+              />
+              {query && (
+                <button
+                  type="button"
+                  className="identity-search__clear"
+                  onClick={() => setQuery('')}
+                  aria-label={tr('清除搜索', 'Clear search', '清除搜尋')}
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </label>
+            <div className="identity-filters" role="group" aria-label={tr('筛选统一账号', 'Filter unified accounts', '篩選統一帳號')}>
+              {filterOptions.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  className={'identity-filter' + (filter === option.value ? ' is-active' : '')}
+                  aria-pressed={filter === option.value}
+                  onClick={() => setFilter(option.value)}
+                >
+                  {option.label}
+                  <span>{option.count}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </>
+      )}
+
+      {rows !== null && list.length === 0 && (
+        <div className="identity-empty">
+          <span className="identity-empty__mark" aria-hidden="true">
+            <KeyRound size={22} />
+          </span>
+          <h4>{tr('还没有统一账号', 'No unified accounts yet', '還沒有統一帳號')}</h4>
+          <p>
+            {tr(
+              '把 Google、GitHub、Microsoft 这类跨站点复用的凭据存一次，添加账号时就能直接引用，改密码也只改一处。',
+              'Save a credential you reuse across sites once — then reference it when adding accounts, and change the password in one place.',
+              '把 Google、GitHub、Microsoft 這類跨站點重用的憑證存一次，新增帳號時就能直接引用，改密碼也只改一處。'
+            )}
+          </p>
+          <div className="identity-empty__actions">
+            <button type="button" className="button button--primary button--small" onClick={openCreate}>
+              <Plus size={14} />
+              {tr('新建统一账号', 'New unified account', '建立統一帳號')}
+            </button>
+            <button type="button" className="button button--ghost button--small" onClick={() => void openImport()}>
+              <Download size={14} />
+              {tr('从已有账号导入', 'Import from accounts', '從既有帳號匯入')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {rows !== null && list.length > 0 && visible.length === 0 && (
         <p className="identity-manager__empty">
           {tr(
-            '还没有统一账号。新建或从已有账号导入后，添加账号时可以直接引用。',
-            'No unified accounts yet. Create one or import existing accounts to reference it when adding accounts.',
-            '還沒有統一帳號。建立或從既有帳號匯入後，新增帳號時可以直接引用。'
+            '没有匹配的统一账号，换个关键词或筛选试试。',
+            'No unified account matches. Try another keyword or filter.',
+            '沒有符合的統一帳號，換個關鍵字或篩選試試。'
           )}
         </p>
       )}
 
-      <ul className="identity-manager__list">
-        {visible.map((identity) => (
-          <li key={identity.id} className={`identity-row${identity.enabled ? '' : ' is-disabled'}`}>
-            <span className="identity-row__mark" aria-hidden="true">
-              {initialFor(identity)}
-            </span>
-            <span className="identity-row__main">
-              <strong>{identity.username}</strong>
-              <small>
-                {identity.platformName}
-                {' · '}
-                {identity.referenceCount > 0
-                  ? tr(
-                      `被 ${identity.referenceCount} 个账号引用`,
-                      `Used by ${identity.referenceCount} account(s)`,
-                      `被 ${identity.referenceCount} 個帳號引用`
-                    )
-                  : tr('还没有账号引用', 'Not referenced yet', '還沒有帳號引用')}
-                {identity.enabled ? '' : ` · ${tr('已停用', 'Disabled', '已停用')}`}
-              </small>
-            </span>
-            <button type="button" className="button button--ghost button--small" onClick={() => openEdit(identity)}>
-              {tr('编辑', 'Edit', '編輯')}
-            </button>
-            <button type="button" className="button button--ghost button--small" onClick={() => void toggleEnabled(identity)}>
-              {identity.enabled ? tr('停用', 'Disable', '停用') : tr('启用', 'Enable', '啟用')}
-            </button>
-            <button
-              type="button"
-              className="button button--danger-ghost button--small"
-              onClick={() => setDeleting({ identity, mode: '', busy: false, error: '' })}
-            >
-              <Trash2 size={13} />
-              {tr('删除', 'Delete', '刪除')}
-            </button>
-          </li>
-        ))}
-      </ul>
+      {visible.length > 0 && (
+        <ul className="identity-list">
+          {visible.map((identity) => (
+            <li key={identity.id} className={'identity-card' + (identity.enabled ? '' : ' is-disabled')}>
+              <span
+                className="identity-card__mark"
+                style={{ '--identity-tint': PLATFORM_TINT[identity.platform] } as React.CSSProperties}
+                aria-hidden="true"
+              >
+                {initialFor(identity)}
+              </span>
+              <button
+                type="button"
+                className="identity-card__open"
+                onClick={() => openEdit(identity)}
+                aria-label={tr('编辑 ', 'Edit ', '編輯 ') + identity.platformName + ' · ' + identity.username}
+              >
+                <span className="identity-card__title">
+                  <strong>{identity.username}</strong>
+                  <span className="identity-chip identity-chip--platform">{identity.platformName}</span>
+                  {identity.enabled ? (
+                    <span className="identity-chip identity-chip--on">{tr('启用', 'Enabled', '啟用')}</span>
+                  ) : (
+                    <span className="identity-chip identity-chip--off">{tr('已停用', 'Disabled', '已停用')}</span>
+                  )}
+                </span>
+                <span className="identity-card__meta">
+                  <span className={identity.referenceCount > 0 ? 'is-linked' : ''}>
+                    <Link2 size={12} />
+                    {identity.referenceCount > 0
+                      ? tr(
+                          '被 ' + identity.referenceCount + ' 个账号引用',
+                          'Used by ' + identity.referenceCount + ' account(s)',
+                          '被 ' + identity.referenceCount + ' 個帳號引用'
+                        )
+                      : tr('还没有账号引用', 'Not referenced yet', '還沒有帳號引用')}
+                  </span>
+                  <span>
+                    <Clock3 size={12} />
+                    {tr('更新于 ', 'Updated ', '更新於 ') + formatMoment(identity.updatedAt)}
+                  </span>
+                  {identity.lastUsedAt && (
+                    <span>
+                      <History size={12} />
+                      {tr('最近使用 ', 'Last used ', '最近使用 ') + formatMoment(identity.lastUsedAt)}
+                    </span>
+                  )}
+                </span>
+              </button>
+              <div className="identity-card__actions">
+                <button
+                  type="button"
+                  className="icon-button"
+                  onClick={() => openEdit(identity)}
+                  aria-label={tr('编辑', 'Edit', '編輯')}
+                  title={tr('编辑', 'Edit', '編輯')}
+                >
+                  <Pencil size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  onClick={() => void toggleEnabled(identity)}
+                  aria-label={identity.enabled ? tr('停用', 'Disable', '停用') : tr('启用', 'Enable', '啟用')}
+                  title={identity.enabled ? tr('停用', 'Disable', '停用') : tr('启用', 'Enable', '啟用')}
+                >
+                  <Power size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button identity-card__delete"
+                  onClick={() => setDeleting({ identity, mode: '', busy: false, error: '' })}
+                  aria-label={tr('删除', 'Delete', '刪除')}
+                  title={tr('删除', 'Delete', '刪除')}
+                >
+                  <Trash2 size={14} />
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {editor && (
         <Modal
           title={editor.identityId ? tr('编辑统一账号', 'Edit unified account', '編輯統一帳號') : tr('新建统一账号', 'New unified account', '建立統一帳號')}
           onClose={() => setEditor(null)}
-          width="520px"
+          width="560px"
         >
           <form className="identity-form" onSubmit={(event) => void submitEditor(event)}>
+            <div
+              className="identity-form__banner"
+              style={{ '--identity-tint': PLATFORM_TINT[editor.platform] } as React.CSSProperties}
+            >
+              <span className="identity-form__banner-mark" aria-hidden="true">
+                {initialFor({ platformName: editorPlatformName })}
+              </span>
+              <span className="identity-form__banner-text">
+                <strong>{editorPlatformName}</strong>
+                <small>
+                  {editor.identityId
+                    ? editingReferences > 0
+                      ? tr(
+                          '被 ' + editingReferences + ' 个账号引用，保存后同步更新这些账号',
+                          'Referenced by ' + editingReferences + ' account(s); saving updates them all',
+                          '被 ' + editingReferences + ' 個帳號引用，儲存後同步更新這些帳號'
+                        )
+                      : tr('还没有账号引用它', 'No account references it yet', '還沒有帳號引用它')
+                    : tr('保存后可以在添加账号时直接引用这份凭据', 'Once saved, accounts can reference this credential', '儲存後可以在新增帳號時直接引用這份憑證')}
+                </small>
+              </span>
+            </div>
+
             <div className="field">
               <span className="field__label">{tr('平台', 'Platform', '平台')}</span>
               <span className="select-shell">
@@ -405,22 +662,39 @@ export function IdentityManager({
               </span>
               <span className="input-shell">
                 <input
-                  type="password"
+                  type={editor.revealPassword ? 'text' : 'password'}
                   value={editor.password}
                   onChange={(event) => setEditor({ ...editor, password: event.target.value })}
                   placeholder={tr('输入密码', 'Enter password', '輸入密碼')}
                   autoComplete="new-password"
                 />
+                <button
+                  type="button"
+                  className="input-action"
+                  onClick={() => setEditor({ ...editor, revealPassword: !editor.revealPassword })}
+                  aria-label={
+                    editor.revealPassword
+                      ? tr('隐藏密码', 'Hide password', '隱藏密碼')
+                      : tr('显示密码', 'Show password', '顯示密碼')
+                  }
+                  title={
+                    editor.revealPassword
+                      ? tr('隐藏密码', 'Hide password', '隱藏密碼')
+                      : tr('显示密码', 'Show password', '顯示密碼')
+                  }
+                >
+                  {editor.revealPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                </button>
               </span>
             </label>
-            <label className="identity-form__check">
+            <label className="identity-toggle">
               <input
                 type="checkbox"
                 checked={editor.enabled}
                 onChange={(event) => setEditor({ ...editor, enabled: event.target.checked })}
               />
               <span>
-                {tr('启用', 'Enabled', '啟用')}
+                <strong>{tr('启用', 'Enabled', '啟用')}</strong>
                 <small>
                   {tr(
                     '停用后不再出现在复用区，已引用的账号照常使用',
@@ -450,55 +724,55 @@ export function IdentityManager({
             <p className="modal-description">
               {deleting.identity.referenceCount === 0
                 ? tr(
-                    `${deleting.identity.platformName} · ${deleting.identity.username} 还没有账号引用，删除它不会影响任何账号。`,
-                    `${deleting.identity.platformName} · ${deleting.identity.username} is not referenced yet, so deleting it affects no accounts.`,
-                    `${deleting.identity.platformName} · ${deleting.identity.username} 還沒有帳號引用，刪除它不會影響任何帳號。`
+                    deleting.identity.platformName + ' · ' + deleting.identity.username + ' 还没有账号引用，删除它不会影响任何账号。',
+                    deleting.identity.platformName + ' · ' + deleting.identity.username + ' is not referenced yet, so deleting it affects no accounts.',
+                    deleting.identity.platformName + ' · ' + deleting.identity.username + ' 還沒有帳號引用，刪除它不會影響任何帳號。'
                   )
                 : tr(
-                    `${deleting.identity.platformName} · ${deleting.identity.username} 正被 ${deleting.identity.referenceCount} 个账号引用，请选择这些账号的出口。`,
-                    `${deleting.identity.platformName} · ${deleting.identity.username} is referenced by ${deleting.identity.referenceCount} account(s). Choose what happens to them.`,
-                    `${deleting.identity.platformName} · ${deleting.identity.username} 正被 ${deleting.identity.referenceCount} 個帳號引用，請選擇這些帳號的出口。`
+                    deleting.identity.platformName + ' · ' + deleting.identity.username + ' 正被 ' + deleting.identity.referenceCount + ' 个账号引用，请选择这些账号的出口。',
+                    deleting.identity.platformName + ' · ' + deleting.identity.username + ' is referenced by ' + deleting.identity.referenceCount + ' account(s). Choose what happens to them.',
+                    deleting.identity.platformName + ' · ' + deleting.identity.username + ' 正被 ' + deleting.identity.referenceCount + ' 個帳號引用，請選擇這些帳號的出口。'
                   )}
             </p>
             {deleting.identity.referenceCount > 0 && (
-            <>
-            <label className="identity-choice">
-              <input
-                type="radio"
-                name="identity-delete-mode"
-                checked={deleting.mode === 'keep'}
-                onChange={() => setDeleting({ ...deleting, mode: 'keep', error: '' })}
-              />
-              <span>
-                <strong>{tr('保留副本到各账号', 'Keep a copy in each account', '保留副本到各帳號')}</strong>
-                <small>
-                  {tr(
-                    '引用账号把当前用户名和密码留成自己的值，之后与统一账号无关。',
-                    'Referencing accounts keep the current username and password as their own values.',
-                    '引用帳號把目前的使用者名稱和密碼留成自己的值，之後與統一帳號無關。'
-                  )}
-                </small>
-              </span>
-            </label>
-            <label className="identity-choice">
-              <input
-                type="radio"
-                name="identity-delete-mode"
-                checked={deleting.mode === 'remove'}
-                onChange={() => setDeleting({ ...deleting, mode: 'remove', error: '' })}
-              />
-              <span>
-                <strong>{tr('一并删除引用账号', 'Delete the referencing accounts too', '一併刪除引用帳號')}</strong>
-                <small>
-                  {tr(
-                    `${deleting.identity.referenceCount} 个账号会连同站点配置一起移入回收站，可以再恢复。`,
-                    `${deleting.identity.referenceCount} account(s) move to the recycle bin and can be restored.`,
-                    `${deleting.identity.referenceCount} 個帳號會連同站點設定一起移入回收筒，可以再恢復。`
-                  )}
-                </small>
-              </span>
-            </label>
-            </>
+              <>
+                <label className="identity-choice">
+                  <input
+                    type="radio"
+                    name="identity-delete-mode"
+                    checked={deleting.mode === 'keep'}
+                    onChange={() => setDeleting({ ...deleting, mode: 'keep', error: '' })}
+                  />
+                  <span>
+                    <strong>{tr('保留副本到各账号', 'Keep a copy in each account', '保留副本到各帳號')}</strong>
+                    <small>
+                      {tr(
+                        '引用账号把当前用户名和密码留成自己的值，之后与统一账号无关。',
+                        'Referencing accounts keep the current username and password as their own values.',
+                        '引用帳號把目前的使用者名稱和密碼留成自己的值，之後與統一帳號無關。'
+                      )}
+                    </small>
+                  </span>
+                </label>
+                <label className="identity-choice">
+                  <input
+                    type="radio"
+                    name="identity-delete-mode"
+                    checked={deleting.mode === 'remove'}
+                    onChange={() => setDeleting({ ...deleting, mode: 'remove', error: '' })}
+                  />
+                  <span>
+                    <strong>{tr('一并删除引用账号', 'Delete the referencing accounts too', '一併刪除引用帳號')}</strong>
+                    <small>
+                      {tr(
+                        deleting.identity.referenceCount + ' 个账号会连同站点配置一起移入回收站，可以再恢复。',
+                        deleting.identity.referenceCount + ' account(s) move to the recycle bin and can be restored.',
+                        deleting.identity.referenceCount + ' 個帳號會連同站點設定一起移入回收筒，可以再恢復。'
+                      )}
+                    </small>
+                  </span>
+                </label>
+              </>
             )}
             {deleting.error && <p className="form-error">{deleting.error}</p>}
             <div className="modal-actions">
@@ -543,7 +817,7 @@ export function IdentityManager({
               <>
                 <ul className="identity-import__list">
                   {candidates.map((candidate, index) => (
-                    <li key={`${candidate.username}-${index}`}>
+                    <li key={candidate.username + '-' + index}>
                       <label>
                         <input
                           type="checkbox"
@@ -562,21 +836,25 @@ export function IdentityManager({
                           <small>
                             {candidate.platformName}
                             {' · '}
-                            {tr(`${candidate.accountCount} 个账号`, `${candidate.accountCount} account(s)`, `${candidate.accountCount} 個帳號`)}
+                            {tr(
+                              candidate.accountCount + ' 个账号',
+                              candidate.accountCount + ' account(s)',
+                              candidate.accountCount + ' 個帳號'
+                            )}
                           </small>
                         </span>
                       </label>
                     </li>
                   ))}
                 </ul>
-                <label className="identity-form__check">
+                <label className="identity-toggle">
                   <input
                     type="checkbox"
                     checked={convertAccounts}
                     onChange={(event) => setConvertAccounts(event.target.checked)}
                   />
                   <span>
-                    {tr('导入后把这些账号改为引用', 'Convert these accounts to references', '匯入後把這些帳號改為引用')}
+                    <strong>{tr('导入后把这些账号改为引用', 'Convert these accounts to references', '匯入後把這些帳號改為引用')}</strong>
                     <small>
                       {tr(
                         '默认不勾，历史账号不动；勾选后用户名和密码一致的账号才会被改。',
@@ -598,7 +876,7 @@ export function IdentityManager({
                 disabled={importBusy || !candidates || candidates.length === 0 || selected.size === 0}
               >
                 {importBusy ? <LoaderCircle size={14} className="spin" /> : <Download size={14} />}
-                {tr(`导入 ${selected.size} 个`, `Import ${selected.size}`, `匯入 ${selected.size} 個`)}
+                {tr('导入 ' + selected.size + ' 个', 'Import ' + selected.size, '匯入 ' + selected.size + ' 個')}
               </button>
             </div>
           </form>

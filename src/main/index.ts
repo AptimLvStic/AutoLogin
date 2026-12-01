@@ -5244,23 +5244,41 @@ function buildOpenedDatabaseTab(
   source: 'kdbx',
   color: string
 ): AccountTab {
-  const name = normalizeDatabaseName(
-    databaseNameFromFileName(fileName).slice(0, 40)
-  )
+  const baseName =
+    normalizeDatabaseName(databaseNameFromFileName(fileName)).slice(0, 40) ||
+    'KDBX 数据库'
   const extension = databaseExtensionForSource(source, fileName)
-  const databaseFileName = databaseFileNameFor(name, extension)
-  const nameConflict = data.tabs.some(
-    (tab) => tab.name.toLocaleLowerCase() === name.toLocaleLowerCase()
-  )
-  const fileConflict = data.tabs.some(
-    (tab) =>
-      (
-        tab.databaseFileName ??
-        databaseFileNameFor(tab.name, databaseExtensionForTab(tab))
-      ).toLocaleLowerCase() === databaseFileName.toLocaleLowerCase()
-  )
-  if (nameConflict || fileConflict) {
-    throw new Error(`数据库“${name}”已在标签页中打开，未创建副本`)
+  // 导入同名文件不该把用户挡在门外：名字或文件名撞上已有标签时自动加序号，
+  // 和 CSV / 书签的导入保持一致。
+  let name = baseName
+  let databaseFileName = databaseFileNameFor(name, extension)
+  let sequence = 2
+  while (
+    data.tabs.some(
+      (tab) => tab.name.toLocaleLowerCase() === name.toLocaleLowerCase()
+    ) ||
+    data.tabs.some(
+      (tab) =>
+        (
+          tab.databaseFileName ??
+          databaseFileNameFor(tab.name, databaseExtensionForTab(tab))
+        ).toLocaleLowerCase() === databaseFileName.toLocaleLowerCase()
+    ) ||
+    existsSync(
+      join(
+        dataDirectory,
+        'tabs',
+        databaseFolderForSource(source),
+        databaseFileName
+      )
+    )
+  ) {
+    const suffix = ` ${sequence}`
+    name = normalizeDatabaseName(
+      `${baseName.slice(0, 40 - suffix.length).trimEnd()}${suffix}`
+    )
+    databaseFileName = databaseFileNameFor(name, extension)
+    sequence += 1
   }
   const now = new Date().toISOString()
   return {

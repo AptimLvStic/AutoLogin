@@ -2309,20 +2309,6 @@ export function SettingsPage({
                   </button>
                 }
               />
-              <div className="about-meta">
-                <div className="about-meta__row">
-                  <span>{tr('当前版本', 'Current version', '目前版本')}</span>
-                  <strong>v{about?.version ?? appVersion}</strong>
-                </div>
-                <div className="about-meta__row">
-                  <span>{tr('平台', 'Platform', '平台')}</span>
-                  <strong>{about ? platformLabel(about.platform) : 'Windows'}</strong>
-                </div>
-                <div className="about-meta__row about-meta__row--wide">
-                  <span>{tr('数据目录', 'Data directory', '資料目錄')}</span>
-                  <code title={about?.dataDirectory}>{about?.dataDirectory ?? '—'}</code>
-                </div>
-              </div>
               {updateResult && (
                 <div className={`settings-update-status is-${updateResult.status}`}>
                   {updateResult.status === 'available' ? (
@@ -2443,7 +2429,8 @@ export function SettingsPage({
                   <ShieldCheck size={13} />
                   {tr('隐私说明', 'Privacy notice', '隱私說明')}
                 </button>
-                {privacyOpen && privacyAnchor
+              </div>
+{privacyOpen && privacyAnchor
                   ? createPortal(
                       <div
                         className="settings-privacy__popover"
@@ -2498,14 +2485,6 @@ export function SettingsPage({
                       document.body
                     )
                   : null}
-              </div>
-              <small>
-                {tr(
-                  'AutoLogin · 本地优先，不含广告与遥测',
-                  'AutoLogin · local-first, no ads, no telemetry',
-                  'AutoLogin · 本機優先，不含廣告與遙測'
-                )}
-              </small>
             </div>
           </SettingsPanel>
         )}

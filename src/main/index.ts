@@ -214,6 +214,7 @@ import {
   inspectCsvFile,
   parseCsvImport,
   parseKdbxImport,
+  serializeTabAutologinSnapshot,
   serializeTabBookmarks,
   serializeTabCsv,
   serializeTabKdbx,
@@ -2254,7 +2255,11 @@ function registerIpc(): void {
       if (!parsed.data.password) {
         throw new Error('导出 AutoLogin 加密配置需要设置导出密码')
       }
-      await vault.exportEncryptedTo(selection.filePath, parsed.data.password)
+      await vault.exportSnapshotEncryptedTo(
+        selection.filePath,
+        serializeTabAutologinSnapshot(data, tab.id),
+        parsed.data.password
+      )
     } else if (format === 'csv-plain') {
       writeFileSync(selection.filePath, serializeTabCsv(data, tab.id), {
         encoding: 'utf8',
@@ -2836,6 +2841,8 @@ function registerIpc(): void {
       const result = await applyAutologinImport(imported, {
         fileName: selection.fileName,
         sourcePath: databasePath,
+        // 单库快照导入后标签名取文件名（导出时加的时间戳保留，只做文件名合法化），
+        // 同名的库由 applyAutologinImport 自动加序号，不会因此失败。
         exactFileName: true,
         tabPassword: parsed.data.password
       })
@@ -5173,7 +5180,8 @@ async function applyAutologinImport(
       : undefined
   const merged = mergeAutologinSnapshot(data, imported, {
     preferredTabName,
-    allowSuffixOnConflict: !options.exactFileName
+    // 导入永不因为重名失败：同名的库自动加序号，避免把用户挡在门外。
+    allowSuffixOnConflict: true
   })
   const targetTab = merged.data.tabs.find((tab) => tab.id === merged.result.tabId)
   for (const tab of merged.data.tabs) {

@@ -610,6 +610,37 @@ export async function serializeTabKdbx(
   return database.save()
 }
 
+/**
+ * 只保留某个库的行，用于把这个库单独导出成 .autologin 配置。
+ * 统一账号（identities）与收藏分组属于整个保险库，不随单库导出。
+ */
+export function serializeTabAutologinSnapshot(
+  data: VaultData,
+  tabId: string
+): VaultData {
+  const tab = data.tabs.find((entry) => entry.id === tabId)
+  if (!tab) throw new Error('导出标签页不存在')
+  return {
+    schemaVersion: data.schemaVersion,
+    tabs: [structuredClone(tab)],
+    sites: data.sites
+      .filter((site) => site.tabId === tabId)
+      .map((site) => structuredClone(site)),
+    accounts: data.accounts
+      .filter((account) => account.tabId === tabId)
+      .map((account) => structuredClone(account)),
+    groupDefinitions: data.groupDefinitions
+      .filter((group) => group.tabId === tabId)
+      .map((group) => structuredClone(group)),
+    deletedAccounts: data.deletedAccounts
+      .filter((record) => record.tabId === tabId)
+      .map((record) => structuredClone(record)),
+    identities: [],
+    favoriteGroups: [],
+    settings: structuredClone(data.settings)
+  }
+}
+
 export function serializeTabBookmarks(data: VaultData, tabId: string): string {
   const tab = data.tabs.find((entry) => entry.id === tabId)
   if (!tab) throw new Error('导出标签页不存在')

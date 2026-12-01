@@ -82,7 +82,7 @@ export function ExportDialog({
     {
       id: 'autologin',
       label: tr('AutoLogin 格式', 'AutoLogin format', 'AutoLogin 格式'),
-      hint: tr('.autologin · 加密完整备份', '.autologin · encrypted full backup', '.autologin · 加密完整備份'),
+      hint: tr('.autologin · 当前库加密备份', '.autologin · encrypted backup of this database', '.autologin · 目前資料庫的加密備份'),
       icon: LockKeyhole,
       disabled: !vaultTabId
     },
@@ -249,9 +249,9 @@ export function ExportDialog({
         <p className="modal-description">
           {isVault
             ? tr(
-                '导出整个数据库：包含所有分组的账号、密码与 OTP 密钥。',
-                'Exports the whole database, including accounts, passwords and OTP secrets.',
-                '匯出整個資料庫：包含所有分組的帳號、密碼與 OTP 密鑰。'
+                '导出当前数据库：包含这个库里所有分组的账号、密码与 OTP 密钥。',
+                'Exports the current database with every group, account, password and OTP secret.',
+                '匯出目前資料庫：包含這個資料庫所有分組的帳號、密碼與 OTP 密鑰。'
               )
             : tr(
                 '将导出 ' + count + ' 条记录 · ' + scopeLabel + '。',

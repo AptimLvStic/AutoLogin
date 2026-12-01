@@ -794,6 +794,20 @@ export class VaultManager {
     writeSerializedEnvelope(destination, serialized)
   }
 
+  /** 只把给定的库快照导出成 .autologin 配置，不会带上保险库里的其它库。 */
+  async exportSnapshotEncryptedTo(
+    destination: string,
+    snapshot: VaultData,
+    password: string
+  ): Promise<void> {
+    const serialized = await encryptBufferWithPassword(
+      Buffer.from(JSON.stringify(snapshot), 'utf8'),
+      password,
+      'autologin-vault'
+    )
+    writeSerializedEnvelope(destination, serialized)
+  }
+
   copyEncryptedTo(destination: string): void {
     copyFileSync(this.path, destination)
   }

@@ -17,9 +17,13 @@ import {
   parseBookmarksImport,
   parseCsvImport,
   parseKdbxImport,
+  serializeTabAutologinSnapshot,
   serializeTabCsv
 } from '../../src/main/data-transfer'
-import { encryptBufferWithPassword } from '../../src/main/vault'
+import {
+  decryptBufferWithPassword,
+  encryptBufferWithPassword
+} from '../../src/main/vault'
 import { DEFAULT_APP_SETTINGS } from '../../src/shared/theme'
 import type { ImportMissingField, VaultData } from '../../src/shared/types'
 
@@ -608,6 +612,163 @@ describe('data transfer', () => {
     })
   })
 })
+
+  it('exports only the selected database into an AutoLogin snapshot', () => {
+    const data = emptyVault()
+    data.tabs.push({
+      id: 'kdbx',
+      name: 'ZA',
+      color: '#3355AA',
+      source: 'kdbx',
+      hidden: false,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z'
+    } as never)
+    data.sites = [
+      {
+        id: 'site-local',
+        tabId: 'local',
+        name: '本地站点',
+        startUrl: 'https://local.example/login',
+        allowedOrigins: ['https://local.example'],
+        autoSubmit: true,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z'
+      },
+      {
+        id: 'site-kdbx',
+        tabId: 'kdbx',
+        name: 'KeePass 站点',
+        startUrl: 'https://keepass.example/login',
+        allowedOrigins: ['https://keepass.example'],
+        autoSubmit: true,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z'
+      }
+    ]
+    data.accounts = [
+      {
+        id: 'account-local',
+        tabId: 'local',
+        siteId: 'site-local',
+        label: 'Local',
+        username: 'local@example.com',
+        password: 'local-pass',
+        favorite: false,
+        loginStrategy: 'auto',
+        loginBrowser: 'standalone',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z'
+      },
+      {
+        id: 'account-kdbx',
+        tabId: 'kdbx',
+        siteId: 'site-kdbx',
+        label: 'KeePass',
+        username: 'keeper@example.com',
+        password: 'keepass-pass',
+        favorite: false,
+        loginStrategy: 'auto',
+        loginBrowser: 'standalone',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z'
+      }
+    ]
+    data.groupDefinitions = [
+      {
+        tabId: 'local',
+        path: '工作',
+        name: '工作',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z'
+      },
+      {
+        tabId: 'kdbx',
+        path: '财务',
+        name: '财务',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z'
+      }
+    ]
+    data.identities = [{ id: 'identity-1' } as never]
+    data.favoriteGroups = ['工作']
+
+    const snapshot = serializeTabAutologinSnapshot(data, 'kdbx')
+
+    expect(snapshot.tabs.map((tab) => tab.id)).toEqual(['kdbx'])
+    expect(snapshot.sites.map((site) => site.id)).toEqual(['site-kdbx'])
+    expect(snapshot.accounts.map((account) => account.id)).toEqual([
+      'account-kdbx'
+    ])
+    expect(snapshot.groupDefinitions.map((group) => group.path)).toEqual([
+      '财务'
+    ])
+    expect(snapshot.identities).toEqual([])
+    expect(snapshot.favoriteGroups).toEqual([])
+    // 导出不能改动内存里的保险库数据
+    expect(data.tabs).toHaveLength(2)
+    expect(data.accounts).toHaveLength(2)
+  })
+
+  it('imports a per-database snapshot as a new database when the name is taken', async () => {
+    const current = emptyVault()
+    current.tabs[0] = { ...current.tabs[0]!, name: 'ZA' }
+    current.sites = [
+      {
+        id: 'site-1',
+        tabId: 'local',
+        name: 'Example',
+        startUrl: 'https://example.com/login',
+        allowedOrigins: ['https://example.com'],
+        autoSubmit: true,
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z'
+      }
+    ]
+    current.accounts = [
+      {
+        id: 'account-1',
+        tabId: 'local',
+        siteId: 'site-1',
+        label: 'Example',
+        username: 'user@example.com',
+        password: 'secret',
+        favorite: false,
+        loginStrategy: 'auto',
+        loginBrowser: 'standalone',
+        createdAt: '2026-01-01T00:00:00.000Z',
+        updatedAt: '2026-01-01T00:00:00.000Z'
+      }
+    ]
+
+    const exported = serializeTabAutologinSnapshot(current, 'local')
+    // 走一遍真实的导出信封与解密，确保导入能直接读回来
+    const serialized = await encryptBufferWithPassword(
+      Buffer.from(JSON.stringify(exported), 'utf8'),
+      'export-password',
+      'autologin-vault'
+    )
+    const decrypted = await decryptBufferWithPassword(
+      serialized,
+      'export-password',
+      'autologin-vault'
+    )
+    const imported = JSON.parse(decrypted.toString('utf8')) as VaultData
+
+    const merged = mergeAutologinSnapshot(current, imported)
+
+    expect(merged.result.tabName).toBe('ZA 2')
+    expect(merged.data.tabs).toHaveLength(2)
+    expect(merged.result.accountsCreated).toBe(1)
+    expect(merged.result.sitesCreated).toBe(1)
+
+    // 导入界面上标签名取文件名（前缀时间戳原样保留，重名再加序号）
+    const namedFromFile = mergeAutologinSnapshot(current, imported, {
+      preferredTabName: 'ZA-20261201125449',
+      allowSuffixOnConflict: true
+    })
+    expect(namedFromFile.result.tabName).toBe('ZA-20261201125449')
+  })
 
 async function writeKdbxFixture(path: string, kdf: string): Promise<void> {
   configureKdbxArgon2()

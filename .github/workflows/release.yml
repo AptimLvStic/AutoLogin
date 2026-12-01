@@ -27,6 +27,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            installer/package-lock.json
 
       - name: Set up Rust
         uses: dtolnay/rust-toolchain@stable
@@ -34,7 +37,9 @@ jobs:
       - name: Cache Rust build
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: src-tauri
+          workspaces: |
+            src-tauri
+            installer/src-tauri
 
       - name: Install dependencies
         run: npm ci
@@ -42,45 +47,54 @@ jobs:
       - name: Run unit tests
         run: npm test
 
-      - name: Build Tauri application and NSIS installer
+      - name: Build Tauri application
         run: npm run build
         env:
           TAURI_SIGNING_PRIVATE_KEY: ""
+
+      - name: Build the themed installer
+        shell: pwsh
+        run: |
+          Push-Location installer
+          npm ci
+          node scripts/sync-version.mjs
+          node scripts/pack-tauri.mjs
+          npm run tauri:build
+          Pop-Location
 
       - name: Create updater metadata
         shell: pwsh
         run: |
           $package = Get-Content package.json -Raw | ConvertFrom-Json
           $version = $package.version
-          $installer = Get-ChildItem "src-tauri/target/release/bundle/nsis/*-setup.exe" |
-            Sort-Object LastWriteTime -Descending |
-            Select-Object -First 1
-          if (-not $installer) {
-            throw "Tauri NSIS installer was not generated."
+          $installer = "installer/src-tauri/target/release/autologin-setup.exe"
+          if (-not (Test-Path $installer)) {
+            throw "Themed installer was not generated."
           }
 
+          $assetName = "AutoLogin_${version}_x64-setup.exe"
           $hash = [Convert]::ToBase64String(
             [Security.Cryptography.SHA512]::Create().ComputeHash(
-              [IO.File]::ReadAllBytes($installer.FullName)
+              [IO.File]::ReadAllBytes((Resolve-Path $installer))
             )
           )
           $releaseDate = (Get-Date).ToUniversalTime().ToString("o")
           $latest = @(
             "version: $version"
             "files:"
-            "  - url: $($installer.Name)"
+            "  - url: $assetName"
             "    sha512: $hash"
-            "    size: $($installer.Length)"
-            "path: $($installer.Name)"
+            "    size: $((Get-Item $installer).Length)"
+            "path: $assetName"
             "sha512: $hash"
             "releaseDate: '$releaseDate'"
           ) -join "`n"
 
           New-Item -ItemType Directory -Path outputs -Force | Out-Null
-          Copy-Item $installer.FullName (Join-Path outputs $installer.Name) -Force
+          Copy-Item $installer (Join-Path outputs $assetName) -Force
           Set-Content -Path outputs/latest.yml -Value $latest -Encoding utf8NoBOM
           "TAURI_RELEASE_VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append
-          "TAURI_INSTALLER_NAME=$($installer.Name)" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "TAURI_INSTALLER_NAME=$assetName" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2

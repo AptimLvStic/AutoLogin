@@ -225,11 +225,23 @@ npm test
 npm run build
 ```
 
-Tauri NSIS 安装包输出到：
+打包主题化安装程序（欢迎页、进度页、完成页都是 AutoLogin 的界面，而不是 Windows 原生安装向导）：
+
+```powershell
+cd installer
+npm ci
+node scripts/sync-version.mjs   # 把根 package.json 的版本号同步进安装器
+node scripts/pack-tauri.mjs     # 把程序与运行期资源打成 payload.tar.br
+npm run tauri:build
+```
+
+产物：
 
 ```text
-src-tauri/target/release/bundle/nsis/
+installer/src-tauri/target/release/autologin-setup.exe
 ```
+
+安装器支持 `/S`（静默安装）与 `/R`（装完启动），应用内更新就是用这两个参数调起它。发布流程（`.github/workflows/release.yml`）会先构建主程序，再构建安装器，并把安装器作为 Release 附件与更新源上传。
 
 也可直接使用：
 

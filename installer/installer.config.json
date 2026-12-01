@@ -1,0 +1,54 @@
+{
+  "appName": "AutoLogin",
+  "appDisplayName": "AutoLogin",
+  "appPublisher": "AptimLvStic",
+  "appVersion": "1.0.13",
+  "exeName": "AutoLogin.exe",
+  "appDescription": "AutoLogin 是一个本地优先的密码保险库",
+  "appIdentifier": "com.autologin.app",
+  "theme": "minimal",
+  "primaryColor": "#4A55E0",
+  "accentColor": "#7B86F2",
+  "successColor": "#12B76A",
+  "texts": {
+    "welcomeTitle": "安装 AutoLogin",
+    "welcomeSubtitle": "本地优先的密码保险库：账号、密码与两步验证都加密保存在这台电脑上，不上传任何服务器。",
+    "installButton": "开始安装",
+    "licenseAgreement": "《隐私说明》",
+    "progressFrames": [
+      {
+        "limit": 15,
+        "text": "正在准备安装目录…"
+      },
+      {
+        "limit": 70,
+        "text": "正在解压程序文件…"
+      },
+      {
+        "limit": 92,
+        "text": "正在写入快捷方式与卸载信息…"
+      },
+      {
+        "limit": 100,
+        "text": "正在完成最后步骤…"
+      }
+    ],
+    "successTitle": "安装完成",
+    "successSubtitle": "从现在开始，双击开始菜单里的 AutoLogin 就能打开。第一次启动时会让你设置主密码。",
+    "features": [
+      {
+        "label": "离线可用",
+        "color": "#4A55E0"
+      },
+      {
+        "label": "本地加密",
+        "color": "#12B76A"
+      },
+      {
+        "label": "自动填充",
+        "color": "#7B86F2"
+      }
+    ],
+    "launchButton": "立即启动"
+  }
+}

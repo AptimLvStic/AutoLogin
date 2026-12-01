@@ -1,0 +1,522 @@
+/* AutoLogin 安装器 —— 与主应用同一套视觉语言：
+   浅灰页面 / 白卡 / 圆角 / #4A55E0 强调色 / 微软雅黑。 */
+
+.minimal-root {
+  background: transparent;
+  font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC",
+    "Segoe UI", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  color: #15171c;
+}
+
+.minimal-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #ffffff;
+  border: 1px solid rgba(23, 25, 28, 0.1);
+  border-radius: 16px;
+  box-shadow: 0 26px 64px -28px rgba(23, 25, 28, 0.4);
+}
+
+/* —— 头部 —— */
+.minimal-card header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 12px 0 20px;
+  height: 56px;
+  flex: 0 0 56px;
+}
+
+.minimal-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.minimal-brand img {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  object-fit: cover;
+  box-shadow: 0 2px 6px rgba(23, 25, 28, 0.14);
+}
+
+.minimal-brand span {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: #15171c;
+}
+
+.minimal-close {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #7a8292;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.minimal-close:hover {
+  background: rgba(23, 25, 28, 0.06);
+  color: #15171c;
+}
+
+/* —— 顶部进度条 —— */
+.minimal-progress-track {
+  height: 2px;
+  flex: 0 0 2px;
+  background: rgba(23, 25, 28, 0.06);
+}
+
+.minimal-progress-fill {
+  height: 100%;
+  background: var(--theme-primary, #4a55e0);
+  transition: width 240ms ease;
+}
+
+/* —— 主体 —— */
+.minimal-card main {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 0;
+  padding: 26px 24px 4px;
+}
+
+.minimal-step {
+  width: 100%;
+  animation: minimal-fade 260ms ease both;
+}
+
+@keyframes minimal-fade {
+  from {
+    /* 不从 0 开始：窗口被遮挡时 WebView2 会暂停动画，全透明会让人以为没渲染 */
+    opacity: 0.55;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.minimal-step h1,
+.minimal-step h2 {
+  margin: 0;
+  font-size: 21px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #15171c;
+}
+
+.minimal-sub {
+  margin: 10px 0 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: #626b7b;
+  text-wrap: pretty;
+}
+
+/* —— 欢迎页品牌图 —— */
+.minimal-hero {
+  width: 62px;
+  height: 62px;
+  margin-bottom: 18px;
+  border-radius: 17px;
+  overflow: hidden;
+  background: #ffffff;
+  box-shadow: 0 12px 26px -14px rgba(23, 25, 28, 0.45),
+    inset 0 0 0 1px rgba(23, 25, 28, 0.06);
+}
+
+.minimal-hero img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.minimal-features--welcome {
+  margin-top: 16px;
+}
+
+/* —— 安装位置 —— */
+.minimal-path {
+  display: block;
+  margin-top: 22px;
+}
+
+.minimal-path-label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #626b7b;
+}
+
+.minimal-path-input {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid rgba(23, 25, 28, 0.12);
+  border-radius: 10px;
+  background: #f7f8fa;
+  color: #333a46;
+  font-family: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.minimal-path-input:hover {
+  border-color: rgba(74, 85, 224, 0.4);
+  background: #ffffff;
+}
+
+.minimal-path-input span:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: "Cascadia Mono", Consolas, "Microsoft YaHei UI", monospace;
+}
+
+.minimal-path-pick {
+  flex: 0 0 auto;
+  font-family: inherit;
+  font-size: 12.5px;
+  color: var(--theme-primary, #4a55e0);
+}
+
+.minimal-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  font-size: 12px;
+  color: #8b93a1;
+}
+
+/* —— 安装进度 —— */
+.minimal-step-2 {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.minimal-progress-ring {
+  position: relative;
+  width: 96px;
+  height: 96px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 6px;
+}
+
+.minimal-progress-ring::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--theme-primary, #4a55e0) 7%, #ffffff);
+}
+
+.minimal-target {
+  max-width: 100%;
+  margin-top: 4px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  background: #f7f8fa;
+  color: #626b7b;
+  font-family: "Cascadia Mono", Consolas, monospace;
+  font-size: 11.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.minimal-hint {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #9aa1ae;
+}
+
+.minimal-spinner {
+  position: absolute;
+  inset: -6px;
+  width: calc(100% + 12px);
+  height: calc(100% + 12px);
+  border-radius: 50%;
+  border: 2.5px solid rgba(74, 85, 224, 0.18);
+  border-top-color: var(--theme-primary, #4a55e0);
+  animation: minimal-spin 0.9s linear infinite;
+}
+
+@keyframes minimal-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.minimal-percent {
+  position: relative;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: #15171c;
+  font-variant-numeric: tabular-nums;
+}
+
+.minimal-status {
+  font-size: 13px;
+  color: #626b7b;
+}
+
+/* —— 完成 —— */
+.minimal-step-3 {
+  display: flex;
+  flex-direction: column;
+}
+
+.minimal-check svg {
+  display: block;
+  margin-bottom: 16px;
+}
+
+.minimal-check-circle {
+  stroke-dasharray: 145;
+  stroke-dashoffset: 145;
+  animation: minimal-draw 520ms ease forwards;
+}
+
+.minimal-check-tick {
+  stroke-dasharray: 40;
+  stroke-dashoffset: 40;
+  animation: minimal-draw 360ms ease 320ms forwards;
+}
+
+@keyframes minimal-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.minimal-features {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 22px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.minimal-features li {
+  padding: 5px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--chip, #4a55e0);
+  background: color-mix(in srgb, var(--chip, #4a55e0) 10%, #ffffff);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--chip, #4a55e0) 22%, transparent);
+}
+
+/* —— 底部 —— */
+.minimal-card footer {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 20px 24px 22px;
+}
+
+.minimal-btn {
+  width: 100%;
+  height: 42px;
+  border: 0;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 130ms ease, transform 130ms ease;
+}
+
+.minimal-btn-primary {
+  background: var(--theme-primary, #4a55e0);
+  color: #ffffff;
+  box-shadow: 0 10px 22px -12px rgba(74, 85, 224, 0.85);
+}
+
+.minimal-btn-primary:hover {
+  background: #3f49c8;
+}
+
+.minimal-btn-primary:active {
+  transform: translateY(1px);
+}
+
+.minimal-btn-success {
+  background: var(--theme-success, #12b76a);
+  color: #ffffff;
+  box-shadow: 0 10px 22px -12px rgba(18, 183, 106, 0.8);
+}
+
+.minimal-btn-success:hover {
+  filter: brightness(0.95);
+}
+
+.minimal-license {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  font-size: 12px;
+  color: #8b93a1;
+  text-decoration: none;
+  border-bottom: 1px dashed rgba(139, 147, 161, 0.55);
+  padding-bottom: 1px;
+  cursor: pointer;
+}
+
+.minimal-license:hover {
+  color: var(--theme-primary, #4a55e0);
+  border-bottom-color: currentColor;
+}
+
+/* —— 隐私说明弹层 —— */
+.minimal-sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(21, 23, 28, 0.28);
+  backdrop-filter: blur(2px);
+  animation: minimal-fade 160ms ease both;
+  z-index: 20;
+}
+
+.minimal-sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-height: 100%;
+  overflow: hidden;
+  background: #ffffff;
+  border: 1px solid rgba(23, 25, 28, 0.1);
+  border-radius: 14px;
+  box-shadow: 0 26px 64px -28px rgba(23, 25, 28, 0.5);
+  animation: minimal-sheet-in 180ms ease both;
+}
+
+@keyframes minimal-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.minimal-sheet > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 14px 12px 10px 18px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #15171c;
+}
+
+.minimal-sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 18px 8px;
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: #4b5462;
+  white-space: pre-wrap;
+  word-break: break-word;
+  user-select: text;
+}
+
+.minimal-sheet-body::-webkit-scrollbar {
+  width: 8px;
+}
+
+.minimal-sheet-body::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(23, 25, 28, 0.16);
+}
+
+.minimal-sheet > footer {
+  padding: 12px 18px 16px;
+}
+
+/* —— 欢迎页：图标与标题居中，说明文字仍靠左 —— */
+.minimal-step-1 > .minimal-hero {
+  display: block;
+  margin: 0 auto 18px;
+}
+
+.minimal-step-1 > h1 {
+  text-align: center;
+}
+
+.minimal-step-1 > .minimal-sub {
+  text-align: left;
+}
+
+.minimal-step-1 .minimal-features--welcome {
+  justify-content: center;
+}
+
+/* 版本号紧贴安装位置下方 */
+.minimal-step-1 .minimal-meta {
+  margin-top: 10px;
+}
+
+/* —— 完成页：整块垂直居中，文字靠左 —— */
+.minimal-step-3 {
+  align-items: stretch;
+  justify-content: center;
+  text-align: left;
+}
+
+.minimal-step-3 > .minimal-check {
+  display: flex;
+  justify-content: center;
+}
+
+.minimal-step-3 .minimal-features {
+  justify-content: center;
+}

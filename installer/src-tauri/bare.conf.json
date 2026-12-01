@@ -1,0 +1,30 @@
+{
+  "productName": "AutoLogin Setup",
+  "version": "1.0.13",
+  "identifier": "com.autologin.installer",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "AutoLogin 安装程序",
+        "width": 480,
+        "height": 560
+      }
+    ],
+    "security": {
+      "capabilities": [
+        "default"
+      ]
+    }
+  },
+  "bundle": {
+    "active": false,
+    "targets": []
+  }
+}

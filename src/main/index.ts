@@ -82,6 +82,7 @@ import {
 import {
   ACCOUNT_TAB_COLORS,
   DEFAULT_ACCOUNT_TAB_ID,
+  DEFAULT_OTP_CONFIG,
   GROUP_MAX_DEPTH,
   GROUP_PATH_SEPARATOR,
   UNGROUPED_GROUP_KEY
@@ -169,6 +170,7 @@ import type {
   EmbeddedBrowserTab,
   OtpCode,
   OtpConfig,
+  OtpSecretReveal,
   PasswordReveal,
   ProxySettings,
   ProxyTestResult,
@@ -1650,6 +1652,24 @@ function registerIpc(): void {
       throw new Error('账号不存在')
     }
     return { password: account.password, expiresAt: Date.now() + 10_000 }
+  })
+  ipcMain.handle('accounts:otp-secret', (event, accountId: unknown): OtpSecretReveal => {
+    assertTrustedSender(event)
+    // 显式查看密钥属于读操作，但和 accounts:reveal 一样会续期自动锁定。
+    const data = vault.requireData()
+    const account = data.accounts.find((entry) => entry.id === requireId(accountId))
+    if (!account) {
+      throw new Error('账号不存在')
+    }
+    if (!account.otpSecret) {
+      throw new Error('该账号尚未配置 OTP')
+    }
+    return {
+      secret: account.otpSecret,
+      issuer: account.otpIssuer,
+      config: account.otpConfig ?? DEFAULT_OTP_CONFIG,
+      expiresAt: Date.now() + 30_000
+    }
   })
   ipcMain.handle('accounts:otp', (event, accountId: unknown): OtpCode => {
     assertTrustedSender(event)

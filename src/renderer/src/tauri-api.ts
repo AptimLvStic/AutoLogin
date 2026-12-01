@@ -260,6 +260,7 @@ const api: AutologinApi = {
     moveToGroup: (input) => call('accounts:move-to-group', input),
     reorder: (input) => call('accounts:reorder', input),
     reveal: (accountId) => call('accounts:reveal', accountId),
+    revealOtp: (accountId) => call('accounts:otp-secret', accountId),
     listCredentialHistory: (accountId) =>
       call('accounts:list-credential-history', accountId),
     revealCredentialHistory: (accountId, historyId) =>

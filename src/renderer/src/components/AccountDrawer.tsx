@@ -33,6 +33,7 @@ import {
   StickyNote,
   Trash2,
   Undo2,
+  Upload,
   UserRound,
   X
 } from 'lucide-react'
@@ -54,6 +55,7 @@ import type {
   Site
 } from '@shared/types'
 import { DEFAULT_OTP_CONFIG } from '@shared/types'
+import { parseOtpBackup, serializeOtpBackup } from '@shared/otp-backup'
 import { useI18n } from '../i18n'
 import {
   ManualStepEditor,
@@ -159,6 +161,12 @@ export function AccountDrawer({
   const [otpExpanded, setOtpExpanded] = useState(Boolean(account?.hasOtp))
   const [otpEditing, setOtpEditing] = useState(!account?.hasOtp)
   const [confirmOtpClear, setConfirmOtpClear] = useState(false)
+  // 「查看密钥」拿到的明文只在内存里放 30 秒，收起或关抽屉就清掉。
+  const [otpSecretShown, setOtpSecretShown] = useState(false)
+  const [otpSecretValue, setOtpSecretValue] = useState('')
+  const [otpSecretBusy, setOtpSecretBusy] = useState(false)
+  const [otpBackupBusy, setOtpBackupBusy] = useState(false)
+  const [otpBackupMessage, setOtpBackupMessage] = useState('')
   // 「复用统一账号」收成用户名输入框里的一个小按钮，点开才是浮层，不再占表单一行。
   const [reuseOpen, setReuseOpen] = useState(false)
   const [reuseAnchor, setReuseAnchor] = useState<{
@@ -245,6 +253,7 @@ export function AccountDrawer({
   const reuseTriggerRef = useRef<HTMLButtonElement>(null)
   const reusePopRef = useRef<HTMLDivElement>(null)
   const otpImageRef = useRef<HTMLInputElement>(null)
+  const otpBackupInputRef = useRef<HTMLInputElement>(null)
   const startUrlRef = useRef<HTMLInputElement>(null)
   const usernameRef = useRef<HTMLInputElement>(null)
   const passwordRef = useRef<HTMLInputElement>(null)
@@ -1103,6 +1112,156 @@ export function AccountDrawer({
           ? reason.message
           : tr('无法读取二维码', 'Could not read the QR code.', '無法讀取 QR code')
       setOtpError(message)
+      notify('error', message)
+    }
+  }
+
+  async function toggleOtpSecret(): Promise<void> {
+    if (otpSecretShown) {
+      setOtpSecretShown(false)
+      setOtpSecretValue('')
+      return
+    }
+    if (!account?.hasOtp) return
+    setOtpSecretBusy(true)
+    try {
+      const reveal = await window.autologin.accounts.revealOtp(account.id)
+      setOtpSecretValue(reveal.secret)
+      setOtpSecretShown(true)
+    } catch (reason) {
+      notify(
+        'error',
+        reason instanceof Error
+          ? reason.message
+          : tr('无法查看密钥', 'Could not reveal the secret.', '無法檢視密鑰')
+      )
+    } finally {
+      setOtpSecretBusy(false)
+    }
+  }
+
+  async function copyOtpSecret(): Promise<void> {
+    if (!account?.hasOtp) return
+    try {
+      const secret =
+        otpSecretShown && otpSecretValue
+          ? otpSecretValue
+          : (await window.autologin.accounts.revealOtp(account.id)).secret
+      await window.autologin.clipboard.writeSecret(secret)
+      notify(
+        'success',
+        tr(
+          '密钥已复制，30 秒后自动清除',
+          'Secret copied and will clear in 30 seconds.',
+          '密鑰已複製，30 秒後自動清除'
+        )
+      )
+    } catch (reason) {
+      notify('error', reason instanceof Error ? reason.message : tr('复制失败', 'Copy failed.', '複製失敗'))
+    }
+  }
+
+  function otpBackupFileName(): string {
+    const now = new Date()
+    const pad = (value: number): string => String(value).padStart(2, '0')
+    const stamp =
+      String(now.getFullYear()) +
+      pad(now.getMonth() + 1) +
+      pad(now.getDate()) +
+      pad(now.getHours()) +
+      pad(now.getMinutes()) +
+      pad(now.getSeconds())
+    const label =
+      (otpIssuer || siteName || username || 'token').replace(/[\\/:*?"<>|\s]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) ||
+      'token'
+    return 'AutoLogin-OTP-' + label + '-' + stamp + '.json'
+  }
+
+  async function exportOtpBackup(): Promise<void> {
+    if (!account?.hasOtp) return
+    setOtpBackupBusy(true)
+    setOtpBackupMessage('')
+    try {
+      const reveal = await window.autologin.accounts.revealOtp(account.id)
+      const content = serializeOtpBackup([
+        {
+          issuer: reveal.issuer ?? (otpIssuer || siteName || undefined),
+          label: siteName || undefined,
+          siteUrl: startUrl || undefined,
+          username: username.trim() || undefined,
+          secret: reveal.secret,
+          config: reveal.config,
+          accountId: account.id
+        }
+      ])
+      const result = await window.autologin.data.saveText({
+        content,
+        fileName: otpBackupFileName(),
+        extension: 'json'
+      })
+      if (result.canceled) return
+      setOtpBackupMessage(
+        tr(
+          '已导出令牌备份。文件里是明文密钥，请存放在安全的地方。',
+          'Token backup exported. The file holds the secret in plain text — keep it somewhere safe.',
+          '已匯出令牌備份。檔案裡是明文密鑰，請存放在安全的地方。'
+        )
+      )
+      notify('success', tr('令牌备份已导出', 'Token backup exported.', '令牌備份已匯出'))
+    } catch (reason) {
+      const message =
+        reason instanceof Error
+          ? reason.message
+          : tr('导出令牌备份失败', 'Could not export the token backup.', '匯出令牌備份失敗')
+      setOtpBackupMessage(message)
+      notify('error', message)
+    } finally {
+      setOtpBackupBusy(false)
+    }
+  }
+
+  async function importOtpBackup(file: File): Promise<void> {
+    setOtpBackupMessage('')
+    try {
+      const tokens = parseOtpBackup(await file.text())
+      const token = tokens[0]
+      if (!token) {
+        throw new Error(
+          tr('备份文件里没有可识别的令牌', 'No token found in the backup.', '備份檔案裡沒有可辨識的令牌')
+        )
+      }
+      setOtpSecret(token.secret)
+      setOtpIssuer(token.issuer ?? '')
+      setOtpConfig(token.config)
+      // 参数来自备份文件，别再让预览覆盖它。
+      setOtpConfigTouched(true)
+      setOtpCleared(false)
+      setOtpExpanded(true)
+      setOtpEditing(true)
+      setOtpSecretShown(false)
+      setOtpSecretValue('')
+      setOtpError('')
+      setOtpBackupMessage(
+        tokens.length > 1
+          ? tr(
+              '备份里有 {count} 个令牌，已载入第一个，点下方「保存账号」后生效。',
+              'The backup holds {count} tokens; the first one is loaded. Use Save account to apply it.',
+              '備份裡有 {count} 個令牌，已載入第一個，點下方「儲存帳號」後生效。',
+              { count: tokens.length }
+            )
+          : tr(
+              '已载入令牌，点下方「保存账号」后生效。',
+              'Token loaded. Use Save account to apply it.',
+              '已載入令牌，點下方「儲存帳號」後生效。'
+            )
+      )
+      notify('success', tr('已导入令牌', 'Token imported.', '已匯入令牌'))
+    } catch (reason) {
+      const message =
+        reason instanceof Error
+          ? reason.message
+          : tr('导入令牌备份失败', 'Could not import the token backup.', '匯入令牌備份失敗')
+      setOtpBackupMessage(message)
       notify('error', message)
     }
   }
@@ -2726,19 +2885,34 @@ export function AccountDrawer({
                     </div>
                     <div className="account-otp__secret">
                       <span>{tr('密钥', 'Secret', '密鑰')}</span>
-                      <span className="account-otp__secret-box">
-                        <code>••••••••••••</code>
+                      <span className={`account-otp__secret-box${otpSecretShown ? ' is-revealed' : ''}`}>
+                        <code>{otpSecretShown && otpSecretValue ? otpSecretValue : '••••••••••••'}</code>
                       </span>
-                      <small>{tr('已加密保存', 'Encrypted locally', '已加密儲存')}</small>
+                      <small>
+                        {otpSecretShown
+                          ? tr('明文只留在内存，收起即清空', 'Shown from memory only', '明文只留在記憶體，收起即清空')
+                          : tr('已加密保存', 'Encrypted locally', '已加密儲存')}
+                      </small>
                       <button
                         type="button"
                         className="account-otp__reveal"
-                        onClick={() => {
-                          setOtpEditing(true)
-                          setOtpSecret('')
-                        }}
+                        onClick={() => void toggleOtpSecret()}
+                        disabled={otpSecretBusy}
                       >
-                        {tr('查看', 'View', '檢視')}
+                        {otpSecretBusy
+                          ? tr('读取中…', 'Loading…', '讀取中…')
+                          : otpSecretShown
+                            ? tr('隐藏', 'Hide', '隱藏')
+                            : tr('查看', 'View', '檢視')}
+                      </button>
+                      <button
+                        type="button"
+                        className="account-otp__reveal account-otp__reveal--icon"
+                        onClick={() => void copyOtpSecret()}
+                        aria-label={tr('复制密钥', 'Copy secret', '複製密鑰')}
+                        title={tr('复制密钥', 'Copy secret', '複製密鑰')}
+                      >
+                        <Copy size={12} />
                       </button>
                     </div>
                     <div className="account-otp__actions">
@@ -2936,6 +3110,57 @@ export function AccountDrawer({
                       )}
                     </div>
                   </div>
+                )}
+
+                {otpExpanded && (
+                  <div className="account-otp__backup">
+                    <button
+                      type="button"
+                      className="account-otp__backup-button"
+                      onClick={() => void exportOtpBackup()}
+                      disabled={otpBackupBusy || !account?.hasOtp || otpCleared}
+                      title={
+                        account?.hasOtp && !otpCleared
+                          ? undefined
+                          : tr('先保存账号才能导出备份', 'Save the account before exporting', '先儲存帳號才能匯出備份')
+                      }
+                    >
+                      <Download size={13} />
+                      {tr('导出令牌备份', 'Export token backup', '匯出令牌備份')}
+                    </button>
+                    <button
+                      type="button"
+                      className="account-otp__backup-button"
+                      onClick={() => otpBackupInputRef.current?.click()}
+                      disabled={otpBackupBusy}
+                    >
+                      <Upload size={13} />
+                      {tr('导入令牌备份', 'Import token backup', '匯入令牌備份')}
+                    </button>
+                    <input
+                      ref={otpBackupInputRef}
+                      type="file"
+                      accept=".json,.txt,.otpauth,.otpbackup,application/json,text/plain"
+                      hidden
+                      onChange={(event) => {
+                        const file = event.target.files?.[0]
+                        event.target.value = ''
+                        if (file) void importOtpBackup(file)
+                      }}
+                    />
+                    <small>
+                      {tr(
+                        '备份文件含明文密钥，只放在自己信任的位置',
+                        'The backup file holds a plain-text secret; keep it somewhere trusted',
+                        '備份檔案含明文密鑰，只放在自己信任的位置'
+                      )}
+                    </small>
+                  </div>
+                )}
+                {otpExpanded && otpBackupMessage && (
+                  <p className="account-otp__backup-note" role="status">
+                    {otpBackupMessage}
+                  </p>
                 )}
               </section>
 

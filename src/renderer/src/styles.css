@@ -31430,3 +31430,84 @@ html[data-color-mode='dark'] .database-crypto__chip {
   box-shadow: inset 0 0 0 1px color-mix(in srgb, #ffffff 10%, transparent);
   color: var(--ink);
 }
+
+/* 2026-12-01 · OTP 令牌：查看密钥 + 导出/导入令牌备份 */
+.account-drawer.account-editor-page .account-otp__secret:has(.is-revealed) {
+  align-items: flex-start;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+.account-drawer.account-editor-page .account-otp__secret-box.is-revealed {
+  overflow: visible;
+  white-space: normal;
+  letter-spacing: 0.04em;
+  line-height: var(--leading-snug);
+  word-break: break-all;
+}
+
+.account-drawer.account-editor-page .account-otp__secret-box.is-revealed code {
+  white-space: inherit;
+}
+
+.account-drawer.account-editor-page .account-otp__reveal--icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+}
+
+.account-drawer.account-editor-page .account-otp__reveal:disabled {
+  opacity: 0.55;
+}
+
+.account-drawer.account-editor-page .account-otp__backup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--drawer-border-control);
+}
+
+.account-drawer.account-editor-page .account-otp__backup-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--drawer-border-control);
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--ink-soft);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.account-drawer.account-editor-page .account-otp__backup-button:hover {
+  background: color-mix(in srgb, var(--ink) 5%, var(--card));
+  color: var(--ink);
+}
+
+.account-drawer.account-editor-page .account-otp__backup-button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.account-drawer.account-editor-page .account-otp__backup > small {
+  flex: 1 0 100%;
+  color: var(--muted-light);
+  font-size: calc(var(--text-micro) * var(--font-scale, 1));
+  line-height: var(--leading-snug);
+}
+
+.account-drawer.account-editor-page .account-otp__backup-note {
+  margin: 8px 0 0;
+  color: var(--ink-soft);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: var(--leading-snug);
+}

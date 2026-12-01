@@ -810,6 +810,14 @@ export interface PasswordReveal {
   expiresAt: number
 }
 
+/** 查看已保存的 OTP 密钥（30 秒后失效）。 */
+export interface OtpSecretReveal {
+  secret: string
+  issuer?: string
+  config: OtpConfig
+  expiresAt: number
+}
+
 export interface RecipeDraftResult {
   accountId: string
   siteId: string
@@ -1179,6 +1187,7 @@ export interface AutologinApi {
     moveToGroup: (input: AccountMoveInput) => Promise<AccountWithSite[]>
     reorder: (input: AccountReorderInput) => Promise<AccountWithSite[]>
     reveal: (accountId: string) => Promise<PasswordReveal>
+    revealOtp: (accountId: string) => Promise<OtpSecretReveal>
     listCredentialHistory: (accountId: string) => Promise<CredentialHistoryEntry[]>
     revealCredentialHistory: (
       accountId: string,

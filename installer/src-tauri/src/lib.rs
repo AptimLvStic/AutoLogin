@@ -162,6 +162,9 @@ async fn run_installation(
             let _ = app_for_progress.emit("install-progress", pct);
         };
 
+        // 升级时应用可能还在跑，先结束它，否则旧目录里的文件删不掉、也覆盖不了。
+        stop_running_app(EXE_NAME);
+
         if let Err(error) = extract_payload(&install_dir, &emit_log, &emit_progress) {
             emit_log(error);
             return;
@@ -264,8 +267,9 @@ fn silent_log(message: String) {
 fn stop_running_app(exe_name: &str) {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    // /T 连子进程一起结束：应用退出后本地服务 node.exe 仍会占着安装目录里的文件。
     let _ = std::process::Command::new("taskkill")
-        .args(["/IM", exe_name, "/F"])
+        .args(["/IM", exe_name, "/T", "/F"])
         .creation_flags(CREATE_NO_WINDOW)
         .output();
     thread::sleep(Duration::from_millis(600));

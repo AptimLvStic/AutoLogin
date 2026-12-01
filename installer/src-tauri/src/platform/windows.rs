@@ -41,27 +41,50 @@ pub fn install_finalize(ctx: &InstallContext, log: LogFn) {
             ctx.exe_name
         ));
     } else {
-        // 开始菜单
-        if let Ok(app_data) = env::var("APPDATA") {
-            let start_menu = PathBuf::from(app_data)
+        // 两处快捷方式的路径先算出来：没勾选时也要知道删哪个（升级时得把旧的收掉）。
+        let start_menu_lnk = env::var("APPDATA").ok().map(|app_data| {
+            PathBuf::from(app_data)
                 .join("Microsoft")
                 .join("Windows")
                 .join("Start Menu")
-                .join("Programs");
-            let _ = fs::create_dir_all(&start_menu);
-            let lnk = start_menu.join(format!("{}.lnk", ctx.app_name));
-            if let Err(e) = make_shortcut(ctx, &target_exe, ctx.install_dir, &lnk) {
-                log(format!("开始菜单快捷方式失败: {e}"));
-            } else {
-                log("开始菜单快捷方式已创建".to_string());
+                .join("Programs")
+                .join(format!("{}.lnk", ctx.app_name))
+        });
+        let desktop_lnk = ctx
+            .app
+            .path()
+            .desktop_dir()
+            .ok()
+            .map(|desktop| desktop.join(format!("{}.lnk", ctx.app_name)));
+
+        if ctx.start_menu_shortcut {
+            if let Some(lnk) = &start_menu_lnk {
+                if let Some(parent) = lnk.parent() {
+                    let _ = fs::create_dir_all(parent);
+                }
+                match make_shortcut(ctx, &target_exe, ctx.install_dir, lnk) {
+                    Ok(()) => log("开始菜单快捷方式已创建".to_string()),
+                    Err(e) => log(format!("开始菜单快捷方式失败: {e}")),
+                }
             }
+        } else if let Some(lnk) = &start_menu_lnk {
+            if lnk.exists() {
+                let _ = fs::remove_file(lnk);
+            }
+            log("按用户选择跳过开始菜单快捷方式".to_string());
         }
-        // 桌面
-        if let Ok(desktop) = ctx.app.path().desktop_dir() {
-            let lnk = desktop.join(format!("{}.lnk", ctx.app_name));
-            if let Err(e) = make_shortcut(ctx, &target_exe, ctx.install_dir, &lnk) {
-                log(format!("桌面快捷方式失败: {e}"));
+
+        if ctx.desktop_shortcut {
+            if let Some(lnk) = &desktop_lnk {
+                if let Err(e) = make_shortcut(ctx, &target_exe, ctx.install_dir, lnk) {
+                    log(format!("桌面快捷方式失败: {e}"));
+                }
             }
+        } else if let Some(lnk) = &desktop_lnk {
+            if lnk.exists() {
+                let _ = fs::remove_file(lnk);
+            }
+            log("按用户选择跳过桌面快捷方式".to_string());
         }
     }
 

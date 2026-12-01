@@ -3,7 +3,11 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import { open } from "@tauri-apps/plugin-dialog";
-import type { InstallerState, NormalizedConfig } from "./types";
+import type {
+  InstallerState,
+  InstallOptions,
+  NormalizedConfig,
+} from "./types";
 
 /** 浏览器（vite 预览）里没有 Tauri 注入，取窗口要兜底。 */
 const currentWindow = () => {
@@ -22,6 +26,11 @@ export function useInstaller(config: NormalizedConfig | null): InstallerState {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [progress, setProgress] = useState(0);
   const [installPath, setInstallPath] = useState("");
+  // 欢迎页上的两个勾选项：默认都勾上，和以前的安装行为一致。
+  const [options, setOptions] = useState<InstallOptions>({
+    desktopShortcut: true,
+    startMenuShortcut: true,
+  });
 
   // 默认安装路径（来自 Rust）
   useEffect(() => {
@@ -101,14 +110,25 @@ export function useInstaller(config: NormalizedConfig | null): InstallerState {
     }
   }, [config, step, installPath]);
 
+  const setOption = useCallback(
+    (key: keyof InstallOptions, value: boolean) => {
+      setOptions((prev) => ({ ...prev, [key]: value }));
+    },
+    [],
+  );
+
   const startInstall = useCallback(async () => {
     setStep(2);
     try {
-      await invoke("run_installation", { path: installPath });
+      await invoke("run_installation", {
+        path: installPath,
+        desktopShortcut: options.desktopShortcut,
+        startMenuShortcut: options.startMenuShortcut,
+      });
     } catch (e) {
       console.error(e);
     }
-  }, [installPath]);
+  }, [installPath, options]);
 
   const launch = useCallback(async () => {
     try {
@@ -130,6 +150,8 @@ export function useInstaller(config: NormalizedConfig | null): InstallerState {
     progress,
     installPath,
     setInstallPath,
+    options,
+    setOption,
     selectPath,
     startInstall,
     launch,

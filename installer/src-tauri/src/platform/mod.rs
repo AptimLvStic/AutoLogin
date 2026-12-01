@@ -26,6 +26,10 @@ pub struct InstallContext<'a> {
     pub app_publisher: &'static str,
     pub app_version: &'static str,
     pub exe_name: &'static str,
+    /// 欢迎页上勾了「创建桌面快捷方式」
+    pub desktop_shortcut: bool,
+    /// 欢迎页上勾了「添加到开始菜单」
+    pub start_menu_shortcut: bool,
     pub app: &'a AppHandle,
 }
 

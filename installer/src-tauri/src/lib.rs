@@ -127,8 +127,16 @@ fn extract_payload(
 }
 
 #[tauri::command]
-async fn run_installation(app: AppHandle, path: String) -> Result<(), String> {
+async fn run_installation(
+    app: AppHandle,
+    path: String,
+    desktop_shortcut: Option<bool>,
+    start_menu_shortcut: Option<bool>,
+) -> Result<(), String> {
     let install_dir = PathBuf::from(path);
+    // 老版本前端不传这两个字段时按「都创建」处理。
+    let desktop_shortcut = desktop_shortcut.unwrap_or(true);
+    let start_menu_shortcut = start_menu_shortcut.unwrap_or(true);
 
     if is_demo_mode() {
         thread::spawn(move || {
@@ -168,6 +176,8 @@ async fn run_installation(app: AppHandle, path: String) -> Result<(), String> {
             app_publisher: APP_PUBLISHER,
             app_version: APP_VERSION,
             exe_name: EXE_NAME,
+            desktop_shortcut,
+            start_menu_shortcut,
             app: &app,
         };
         platform::install_finalize(&ctx, &*log_fn);
@@ -295,6 +305,9 @@ fn run_silent_install(app: AppHandle, relaunch: bool) {
         app_publisher: APP_PUBLISHER,
         app_version: APP_VERSION,
         exe_name: EXE_NAME,
+        // 静默安装（应用内更新）没得选，保持和以前一样两个快捷方式都建。
+        desktop_shortcut: true,
+        start_menu_shortcut: true,
         app: &app,
     };
     platform::install_finalize(&ctx, &*log_fn);

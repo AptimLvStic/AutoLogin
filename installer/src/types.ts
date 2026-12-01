@@ -115,11 +115,21 @@ export function normalizeConfig(raw: InstallerConfig): NormalizedConfig {
   };
 }
 
+/** 欢迎页上用户勾选的安装选项。 */
+export interface InstallOptions {
+  /** 在桌面放一个快捷方式 */
+  desktopShortcut: boolean;
+  /** 在开始菜单放一个快捷方式 */
+  startMenuShortcut: boolean;
+}
+
 export interface InstallerState {
   step: 1 | 2 | 3;
   progress: number;
   installPath: string;
   setInstallPath: (path: string) => void;
+  options: InstallOptions;
+  setOption: (key: keyof InstallOptions, value: boolean) => void;
   startInstall: () => Promise<void>;
   selectPath: () => Promise<void>;
   launch: () => Promise<void>;

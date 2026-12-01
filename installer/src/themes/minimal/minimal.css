@@ -93,7 +93,7 @@
   flex: 1 1 auto;
   display: flex;
   min-height: 0;
-  padding: 26px 24px 4px;
+  padding: 20px 24px 2px;
 }
 
 .minimal-step {
@@ -349,8 +349,8 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
-  padding: 20px 24px 22px;
+  gap: 10px;
+  padding: 16px 24px 18px;
 }
 
 .minimal-btn {
@@ -519,4 +519,113 @@
 
 .minimal-step-3 .minimal-features {
   justify-content: center;
+}
+
+/* —— 欢迎页的安装选项：两个紧凑的勾选胶囊 —— */
+.minimal-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.minimal-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 30px;
+  padding: 0 11px;
+  border: 1px solid rgba(23, 25, 28, 0.12);
+  border-radius: 9px;
+  background: #f7f8fa;
+  color: #626b7b;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+  user-select: none;
+}
+
+.minimal-option:hover {
+  border-color: rgba(74, 85, 224, 0.4);
+  background: #ffffff;
+}
+
+.minimal-option.is-on {
+  border-color: rgba(74, 85, 224, 0.36);
+  background: color-mix(in srgb, var(--theme-primary, #4a55e0) 8%, #ffffff);
+  color: #333a46;
+}
+
+/* 原生勾选框只负责可访问性与键盘操作，视觉由 .minimal-option__box 画 */
+.minimal-option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  clip: rect(0 0 0 0);
+  overflow: hidden;
+}
+
+.minimal-option__box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border: 1px solid rgba(23, 25, 28, 0.18);
+  border-radius: 4px;
+  background: #ffffff;
+  color: #ffffff;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.minimal-option.is-on .minimal-option__box {
+  border-color: var(--theme-primary, #4a55e0);
+  background: var(--theme-primary, #4a55e0);
+}
+
+.minimal-option:focus-within {
+  border-color: var(--theme-primary, #4a55e0);
+}
+
+.minimal-option__label {
+  white-space: nowrap;
+}
+
+/* —— 欢迎页加了两行勾选项后要腾出垂直空间：只在欢迎页收紧间距 —— */
+.minimal-step-1 > .minimal-hero {
+  width: 52px;
+  height: 52px;
+  border-radius: 15px;
+  margin-bottom: 12px;
+}
+
+.minimal-step-1 > .minimal-sub {
+  margin-top: 8px;
+}
+
+.minimal-step-1 .minimal-features--welcome {
+  margin-top: 10px;
+}
+
+.minimal-step-1 .minimal-path {
+  margin-top: 14px;
+}
+
+.minimal-step-1 .minimal-path-label {
+  margin-bottom: 6px;
+}
+
+.minimal-step-1 .minimal-meta {
+  margin-top: 6px;
+}
+
+.minimal-step-1 .minimal-options {
+  margin-top: 10px;
+}
+
+.minimal-step-1 > .minimal-sub {
+  line-height: 1.55;
 }

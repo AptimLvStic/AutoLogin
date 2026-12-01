@@ -89,6 +89,47 @@ export default function MinimalTheme({ config, state }: ThemeProps) {
               <div className="minimal-meta">
                 <span>版本 {config.appVersion}</span>
               </div>
+
+              {/* 两个勾选项：勾了才建对应的快捷方式（对应 Rust 端 desktopShortcut / startMenuShortcut） */}
+              <div className="minimal-options" role="group" aria-label="安装选项">
+                {(
+                  [
+                    { key: "desktopShortcut", label: "桌面快捷方式" },
+                    { key: "startMenuShortcut", label: "开始菜单" },
+                  ] as const
+                ).map((item) => {
+                  const on = state.options[item.key];
+                  return (
+                    <label
+                      key={item.key}
+                      className={"minimal-option" + (on ? " is-on" : "")}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={on}
+                        onChange={(event) =>
+                          state.setOption(item.key, event.target.checked)
+                        }
+                      />
+                      <span className="minimal-option__box" aria-hidden="true">
+                        {on ? (
+                          <svg viewBox="0 0 12 12" width="10" height="10">
+                            <path
+                              d="M2.4 6.3 L4.9 8.7 L9.6 3.6"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="1.8"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                        ) : null}
+                      </span>
+                      <span className="minimal-option__label">{item.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
             </div>
           )}
 

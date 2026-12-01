@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Notify } from './Toast'
 import {
+  Check,
+  Copy,
   Eye,
   EyeOff,
   History,
@@ -37,6 +39,7 @@ export function CredentialHistoryDialog({
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null)
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
+  const [copiedField, setCopiedField] = useState<CredentialHistoryField | null>(null)
   const [error, setError] = useState('')
 
   const selectedEntry = useMemo(
@@ -74,6 +77,7 @@ export function CredentialHistoryDialog({
   function selectEntry(entry: CredentialHistoryEntry): void {
     setSelectedId(entry.id)
     setReveal(null)
+    setCopiedField(null)
     setError('')
   }
 
@@ -81,6 +85,7 @@ export function CredentialHistoryDialog({
     if (!selectedEntry) return
     if (reveal) {
       setReveal(null)
+      setCopiedField(null)
       return
     }
     setBusy(true)
@@ -100,6 +105,27 @@ export function CredentialHistoryDialog({
       )
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function copyField(
+    field: CredentialHistoryField,
+    value: string
+  ): Promise<void> {
+    if (!value) return
+    try {
+      await window.autologin.clipboard.writeSecret(value)
+      setCopiedField(field)
+      window.setTimeout(() => {
+        setCopiedField((current) => (current === field ? null : current))
+      }, 1400)
+      notify('success', tr('已复制到剪贴板', 'Copied to the clipboard.', '已複製到剪貼簿'))
+    } catch (reason) {
+      setError(
+        reason instanceof Error
+          ? reason.message
+          : tr('无法写入剪贴板', 'Could not write to the clipboard.', '無法寫入剪貼簿')
+      )
     }
   }
 
@@ -141,6 +167,7 @@ export function CredentialHistoryDialog({
       }
       setConfirmAction(null)
       setReveal(null)
+      setCopiedField(null)
       await loadHistory()
     } catch (reason) {
       setError(
@@ -160,133 +187,193 @@ export function CredentialHistoryDialog({
         onClose={() => {
           if (!busy) onClose()
         }}
-        width="900px"
+        width="720px"
         className="credential-history-modal"
       >
-        <div className="credential-history-summary">
-          <span>
-            <History size={15} />
+        <div className="credential-history-intro">
+          <span className="credential-history-count">
+            <History size={14} />
             {tr(
               `${historicalCount} 个历史版本`,
               `${historicalCount} historical version${historicalCount === 1 ? '' : 's'}`,
               `${historicalCount} 個歷史版本`
             )}
           </span>
-          <small>
+          <span className="credential-history-intro__hint">
             {tr(
               '仅记录用户名和密码发生变化前的版本',
               'Only versions saved before a username or password change are recorded.',
               '僅記錄使用者名稱和密碼發生變更前的版本'
             )}
-          </small>
+          </span>
         </div>
 
-        <div className="credential-history-table-wrap">
-          <table className="credential-history-table">
-            <thead>
-              <tr>
-                <th>{tr('修改时间', 'Modified', '修改時間')}</th>
-                <th>{tr('存在时间', 'Age', '存在時間')}</th>
-                <th>{tr('差异', 'Difference', '差異')}</th>
-                <th>{tr('大小', 'Size', '大小')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {entries.map((entry) => (
-                <tr
-                  key={entry.id}
-                  className={entry.id === selectedEntry?.id ? 'is-selected' : ''}
-                  tabIndex={0}
-                  aria-selected={entry.id === selectedEntry?.id}
-                  onClick={() => selectEntry(entry)}
-                  onKeyDown={(event) => {
-                    if (event.key !== 'Enter' && event.key !== ' ') return
-                    event.preventDefault()
-                    selectEntry(entry)
-                  }}
-                >
-                  <td>
-                    {formatDate(entry.validUntil ?? entry.validFrom, {
-                      year: 'numeric',
-                      month: '2-digit',
-                      day: '2-digit',
-                      hour: '2-digit',
-                      minute: '2-digit'
-                    })}
-                  </td>
-                  <td>
-                    {formatCredentialAge(
-                      entry,
-                      tr,
-                      entry.validUntil ?? new Date().toISOString()
+        <div className="credential-history-list" role="listbox">
+          {entries.map((entry) => (
+            <div
+              key={entry.id}
+              className={`credential-history-item${
+                entry.id === selectedEntry?.id ? ' is-selected' : ''
+              }`}
+              role="option"
+              aria-selected={entry.id === selectedEntry?.id}
+              tabIndex={0}
+              onClick={() => selectEntry(entry)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter' && event.key !== ' ') return
+                event.preventDefault()
+                selectEntry(entry)
+              }}
+            >
+              <span className="credential-history-item__time">
+                {formatTimestamp(entry, formatDate)}
+              </span>
+              <span className="credential-history-item__chips">
+                {entry.current && (
+                  <span className="credential-history-chip credential-history-chip--current">
+                    {tr('当前', 'Current', '目前')}
+                  </span>
+                )}
+                {entry.changedFields.length > 0 ? (
+                  <span className="credential-history-chip">
+                    {tr(
+                      `变更：${formatChangedFields(entry.changedFields, tr)}`,
+                      `Changed: ${formatChangedFields(entry.changedFields, tr)}`,
+                      `變更：${formatChangedFields(entry.changedFields, tr)}`
                     )}
-                  </td>
-                  <td>{formatChangedFields(entry.changedFields, tr)}</td>
-                  <td>{formatBytes(entry.sizeBytes)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  </span>
+                ) : (
+                  !entry.current && (
+                    <span className="credential-history-chip">
+                      {tr('初始版本', 'Initial version', '初始版本')}
+                    </span>
+                  )
+                )}
+              </span>
+              <span className="credential-history-item__age">
+                {formatCredentialAge(
+                  entry,
+                  tr,
+                  entry.validUntil ?? new Date().toISOString()
+                )}
+              </span>
+            </div>
+          ))}
           {loading && (
             <div className="credential-history-loading" role="status">
-              <LoaderCircle size={18} className="spin" />
+              <LoaderCircle size={16} className="spin" />
               {tr('正在读取…', 'Loading…', '正在讀取…')}
             </div>
           )}
         </div>
 
-        {reveal && (
-          <section className="credential-history-detail">
-            <div>
-              <span>{tr('用户名', 'Username', '使用者名稱')}</span>
-              <code>{reveal.username || '—'}</code>
-            </div>
-            <div>
-              <span>{tr('密码', 'Password', '密碼')}</span>
-              <code>{reveal.password || '—'}</code>
-            </div>
-          </section>
+        {!loading && historicalCount === 0 && (
+          <p className="credential-history-note">
+            {tr(
+              '还没有历史版本：改动用户名或密码后，改动前的版本会自动记录在这里。',
+              'No history yet: once you change the username or password, the previous version is kept here.',
+              '還沒有歷史版本：變更使用者名稱或密碼後，變更前的版本會自動記錄在這裡。'
+            )}
+          </p>
         )}
+
+        <section className="credential-history-detail">
+          <div className="credential-history-detail__head">
+            <span>{tr('选中的版本', 'Selected version', '選取的版本')}</span>
+            <span className="credential-history-detail__time">
+              {selectedEntry ? formatTimestamp(selectedEntry, formatDate) : '—'}
+            </span>
+          </div>
+          {reveal ? (
+            <div className="credential-history-detail__fields">
+              <div className="credential-history-field">
+                <span>{tr('用户名', 'Username', '使用者名稱')}</span>
+                <div className="credential-history-field__value">
+                  <code>{reveal.username || '—'}</code>
+                  <button
+                    type="button"
+                    className="icon-button credential-history-field__copy"
+                    onClick={() => void copyField('username', reveal.username)}
+                    disabled={!reveal.username}
+                    aria-label={tr('复制用户名', 'Copy username', '複製使用者名稱')}
+                    title={tr('复制用户名', 'Copy username', '複製使用者名稱')}
+                  >
+                    {copiedField === 'username' ? <Check size={14} /> : <Copy size={14} />}
+                  </button>
+                </div>
+              </div>
+              <div className="credential-history-field">
+                <span>{tr('密码', 'Password', '密碼')}</span>
+                <div className="credential-history-field__value">
+                  <code>{reveal.password || '—'}</code>
+                  <button
+                    type="button"
+                    className="icon-button credential-history-field__copy"
+                    onClick={() => void copyField('password', reveal.password)}
+                    disabled={!reveal.password}
+                    aria-label={tr('复制密码', 'Copy password', '複製密碼')}
+                    title={tr('复制密码', 'Copy password', '複製密碼')}
+                  >
+                    {copiedField === 'password' ? <Check size={14} /> : <Copy size={14} />}
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <p className="credential-history-detail__idle">
+              {busy ? <LoaderCircle size={15} className="spin" /> : <Eye size={15} />}
+              {busy
+                ? tr('正在读取…', 'Loading…', '正在讀取…')
+                : tr(
+                    '点「显示」查看这一版保存的用户名和密码',
+                    'Use Show to read the username and password saved in this version.',
+                    '點「顯示」查看這一版儲存的使用者名稱和密碼'
+                  )}
+            </p>
+          )}
+        </section>
 
         {error && <p className="form-error">{error}</p>}
 
         <div className="credential-history-actions">
           <button
             type="button"
-            className="button button--ghost"
-            onClick={() => void toggleReveal()}
-            disabled={busy || loading || !selectedEntry}
-          >
-            {reveal ? <EyeOff size={15} /> : <Eye size={15} />}
-            {reveal ? tr('隐藏', 'Hide', '隱藏') : tr('显示', 'Show', '顯示')}
-          </button>
-          <button
-            type="button"
-            className="button button--ghost"
-            onClick={() => setConfirmAction('restore')}
-            disabled={busy || loading || !selectedEntry || selectedEntry.current}
-          >
-            <RotateCcw size={15} />
-            {tr('还原', 'Restore', '還原')}
-          </button>
-          <button
-            type="button"
-            className="button button--ghost"
-            onClick={() => setConfirmAction('delete')}
-            disabled={busy || loading || !selectedEntry || selectedEntry.current}
-          >
-            <Trash2 size={15} />
-            {tr('删除', 'Delete', '刪除')}
-          </button>
-          <button
-            type="button"
-            className="button button--danger"
+            className="button button--ghost button--small credential-history-actions__clear"
             onClick={() => setConfirmAction('clear')}
             disabled={busy || loading || historicalCount === 0}
           >
-            <Trash2 size={15} />
+            <Trash2 size={14} />
             {tr('全部删除', 'Delete all', '全部刪除')}
           </button>
+          <div className="credential-history-actions__main">
+            <button
+              type="button"
+              className="button button--ghost button--small"
+              onClick={() => void toggleReveal()}
+              disabled={busy || loading || !selectedEntry}
+            >
+              {reveal ? <EyeOff size={14} /> : <Eye size={14} />}
+              {reveal ? tr('隐藏', 'Hide', '隱藏') : tr('显示', 'Show', '顯示')}
+            </button>
+            <button
+              type="button"
+              className="button button--ghost button--small"
+              onClick={() => setConfirmAction('delete')}
+              disabled={busy || loading || !selectedEntry || selectedEntry.current}
+            >
+              <Trash2 size={14} />
+              {tr('删除', 'Delete', '刪除')}
+            </button>
+            <button
+              type="button"
+              className="button button--primary button--small"
+              onClick={() => setConfirmAction('restore')}
+              disabled={busy || loading || !selectedEntry || selectedEntry.current}
+            >
+              <RotateCcw size={14} />
+              {tr('还原', 'Restore', '還原')}
+            </button>
+          </div>
         </div>
       </Modal>
 
@@ -335,6 +422,19 @@ export function CredentialHistoryDialog({
   )
 }
 
+function formatTimestamp(
+  entry: CredentialHistoryEntry,
+  formatDate: ReturnType<typeof useI18n>['formatDate']
+): string {
+  return formatDate(entry.validUntil ?? entry.validFrom, {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit'
+  })
+}
+
 function formatChangedFields(
   fields: CredentialHistoryField[],
   tr: ReturnType<typeof useI18n>['tr']
@@ -359,8 +459,8 @@ function formatCredentialAge(
     tr
   )
   return entry.current
-    ? tr(`当前（${duration}）`, `Current (${duration})`, `目前（${duration}）`)
-    : tr(`大约${duration}`, `About ${duration}`, `大約${duration}`)
+    ? tr(`已使用 ${duration}`, `In use ${duration}`, `已使用 ${duration}`)
+    : tr(`存在 ${duration}`, `Kept ${duration}`, `存在 ${duration}`)
 }
 
 function formatDuration(milliseconds: number, tr: ReturnType<typeof useI18n>['tr']): string {
@@ -374,10 +474,4 @@ function formatDuration(milliseconds: number, tr: ReturnType<typeof useI18n>['tr
   const months = Math.floor(days / 30)
   if (months < 12) return tr(`${months}个月`, `${months} months`, `${months}個月`)
   return tr(`${Math.floor(months / 12)}年`, `${Math.floor(months / 12)} yr`, `${Math.floor(months / 12)}年`)
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  const kilobytes = bytes / 1024
-  return `${kilobytes >= 10 ? kilobytes.toFixed(0) : kilobytes.toFixed(1)} KB`
 }

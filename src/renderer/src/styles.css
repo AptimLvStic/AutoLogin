@@ -21069,24 +21069,24 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
 }
 
 .credential-history-modal .modal-header {
-  padding-bottom: 14px;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--line);
 }
 
 .credential-history-modal > :not(.modal-header) {
-  margin-right: 28px;
-  margin-left: 28px;
+  margin-right: 24px;
+  margin-left: 24px;
 }
 
-.credential-history-summary {
+.credential-history-intro {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 16px 0 12px;
+  padding: 14px 0 10px;
 }
 
-.credential-history-summary > span {
+.credential-history-count {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -21095,82 +21095,103 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   font-weight: var(--weight-semi);
 }
 
-.credential-history-summary > small {
-  color: var(--muted);
+.credential-history-count svg {
+  color: var(--muted-light);
+}
+
+.credential-history-intro__hint {
+  color: var(--muted-light);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
   text-align: right;
 }
 
-.credential-history-table-wrap {
+.credential-history-list {
   position: relative;
-  min-height: 230px;
+  display: flex;
+  max-height: 264px;
+  flex-direction: column;
+  gap: 2px;
   overflow: auto;
-  border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  background: var(--surface);
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
 }
 
-.credential-history-table {
-  width: 100%;
-  min-width: 650px;
-  border-collapse: collapse;
-  table-layout: fixed;
-}
-
-.credential-history-table th {
-  height: 38px;
+.credential-history-item {
+  display: grid;
+  min-height: 46px;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 12px;
   padding: 0 12px;
-  border-bottom: 1px solid var(--line-strong);
-  color: var(--muted);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
-  text-align: left;
-  white-space: nowrap;
-}
-
-.credential-history-table th:first-child {
-  width: 31%;
-}
-
-.credential-history-table th:nth-child(2) {
-  width: 27%;
-}
-
-.credential-history-table th:nth-child(3) {
-  width: 27%;
-}
-
-.credential-history-table th:last-child {
-  width: 15%;
-}
-
-.credential-history-table td {
-  height: 38px;
-  padding: 0 12px;
-  border-bottom: 1px solid var(--line);
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
   color: var(--ink-soft);
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.credential-history-table tbody tr {
   cursor: pointer;
   outline: 0;
+  grid-template-columns: minmax(0, 158px) minmax(0, 1fr) auto;
+  text-align: left;
+  transition:
+    background 140ms ease,
+    box-shadow 140ms ease;
 }
 
-.credential-history-table tbody tr:hover,
-.credential-history-table tbody tr:focus-visible {
+.credential-history-item:hover {
   background: color-mix(in srgb, var(--ink) 4%, transparent);
 }
 
-.credential-history-table tbody tr.is-selected {
+.credential-history-item:focus-visible {
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.credential-history-item.is-selected {
   background: var(--accent-pale);
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
-.credential-history-table tbody tr:last-child td {
-  border-bottom: 0;
+.credential-history-item__time {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: calc(var(--text-body) * var(--font-scale, 1));
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.credential-history-item__chips {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.credential-history-chip {
+  display: inline-flex;
+  height: 21px;
+  align-items: center;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--muted);
+  font-size: calc(var(--text-micro) * var(--font-scale, 1));
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.credential-history-chip--current {
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  color: var(--accent-strong);
+}
+
+.credential-history-item__age {
+  color: var(--muted-light);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .credential-history-loading {
@@ -21180,55 +21201,146 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  background: color-mix(in srgb, var(--card) 88%, transparent);
   color: var(--muted);
   font-size: calc(var(--text-body) * var(--font-scale, 1));
+}
+
+.credential-history-note {
+  margin: 10px 2px 0;
+  color: var(--muted-light);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  line-height: var(--leading-snug);
+  text-wrap: pretty;
 }
 
 .credential-history-detail {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 10px;
   margin-top: 12px;
-  padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--accent) 4%, var(--surface));
+  padding: 12px 14px 14px;
+  border: 1px solid color-mix(in srgb, var(--ink) 9%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 3%, var(--card));
 }
 
-.credential-history-detail > div {
+.credential-history-detail__head {
   display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 5px;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 8%, transparent);
 }
 
-.credential-history-detail span {
-  color: var(--muted);
+.credential-history-detail__head > span:first-child {
+  color: var(--muted-light);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
 }
 
-.credential-history-detail code {
-  overflow-wrap: anywhere;
+.credential-history-detail__time {
+  color: var(--ink-soft);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  font-variant-numeric: tabular-nums;
+}
+
+.credential-history-detail__fields {
+  display: grid;
+  gap: 12px;
+  padding-top: 10px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.credential-history-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.credential-history-field > span {
+  color: var(--muted-light);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+}
+
+.credential-history-field__value {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+
+.credential-history-field__value code {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
   color: var(--ink);
   font-family: var(--font-mono);
   font-size: calc(var(--text-body) * var(--font-scale, 1));
-  white-space: pre-wrap;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.credential-history-field__copy {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  color: var(--muted-light);
+}
+
+.credential-history-field__copy:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink);
+}
+
+.credential-history-detail__idle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
+  color: var(--muted-light);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
 }
 
 .credential-history-actions {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   margin-top: 16px;
-  margin-bottom: 28px;
+  margin-bottom: 22px;
   padding-top: 14px;
   border-top: 1px solid var(--line);
 }
 
+.credential-history-actions__main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .credential-history-actions .button {
-  min-height: 38px;
-  justify-content: center;
+  min-height: 34px;
+}
+
+.credential-history-actions__clear {
+  color: var(--danger);
+}
+
+.credential-history-actions__clear:hover:not(:disabled) {
+  border-color: rgba(180, 74, 63, 0.26);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+}
+
+html[data-color-mode='dark'] .credential-history-detail {
+  background: color-mix(in srgb, var(--accent) 8%, var(--card));
+  border-color: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+
+html[data-color-mode='dark'] .credential-history-chip {
+  background: color-mix(in srgb, var(--ink) 10%, transparent);
+}
+
+html[data-color-mode='dark'] .credential-history-actions__clear:hover:not(:disabled) {
+  border-color: rgba(226, 132, 118, 0.34);
 }
 
 /* Keep row selection deliberate and prevent drag-select text inside the table. */

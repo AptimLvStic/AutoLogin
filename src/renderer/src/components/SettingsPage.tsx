@@ -1,5 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useRef, useState } from 'react'
 import type { Notify } from './Toast'
 import {
   ArchiveRestore,
@@ -84,6 +83,7 @@ export type SettingsModule =
   | 'accounts'
   | 'databases'
   | 'data'
+  | 'privacy'
   | 'about'
 
 type SettingSavePhase = 'saving' | 'saved' | 'error'
@@ -144,15 +144,7 @@ export function SettingsPage({
   const [openingRecordingDraftDirectory, setOpeningRecordingDraftDirectory] =
     useState(false)
   const [restartingApp, setRestartingApp] = useState(false)
-  const [privacyOpen, setPrivacyOpen] = useState(false)
   const [openingPrivacyFile, setOpeningPrivacyFile] = useState(false)
-  const privacyRef = useRef<HTMLDivElement | null>(null)
-  const privacyPopoverRef = useRef<HTMLDivElement | null>(null)
-  const [privacyAnchor, setPrivacyAnchor] = useState<{
-    left: number
-    top: number
-    placement: 'below' | 'above'
-  } | null>(null)
   const [restoreLocationOpen, setRestoreLocationOpen] = useState(false)
   const [updateResult, setUpdateResult] = useState<UpdateCheckResult | null>(null)
   const [checkingUpdates, setCheckingUpdates] = useState(false)
@@ -507,70 +499,6 @@ export function SettingsPage({
       setResettingSettings(false)
     }
   }
-
-  useEffect(() => {
-    if (!privacyOpen) return
-    const onPointerDown = (event: PointerEvent): void => {
-      if (event.target instanceof Node) {
-        if (privacyRef.current?.contains(event.target)) return
-        if (privacyPopoverRef.current?.contains(event.target)) return
-      }
-      setPrivacyOpen(false)
-    }
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') setPrivacyOpen(false)
-    }
-    document.addEventListener('pointerdown', onPointerDown)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('pointerdown', onPointerDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [privacyOpen])
-
-  // 隐私气泡用 portal 挂到 body 上做 fixed 定位：不会被卡片裁切，也不参与页面排版。
-  useLayoutEffect(() => {
-    if (!privacyOpen) {
-      setPrivacyAnchor(null)
-      return
-    }
-    const reposition = (): void => {
-      const trigger = privacyRef.current?.querySelector<HTMLElement>('.settings-privacy__trigger')
-      if (!trigger) return
-      const rect = trigger.getBoundingClientRect()
-      const width = Math.min(360, window.innerWidth - 32)
-      const left = Math.min(
-        Math.max(12, rect.left),
-        Math.max(12, window.innerWidth - width - 12)
-      )
-      const height = privacyPopoverRef.current?.offsetHeight || 190
-      const fitsBelow = rect.bottom + 11 + height + 12 <= window.innerHeight
-      setPrivacyAnchor({
-        left,
-        top: fitsBelow ? rect.bottom + 11 : rect.top - height - 11,
-        placement: fitsBelow ? 'below' : 'above'
-      })
-    }
-    reposition()
-    const scroller = document.querySelector('.settings-page__body')
-    window.addEventListener('resize', reposition)
-    scroller?.addEventListener('scroll', reposition, { passive: true })
-    return () => {
-      window.removeEventListener('resize', reposition)
-      scroller?.removeEventListener('scroll', reposition)
-    }
-  }, [privacyOpen])
-
-  // 气泡渲染完才知道真实高度：向上弹时按实测高度再校一次位置。
-  useLayoutEffect(() => {
-    if (!privacyOpen || !privacyAnchor || privacyAnchor.placement !== 'above') return
-    const popover = privacyPopoverRef.current
-    const trigger = privacyRef.current?.querySelector<HTMLElement>('.settings-privacy__trigger')
-    if (!popover || !trigger) return
-    const top = trigger.getBoundingClientRect().top - popover.offsetHeight - 11
-    if (Math.abs(privacyAnchor.top - top) < 1) return
-    setPrivacyAnchor((prev) => (prev && prev.placement === 'above' ? { ...prev, top } : prev))
-  }, [privacyOpen, privacyAnchor])
 
   async function chooseLocation(): Promise<void> {
     setLocationBusy(true)
@@ -1060,6 +988,7 @@ export function SettingsPage({
     ['accounts', tr('账号管理', 'Accounts', '帳號管理')],
     ['databases', tr('数据库', 'Databases', '資料庫')],
     ['data', tr('数据与备份', 'Data & backups', '資料與備份')],
+    ['privacy', tr('隐私说明', 'Privacy', '隱私說明')],
     ['about', tr('关于与更新', 'About & updates', '關於與更新')]
   ]
   return (
@@ -2163,6 +2092,103 @@ export function SettingsPage({
           </SettingsPanel>
         )}
 
+        {module === 'privacy' && (
+          <SettingsPanel
+            icon={<ShieldCheck size={18} />}
+            title={tr('隐私与数据安全', 'Privacy and data safety', '隱私與資料安全')}
+            description={tr(
+              '数据只留在本机，不含遥测与广告追踪。',
+              'Everything stays on this device — no telemetry, no ad tracking.',
+              '資料只留在本機，不含遙測與廣告追蹤。'
+            )}
+          >
+            <div className="settings-card privacy-summary">
+              <SettingsCardHeading
+                icon={<ShieldCheck size={17} />}
+                title={tr(
+                  'AutoLogin 这样对待你的数据',
+                  'How AutoLogin treats your data',
+                  'AutoLogin 這樣對待你的資料'
+                )}
+                description={tr(
+                  '这里是摘要，完整的隐私说明可以单独打开。',
+                  'A short summary — the full notice opens separately.',
+                  '這裡是摘要，完整的隱私說明可以另外開啟。'
+                )}
+              />
+              <ul className="privacy-points">
+                {[
+                  {
+                    title: tr('数据只在本机', 'Stays on this device', '只留在本機'),
+                    copy: tr(
+                      '账号、密码和两步验证密钥只保存在本机的加密保险库里，不上传，也不跨设备同步。',
+                      'Accounts, passwords and 2FA secrets live only in the encrypted vault on this device. Nothing is uploaded or synced.',
+                      '帳號、密碼和兩步驗證金鑰只保存在本機的加密保險庫裡，不上傳，也不跨裝置同步。'
+                    )
+                  },
+                  {
+                    title: tr('主密码与加密', 'Master password and encryption', '主密碼與加密'),
+                    copy: tr(
+                      '主密码只在本机用于派生密钥，不会写入任何文件；库内容以 AES-256-GCM 加密后落盘。',
+                      'The master password only derives the key on this device and is never written to a file. Vault content is encrypted with AES-256-GCM before it touches the disk.',
+                      '主密碼只在本機用於派生金鑰，不會寫入任何檔案；庫內容以 AES-256-GCM 加密後才落盤。'
+                    )
+                  },
+                  {
+                    title: tr('网络访问', 'Network access', '網路存取'),
+                    copy: tr(
+                      '只有你主动检查更新或测试代理时才联网，没有遥测，也没有广告追踪。',
+                      'The app only goes online when you check for updates or test the proxy. No telemetry, no ad tracking.',
+                      '只有你主動檢查更新或測試代理時才連網，沒有遙測，也沒有廣告追蹤。'
+                    )
+                  },
+                  {
+                    title: tr('验证码识别', 'Captcha solving', '驗證碼辨識'),
+                    copy: tr(
+                      '图片验证码由本机 ONNX 模型识别，图片只在内存里处理，不落盘、不外传。',
+                      'Image captchas are read by an on-device ONNX model. The image is handled in memory only — never written or sent out.',
+                      '圖片驗證碼由本機 ONNX 模型辨識，圖片只在記憶體裡處理，不落盤、不外傳。'
+                    )
+                  },
+                  {
+                    title: tr('网站会话', 'Website sessions', '網站工作階段'),
+                    copy: tr(
+                      '登录用的浏览器会话由 Windows 用户级机制保护，AutoLogin 不保存站点 cookie。',
+                      'Browser sessions are protected by Windows user-level mechanisms, and AutoLogin keeps no site cookies.',
+                      '登入用的瀏覽器工作階段由 Windows 使用者層級機制保護，AutoLogin 不保存站點 cookie。'
+                    )
+                  }
+                ].map((point) => (
+                  <li className="privacy-point" key={point.title}>
+                    <strong>{point.title}</strong>
+                    <p>{point.copy}</p>
+                  </li>
+                ))}
+              </ul>
+              <div className="privacy-summary__foot">
+                <span>
+                  {tr(
+                    '完整条款以随安装包发布的隐私说明为准。',
+                    'The notice shipped with the installer is the authoritative version.',
+                    '完整條款以隨安裝包發布的隱私說明為準。'
+                  )}
+                </span>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => void openPrivacyFile()}
+                  disabled={openingPrivacyFile}
+                >
+                  {openingPrivacyFile ? <LoaderCircle size={13} className="spin" /> : null}
+                  {openingPrivacyFile
+                    ? tr('打开中…', 'Opening…', '開啟中…')
+                    : tr('打开完整隐私说明', 'Open the full notice', '開啟完整隱私說明')}
+                </button>
+              </div>
+            </div>
+          </SettingsPanel>
+        )}
+
         {module === 'about' && (
           <SettingsPanel
             icon={<Info size={18} />}
@@ -2188,17 +2214,6 @@ export function SettingsPage({
                       '本機優先的密碼保險庫：帳號、密碼和兩步驗證都加密保存在這台電腦上，開啟網站就能自動登入。'
                     )}
                   </p>
-                  <div className="about-hero__chips">
-                    <span className="about-chip about-chip--version">v{about?.version ?? appVersion}</span>
-                    <span className="about-chip">
-                      <Monitor size={12} />
-                      {about ? platformLabel(about.platform) : 'Windows'}
-                    </span>
-                    <span className="about-chip">
-                      <ShieldCheck size={12} />
-                      {tr('离线运行 · 不含遥测', 'Offline · no telemetry', '離線執行 · 不含遙測')}
-                    </span>
-                  </div>
                 </div>
               </div>
               <span className="about-hero__seal" aria-hidden="true">
@@ -2296,17 +2311,22 @@ export function SettingsPage({
                   '從官方更新來源取得版本資訊，不會上傳任何本機資料。'
                 )}
                 action={
-                  <button
-                    className={'button button--soft button--small' + (checkingUpdates ? ' is-loading' : '')}
-                    onClick={() => void checkUpdates()}
-                    disabled={checkingUpdates}
-                    aria-busy={checkingUpdates}
-                  >
-                    {checkingUpdates ? <LoadingSpinner /> : <RefreshCw size={14} />}
-                    {checkingUpdates
-                      ? tr('正在检查…', 'Checking…', '正在檢查…')
-                      : tr('检查更新', 'Check now', '檢查更新')}
-                  </button>
+                  <div className="about-update__action">
+                    <span className="about-update__version">
+                      {tr('当前版本', 'Current version', '目前版本')} v{about?.version ?? appVersion}
+                    </span>
+                    <button
+                      className={'button button--soft button--small' + (checkingUpdates ? ' is-loading' : '')}
+                      onClick={() => void checkUpdates()}
+                      disabled={checkingUpdates}
+                      aria-busy={checkingUpdates}
+                    >
+                      {checkingUpdates ? <LoadingSpinner /> : <RefreshCw size={14} />}
+                      {checkingUpdates
+                        ? tr('正在检查…', 'Checking…', '正在檢查…')
+                        : tr('检查更新', 'Check now', '檢查更新')}
+                    </button>
+                  </div>
                 }
               />
               {updateResult && (
@@ -2418,74 +2438,6 @@ export function SettingsPage({
                 )}
             </div>
 
-            <div className="about-footer">
-              <div className="settings-privacy" ref={privacyRef}>
-                <button
-                  className="text-button settings-privacy__trigger"
-                  onClick={() => setPrivacyOpen((open) => !open)}
-                  aria-haspopup="dialog"
-                  aria-expanded={privacyOpen}
-                >
-                  <ShieldCheck size={13} />
-                  {tr('隐私说明', 'Privacy notice', '隱私說明')}
-                </button>
-              </div>
-{privacyOpen && privacyAnchor
-                  ? createPortal(
-                      <div
-                        className="settings-privacy__popover"
-                        role="dialog"
-                        aria-label={tr('隐私说明', 'Privacy notice', '隱私說明')}
-                        ref={privacyPopoverRef}
-                        data-placement={privacyAnchor.placement}
-                        style={{
-                          position: 'fixed',
-                          left: privacyAnchor.left,
-                          top: privacyAnchor.top,
-                          width: 'min(360px, calc(100vw - 32px))',
-                          zIndex: 2000
-                        }}
-                      >
-                    <div className="settings-privacy__head">
-                      <span className="settings-privacy__badge">
-                        <ShieldCheck size={15} />
-                      </span>
-                      <strong>{tr('AutoLogin 采用本地优先设计', 'AutoLogin is local-first by design', 'AutoLogin 採用本機優先設計')}</strong>
-                      <button
-                        className="settings-privacy__close"
-                        onClick={() => setPrivacyOpen(false)}
-                        aria-label={tr('关闭', 'Close', '關閉')}
-                      >
-                        <X size={14} />
-                      </button>
-                    </div>
-                    <p className="settings-privacy__body">
-                      {tr(
-                        '账号密码保存在本机加密保险库中，不会上传到 AutoLogin 服务器。应用不含遥测和广告追踪。网站会话由 Windows 用户级机制保护。',
-                        'Accounts and passwords stay in the encrypted vault on this device and are never uploaded to an AutoLogin server. The app contains no telemetry or ad tracking. Website sessions are protected by Windows user-level mechanisms.',
-                        '帳號密碼保存在本機加密保險庫中，不會上傳到 AutoLogin 伺服器。應用程式不含遙測和廣告追蹤。網站工作階段由 Windows 使用者層級機制保護。'
-                      )}
-                    </p>
-                    <div className="settings-privacy__actions">
-                      <button
-                        className="text-button"
-                        onClick={() => void openPrivacyFile()}
-                        disabled={openingPrivacyFile}
-                      >
-                        {openingPrivacyFile ? <LoaderCircle size={13} className="spin" /> : null}
-                        {openingPrivacyFile
-                          ? tr('打开中…', 'Opening…', '開啟中…')
-                          : tr('打开完整隐私说明', 'Open the full notice', '開啟完整隱私說明')}
-                      </button>
-                      <button className="button button--primary" onClick={() => setPrivacyOpen(false)}>
-                        {tr('知道了', 'Got it', '知道了')}
-                      </button>
-                    </div>
-                      </div>,
-                      document.body
-                    )
-                  : null}
-            </div>
           </SettingsPanel>
         )}
         </div>
@@ -2718,12 +2670,6 @@ function SettingsCardHeading({
   )
 }
 
-function platformLabel(platform: string): string {
-  if (platform === 'win32') return 'Windows x64'
-  if (platform === 'darwin') return 'macOS'
-  if (platform === 'linux') return 'Linux'
-  return platform
-}
 
 async function waitForLoadingFeedback(startedAt: number): Promise<void> {
   const remaining = 500 - (Date.now() - startedAt)

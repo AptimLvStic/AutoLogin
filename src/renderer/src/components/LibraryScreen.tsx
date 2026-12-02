@@ -4664,36 +4664,39 @@ export function LibraryScreen({
                   '關閉資料庫不會刪除檔案，只有這裡會。'
                 )}
           </p>
-          <div className="tab-delete-dialog__options">
-            {tabDeletePrompt.latestBackupPath && (
-              <p className="tab-delete-dialog__backup" title={tabDeletePrompt.latestBackupPath}>
-                <span>{tr('最近备份', 'Latest backup', '最近備份')}</span>
-                <code>{tabDeletePrompt.latestBackupPath}</code>
-              </p>
-            )}
-            {tabDeletePrompt.tab.source !== 'bookmarks' && (
-              <label className="tab-delete-dialog__option">
-                <input
-                  type="checkbox"
-                  checked={tabDeletePrompt.backup}
-                  onChange={(event) =>
-                    setTabDeletePrompt({
-                      ...tabDeletePrompt,
-                      backup: event.target.checked
-                    })
-                  }
-                  disabled={tabDeletePrompt.busy}
-                />
-                <span>
-                  {tr(
-                    '删除前先写一份新备份',
-                    'Write a fresh backup first',
-                    '刪除前先寫一份新備份'
-                  )}
-                </span>
-              </label>
-            )}
-          </div>
+          {(tabDeletePrompt.latestBackupPath ||
+            tabDeletePrompt.tab.source !== 'bookmarks') && (
+            <div className="tab-delete-dialog__options">
+              {tabDeletePrompt.latestBackupPath && (
+                <p className="tab-delete-dialog__backup" title={tabDeletePrompt.latestBackupPath}>
+                  <span>{tr('最近备份', 'Latest backup', '最近備份')}</span>
+                  <code>{tabDeletePrompt.latestBackupPath}</code>
+                </p>
+              )}
+              {tabDeletePrompt.tab.source !== 'bookmarks' && (
+                <label className="tab-delete-dialog__option">
+                  <input
+                    type="checkbox"
+                    checked={tabDeletePrompt.backup}
+                    onChange={(event) =>
+                      setTabDeletePrompt({
+                        ...tabDeletePrompt,
+                        backup: event.target.checked
+                      })
+                    }
+                    disabled={tabDeletePrompt.busy}
+                  />
+                  <span>
+                    {tr(
+                      '删除前先写一份新备份',
+                      'Write a fresh backup first',
+                      '刪除前先寫一份新備份'
+                    )}
+                  </span>
+                </label>
+              )}
+            </div>
+          )}
           <div className="modal-actions tab-delete-dialog__actions">
             <button
               type="button"

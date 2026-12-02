@@ -129,6 +129,8 @@ import type {
   CredentialHistoryReveal,
   CsvFileSelection,
   DatabaseInfo,
+  BookmarkLibrary,
+  BookmarkLibraryEntry,
   DatabaseLibrary,
   DatabaseLibraryEntry,
   DatabaseShelf,
@@ -2711,6 +2713,35 @@ function registerIpc(): void {
   ipcMain.handle('data:database-library', (event): DatabaseLibrary => {
     assertTrustedSender(event)
     return buildDatabaseLibrary()
+  })
+
+  ipcMain.handle('data:bookmark-library', (event): BookmarkLibrary => {
+    assertTrustedSender(event)
+    return buildBookmarkLibrary()
+  })
+  ipcMain.handle('data:open-bookmark-file', async (event, payload: unknown): Promise<DataImportResult> => {
+    assertTrustedSender(event)
+    const input = payload as { path?: unknown }
+    if (typeof input?.path !== 'string' || !input.path.trim()) {
+      throw new Error('缺少书签文件路径')
+    }
+    const filePath = resolve(input.path.trim())
+    if (!existsSync(filePath)) {
+      throw new Error('书签文件已被移动或删除，请刷新列表')
+    }
+    const parsed = await parseBookmarksImport(filePath)
+    const result = await applyDataImport(parsed, 'bookmarks', basename(filePath))
+    appendImportLog(result, basename(filePath))
+    return result
+  })
+  ipcMain.handle('data:open-bookmarks-folder', async (event) => {
+    assertTrustedSender(event)
+    const directory = bookmarksDirectory()
+    mkdirSync(directory, { recursive: true })
+    const error = await shell.openPath(directory)
+    if (error) {
+      throw new Error(`无法打开书签目录：${error}`)
+    }
   })
   ipcMain.handle('data:pin-database', (event, payload: unknown): DatabaseLibrary => {
     assertTrustedSender(event)
@@ -5830,6 +5861,82 @@ function buildDatabaseLibrary(): DatabaseLibrary {
     ...(visibleLastOpened ? { lastOpenedPath: visibleLastOpened } : {}),
     entries: list
   }
+}
+
+/** 数据目录里书签库文件所在的文件夹。 */
+function bookmarksDirectory(): string {
+  return join(dataDirectory, 'tabs', 'bookmarks')
+}
+
+/** 数一数 Netscape 书签文件里有几条书签。 */
+function countBookmarksInFile(filePath: string): number {
+  try {
+    const text = readFileSync(filePath, 'utf8')
+    return (text.match(/<\s*dt\b/gi) ?? []).length
+  } catch {
+    return 0
+  }
+}
+
+/**
+ * 书签库列表：标签页里的书签库（含已关闭的）+ 数据目录 tabs/bookmarks 下扫到的书签文件。
+ * 书签存在加密保险库里，文件只是镜像：所以关掉的标签页也能在这里重新打开，
+ * 而资源管理器里拷进来的 .html 没有标签页，点一下当作导入载入。
+ */
+function buildBookmarkLibrary(): BookmarkLibrary {
+  const data = vault.peekData()
+  const directory = bookmarksDirectory()
+  const entries = new Map<string, BookmarkLibraryEntry>()
+  if (data) {
+    for (const tab of data.tabs) {
+      if (tab.source !== 'bookmarks') continue
+      const filePath = tabDatabasePath(tab)
+      entries.set(resolve(filePath).toLocaleLowerCase(), {
+        path: filePath,
+        name: tab.name,
+        tabId: tab.id,
+        open: !tab.hidden,
+        exists: existsSync(filePath),
+        bookmarkCount: data.accounts.filter((account) => account.tabId === tab.id).length,
+        lastOpenedAt: tab.updatedAt ?? tab.createdAt
+      })
+    }
+  }
+  let fileNames: string[] = []
+  try {
+    fileNames = readdirSync(directory)
+  } catch {
+    fileNames = []
+  }
+  for (const fileName of fileNames) {
+    const lower = fileName.toLocaleLowerCase()
+    if (!lower.endsWith('.html') && !lower.endsWith('.htm')) continue
+    const filePath = join(directory, fileName)
+    let stats
+    try {
+      stats = statSync(filePath)
+    } catch {
+      continue
+    }
+    if (!stats.isFile()) continue
+    const key = resolve(filePath).toLocaleLowerCase()
+    if (entries.has(key)) continue
+    entries.set(key, {
+      path: filePath,
+      name: databaseNameFromFileName(fileName),
+      open: false,
+      exists: true,
+      bookmarkCount: countBookmarksInFile(filePath),
+      lastOpenedAt: stats.mtime.toISOString()
+    })
+  }
+  const list = [...entries.values()]
+  // 开着的排前面，其余按最近动过排序。
+  list.sort((left, right) => {
+    if (left.open !== right.open) return left.open ? -1 : 1
+    return right.lastOpenedAt.localeCompare(left.lastOpenedAt)
+  })
+  return { directory, entries: list }
 }
 
 function databaseKindForPath(filePath: string): LocalDatabaseKind | null {

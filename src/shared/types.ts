@@ -1023,6 +1023,26 @@ export interface DatabaseLibrary {
   entries: DatabaseLibraryEntry[]
 }
 
+/** 书签库列表条目：标签页里的书签库 + 数据目录 tabs/bookmarks 下扫到的书签文件。 */
+export interface BookmarkLibraryEntry {
+  path: string
+  name: string
+  /** 已经有标签页时才有：关掉的标签页也带 id，可以直接重新打开。 */
+  tabId?: string
+  /** 标签页是否正开着。 */
+  open: boolean
+  exists: boolean
+  /** 这个库里有多少条书签。 */
+  bookmarkCount: number
+  lastOpenedAt: string
+}
+
+/** 标签条「书签库」列表的数据。 */
+export interface BookmarkLibrary {
+  directory: string
+  entries: BookmarkLibraryEntry[]
+}
+
 export interface AutologinImportInput {
   token: string
   password: string
@@ -1383,6 +1403,9 @@ export interface AutologinApi {
     databaseShelf: () => Promise<DatabaseShelf>
     forgetRecentDatabase: (path: string) => Promise<void>
   databaseLibrary: () => Promise<DatabaseLibrary>
+  bookmarkLibrary: () => Promise<BookmarkLibrary>
+  openBookmarkFile: (path: string) => Promise<DataImportResult>
+  openBookmarksFolder: () => Promise<void>
   pinDatabase: (input: { path: string; pinned: boolean }) => Promise<DatabaseLibrary>
     importDatabase: (
       input: LocalDatabaseImportInput

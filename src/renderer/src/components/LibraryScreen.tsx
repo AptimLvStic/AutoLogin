@@ -96,6 +96,7 @@ import { AccountInsights, type InsightLibrary } from './AccountInsights'
 import { AccountTabs } from './AccountTabs'
 import { AccountTransferControls } from './AccountTransferControls'
 import { DatabaseLibraryMenu } from './DatabaseLibraryMenu'
+import { BookmarkLibraryMenu } from './BookmarkLibraryMenu'
 import { OtpLiveCode } from './OtpLiveCode'
 import { DatabaseShelf } from './DatabaseShelf'
 import { AppLogsPage } from './AppLogsPage'
@@ -5594,7 +5595,16 @@ export function LibraryScreen({
                 bookmarkMode={view === 'bookmarks'}
                 busy={tabBusy}
                 leading={
-                  view === 'accounts' ? (
+                  view === 'bookmarks' ? (
+                    <BookmarkLibraryMenu
+                      onSelectTabId={(tabId) => {
+                        setBookmarkTabId(tabId)
+                        void refreshAll()
+                      }}
+                      onImported={(result) => void handleDataImported(result)}
+                      notify={notify}
+                    />
+                  ) : view === 'accounts' ? (
                     <DatabaseLibraryMenu
                       onOpenFile={() => setDatabaseOpenRequest((value) => value + 1)}
                       onSwitchTab={(tabId) => {

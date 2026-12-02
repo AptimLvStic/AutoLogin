@@ -396,6 +396,9 @@ const api: AutologinApi = {
     openDatabasePath: (path: string) => call('data:open-database-path', { path }),
     databaseShelf: () => call('data:database-shelf'),
     databaseLibrary: () => call('data:database-library'),
+    bookmarkLibrary: () => call('data:bookmark-library'),
+    openBookmarkFile: (path: string) => call('data:open-bookmark-file', { path }),
+    openBookmarksFolder: () => call('data:open-bookmarks-folder'),
     pinDatabase: (input: { path: string; pinned: boolean }) =>
       call('data:pin-database', input),
     forgetRecentDatabase: (path: string) => call('data:forget-recent-database', { path }),

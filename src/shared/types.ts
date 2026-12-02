@@ -426,6 +426,10 @@ export interface Account {
   hasOtp?: boolean
   otpIssuer?: string
   otpConfig?: OtpConfig
+  /** 两步验证来自引用的统一账号时，记录来源身份 id（账号自身没有密钥）。 */
+  otpInheritedFrom?: string
+  /** 上面那个身份的展示名，如「GitHub · name@example.com」。 */
+  otpInheritedLabel?: string
   lastUsedAt?: string
   sortOrder?: number
   createdAt: string

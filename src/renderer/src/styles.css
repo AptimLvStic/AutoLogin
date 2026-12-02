@@ -33197,3 +33197,27 @@ html[data-color-mode='dark'] .identity-chip--otp {
 .settings-page--controlled .settings-card .identity-manager .identity-stat__label {
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
 }
+
+/* 两步验证继承自统一账号时的说明行：账号页只读，改密钥要去统一账号。 */
+.account-otp__inherited {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--accent) 5%, var(--card));
+  color: var(--ink-soft);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: var(--leading-snug);
+}
+
+.account-otp__inherited svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--accent-strong);
+}
+
+html[data-color-mode='dark'] .account-otp__inherited {
+  background: color-mix(in srgb, var(--accent) 12%, var(--card));
+}

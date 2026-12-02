@@ -176,6 +176,9 @@ export function AccountDrawer({
   // Google 身份验证器的导出码里可能一次带多个令牌，先列出来让用户挑一个载入。
   const [otpQrTokens, setOtpQrTokens] = useState<OtpQrToken[]>([])
   const [otpQrSkipped, setOtpQrSkipped] = useState(0)
+  // 账号引用了带 2FA 的统一账号时，卡片上的动态码来自那个统一账号，账号自己不改密钥。
+
+  const otpInherited = Boolean(account?.otpInheritedLabel)
 
   // 验证器截图直接 Ctrl+V：焦点不在输入框里时粘贴事件只会落在 window 上。
   useEffect(() => {
@@ -2945,9 +2948,15 @@ export function AccountDrawer({
                     <span className="account-form__section-title">
                       {tr('两步验证', 'Two-step verification', '兩步驗證')}
                       <small>
-                        {otpEditing && account?.hasOtp && !otpCleared
-                          ? tr('正在编辑：粘贴新密钥会覆盖已保存的', 'Editing — a new secret replaces the saved one', '正在編輯：貼上新密鑰會覆蓋已儲存的')
-                          : tr('每 30 秒刷新，来自已保存的密钥', 'Refreshes every 30 seconds from the saved secret', '每 30 秒重新整理，來自已儲存的密鑰')}
+                        {otpInherited && !otpCleared
+                          ? tr(
+                              `来自统一账号 ${account?.otpInheritedLabel}`,
+                              `From the unified account \`${account?.otpInheritedLabel}\``,
+                              `來自統一帳號 ${account?.otpInheritedLabel}`
+                            )
+                          : otpEditing && account?.hasOtp && !otpCleared
+                            ? tr('正在编辑：粘贴新密钥会覆盖已保存的', 'Editing — a new secret replaces the saved one', '正在編輯：貼上新密鑰會覆蓋已儲存的')
+                            : tr('每 30 秒刷新，来自已保存的密钥', 'Refreshes every 30 seconds from the saved secret', '每 30 秒重新整理，來自已儲存的密鑰')}
                       </small>
                     </span>
                     <span
@@ -3064,6 +3073,18 @@ export function AccountDrawer({
                         <Copy size={12} />
                       </button>
                     </div>
+                    {otpInherited ? (
+                    <p className="account-otp__inherited">
+                      <Layers3 size={13} aria-hidden="true" />
+                      <span>
+                        {tr(
+                          `两步验证来自统一账号「${account?.otpInheritedLabel}」。要换密钥或关闭，请到 设置 → 账号管理。`,
+                          `This code comes from the unified account “${account?.otpInheritedLabel}”. To change or turn it off, open Settings → Accounts.`,
+                          `兩步驗證來自統一帳號「${account?.otpInheritedLabel}」。要更換密鑰或關閉，請到 設定 → 帳號管理。`
+                        )}
+                      </span>
+                    </p>
+                  ) : (
                     <div className="account-otp__actions">
                       <button
                         type="button"
@@ -3085,6 +3106,7 @@ export function AccountDrawer({
                         {tr('关闭两步验证', 'Turn off 2FA', '關閉兩步驗證')}
                       </button>
                     </div>
+                  )}
                   </div>
                 )}
 
@@ -3133,15 +3155,17 @@ export function AccountDrawer({
                       <Download size={13} />
                       {tr('导出令牌备份', 'Export token backup', '匯出令牌備份')}
                     </button>
-                    <button
-                      type="button"
-                      className="account-otp__backup-button"
-                      onClick={() => otpBackupInputRef.current?.click()}
-                      disabled={otpBackupBusy}
-                    >
-                      <Upload size={13} />
-                      {tr('导入令牌备份', 'Import token backup', '匯入令牌備份')}
-                    </button>
+                    {!otpInherited && (
+                      <button
+                        type="button"
+                        className="account-otp__backup-button"
+                        onClick={() => otpBackupInputRef.current?.click()}
+                        disabled={otpBackupBusy}
+                      >
+                        <Upload size={13} />
+                        {tr('导入令牌备份', 'Import token backup', '匯入令牌備份')}
+                      </button>
+                    )}
                     <input
                       ref={otpBackupInputRef}
                       type="file"

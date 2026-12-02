@@ -1756,13 +1756,14 @@ function registerIpc(): void {
     if (!account) {
       throw new Error('账号不存在')
     }
-    if (!account.otpSecret) {
+    const otp = resolveAccountOtp(data, account)
+    if (!otp) {
       throw new Error('该账号尚未配置 OTP')
     }
     return {
-      secret: account.otpSecret,
-      issuer: account.otpIssuer,
-      config: account.otpConfig ?? DEFAULT_OTP_CONFIG,
+      secret: otp.secret,
+      issuer: otp.issuer,
+      config: otp.config ?? DEFAULT_OTP_CONFIG,
       expiresAt: Date.now() + 30_000
     }
   })
@@ -1777,11 +1778,12 @@ function registerIpc(): void {
     if (!account) {
       throw new Error('账号不存在')
     }
-    if (!account.otpSecret) {
+    const otp = resolveAccountOtp(data, account)
+    if (!otp) {
       throw new Error('该账号尚未配置 OTP')
     }
-    const code = generateTotp(account.otpSecret, Date.now(), account.otpConfig)
-    return { ...code, issuer: account.otpIssuer ?? code.issuer }
+    const code = generateTotp(otp.secret, Date.now(), otp.config)
+    return { ...code, issuer: otp.issuer ?? code.issuer }
   })
   ipcMain.handle(
     'accounts:otp-preview',
@@ -2500,7 +2502,7 @@ function registerIpc(): void {
         username: account.username,
         password: input.includePasswords ? account.password : '',
         note: account.note ?? '',
-        otp: account.otpSecret ? '已启用' : '',
+        otp: resolveAccountOtp(data, account) ? '已启用' : '',
         lastUsedAt: account.lastUsedAt ?? ''
       }
     })
@@ -4842,7 +4844,45 @@ function requireAccountAndSite(accountId: string): {
   return { account, site }
 }
 
+/** 账号可用的两步验证信息：自己的密钥，或从引用的统一账号继承来的。 */
+interface ResolvedAccountOtp {
+  secret: string
+  issuer?: string
+  config?: OtpConfig
+  inheritedFrom?: string
+  inheritedLabel?: string
+}
+
+function identityOtpLabel(identity: ReusableIdentity): string {
+  const platform = identity.platformName || identity.platform
+  return identity.username ? `${platform} · ${identity.username}` : platform
+}
+
+/**
+ * 账号的两步验证：账号自己的密钥优先；自己没有时，如果它引用了带 2FA 的统一账号，
+ * 就用统一账号的密钥——统一账号换密钥或关掉 2FA，所有引用它的账号立刻跟着变。
+ */
+function resolveAccountOtp(
+  data: VaultData | null | undefined,
+  account: StoredAccount
+): ResolvedAccountOtp | null {
+  if (account.otpSecret) {
+    return { secret: account.otpSecret, issuer: account.otpIssuer, config: account.otpConfig }
+  }
+  if (!account.identityId || !data) return null
+  const identity = data.identities.find((entry) => entry.id === account.identityId)
+  if (!identity?.otpSecret) return null
+  return {
+    secret: identity.otpSecret,
+    issuer: identity.otpIssuer ?? identity.platformName,
+    config: identity.otpConfig,
+    inheritedFrom: identity.id,
+    inheritedLabel: identityOtpLabel(identity)
+  }
+}
+
 function toPublicAccount(account: StoredAccount, site: Site): AccountWithSite {
+  const otp = resolveAccountOtp(vault.peekData(), account)
   return {
     id: account.id,
     tabId: account.tabId,
@@ -4860,8 +4900,10 @@ function toPublicAccount(account: StoredAccount, site: Site): AccountWithSite {
     activeRecipeId: account.activeRecipeId,
     note: account.note,
     identityId: account.identityId,
-    hasOtp: Boolean(account.otpSecret),
-    otpIssuer: account.otpIssuer,
+    hasOtp: Boolean(otp),
+    otpIssuer: otp?.issuer,
+    otpInheritedFrom: otp?.inheritedFrom,
+    otpInheritedLabel: otp?.inheritedLabel,
     lastUsedAt: account.lastUsedAt,
     sortOrder: account.sortOrder,
     createdAt: account.createdAt,

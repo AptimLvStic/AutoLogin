@@ -23,7 +23,7 @@ function AuthShell({
     <main className={`auth-shell auth-shell--${mode}`}>
       <section className="auth-story">
         <div className="auth-story__content">
-          <span className="eyebrow">LOCAL-FIRST LOGIN WORKSPACE</span>
+          <span className="eyebrow">{tr('本地优先的登录工作台', 'LOCAL-FIRST LOGIN WORKSPACE', '本機優先的登入工作台')}</span>
           <h1>
             <span className="auth-story__line">
               {tr('记住一次登录，', 'Remember a sign-in once.', '記住一次登入，')}
@@ -126,7 +126,7 @@ export function SetupScreen({
   return (
     <AuthShell mode="setup">
       <div className="auth-form-heading">
-        <span className="eyebrow">FIRST RUN · 01</span>
+        <span className="eyebrow">{tr('首次运行 · 01', 'FIRST RUN · 01', '首次執行 · 01')}</span>
         <h2>{tr('创建你的本地保险库', 'Create your local vault', '建立你的本機保險庫')}</h2>
         <p>
           {tr(
@@ -261,7 +261,7 @@ export function UnlockScreen({
   return (
     <AuthShell mode="unlock">
       <div className="auth-form-heading">
-        <span className="eyebrow">MIGRATE VAULT</span>
+        <span className="eyebrow">{tr('迁移保险库', 'MIGRATE VAULT', '遷移保險庫')}</span>
         <h2>{tr('迁移旧版保险库', 'Migrate your old vault', '遷移舊版保險庫')}</h2>
         <p>
           {tr(

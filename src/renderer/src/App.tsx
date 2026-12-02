@@ -456,6 +456,16 @@ export default function App(): React.JSX.Element {
     )
     root.setProperty('--cream', isMagpie ? '#F5F5FC' : '#F8F1E4')
     root.setProperty('--focus-ring', `color-mix(in srgb, ${colors.accent} 72%, transparent)`)
+    // 语义状态色：不跟随主题预设，亮/暗各一套（见设计系统提案）
+    root.setProperty('--danger', isDark ? '#FF9A8B' : '#BE3A2B')
+    root.setProperty('--danger-strong', isDark ? '#FFB6AC' : '#8E2A1F')
+    root.setProperty('--danger-soft', isDark ? 'rgba(255, 154, 139, 0.14)' : '#FBE8E6')
+    root.setProperty('--success', isDark ? '#6FD3A2' : '#1E7A50')
+    root.setProperty('--success-strong', isDark ? '#97E4BE' : '#155E3D')
+    root.setProperty('--success-soft', isDark ? 'rgba(111, 211, 162, 0.14)' : '#E7F5EC')
+    root.setProperty('--warning', isDark ? '#F0B860' : '#A86400')
+    root.setProperty('--warning-soft', isDark ? 'rgba(240, 184, 96, 0.16)' : '#FFF0DD')
+    root.setProperty('--neutral-soft', isDark ? '#22252C' : '#F1F2F6')
     document.documentElement.dataset.colorMode = effectiveColorMode
     document.documentElement.dataset.themePreset = settings.themePreset
     document.documentElement.style.colorScheme = effectiveColorMode

@@ -356,9 +356,12 @@ export function AccountDrawer({
     }
   }, [tabId])
   useEffect(() => {
-    if (!account?.identityId || identityReleased) return
-    const found = identities.find((entry) => entry.id === account.identityId)
-    if (found) setIdentityChoice(found)
+    // 换账号时必须重算：否则上一个账号选中的统一账号会残留成「只读」状态。
+    if (!account?.identityId || identityReleased) {
+      setIdentityChoice(null)
+      return
+    }
+    setIdentityChoice(identities.find((entry) => entry.id === account.identityId) ?? null)
   }, [account?.identityId, identities, identityReleased])
   const recordingThisAccount = Boolean(
     account &&
@@ -2125,11 +2128,11 @@ export function AccountDrawer({
                 <span className="eyebrow">
                   {isBookmark
                     ? mode === 'edit'
-                      ? 'BOOKMARK DETAILS'
-                      : 'NEW BOOKMARK'
+                      ? tr('书签详情', 'BOOKMARK DETAILS', '書籤詳情')
+                      : tr('新的书签', 'NEW BOOKMARK', '新增書籤')
                     : mode === 'edit'
-                      ? 'SITE DETAILS'
-                      : 'NEW CREDENTIAL'}
+                      ? tr('站点详情', 'SITE DETAILS', '網站詳情')
+                      : tr('新的登录账号', 'NEW CREDENTIAL', '新增登入帳號')}
                 </span>
                 <h2 id="account-drawer-title">
                   {mode === 'edit'
@@ -2159,13 +2162,13 @@ export function AccountDrawer({
             <div className="account-drawer__body">
               <section
                 className="account-form__section account-form__section--required"
-                aria-label={tr('必填', 'Required', '必填')}
+                aria-label={tr('基本信息', 'Basic info', '基本資訊')}
               >
                 <div className="account-form__section-head">
                   <span className="account-form__section-title">
                     <Layers3 size={15} />
                     <span>
-                      {tr('必填', 'Required', '必填')}
+                      {tr('基本信息', 'Basic info', '基本資訊')}
                       <small>{tr('站点、分组、用户名和密码', 'Site, group, username and password', '站點、分組、使用者名稱和密碼')}</small>
                     </span>
                   </span>
@@ -2312,9 +2315,7 @@ export function AccountDrawer({
                     <label className={`field${fieldErrors.siteName ? ' is-invalid' : ''}`}>
                       <span className="field__label">
                         {tr('站点名称', 'Site name', '站點名稱')}
-                        <span className="field__badge is-required">
-                          {tr('必填', 'Required', '必填')}
-                        </span>
+                        <span className="field__required" aria-hidden="true">*</span>
                       </span>
                       <span className="input-shell">
                         <Globe2 size={17} />
@@ -2341,7 +2342,6 @@ export function AccountDrawer({
                     <label className={`field${fieldErrors.startUrl ? ' is-invalid' : ''}`}>
                       <span className="field__label">
                         {tr('登录地址', 'Sign-in URL', '登入網址')}
-                        <span className="field__badge">{tr('选填', 'Optional', '選填')}</span>
                       </span>
                       <span className="input-shell">
                         <span className="protocol-mark">URL</span>
@@ -2368,7 +2368,7 @@ export function AccountDrawer({
                     </label>
 
                     <div className="field">
-                      <span className="field__label">{tr('站点分组（可选）', 'Site group (optional)', '站點分組（選填）')}</span>
+                      <span className="field__label">{tr('站点分组', 'Site group', '站點分組')}</span>
                       <div className="site-picker group-picker" ref={groupPickerRef}>
                         <button
                           type="button"
@@ -2385,11 +2385,6 @@ export function AccountDrawer({
                           <Layers3 size={17} />
                           <span>
                             <strong>{siteGroup || tr('未分组', 'Ungrouped', '未分組')}</strong>
-                            <small>
-                              {siteGroup
-                                ? tr('当前分组', 'Current group', '目前分組')
-                                : tr('默认分组', 'Default group', '預設分組')}
-                            </small>
                           </span>
                           <ChevronDown
                             size={16}
@@ -2489,11 +2484,9 @@ export function AccountDrawer({
                     <label className="field">
                       <span className="field__label">
                         {tr('用户名', 'Username', '使用者名稱')}
-                        <span className="field__badge">
-                          {identityChoice
-                            ? tr('只读', 'Read-only', '唯讀')
-                            : tr('选填', 'Optional', '選填')}
-                        </span>
+                        {identityChoice && (
+                          <span className="field__badge">{tr('只读', 'Read-only', '唯讀')}</span>
+                        )}
                       </span>
                       <span className="input-shell">
                         <UserRound size={17} />
@@ -2537,11 +2530,9 @@ export function AccountDrawer({
                     <label className="field account-form__span-2">
                       <span className="field__label">
                         {tr('登录密码', 'Login password', '登入密碼')}
-                        <span className="field__badge">
-                          {identityChoice
-                            ? tr('只读', 'Read-only', '唯讀')
-                            : tr('选填', 'Optional', '選填')}
-                        </span>
+                        {identityChoice && (
+                          <span className="field__badge">{tr('只读', 'Read-only', '唯讀')}</span>
+                        )}
                         {identityChoice ? (
                           <small>
                             {tr(
@@ -2708,7 +2699,6 @@ export function AccountDrawer({
                     <div className="field account-form__span-2 account-note-field">
                       <div className="field__label">
                         {tr('备注', 'Notes', '備註')}
-                        <span className="field__badge">{tr('选填', 'Optional', '選填')}</span>
                         <button
                           type="button"
                           className={`account-note__toggle${notePreview ? ' is-active' : ''}`}
@@ -2983,7 +2973,6 @@ export function AccountDrawer({
                     <label className="field">
                       <span className="field__label">
                         {tr('发行方或账号标签', 'Issuer or label', '發行方或帳號標籤')}
-                        <span className="field__badge">{tr('选填', 'Optional', '選填')}</span>
                       </span>
                       <span className="input-shell">
                         <StickyNote size={16} />

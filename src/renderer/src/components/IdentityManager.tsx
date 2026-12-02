@@ -486,6 +486,7 @@ export function IdentityManager({
             )}
           </p>
         </div>
+        {list.length > 0 && (
         <div className="identity-manager__actions">
           <button type="button" className="button button--ghost button--small" onClick={() => void openImport()}>
             <Download size={14} />
@@ -496,6 +497,7 @@ export function IdentityManager({
             {tr('新建统一账号', 'New unified account', '建立統一帳號')}
           </button>
         </div>
+        )}
       </div>
 
       {error && <p className="form-error">{error}</p>}
@@ -583,8 +585,7 @@ export function IdentityManager({
               <Plus size={14} />
               {tr('新建统一账号', 'New unified account', '建立統一帳號')}
             </button>
-            <button type="button" className="button button--ghost button--small" onClick={() => void openImport()}>
-              <Download size={14} />
+            <button type="button" className="text-button" onClick={() => void openImport()}>
               {tr('从已有账号导入', 'Import from accounts', '從既有帳號匯入')}
             </button>
           </div>

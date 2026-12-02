@@ -133,7 +133,7 @@ export function PasswordGenerator({
     >
       <header className="password-generator__header">
         <div>
-          <span className="eyebrow">SECURE RANDOM</span>
+          <span className="eyebrow">{tr('安全随机', 'SECURE RANDOM', '安全隨機')}</span>
           <h2>{tr('密码生成器', 'Password generator', '密碼產生器')}</h2>
           {!compact && (
             <p>

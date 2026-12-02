@@ -87,7 +87,7 @@ export function DatabaseSettings({
   onUnlockDatabase,
   notify
 }: DatabaseSettingsProps): React.JSX.Element {
-  const { tr } = useI18n()
+  const { formatDate, tr } = useI18n()
   const [library, setLibrary] = useState<DatabaseLibrary | null>(null)
   const [busy, setBusy] = useState(false)
   const [pending, setPending] = useState<string | null>(null)
@@ -464,6 +464,26 @@ export function DatabaseSettings({
               const loading = pending === entry.path
               const opened = Boolean(entry.openTabId)
               const locked = opened && entry.locked === true
+              // 路径不再摊在行里：主行给能扫一眼就懂的状态，次行给「几个账号 · 上次打开」。
+              const stateLabel = !opened
+                ? tr('未打开', 'Closed', '未開啟')
+                : locked
+                  ? tr('已锁定', 'Locked', '已鎖定')
+                  : tr('已解锁', 'Unlocked', '已解鎖')
+              const meta = [
+                entry.accountCount != null
+                  ? tr('{count} 个账号', '{count} accounts', '{count} 個帳號', {
+                      count: entry.accountCount
+                    })
+                  : '',
+                entry.lastOpenedAt
+                  ? tr('上次打开 {date}', 'Last opened {date}', '上次開啟 {date}', {
+                      date: formatDate(entry.lastOpenedAt, { month: 'numeric', day: 'numeric' })
+                    })
+                  : ''
+              ]
+                .filter(Boolean)
+                .join(' · ')
               return (
                 <li
                   key={entry.path}
@@ -474,26 +494,20 @@ export function DatabaseSettings({
                   <span className={`settings-db-settings__mark is-${entry.kind}`}>
                     {entry.name.slice(0, 1).toLocaleUpperCase()}
                   </span>
-                  <span className="settings-db-settings__text">
+                  <span className="settings-db-settings__text" title={entry.path}>
                     <span className="settings-db-settings__name">
                       <strong>{entry.name}</strong>
                       {entry.pinned && <Pin size={11} className="settings-db-settings__pin" />}
-                      {opened && (
-                        <span className="settings-db-settings__badge">
-                          {tr('已打开', 'Open', '已開啟')}
-                        </span>
-                      )}
-                      {opened && (
-                        <span
-                          className={`settings-db-settings__badge${
-                            locked ? ' is-quiet' : ' is-open'
-                          }`}
-                        >
-                          {locked
-                            ? tr('已锁定', 'Locked', '已鎖定')
-                            : tr('已解锁', 'Unlocked', '已解鎖')}
-                        </span>
-                      )}
+                      <span className="settings-db-settings__badge is-source">
+                        {entry.kind === 'kdbx' ? 'KDBX' : tr('本地', 'Local', '本機')}
+                      </span>
+                      <span
+                        className={`settings-db-settings__badge${
+                          opened && !locked ? ' is-open' : ' is-quiet'
+                        }`}
+                      >
+                        {stateLabel}
+                      </span>
                       {isExternal(entry) && (
                         <span className="settings-db-settings__badge is-quiet">
                           {tr('外部文件', 'External', '外部檔案')}
@@ -505,7 +519,7 @@ export function DatabaseSettings({
                         </span>
                       )}
                     </span>
-                    <small title={entry.path}>{entry.path}</small>
+                    <small>{meta}</small>
                   </span>
                   <span className="settings-db-settings__actions">
                     {loading && <LoaderCircle size={14} className="spin" />}

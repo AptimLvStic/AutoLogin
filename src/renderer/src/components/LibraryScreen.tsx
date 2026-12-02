@@ -7966,6 +7966,7 @@ function EmptyState({
   eyebrow?: string
   icon?: React.ReactNode
 }): React.JSX.Element {
+  const { tr } = useI18n()
   return (
     <div className="empty-state">
       <div className="empty-state__art" aria-hidden="true">
@@ -7982,7 +7983,10 @@ function EmptyState({
         </span>
       </div>
       <span className="eyebrow">
-        {eyebrow ?? (bookmark ? 'IMPORT YOUR BOOKMARKS' : 'YOUR FIRST LOGIN')}
+        {eyebrow ??
+          (bookmark
+            ? tr('导入浏览器书签', 'IMPORT YOUR BROWSERS', '匯入瀏覽器書籤')
+            : tr('第一份登录账号', 'YOUR FIRST LOGIN', '第一份登入帳號'))}
       </span>
       <h2>{title}</h2>
       <p>{description}</p>

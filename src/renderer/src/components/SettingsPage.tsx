@@ -1772,36 +1772,208 @@ export function SettingsPage({
               '管理本機資料目錄和啟動時的自動備份。帳號匯入與設定匯出已移至帳號標籤列。'
             )}
           >
-            <div className="settings-card">
+            <div className="settings-card settings-storage">
               <SettingsCardHeading
                 icon={<FolderOpen size={17} />}
-                title={tr('数据保存位置', 'Data location', '資料儲存位置')}
+                title={tr('存储位置', 'Storage locations', '儲存位置')}
                 tip={tr(
-                  '保险库、账号配置、登录日志和浏览器会话都保存在此目录；自动备份可单独设置。',
-                  'The vault, accounts, logs and browser sessions are stored here; automatic backups can use a separate folder.',
-                  '保險庫、帳號設定、登入日誌和瀏覽器工作階段都儲存在此目錄；自動備份可單獨設定。'
+                  '数据、录制副本和自动备份各占一行；只有改过位置的行才会出现「恢复默认」。备份保持加密，切换目录不会搬走已有的备份。',
+                  'Data, recording drafts and backups each get one row; “Restore default” only appears on rows that were changed. Backups stay encrypted, and switching folders does not move existing ones.',
+                  '資料、錄製副本和自動備份各佔一列；只有改過位置的列才會出現「恢復預設」。備份保持加密，切換目錄不會搬走既有的備份。'
                 )}
               />
-              <div className="settings-location">
-                <code>
-                  {dataLocationLoading
-                    ? tr('正在读取…', 'Loading…', '正在讀取…')
-                    : dataLocationError
-                      ? tr('读取失败', 'Could not load', '讀取失敗')
-                      : dataLocation?.directory}
-                </code>
-                {dataLocation && !dataLocationError && (
-                  <span className="settings-location__badge">
-                    {dataLocation.isDefault
-                      ? tr('默认位置', 'Default', '預設位置')
-                      : tr('自定义位置', 'Custom', '自訂位置')}
-                  </span>
-                )}
+              <div className="settings-storage__table">
+                <div className="settings-storage__row">
+                  <div className="settings-storage__what">
+                    <strong>{tr('数据与日志', 'Data and logs', '資料與日誌')}</strong>
+                    <small>
+                      {tr(
+                        '保险库、账号、登录日志和浏览器会话',
+                        'Vault, accounts, logs and browser sessions',
+                        '保險庫、帳號、登入日誌和瀏覽器工作階段'
+                      )}
+                    </small>
+                  </div>
+                  <code className="settings-storage__path" title={dataLocation?.directory ?? undefined}>
+                    {dataLocationLoading
+                      ? tr('正在读取…', 'Loading…', '正在讀取…')
+                      : dataLocationError
+                        ? tr('读取失败', 'Could not load', '讀取失敗')
+                        : dataLocation?.directory}
+                  </code>
+                  <div className="settings-storage__ops">
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => void openDataLocation()}
+                      disabled={openingDataLocation || dataLocationLoading || Boolean(dataLocationError)}
+                      aria-busy={openingDataLocation}
+                    >
+                      {openingDataLocation
+                        ? tr('打开中…', 'Opening…', '開啟中…')
+                        : tr('打开目录', 'Open folder', '開啟目錄')}
+                    </button>
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => void chooseLocation()}
+                      disabled={locationBusy}
+                      aria-busy={locationBusy}
+                    >
+                      {locationBusy
+                        ? tr('正在迁移…', 'Moving…', '正在遷移…')
+                        : tr('更改', 'Change', '變更')}
+                    </button>
+                    {dataLocation && !dataLocationError && !dataLocation.isDefault && (
+                      <button
+                        type="button"
+                        className="text-button settings-storage__reset"
+                        onClick={() => setRestoreLocationOpen(true)}
+                        disabled={locationBusy}
+                      >
+                        {tr('恢复默认', 'Restore default', '恢復預設')}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="settings-storage__row">
+                  <div className="settings-storage__what">
+                    <strong>{tr('录制副本', 'Recording drafts', '錄製副本')}</strong>
+                    <small>
+                      {tr(
+                        '保存前先写一份副本，失败可补回',
+                        'A draft is written first so a failed save can be recovered',
+                        '儲存前先寫一份副本，失敗可補回'
+                      )}
+                    </small>
+                  </div>
+                  <code
+                    className="settings-storage__path"
+                    title={
+                      settings.recordingDraftDirectory ||
+                      (dataLocation?.directory
+                        ? `${dataLocation.directory.replace(/[\\/]+$/, '')}\\pending-recipes`
+                        : undefined)
+                    }
+                  >
+                    {settings.recordingDraftDirectory ||
+                      (dataLocation?.directory
+                        ? `${dataLocation.directory.replace(/[\\/]+$/, '')}\\pending-recipes`
+                        : tr(
+                            '数据目录\\pending-recipes',
+                            'Data directory\\pending-recipes',
+                            '資料目錄\\pending-recipes'
+                          ))}
+                  </code>
+                  <div className="settings-storage__ops">
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => void openRecordingDraftDirectory()}
+                      disabled={openingRecordingDraftDirectory || recordingDraftBusy}
+                      aria-busy={openingRecordingDraftDirectory}
+                    >
+                      {openingRecordingDraftDirectory
+                        ? tr('打开中…', 'Opening…', '開啟中…')
+                        : tr('打开目录', 'Open folder', '開啟目錄')}
+                    </button>
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => void chooseRecordingDraftDirectory()}
+                      disabled={recordingDraftBusy}
+                      aria-busy={recordingDraftBusy}
+                    >
+                      {recordingDraftBusy
+                        ? tr('正在保存…', 'Saving…', '正在儲存…')
+                        : tr('更改', 'Change', '變更')}
+                    </button>
+                    {settings.recordingDraftDirectory && (
+                      <button
+                        type="button"
+                        className="text-button settings-storage__reset"
+                        onClick={() => void resetRecordingDraftDirectory()}
+                        disabled={recordingDraftBusy}
+                      >
+                        {tr('恢复默认', 'Restore default', '恢復預設')}
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div className="settings-storage__row">
+                  <div className="settings-storage__what">
+                    <strong>{tr('自动备份', 'Automatic backups', '自動備份')}</strong>
+                    <small>
+                      {tr(
+                        '每次启动静默备份，滚动保留最新 3 份',
+                        'A silent backup on every launch, keeping the latest three copies',
+                        '每次啟動靜默備份，滾動保留最新 3 份'
+                      )}
+                    </small>
+                  </div>
+                  <code className="settings-storage__path" title={backupLocation?.directory ?? undefined}>
+                    {backupLocationLoading
+                      ? tr('正在读取…', 'Loading…', '正在讀取…')
+                      : backupLocationError
+                        ? tr('读取失败', 'Could not load', '讀取失敗')
+                        : backupLocation?.directory}
+                  </code>
+                  <div className="settings-storage__ops">
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => void openBackupLocation()}
+                      disabled={
+                        openingBackupLocation ||
+                        backupLocationLoading ||
+                        Boolean(backupLocationError)
+                      }
+                      aria-busy={openingBackupLocation}
+                    >
+                      {openingBackupLocation
+                        ? tr('打开中…', 'Opening…', '開啟中…')
+                        : tr('打开目录', 'Open folder', '開啟目錄')}
+                    </button>
+                    <button
+                      type="button"
+                      className="text-button"
+                      onClick={() => void chooseBackupLocation()}
+                      disabled={choosingBackupLocation || backupLocationLoading}
+                      aria-busy={choosingBackupLocation}
+                    >
+                      {choosingBackupLocation
+                        ? tr('正在保存…', 'Saving…', '正在儲存…')
+                        : tr('更改', 'Change', '變更')}
+                    </button>
+                    {backupLocation && !backupLocationError && !backupLocation.isDefault && (
+                      <button
+                        type="button"
+                        className="text-button settings-storage__reset"
+                        onClick={() => void restoreDefaultBackupLocation()}
+                        disabled={choosingBackupLocation}
+                      >
+                        {tr('恢复默认', 'Restore default', '恢復預設')}
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
+
               {dataLocationError && (
                 <div className="settings-notice settings-notice--error">
                   <TriangleAlert size={16} />
                   <span>{dataLocationError}</span>
+                  <button className="text-button" onClick={() => void loadSettingsInfo()}>
+                    {tr('重试', 'Retry', '重試')}
+                  </button>
+                </div>
+              )}
+              {backupLocationError && (
+                <div className="settings-notice settings-notice--error">
+                  <TriangleAlert size={16} />
+                  <span>{backupLocationError}</span>
                   <button className="text-button" onClick={() => void loadSettingsInfo()}>
                     {tr('重试', 'Retry', '重試')}
                   </button>
@@ -1822,224 +1994,32 @@ export function SettingsPage({
                     onClick={() => void restartApp()}
                     disabled={restartingApp}
                   >
-                    {restartingApp ? (
-                      <LoaderCircle size={13} className="spin" />
-                    ) : null}
+                    {restartingApp ? <LoaderCircle size={13} className="spin" /> : null}
                     {restartingApp
                       ? tr('正在重启…', 'Restarting…', '正在重新啟動…')
                       : tr('立即重启', 'Restart now', '立即重新啟動')}
                   </button>
                 </div>
               )}
-              <div className="settings-inline-actions settings-location-actions">
-                <button
-                  className={`button button--soft button--small${locationBusy ? ' is-loading' : ''}`}
-                  onClick={() => void chooseLocation()}
-                  disabled={locationBusy}
-                  aria-busy={locationBusy}
-                >
-                  {locationBusy ? (
-                    <LoaderCircle size={15} className="spin" />
-                  ) : (
-                    <FolderOpen size={15} />
-                  )}
-                  {locationBusy
-                    ? tr('正在迁移…', 'Moving…', '正在遷移…')
-                    : tr('更改位置', 'Change location', '變更位置')}
-                </button>
-                <button
-                  className="button button--ghost button--small"
-                  onClick={() => void openDataLocation()}
-                  disabled={openingDataLocation || dataLocationLoading || Boolean(dataLocationError)}
-                  aria-busy={openingDataLocation}
-                >
-                  {openingDataLocation ? (
-                    <LoaderCircle size={15} className="spin" />
-                  ) : (
-                    <FolderOpen size={15} />
-                  )}
-                  {openingDataLocation
-                    ? tr('打开中…', 'Opening…', '開啟中…')
-                    : tr('打开目录', 'Open folder', '開啟目錄')}
-                </button>
-                <button
-                  type="button"
-                  className="reset-setting-button"
-                  onClick={() => setRestoreLocationOpen(true)}
-                  disabled={locationBusy || !dataLocation || dataLocation.isDefault}
-                >
-                  <RotateCcw size={14} />
-                  {tr('恢复默认位置', 'Restore default location', '恢復預設位置')}
-                </button>
-              </div>
-            </div>
 
-            <div className="settings-card">
-              <SettingsCardHeading
-                icon={<ArchiveRestore size={17} />}
-                title={tr(
-                  '录制副本保存位置',
-                  'Recording draft location',
-                  '錄製副本儲存位置'
-                )}
-                tip={tr(
-                  '录制流程在保存完成前会先写入一份副本，保存异常时可在重启后自动补回。留空时使用数据目录下的 pending-recipes 文件夹。',
-                  'A draft copy is written before saving completes, so it can be recovered after a restart if saving fails. Leave empty to use the pending-recipes folder in the data directory.',
-                  '錄製流程在儲存完成前會先寫入一份副本，儲存異常時可在重新啟動後自動補回。留空時使用資料目錄下的 pending-recipes 資料夾。'
-                )}
-              />
-              <div className="settings-location">
-                <code>
-                  {settings.recordingDraftDirectory ||
-                    (dataLocation?.directory
-                      ? `${dataLocation.directory.replace(/[\\/]+$/, '')}\\pending-recipes`
-                      : tr(
-                          '数据目录\\pending-recipes',
-                          'Data directory\\pending-recipes',
-                          '資料目錄\\pending-recipes'
-                        ))}
-                </code>
-                <span className="settings-location__badge">
-                  {settings.recordingDraftDirectory
-                    ? tr('自定义位置', 'Custom', '自訂位置')
-                    : tr('默认位置', 'Default', '預設位置')}
-                </span>
-              </div>
-              <div className="settings-inline-actions settings-location-actions">
-                <button
-                  className={`button button--soft button--small${recordingDraftBusy ? ' is-loading' : ''}`}
-                  onClick={() => void chooseRecordingDraftDirectory()}
-                  disabled={recordingDraftBusy}
-                  aria-busy={recordingDraftBusy}
-                >
-                  {recordingDraftBusy ? (
-                    <LoaderCircle size={15} className="spin" />
-                  ) : (
-                    <FolderOpen size={15} />
-                  )}
-                  {recordingDraftBusy
-                    ? tr('正在保存…', 'Saving…', '正在儲存…')
-                    : tr('更改位置', 'Change location', '變更位置')}
-                </button>
-                <button
-                  className="button button--ghost button--small"
-                  onClick={() => void openRecordingDraftDirectory()}
-                  disabled={openingRecordingDraftDirectory || recordingDraftBusy}
-                  aria-busy={openingRecordingDraftDirectory}
-                >
-                  {openingRecordingDraftDirectory ? (
-                    <LoaderCircle size={15} className="spin" />
-                  ) : (
-                    <FolderOpen size={15} />
-                  )}
-                  {openingRecordingDraftDirectory
-                    ? tr('打开中…', 'Opening…', '開啟中…')
-                    : tr('打开目录', 'Open folder', '開啟目錄')}
-                </button>
-                <button
-                  type="button"
-                  className="reset-setting-button"
-                  onClick={() => void resetRecordingDraftDirectory()}
-                  disabled={recordingDraftBusy || !settings.recordingDraftDirectory}
-                >
-                  <RotateCcw size={14} />
-                  {tr('恢复默认位置', 'Restore default', '恢復預設位置')}
-                </button>
-              </div>
-            </div>
-
-            <div className="settings-card backup-card">
-              <SettingsCardHeading
-                icon={<ArchiveRestore size={17} />}
-                title={tr('自动备份', 'Automatic backups', '自動備份')}
-                tip={tr(
-                  '每次启动软件时静默备份当前加密保险库，滚动保留最新 3 份。可单独选择保存位置，已有备份不会随目录切换移动。',
-                  'The encrypted vault is backed up silently on every app launch, keeping the latest three copies. You can choose a separate location; existing backups stay in the previous folder.',
-                  '每次啟動軟體時靜默備份目前加密保險庫，滾動保留最新 3 份。可單獨選擇儲存位置，既有備份不會隨目錄切換移動。'
-                )}
-                action={
-                  <button
-                    className="icon-button icon-button--small backup-refresh"
-                    onClick={() => void loadBackups()}
-                    disabled={backupsLoading}
-                    aria-label={tr('刷新备份列表', 'Refresh backups', '重新整理備份')}
-                  >
-                    <RefreshCw size={14} className={backupsLoading ? 'spin' : ''} />
-                  </button>
-                }
-              />
-              <div className="settings-location">
-                <code>
-                  {backupLocationLoading
-                    ? tr('正在读取…', 'Loading…', '正在讀取…')
-                    : backupLocationError
-                      ? tr('读取失败', 'Could not load', '讀取失敗')
-                      : backupLocation?.directory}
-                </code>
-                {backupLocation && !backupLocationError && (
-                  <span className="settings-location__badge">
-                    {backupLocation.isDefault
-                      ? tr('默认位置', 'Default', '預設位置')
-                      : tr('自定义位置', 'Custom', '自訂位置')}
-                  </span>
-                )}
-              </div>
-              {backupLocationError && (
-                <div className="settings-notice settings-notice--error">
-                  <TriangleAlert size={16} />
-                  <span>{backupLocationError}</span>
-                  <button className="text-button" onClick={() => void loadSettingsInfo()}>
-                    {tr('重试', 'Retry', '重試')}
-                  </button>
+              <div className="settings-storage__backups-head">
+                <div>
+                  <strong>{tr('最近的备份', 'Recent backups', '最近的備份')}</strong>
+                  <small>
+                    {tr(
+                      '只保留最新 3 份；恢复后需要重新解锁数据库。',
+                      'Only the latest three are kept. Unlock the database again after restoring.',
+                      '只保留最新 3 份；還原後需要重新解鎖資料庫。'
+                    )}
+                  </small>
                 </div>
-              )}
-              <div className="settings-inline-actions settings-location-actions">
                 <button
-                  className={`button button--soft button--small${choosingBackupLocation ? ' is-loading' : ''}`}
-                  onClick={() => void chooseBackupLocation()}
-                  disabled={choosingBackupLocation || backupLocationLoading}
-                  aria-busy={choosingBackupLocation}
+                  className="icon-button icon-button--small backup-refresh"
+                  onClick={() => void loadBackups()}
+                  disabled={backupsLoading}
+                  aria-label={tr('刷新备份列表', 'Refresh backups', '重新整理備份')}
                 >
-                  {choosingBackupLocation ? (
-                    <LoaderCircle size={15} className="spin" />
-                  ) : (
-                    <FolderOpen size={15} />
-                  )}
-                  {choosingBackupLocation
-                    ? tr('正在保存…', 'Saving…', '正在儲存…')
-                    : tr('更改位置', 'Change location', '變更位置')}
-                </button>
-                <button
-                  className="button button--ghost button--small"
-                  onClick={() => void openBackupLocation()}
-                  disabled={
-                    openingBackupLocation ||
-                    backupLocationLoading ||
-                    Boolean(backupLocationError)
-                  }
-                  aria-busy={openingBackupLocation}
-                >
-                  {openingBackupLocation ? (
-                    <LoaderCircle size={15} className="spin" />
-                  ) : (
-                    <FolderOpen size={15} />
-                  )}
-                  {openingBackupLocation
-                    ? tr('打开中…', 'Opening…', '開啟中…')
-                    : tr('打开目录', 'Open folder', '開啟目錄')}
-                </button>
-                <button
-                  type="button"
-                  className="reset-setting-button"
-                  onClick={() => void restoreDefaultBackupLocation()}
-                  disabled={
-                    choosingBackupLocation ||
-                    !backupLocation ||
-                    backupLocation.isDefault
-                  }
-                >
-                  <RotateCcw size={14} />
-                  {tr('恢复默认位置', 'Restore default', '恢復預設位置')}
+                  <RefreshCw size={14} className={backupsLoading ? 'spin' : ''} />
                 </button>
               </div>
               {backupsLoading ? (

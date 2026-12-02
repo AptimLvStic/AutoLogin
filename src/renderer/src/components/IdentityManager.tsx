@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check,
   Clock3,
+  Copy,
   Download,
   Eye,
   EyeOff,
@@ -29,7 +30,7 @@ import { useI18n } from '../i18n'
 import { InfoTip } from './InfoTip'
 import { Modal } from './Modal'
 import { PLATFORM_TINT, PlatformMark } from './PlatformMark'
-import { OtpLiveCode } from './OtpLiveCode'
+import { OtpLiveCode, OtpRing, formatOtpDigits, useLiveOtp } from './OtpLiveCode'
 import { ThemedSelect } from './ThemedSelect'
 
 const PLATFORM_OPTIONS: Array<{ value: IdentityPlatform; label: string }> = [
@@ -60,6 +61,8 @@ type EditorState = {
   revealOtpSecret: boolean
   /** 已保存的密钥按需取回，收起时清空，明文只在内存里。 */
   savedOtpSecret: string
+  /** 两步验证卡默认收成一行，只有要改密钥时才展开。 */
+  otpExpanded: boolean
   enabled: boolean
   revealPassword: boolean
   /** 密码是从已保存记录里取出来的，收起时清空，避免误把明文提交回去。 */
@@ -111,6 +114,27 @@ export function IdentityManager({
   const [filter, setFilter] = useState<IdentityFilter>('all')
   const [verifyState, setVerifyState] = useState<IdentityVerifyState | null>(null)
   const notifiedVerifyRef = useRef('')
+
+  // 编辑弹框里的动态码走和账号行相同的取码 hook：取一次码后本地每秒自减，只读不续期。
+  const editorHasSavedOtp = Boolean(editor?.identityId && editor.hasOtp && !editor.otpClear)
+  const editorOtpActive = Boolean(editor && (editor.otpSecret.trim() || editorHasSavedOtp))
+  const editorOtp = useLiveOtp(
+    {
+      secret: editor?.otpSecret.trim() || undefined,
+      identityId: editor && !editor.otpSecret.trim() && editorHasSavedOtp ? editor.identityId : undefined
+    },
+    editorOtpActive
+  )
+
+  async function copyEditorOtpCode(): Promise<void> {
+    if (!editorOtp) return
+    try {
+      await window.autologin.clipboard.writeSecret(editorOtp.code)
+      notify('success', tr('验证码已复制，30 秒内有效', 'Code copied — valid for 30 seconds', '驗證碼已複製，30 秒內有效'))
+    } catch {
+      notify('error', tr('无法写入剪贴板', 'Could not write to the clipboard', '無法寫入剪貼簿'))
+    }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -191,6 +215,7 @@ export function IdentityManager({
       otpClear: false,
       revealOtpSecret: false,
       savedOtpSecret: '',
+      otpExpanded: false,
       enabled: true,
       revealPassword: false,
       passwordFetched: false,
@@ -212,6 +237,7 @@ export function IdentityManager({
       otpClear: false,
       revealOtpSecret: false,
       savedOtpSecret: '',
+      otpExpanded: false,
       enabled: identity.enabled,
       revealPassword: false,
       passwordFetched: false,
@@ -796,7 +822,7 @@ export function IdentityManager({
         <Modal
           title={editor.identityId ? tr('编辑统一账号', 'Edit unified account', '編輯統一帳號') : tr('新建统一账号', 'New unified account', '建立統一帳號')}
           onClose={() => setEditor(null)}
-          width="560px"
+          width="620px"
         >
           <form className="identity-form" onSubmit={(event) => void submitEditor(event)}>
             <div
@@ -822,205 +848,251 @@ export function IdentityManager({
               </span>
             </div>
 
-            <div className="field">
-              <span className="field__label">{tr('平台', 'Platform', '平台')}</span>
-              <span className="select-shell">
-                <ThemedSelect
-                  value={editor.platform}
-                  options={PLATFORM_OPTIONS}
-                  ariaLabel={tr('平台', 'Platform', '平台')}
-                  onChange={(value) =>
-                    setEditor({ ...editor, platform: value as IdentityPlatform })
-                  }
-                />
-              </span>
-            </div>
-            {editor.platform === 'custom' && (
+            <div className="identity-form__grid">
+              <label className={'field' + (editor.platform === 'custom' ? '' : ' identity-form__wide')}>
+                <span className="field__label">{tr('平台', 'Platform', '平台')}</span>
+                <span className="select-shell">
+                  <ThemedSelect
+                    value={editor.platform}
+                    options={PLATFORM_OPTIONS}
+                    ariaLabel={tr('平台', 'Platform', '平台')}
+                    onChange={(value) =>
+                      setEditor({ ...editor, platform: value as IdentityPlatform })
+                    }
+                  />
+                </span>
+              </label>
+              {editor.platform === 'custom' && (
+                <label className="field">
+                  <span className="field__label">{tr('平台名称', 'Platform name', '平台名稱')}</span>
+                  <span className="input-shell">
+                    <input
+                      value={editor.platformName}
+                      onChange={(event) => setEditor({ ...editor, platformName: event.target.value })}
+                      placeholder={tr('例如 自建 GitLab', 'e.g. internal GitLab', '例如 自建 GitLab')}
+                      autoComplete="off"
+                    />
+                  </span>
+                </label>
+              )}
               <label className="field">
-                <span className="field__label">{tr('平台名称', 'Platform name', '平台名稱')}</span>
+                <span className="field__label">{tr('用户名', 'Username', '使用者名稱')}</span>
                 <span className="input-shell">
                   <input
-                    value={editor.platformName}
-                    onChange={(event) => setEditor({ ...editor, platformName: event.target.value })}
-                    placeholder={tr('例如 自建 GitLab', 'e.g. internal GitLab', '例如 自建 GitLab')}
+                    value={editor.username}
+                    onChange={(event) => setEditor({ ...editor, username: event.target.value })}
+                    placeholder={tr('邮箱或账号', 'Email or username', '電子郵件或帳號')}
+                    autoComplete="off"
+                    data-autofocus
+                  />
+                </span>
+              </label>
+              <label className="field">
+                <span className="field__label">
+                  {tr('密码', 'Password', '密碼')}
+                  {editor.identityId && (
+                    <small>{tr('留空则保持不变', 'Leave blank to keep current', '留空則保持不變')}</small>
+                  )}
+                </span>
+                <span className="input-shell">
+                  <input
+                    type={editor.revealPassword ? 'text' : 'password'}
+                    value={editor.password}
+                    onChange={(event) => setEditor({ ...editor, password: event.target.value })}
+                    placeholder={tr('输入密码', 'Enter password', '輸入密碼')}
+                    autoComplete="new-password"
+                  />
+                  <button
+                    type="button"
+                    className="input-action"
+                    onClick={() => void togglePasswordVisibility()}
+                    aria-label={
+                      editor.revealPassword
+                        ? tr('隐藏密码', 'Hide password', '隱藏密碼')
+                        : tr('显示密码', 'Show password', '顯示密碼')
+                    }
+                    title={
+                      editor.revealPassword
+                        ? tr('隐藏密码', 'Hide password', '隱藏密碼')
+                        : tr('显示密码', 'Show password', '顯示密碼')
+                    }
+                  >
+                    {editor.revealPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                  </button>
+                </span>
+              </label>
+              <label className="field identity-form__wide">
+                <span className="field__label">
+                  {tr('登录地址', 'Login URL', '登入網址')}
+                  <small>{tr('留空使用平台默认登录页', 'Leave blank to use the platform default', '留空使用平台預設登入頁')}</small>
+                </span>
+                <span className="input-shell">
+                  <input
+                    value={editor.siteUrl}
+                    onChange={(event) => setEditor({ ...editor, siteUrl: event.target.value })}
+                    placeholder={
+                      defaultIdentityLoginUrl(editor.platform) ||
+                      tr('https://example.com/login', 'https://example.com/login', 'https://example.com/login')
+                    }
                     autoComplete="off"
                   />
                 </span>
               </label>
-            )}
-            <label className="field">
-              <span className="field__label">{tr('用户名', 'Username', '使用者名稱')}</span>
-              <span className="input-shell">
-                <input
-                  value={editor.username}
-                  onChange={(event) => setEditor({ ...editor, username: event.target.value })}
-                  placeholder={tr('邮箱或账号', 'Email or username', '電子郵件或帳號')}
-                  autoComplete="off"
-                  data-autofocus
-                />
-              </span>
-            </label>
-            <label className="field">
-              <span className="field__label">
-                {tr('密码', 'Password', '密碼')}
-                {editor.identityId && (
-                  <small>{tr('留空则保持不变', 'Leave blank to keep current', '留空則保持不變')}</small>
+            </div>
+
+            <div className={'identity-otp-card' + (editor.otpExpanded ? ' is-open' : '')}>
+              <div className="identity-otp-card__head">
+                <span className="identity-otp-card__heading">
+                  <ShieldCheck size={15} aria-hidden="true" />
+                  {tr('两步验证', 'Two-factor', '兩步驟驗證')}
+                </span>
+                {editorOtpActive && (
+                  <span
+                    className="identity-otp-card__code"
+                    title={
+                      editorOtp
+                        ? tr('剩余 ' + editorOtp.remaining + ' 秒', editorOtp.remaining + 's left', '剩餘 ' + editorOtp.remaining + ' 秒')
+                        : undefined
+                    }
+                  >
+                    <span className={'identity-otp-card__digits' + (editorOtp ? '' : ' is-pending')}>
+                      {editorOtp ? formatOtpDigits(editorOtp.code) : '••• •••'}
+                    </span>
+                    {editorOtp && (
+                      <OtpRing
+                        remaining={editorOtp.remaining}
+                        period={editorOtp.period || 30}
+                        size={16}
+                      />
+                    )}
+                  </span>
                 )}
-              </span>
-              <span className="input-shell">
-                <input
-                  type={editor.revealPassword ? 'text' : 'password'}
-                  value={editor.password}
-                  onChange={(event) => setEditor({ ...editor, password: event.target.value })}
-                  placeholder={tr('输入密码', 'Enter password', '輸入密碼')}
-                  autoComplete="new-password"
-                />
+                <span className={'identity-otp-card__badge' + (editorHasSavedOtp ? ' is-on' : '')}>
+                  {editorHasSavedOtp
+                    ? tr('已启用', 'Enabled', '已啟用')
+                    : editor.otpSecret.trim()
+                      ? tr('待保存', 'Unsaved', '待儲存')
+                      : tr('未设置', 'Not set', '未設定')}
+                </span>
+                <span className="identity-otp-card__spacer" />
+                {editorOtp && (
+                  <button
+                    type="button"
+                    className="identity-otp-card__icon"
+                    onClick={() => void copyEditorOtpCode()}
+                    title={tr('复制验证码', 'Copy the code', '複製驗證碼')}
+                    aria-label={tr('复制验证码', 'Copy the code', '複製驗證碼')}
+                  >
+                    <Copy size={14} />
+                  </button>
+                )}
                 <button
                   type="button"
-                  className="input-action"
-                  onClick={() => void togglePasswordVisibility()}
-                  aria-label={
-                    editor.revealPassword
-                      ? tr('隐藏密码', 'Hide password', '隱藏密碼')
-                      : tr('显示密码', 'Show password', '顯示密碼')
-                  }
-                  title={
-                    editor.revealPassword
-                      ? tr('隐藏密码', 'Hide password', '隱藏密碼')
-                      : tr('显示密码', 'Show password', '顯示密碼')
-                  }
+                  className="identity-otp-card__action"
+                  onClick={() => setEditor({ ...editor, otpExpanded: !editor.otpExpanded })}
                 >
-                  {editor.revealPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                  {editor.otpExpanded
+                    ? tr('收起', 'Done', '收起')
+                    : editorHasSavedOtp
+                      ? tr('更换密钥', 'Change secret', '更換密鑰')
+                      : tr('设置密钥', 'Add secret', '設定密鑰')}
                 </button>
-              </span>
-            </label>
-            <label className="field">
-              <span className="field__label">
-                {tr('登录地址', 'Login URL', '登入網址')}
-                <small>{tr('留空使用平台默认登录页', 'Leave blank to use the platform default', '留空使用平台預設登入頁')}</small>
-              </span>
-              <span className="input-shell">
-                <input
-                  value={editor.siteUrl}
-                  onChange={(event) => setEditor({ ...editor, siteUrl: event.target.value })}
-                  placeholder={
-                    defaultIdentityLoginUrl(editor.platform) ||
-                    tr('https://example.com/login', 'https://example.com/login', 'https://example.com/login')
-                  }
-                  autoComplete="off"
-                />
-              </span>
-            </label>
-            <div className="field identity-otp-field">
-              <span className="field__label">
-                {tr('二次验证密钥', 'Two-factor secret', '兩步驟驗證密鑰')}
-                <small>{tr('可选', 'Optional', '可選')}</small>
-              </span>
-              <span className="input-shell">
-                <KeyRound size={14} aria-hidden="true" />
-                <input
-                  type={editor.revealOtpSecret ? 'text' : 'password'}
-                  value={editor.otpSecret}
-                  onChange={(event) =>
-                    setEditor({ ...editor, otpSecret: event.target.value, otpClear: false })
-                  }
-                  placeholder={
-                    editor.hasOtp && !editor.otpClear
-                      ? tr('已保存，留空则保持不变', 'Saved — leave blank to keep it', '已儲存，留空則保持不變')
-                      : 'JBSWY3DPEHPK3PXP'
-                  }
-                  autoComplete="off"
-                  spellCheck={false}
-                />
-                {editor.otpSecret.trim().length > 0 && (
-                  <button
-                    type="button"
-                    className="input-action"
-                    onClick={() =>
-                      setEditor({ ...editor, revealOtpSecret: !editor.revealOtpSecret })
-                    }
-                    title={
-                      editor.revealOtpSecret
-                        ? tr('隐藏密钥', 'Hide the secret', '隱藏密鑰')
-                        : tr('显示密钥', 'Show the secret', '顯示密鑰')
-                    }
-                    aria-label={
-                      editor.revealOtpSecret
-                        ? tr('隐藏二次验证密钥', 'Hide the two-factor secret', '隱藏兩步驟驗證密鑰')
-                        : tr('显示二次验证密钥', 'Show the two-factor secret', '顯示兩步驟驗證密鑰')
-                    }
-                  >
-                    {editor.revealOtpSecret ? <EyeOff size={14} /> : <Eye size={14} />}
-                  </button>
-                )}
-                {editor.identityId && editor.hasOtp && !editor.otpClear && (
-                  <button
-                    type="button"
-                    className="input-action"
-                    onClick={() => setEditor({ ...editor, otpSecret: '', otpClear: true })}
-                    title={tr('清除已保存的密钥', 'Remove the saved secret', '清除已儲存的密鑰')}
-                    aria-label={tr('清除二次验证密钥', 'Remove the two-factor secret', '清除兩步驟驗證密鑰')}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                )}
-              </span>
-              <small className="field__hint">
-                {tr(
-                  '支持 TOTP 密钥、otpauth:// 链接或验证器导出文件，保存后登录时会自动填验证码',
-                  'Accepts a TOTP secret, an otpauth:// link or an authenticator export; the code is filled in automatically',
-                  '支援 TOTP 密鑰、otpauth:// 連結或驗證器匯出檔，儲存後登入時會自動填驗證碼'
-                )}
-              </small>
-              {editor.identityId && editor.hasOtp && !editor.otpClear && (
-                <span className="identity-otp-field__saved">
-                  <span className="identity-otp-field__secret" title={editor.savedOtpSecret || undefined}>
-                    {editor.savedOtpSecret || '••••••••'}
+              </div>
+              {editor.otpExpanded && (
+                <div className="identity-otp-card__body">
+                  {editorHasSavedOtp && (
+                    <span className="identity-otp-card__saved">
+                      <span className="identity-otp-card__secret" title={editor.savedOtpSecret || undefined}>
+                        {editor.savedOtpSecret || '••••••••'}
+                      </span>
+                      <button
+                        type="button"
+                        className="input-action"
+                        onClick={() => void toggleSavedOtpSecret()}
+                        title={
+                          editor.savedOtpSecret
+                            ? tr('收起已保存的密钥', 'Hide the saved secret', '收起已儲存的密鑰')
+                            : tr('查看已保存的密钥', 'Show the saved secret', '查看已儲存的密鑰')
+                        }
+                        aria-label={
+                          editor.savedOtpSecret
+                            ? tr('隐藏已保存的两步验证密钥', 'Hide the saved two-factor secret', '隱藏已儲存的兩步驟驗證密鑰')
+                            : tr('查看已保存的两步验证密钥', 'Show the saved two-factor secret', '查看已儲存的兩步驟驗證密鑰')
+                        }
+                      >
+                        {editor.savedOtpSecret ? <EyeOff size={14} /> : <Eye size={14} />}
+                      </button>
+                      <small>
+                        {tr('已保存的密钥，明文只留在内存，收起即清空', 'Saved secret — the plain text stays in memory only', '已儲存的密鑰，明文只留在記憶體，收起即清空')}
+                      </small>
+                    </span>
+                  )}
+                  <span className="input-shell">
+                    <KeyRound size={14} aria-hidden="true" />
+                    <input
+                      type={editor.revealOtpSecret ? 'text' : 'password'}
+                      value={editor.otpSecret}
+                      onChange={(event) =>
+                        setEditor({ ...editor, otpSecret: event.target.value, otpClear: false })
+                      }
+                      placeholder={
+                        editor.hasOtp && !editor.otpClear
+                          ? tr('粘贴新密钥，留空则保持不变', 'Paste a new secret — leave blank to keep it', '貼上新密鑰，留空則保持不變')
+                          : 'JBSWY3DPEHPK3PXP'
+                      }
+                      autoComplete="off"
+                      spellCheck={false}
+                    />
+                    {editor.otpSecret.trim().length > 0 && (
+                      <button
+                        type="button"
+                        className="input-action"
+                        onClick={() =>
+                          setEditor({ ...editor, revealOtpSecret: !editor.revealOtpSecret })
+                        }
+                        title={
+                          editor.revealOtpSecret
+                            ? tr('隐藏密钥', 'Hide the secret', '隱藏密鑰')
+                            : tr('显示密钥', 'Show the secret', '顯示密鑰')
+                        }
+                        aria-label={
+                          editor.revealOtpSecret
+                            ? tr('隐藏二次验证密钥', 'Hide the two-factor secret', '隱藏兩步驟驗證密鑰')
+                            : tr('显示二次验证密钥', 'Show the two-factor secret', '顯示兩步驟驗證密鑰')
+                        }
+                      >
+                        {editor.revealOtpSecret ? <EyeOff size={14} /> : <Eye size={14} />}
+                      </button>
+                    )}
+                    {editorHasSavedOtp && (
+                      <button
+                        type="button"
+                        className="input-action"
+                        onClick={() => setEditor({ ...editor, otpSecret: '', otpClear: true })}
+                        title={tr('清除已保存的密钥', 'Remove the saved secret', '清除已儲存的密鑰')}
+                        aria-label={tr('清除二次验证密钥', 'Remove the two-factor secret', '清除兩步驟驗證密鑰')}
+                      >
+                        <Trash2 size={14} />
+                      </button>
+                    )}
                   </span>
-                  <button
-                    type="button"
-                    className="input-action"
-                    onClick={() => void toggleSavedOtpSecret()}
-                    title={
-                      editor.savedOtpSecret
-                        ? tr('收起已保存的密钥', 'Hide the saved secret', '收起已儲存的密鑰')
-                        : tr('查看已保存的密钥', 'Show the saved secret', '查看已儲存的密鑰')
-                    }
-                    aria-label={
-                      editor.savedOtpSecret
-                        ? tr('隐藏已保存的两步验证密钥', 'Hide the saved two-factor secret', '隱藏已儲存的兩步驟驗證密鑰')
-                        : tr('查看已保存的两步验证密钥', 'Show the saved two-factor secret', '查看已儲存的兩步驟驗證密鑰')
-                    }
-                  >
-                    {editor.savedOtpSecret ? <EyeOff size={14} /> : <Eye size={14} />}
-                  </button>
-                  <small>
-                    {tr('已保存的密钥，明文只留在内存，收起即清空', 'Saved secret — the plain text stays in memory only', '已儲存的密鑰，明文只留在記憶體，收起即清空')}
+                  <small className="field__hint">
+                    {tr(
+                      '支持 TOTP 密钥、otpauth:// 链接或验证器导出文件，保存后登录时会自动填验证码',
+                      'Accepts a TOTP secret, an otpauth:// link or an authenticator export; the code is filled in automatically',
+                      '支援 TOTP 密鑰、otpauth:// 連結或驗證器匯出檔，儲存後登入時會自動填驗證碼'
+                    )}
                   </small>
-                </span>
-              )}
-              <span className="identity-otp-field__preview">
-                <OtpLiveCode
-                  active={Boolean(editor.otpSecret.trim()) || Boolean(editor.identityId && editor.hasOtp && !editor.otpClear)}
-                  target={{
-                    secret: editor.otpSecret.trim() || undefined,
-                    identityId:
-                      !editor.otpSecret.trim() && editor.identityId && editor.hasOtp && !editor.otpClear
-                        ? editor.identityId
-                        : undefined
-                  }}
-                />
-                <small>
-                  {tr('动态码每 30 秒刷新，验证到平台时会自动填写', 'The code refreshes every 30 seconds and is filled in on the platform', '動態碼每 30 秒重新整理，驗證到平台時會自動填寫')}
-                </small>
-              </span>
-              {editor.otpClear && (
-                <small className="field__hint">
-                  {tr('保存后会清除已保存的二次验证密钥', 'The saved two-factor secret is removed on save', '儲存後會清除已儲存的兩步驟驗證密鑰')}
-                </small>
+                  {editor.otpClear && (
+                    <small className="field__hint">
+                      {tr('保存后会清除已保存的二次验证密钥', 'The saved two-factor secret is removed on save', '儲存後會清除已儲存的兩步驟驗證密鑰')}
+                    </small>
+                  )}
+                </div>
               )}
             </div>
-                        <label className="identity-toggle">
+
+            <label className="identity-toggle">
               <input
                 type="checkbox"
                 checked={editor.enabled}

@@ -32531,50 +32531,193 @@ html[data-color-mode='dark'] .identity-chip--otp {
   padding: 0 8px;
 }
 
-/* 编辑统一账号：两步验证密钥 + 实时动态码，和账号抽屉里的那张卡对齐 */
-.identity-otp-field__preview {
-  flex-wrap: wrap;
+/* 2026-12-02 · 编辑统一账号：两列收拢 + 可折叠的两步验证卡 */
+.identity-form {
+  gap: 14px;
+  padding: 0 28px 0;
+}
+
+.identity-form__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 14px;
+}
+
+.identity-form__grid .field {
+  min-width: 0;
+}
+
+.identity-form__wide {
+  grid-column: 1 / -1;
+}
+
+.identity-form__banner {
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.identity-form__banner-mark {
+  width: 30px;
+  height: 30px;
+}
+
+/* 弹框体是滚动容器，按钮固定在底部，长表单也不用滚到底才能保存 */
+.identity-form > .modal-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin: 0 -28px;
+  padding: 12px 28px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.identity-otp-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--card);
+}
+
+.identity-otp-card__head {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 8px;
+  gap: 10px;
+  padding: 8px 12px;
 }
 
-.identity-otp-field__preview small {
+.identity-otp-card__heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-size: calc(var(--text-body) * var(--font-scale, 1));
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.identity-otp-card__heading svg {
+  color: var(--ink-muted);
+}
+
+.identity-otp-card__code {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--accent) 8%, var(--card));
+  color: var(--accent-strong);
+  font-family: var(--font-mono);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+}
+
+.identity-otp-card__digits.is-pending {
   color: var(--muted-light);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: var(--leading-snug);
+  letter-spacing: 0.14em;
 }
 
-.identity-otp-field .field__hint {
-  margin-top: 6px;
+.identity-otp-card__badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  background: var(--neutral-soft);
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
 }
-.identity-otp-field__saved {
+
+.identity-otp-card__badge.is-on {
+  background: var(--success-soft);
+  color: var(--success-strong);
+}
+
+.identity-otp-card__spacer {
+  flex: 1 1 auto;
+}
+
+.identity-otp-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+
+.identity-otp-card__icon:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+
+.identity-otp-card__action {
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--ink-soft);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.identity-otp-card__action:hover {
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--line));
+  color: var(--accent-strong);
+}
+
+.identity-otp-card__body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border-top: 1px dashed var(--line);
+}
+
+.identity-otp-card__body .field__hint {
+  margin: 0;
+}
+
+.identity-otp-card__saved {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 6px;
-  margin-top: 8px;
 }
 
-.identity-otp-field__saved .input-action {
+.identity-otp-card__saved .input-action {
   flex: 0 0 auto;
   width: 24px;
   height: 24px;
 }
 
-.identity-otp-field__secret {
+.identity-otp-card__secret {
   min-width: 0;
   max-width: 260px;
   overflow: hidden;
+  color: var(--ink-soft);
   font-family: var(--font-mono);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  color: var(--ink-soft);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.identity-otp-field__saved small {
+.identity-otp-card__saved small {
   flex: 1 0 100%;
   color: var(--muted-light);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));

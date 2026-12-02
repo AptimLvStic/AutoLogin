@@ -1354,7 +1354,22 @@ export function AccountDrawer({
   async function importOtpBackup(file: File): Promise<void> {
     setOtpBackupMessage('')
     try {
-      const tokens = parseOtpBackup(await file.text())
+      const text = await file.text()
+      // 这个按钮也能吃验证器 App 导出的文件（Google 导出码、阿里云 MFA 的 JSON），
+      // 它们没有 .json 之类的扩展名，格式也和 AutoLogin 自己的备份不同。
+      const exported = decodeOtpQrText(text)
+      const tokens =
+        exported && exported.kind === 'migration'
+          ? exported.tokens.map((token) => ({
+              issuer: token.issuer,
+              label: token.label,
+              username: token.label,
+              secret: token.secret,
+              config: token.config
+            }))
+          : exported && exported.kind === 'otpauth'
+            ? parseOtpBackup(exported.url)
+            : parseOtpBackup(text)
       const token = tokens[0]
       if (!token) {
         throw new Error(
@@ -3169,7 +3184,7 @@ export function AccountDrawer({
                     <input
                       ref={otpBackupInputRef}
                       type="file"
-                      accept=".json,.txt,.otpauth,.otpbackup,application/json,text/plain"
+                      /* 导出文件常常没有扩展名，这里不再限制 */
                       hidden
                       onChange={(event) => {
                         const file = event.target.files?.[0]

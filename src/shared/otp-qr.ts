@@ -216,7 +216,11 @@ function base64SecretToBase32(value: string): string | null {
   }
 }
 
-function normalizeSecretValue(value: string): string | null {
+/**
+ * 校验/规整一个密钥：标准 Base32 原样返回；阿里云 MFA 这类 Base64 原始字节会先转成 Base32。
+ * 不是可用密钥时返回 null，交给调用方决定报什么错。
+ */
+export function normalizeOtpSecretValue(value: string): string | null {
   const compact = value
     .replace(/[\s-]+/g, '')
     .replace(/=+$/, '')
@@ -258,7 +262,7 @@ export function parseAuthenticatorJson(text: string): { tokens: OtpQrToken[]; sk
     }
     const record = entry as Record<string, unknown>
     const rawSecret = stringField(record, ['secret', 'Secret', 'key', 'Key'])
-    const secret = rawSecret ? normalizeSecretValue(rawSecret) : null
+    const secret = rawSecret ? normalizeOtpSecretValue(rawSecret) : null
     if (!secret) {
       skipped += 1
       continue

@@ -1,3 +1,4 @@
+import { normalizeOtpSecretValue } from './otp-qr'
 import { DEFAULT_OTP_CONFIG } from './types'
 import type { OtpAlgorithm, OtpConfig, OtpDigits, OtpPeriod } from './types'
 
@@ -43,6 +44,18 @@ function cleanSecret(raw: string): string {
   return raw.replace(/[\s-]/g, '').toUpperCase()
 }
 
+/**
+ * 解析备份里的密钥：Base32 直接用，阿里云 MFA 那样导出的 Base64 原始字节先转成 Base32，
+ * 都不成立才算错——否则会把 Base64 原样存进去，生成验证码时才在界面上报错。
+ */
+function parseSecret(raw: unknown, index?: number): string {
+  const value = typeof raw === 'string' ? raw.trim() : ''
+  const normalized = normalizeOtpSecretValue(value)
+  if (normalized) return normalized
+  const prefix = typeof index === 'number' ? '第 ' + (index + 1) + ' 个令牌' : '备份'
+  throw new Error(prefix + (value ? '的密钥不是有效的 Base32 / Base64 字符串' : '缺少密钥'))
+}
+
 function cleanText(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined
   const trimmed = value.trim()
@@ -54,7 +67,7 @@ export function buildOtpAuthUri(token: OtpBackupToken): string {
   const account = cleanText(token.username) ?? cleanText(token.label) ?? issuer ?? 'AutoLogin'
   const path = encodeURIComponent(issuer ? issuer + ':' + account : account)
   const params = new URLSearchParams()
-  params.set('secret', cleanSecret(token.secret))
+  params.set('secret', normalizeOtpSecretValue(token.secret) ?? cleanSecret(token.secret))
   params.set('algorithm', token.config.algorithm)
   params.set('digits', String(token.config.digits))
   params.set('period', String(token.config.period))
@@ -72,7 +85,7 @@ export function buildOtpBackup(
     exportedAt,
     tokens: tokens.map((token) => ({
       ...token,
-      secret: cleanSecret(token.secret),
+      secret: normalizeOtpSecretValue(token.secret) ?? cleanSecret(token.secret),
       config: normalizeConfig(token.config)
     }))
   }
@@ -90,10 +103,7 @@ function parseOtpauthLine(line: string): OtpBackupToken | null {
   if (!match) return null
   const labelPart = decodeURIComponent(match[1] ?? '')
   const params = new URLSearchParams(match[2] ?? '')
-  const secret = cleanSecret(params.get('secret') ?? '')
-  if (!secret) {
-    throw new Error('otpauth 链接中缺少 secret 参数')
-  }
+  const secret = parseSecret(params.get('secret') ?? '')
   const issuer = cleanText(params.get('issuer')) ?? cleanText(labelPart.split(':')[0])
   const account = labelPart.includes(':')
     ? labelPart.slice(labelPart.indexOf(':') + 1)
@@ -115,16 +125,14 @@ function coerceToken(raw: unknown, index: number): OtpBackupToken {
   if (typeof raw === 'string') {
     const parsed = parseOtpauthLine(raw.trim())
     if (parsed) return parsed
-    const secret = cleanSecret(raw)
-    if (!secret) throw new Error('第 ' + (index + 1) + ' 个令牌缺少密钥')
+    const secret = parseSecret(raw, index)
     return { secret, config: normalizeConfig(undefined) }
   }
   if (!raw || typeof raw !== 'object') {
     throw new Error('第 ' + (index + 1) + ' 个令牌格式不正确')
   }
   const record = raw as Record<string, unknown>
-  const secret = cleanSecret(typeof record.secret === 'string' ? record.secret : '')
-  if (!secret) throw new Error('第 ' + (index + 1) + ' 个令牌缺少密钥')
+  const secret = parseSecret(record.secret, index)
   return {
     issuer: cleanText(record.issuer),
     label: cleanText(record.label),
@@ -168,9 +176,9 @@ export function parseOtpBackup(text: string): OtpBackupToken[] {
       tokens.push(parsedToken)
       continue
     }
-    const secret = cleanSecret(line)
-    if (!secret) continue
-    tokens.push({ secret, config: normalizeConfig(undefined) })
+    const normalized = normalizeOtpSecretValue(line)
+    if (!normalized) continue
+    tokens.push({ secret: normalized, config: normalizeConfig(undefined) })
   }
   if (tokens.length === 0) {
     throw new Error('备份文件里没有可识别的 OTP 令牌')

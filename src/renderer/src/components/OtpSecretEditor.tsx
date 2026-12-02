@@ -20,7 +20,7 @@ import {
 } from 'lucide-react'
 import jsQR from 'jsqr'
 import type { OtpConfig } from '@shared/types'
-import { decodeOtpQrText } from '@shared/otp-qr'
+import { decodeOtpQrText, normalizeOtpSecretValue } from '@shared/otp-qr'
 import type { OtpQrToken } from '@shared/otp-qr'
 import type { Notify } from './Toast'
 import { useI18n } from '../i18n'
@@ -100,6 +100,7 @@ export const OtpSecretEditor = forwardRef<
   const [localError, setLocalError] = useState('')
   const imageInputRef = useRef<HTMLInputElement>(null)
   const backupInputRef = useRef<HTMLInputElement>(null)
+  const exportInputRef = useRef<HTMLInputElement>(null)
   const latestValue = useRef(value)
   latestValue.current = value
 
@@ -293,14 +294,43 @@ export const OtpSecretEditor = forwardRef<
   const detected = Boolean(typedSecret) && Boolean(liveCode)
   const [advancedOpen, setAdvancedOpen] = useState(false)
 
+  /**
+   * 粘贴进来的可能不止是 {{SECRET_pw7jzzsa}}：可能是 otpauth 链接、验证器导出的 JSON，
+   * 也可能是阿里云 MFA 那种 Base64 原始密钥。这些都在这里各走各的路，别原样塞进密钥框。
+   */
+  function commitPasted(raw: string): boolean {
+    const text = raw.trim()
+    if (!text) return false
+    if (/^otpauth(-migration)?:\/\//i.test(text) || text.startsWith('[') || text.startsWith('{')) {
+      try {
+        importDecoded(text)
+        return true
+      } catch {
+        return false
+      }
+    }
+    const normalized = normalizeOtpSecretValue(text)
+    const compact = text.replace(/[\s-]+/g, '').toUpperCase()
+    if (normalized && normalized !== compact) {
+      patch({ secret: normalized, configTouched: false })
+      notify(
+        'success',
+        tr(
+          '已把 Base64 密钥转换成 Base32',
+          'Converted the Base64 secret to Base32.',
+          '已把 Base64 密鑰轉換成 Base32'
+        )
+      )
+      return true
+    }
+    return false
+  }
+
   async function pasteFromClipboard(): Promise<void> {
     try {
       const text = (await navigator.clipboard.readText()).trim()
       if (!text) throw new Error('empty')
-      if (/^otpauth(-migration)?:\/\//i.test(text)) {
-        importDecoded(text)
-        return
-      }
+      if (commitPasted(text)) return
       patch({ secret: text, configTouched: false })
       notify(
         'success',
@@ -348,7 +378,11 @@ export const OtpSecretEditor = forwardRef<
           <input
             type={showSecret ? 'text' : 'password'}
             value={value.secret}
-            onChange={(event) => patch({ secret: event.target.value, configTouched: false })}
+            onChange={(event) => {
+              const pasted = (event.nativeEvent as InputEvent | undefined)?.inputType === 'insertFromPaste'
+              if (pasted && commitPasted(event.target.value)) return
+              patch({ secret: event.target.value, configTouched: false })
+            }}
             placeholder={
               usingSaved
                 ? tr(
@@ -557,13 +591,24 @@ export const OtpSecretEditor = forwardRef<
         <button
           type="button"
           className="otp-panel__import-btn"
-          onClick={() =>
-            backup ? backupInputRef.current?.click() : imageInputRef.current?.click()
-          }
+          onClick={() => exportInputRef.current?.click()}
         >
           <FileUp size={14} />
           {tr('备份文件', 'Backup file', '備份檔案')}
         </button>
+        {/* 验证器导出的文件常常没有扩展名（阿里云 MFA 就是），这里不放 accept，交给内容判断 */}
+        <input
+          ref={exportInputRef}
+          type="file"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            event.target.value = ''
+            if (!file) return
+            if (backup) backup.onImport(file)
+            else importFile(file)
+          }}
+        />
         <span className="otp-panel__import-hint">
           {tr('可直接 Ctrl+V 粘贴截图', 'Or press Ctrl+V to paste', '可直接 Ctrl+V 貼上截圖')}
         </span>
@@ -681,7 +726,7 @@ export const OtpSecretEditor = forwardRef<
             <input
               ref={backupInputRef}
               type="file"
-              accept=".json,.txt,.otpauth,.otpbackup,application/json,text/plain"
+              
               hidden
               onChange={(event) => {
                 const file = event.target.files?.[0]

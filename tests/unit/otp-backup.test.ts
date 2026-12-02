@@ -5,6 +5,7 @@ import {
   parseOtpBackup,
   serializeOtpBackup
 } from '@shared/otp-backup'
+import { normalizeOtpSecretValue } from '@shared/otp-qr'
 
 const SECRET = 'JBSWY3DPEHPK3PXP'
 const OTHER = 'GEZDGNBVGY3TQOJQ'
@@ -78,6 +79,29 @@ describe('otp backup', () => {
     expect(() => parseOtpBackup('[{"issuer":"x"}]')).toThrow('第 1 个令牌缺少密钥')
   })
 
+
+  it('converts the Base64 secret in an Aliyun MFA export', () => {
+    // 阿里云 MFA 导出的 secret 是原始字节的 Base64，不是 Base32
+    const bytes = Uint8Array.from({ length: 80 }, (_, index) => (index * 37 + 11) % 256)
+    const base64 = Buffer.from(bytes).toString('base64')
+    const text = JSON.stringify([
+      { time: 1778736474781, accountName: 'Aliyun:anquan@1038179210545871', secret: base64 }
+    ])
+    const tokens = parseOtpBackup(text)
+    expect(tokens).toHaveLength(1)
+    const secret = tokens[0]?.secret ?? ''
+    expect(secret).toBe(normalizeOtpSecretValue(base64))
+    expect(/^[A-Z2-7]+$/.test(secret)).toBe(true)
+    expect(secret).toHaveLength(128)
+    // 转成 Base32 之后才能生成验证码
+    expect(tokens[0]?.config).toMatchObject({ algorithm: 'SHA1', digits: 6, period: 30 })
+  })
+
+  it('reports a secret that is neither Base32 nor Base64', () => {
+    expect(() => parseOtpBackup(JSON.stringify([{ secret: 'not a secret!' }]))).toThrow(
+      '第 1 个令牌的密钥不是有效的 Base32 / Base64 字符串'
+    )
+  })
   it('falls back to the default config for unknown parameters', () => {
     const tokens = parseOtpBackup(
       JSON.stringify({

@@ -1268,6 +1268,8 @@ export interface AutologinApi {
     list: (tabId?: string) => Promise<ReusableIdentityView[]>
     candidates: (tabId?: string) => Promise<IdentityImportCandidate[]>
     reveal: (identityId: string) => Promise<PasswordReveal>
+    revealOtp: (identityId: string) => Promise<OtpSecretReveal>
+    getOtp: (identityId: string) => Promise<OtpCode>
     create: (input: IdentityCreateInput) => Promise<ReusableIdentityView>
     update: (identityId: string, patch: IdentityUpdateInput) => Promise<ReusableIdentityView>
     remove: (identityId: string, mode: 'keep' | 'remove') => Promise<IdentityDeleteResult>

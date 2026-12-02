@@ -96,6 +96,7 @@ import { AccountInsights, type InsightLibrary } from './AccountInsights'
 import { AccountTabs } from './AccountTabs'
 import { AccountTransferControls } from './AccountTransferControls'
 import { DatabaseLibraryMenu } from './DatabaseLibraryMenu'
+import { OtpLiveCode } from './OtpLiveCode'
 import { DatabaseShelf } from './DatabaseShelf'
 import { AppLogsPage } from './AppLogsPage'
 import { ExportDialog } from './ExportDialog'
@@ -7948,23 +7949,17 @@ function AccountListRow({
               </span>
             )}
             {account.hasOtp && onCopyOtp && (
-              <button
-                type="button"
+              <OtpLiveCode
+                target={{ accountId: account.id }}
+                onCopy={onCopyOtp}
                 className="account-otp-badge"
                 title={tr(
-                  '已配置两步验证，点击复制验证码',
-                  'Two-factor authentication is on. Click to copy the code.',
-                  '已設定兩步驗證，點擊複製驗證碼'
+                  '点击复制这个动态验证码',
+                  'Click to copy this two-factor code',
+                  '點擊複製這個動態驗證碼'
                 )}
-                aria-label={tr('复制 OTP 验证码', 'Copy OTP code', '複製 OTP 驗證碼')}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  onCopyOtp()
-                }}
-              >
-                <ShieldCheck size={10} aria-hidden="true" />
-                2FA
-              </button>
+                ariaLabel={tr('复制 OTP 验证码', 'Copy OTP code', '複製 OTP 驗證碼')}
+              />
             )}
             {recorded && (
               <span

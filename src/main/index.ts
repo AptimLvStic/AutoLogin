@@ -1382,6 +1382,34 @@ function registerIpc(): void {
     const identity = findIdentity(vault.requireData(), requireId(identityId))
     return { username: identity.username, password: identity.password }
   })
+  ipcMain.handle('identities:otp-secret', (event, identityId: unknown): OtpSecretReveal => {
+    assertTrustedSender(event)
+    // 显式查看密钥和 accounts:otp-secret 一样会续期自动锁定。
+    const identity = findIdentity(vault.requireData(), requireId(identityId))
+    if (!identity.otpSecret) {
+      throw new Error('该统一账号尚未配置 OTP')
+    }
+    return {
+      secret: identity.otpSecret,
+      issuer: identity.otpIssuer,
+      config: identity.otpConfig ?? DEFAULT_OTP_CONFIG,
+      expiresAt: Date.now() + 30_000
+    }
+  })
+  ipcMain.handle('identities:otp', (event, identityId: unknown): OtpCode => {
+    assertTrustedSender(event)
+    // 只读路径：和 accounts:otp 一样用 peekData，动态码每秒刷新不会续期自动锁定。
+    const data = vault.peekData()
+    if (!data) {
+      throw new Error('保险库已锁定')
+    }
+    const identity = findIdentity(data, requireId(identityId))
+    if (!identity.otpSecret) {
+      throw new Error('该统一账号尚未配置 OTP')
+    }
+    const code = generateTotp(identity.otpSecret, Date.now(), identity.otpConfig)
+    return { ...code, issuer: identity.otpIssuer ?? code.issuer }
+  })
   ipcMain.handle('identities:create', (event, payload: unknown) => {
     assertTrustedSender(event)
     const parsed = identityCreateInputSchema.safeParse(payload)

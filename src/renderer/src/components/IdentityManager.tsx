@@ -29,6 +29,7 @@ import { useI18n } from '../i18n'
 import { InfoTip } from './InfoTip'
 import { Modal } from './Modal'
 import { PLATFORM_TINT, PlatformMark } from './PlatformMark'
+import { OtpLiveCode } from './OtpLiveCode'
 import { ThemedSelect } from './ThemedSelect'
 
 const PLATFORM_OPTIONS: Array<{ value: IdentityPlatform; label: string }> = [
@@ -55,6 +56,10 @@ type EditorState = {
   hasOtp: boolean
   /** 用户点了「清除」，保存时把已有密钥删掉。 */
   otpClear: boolean
+  /** 密钥默认打码，和抽屉里的两步验证卡一致。 */
+  revealOtpSecret: boolean
+  /** 已保存的密钥按需取回，收起时清空，明文只在内存里。 */
+  savedOtpSecret: string
   enabled: boolean
   revealPassword: boolean
   /** 密码是从已保存记录里取出来的，收起时清空，避免误把明文提交回去。 */
@@ -184,6 +189,8 @@ export function IdentityManager({
       otpSecret: '',
       hasOtp: false,
       otpClear: false,
+      revealOtpSecret: false,
+      savedOtpSecret: '',
       enabled: true,
       revealPassword: false,
       passwordFetched: false,
@@ -203,12 +210,35 @@ export function IdentityManager({
       otpSecret: '',
       hasOtp: identity.hasOtp,
       otpClear: false,
+      revealOtpSecret: false,
+      savedOtpSecret: '',
       enabled: identity.enabled,
       revealPassword: false,
       passwordFetched: false,
       busy: false,
       error: ''
     })
+  }
+
+  /** 已保存的两步验证密钥同样按需取回：展开时读一次，收起立即清空。 */
+  async function toggleSavedOtpSecret(): Promise<void> {
+    if (!editor) return
+    if (editor.savedOtpSecret) {
+      setEditor({ ...editor, savedOtpSecret: '' })
+      return
+    }
+    if (!editor.identityId) return
+    try {
+      const reveal = await window.autologin.identities.revealOtp(editor.identityId)
+      setEditor({ ...editor, savedOtpSecret: reveal.secret })
+    } catch (error) {
+      notify(
+        'error',
+        error instanceof Error
+          ? error.message
+          : tr('无法读取两步验证密钥', 'Could not read the two-factor secret', '無法讀取兩步驟驗證密鑰')
+      )
+    }
   }
 
   /** 编辑已保存的统一账号时，眼睛按钮要能看到真实密码，而不是只能看刚输入的字符。 */
@@ -659,11 +689,12 @@ export function IdentityManager({
                   ) : (
                     <span className="identity-chip identity-chip--off">{tr('已停用', 'Disabled', '已停用')}</span>
                   )}
-                  {identity.hasOtp && (
-                    <span className="identity-chip identity-chip--otp">
-                      <KeyRound size={11} />
-                      {tr('2FA', '2FA', '2FA')}
-                    </span>
+                  {identity.hasOtp && identity.enabled && (
+                    <OtpLiveCode
+                      target={{ identityId: identity.id }}
+                      className="identity-chip identity-chip--otp"
+                      title={tr('两步验证动态码，点账号可查看密钥', 'Two-factor code — open the account to see the secret', '兩步驟驗證動態碼，點帳號可查看密鑰')}
+                    />
                   )}
                   {identity.verifiedAt && (
                     <span className="identity-chip identity-chip--verified">
@@ -880,20 +911,15 @@ export function IdentityManager({
                 />
               </span>
             </label>
-            <label className="field">
+            <div className="field identity-otp-field">
               <span className="field__label">
                 {tr('二次验证密钥', 'Two-factor secret', '兩步驟驗證密鑰')}
-                <small>
-                  {tr(
-                    '可选，TOTP 密钥或 otpauth:// 链接；验证到平台时会自动填验证码',
-                    'Optional TOTP secret or otpauth:// link; the code is filled in automatically',
-                    '可選，TOTP 密鑰或 otpauth:// 連結；驗證到平台時會自動填驗證碼'
-                  )}
-                </small>
+                <small>{tr('可选', 'Optional', '可選')}</small>
               </span>
               <span className="input-shell">
                 <KeyRound size={14} aria-hidden="true" />
                 <input
+                  type={editor.revealOtpSecret ? 'text' : 'password'}
                   value={editor.otpSecret}
                   onChange={(event) =>
                     setEditor({ ...editor, otpSecret: event.target.value, otpClear: false })
@@ -906,6 +932,27 @@ export function IdentityManager({
                   autoComplete="off"
                   spellCheck={false}
                 />
+                {editor.otpSecret.trim().length > 0 && (
+                  <button
+                    type="button"
+                    className="input-action"
+                    onClick={() =>
+                      setEditor({ ...editor, revealOtpSecret: !editor.revealOtpSecret })
+                    }
+                    title={
+                      editor.revealOtpSecret
+                        ? tr('隐藏密钥', 'Hide the secret', '隱藏密鑰')
+                        : tr('显示密钥', 'Show the secret', '顯示密鑰')
+                    }
+                    aria-label={
+                      editor.revealOtpSecret
+                        ? tr('隐藏二次验证密钥', 'Hide the two-factor secret', '隱藏兩步驟驗證密鑰')
+                        : tr('显示二次验证密钥', 'Show the two-factor secret', '顯示兩步驟驗證密鑰')
+                    }
+                  >
+                    {editor.revealOtpSecret ? <EyeOff size={14} /> : <Eye size={14} />}
+                  </button>
+                )}
                 {editor.identityId && editor.hasOtp && !editor.otpClear && (
                   <button
                     type="button"
@@ -918,12 +965,61 @@ export function IdentityManager({
                   </button>
                 )}
               </span>
+              <small className="field__hint">
+                {tr(
+                  '支持 TOTP 密钥、otpauth:// 链接或验证器导出文件，保存后登录时会自动填验证码',
+                  'Accepts a TOTP secret, an otpauth:// link or an authenticator export; the code is filled in automatically',
+                  '支援 TOTP 密鑰、otpauth:// 連結或驗證器匯出檔，儲存後登入時會自動填驗證碼'
+                )}
+              </small>
+              {editor.identityId && editor.hasOtp && !editor.otpClear && (
+                <span className="identity-otp-field__saved">
+                  <span className="identity-otp-field__secret" title={editor.savedOtpSecret || undefined}>
+                    {editor.savedOtpSecret || '••••••••'}
+                  </span>
+                  <button
+                    type="button"
+                    className="input-action"
+                    onClick={() => void toggleSavedOtpSecret()}
+                    title={
+                      editor.savedOtpSecret
+                        ? tr('收起已保存的密钥', 'Hide the saved secret', '收起已儲存的密鑰')
+                        : tr('查看已保存的密钥', 'Show the saved secret', '查看已儲存的密鑰')
+                    }
+                    aria-label={
+                      editor.savedOtpSecret
+                        ? tr('隐藏已保存的两步验证密钥', 'Hide the saved two-factor secret', '隱藏已儲存的兩步驟驗證密鑰')
+                        : tr('查看已保存的两步验证密钥', 'Show the saved two-factor secret', '查看已儲存的兩步驟驗證密鑰')
+                    }
+                  >
+                    {editor.savedOtpSecret ? <EyeOff size={14} /> : <Eye size={14} />}
+                  </button>
+                  <small>
+                    {tr('已保存的密钥，明文只留在内存，收起即清空', 'Saved secret — the plain text stays in memory only', '已儲存的密鑰，明文只留在記憶體，收起即清空')}
+                  </small>
+                </span>
+              )}
+              <span className="identity-otp-field__preview">
+                <OtpLiveCode
+                  active={Boolean(editor.otpSecret.trim()) || Boolean(editor.identityId && editor.hasOtp && !editor.otpClear)}
+                  target={{
+                    secret: editor.otpSecret.trim() || undefined,
+                    identityId:
+                      !editor.otpSecret.trim() && editor.identityId && editor.hasOtp && !editor.otpClear
+                        ? editor.identityId
+                        : undefined
+                  }}
+                />
+                <small>
+                  {tr('动态码每 30 秒刷新，验证到平台时会自动填写', 'The code refreshes every 30 seconds and is filled in on the platform', '動態碼每 30 秒重新整理，驗證到平台時會自動填寫')}
+                </small>
+              </span>
               {editor.otpClear && (
                 <small className="field__hint">
                   {tr('保存后会清除已保存的二次验证密钥', 'The saved two-factor secret is removed on save', '儲存後會清除已儲存的兩步驟驗證密鑰')}
                 </small>
               )}
-            </label>
+            </div>
                         <label className="identity-toggle">
               <input
                 type="checkbox"

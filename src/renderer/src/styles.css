@@ -32458,3 +32458,124 @@ html[data-color-mode='dark'] .identity-chip--otp {
   outline: 2px dashed color-mix(in srgb, var(--accent) 60%, transparent);
   outline-offset: -4px;
 }
+
+/* 2026-12-02 · 动态验证码徽标：账号表、统一账号卡、编辑统一账号弹窗共用一颗 */
+.otp-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--accent-strong);
+  font-family: var(--font-mono);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease;
+}
+
+.otp-live:hover,
+.otp-live:focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  outline: none;
+}
+
+.otp-live.is-pending {
+  color: var(--muted-light);
+  letter-spacing: 0.12em;
+}
+
+.otp-live__digits {
+  line-height: 1;
+}
+
+.otp-live__ring {
+  flex: 0 0 auto;
+}
+
+.otp-live__ring-track {
+  stroke: color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.otp-live__ring-value {
+  stroke: currentColor;
+  transition: stroke-dashoffset 900ms linear;
+}
+
+.otp-live__ring.is-expiring {
+  color: var(--danger);
+}
+
+/* 账号表里的动态码比卡片里的宽一点，留出两位数字和秒环的间距 */
+.account-name-line .account-otp-badge {
+  height: 20px;
+  padding: 0 8px;
+  gap: 6px;
+  letter-spacing: 0.06em;
+}
+
+/* 统一账号卡：动态码替代原来的「2FA」药丸 */
+.identity-chip.identity-chip--otp {
+  gap: 5px;
+  border-color: color-mix(in srgb, var(--accent) 22%, transparent);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  color: var(--accent-strong);
+  letter-spacing: 0.05em;
+  padding: 0 8px;
+}
+
+/* 编辑统一账号：两步验证密钥 + 实时动态码，和账号抽屉里的那张卡对齐 */
+.identity-otp-field__preview {
+  flex-wrap: wrap;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.identity-otp-field__preview small {
+  color: var(--muted-light);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: var(--leading-snug);
+}
+
+.identity-otp-field .field__hint {
+  margin-top: 6px;
+}
+.identity-otp-field__saved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  margin-top: 8px;
+}
+
+.identity-otp-field__saved .input-action {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+}
+
+.identity-otp-field__secret {
+  min-width: 0;
+  max-width: 260px;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  color: var(--ink-soft);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.identity-otp-field__saved small {
+  flex: 1 0 100%;
+  color: var(--muted-light);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}

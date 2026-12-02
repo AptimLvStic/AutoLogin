@@ -58,6 +58,8 @@ import type {
 } from '@shared/types'
 import { DEFAULT_OTP_CONFIG } from '@shared/types'
 import { parseOtpBackup, serializeOtpBackup } from '@shared/otp-backup'
+import { decodeOtpQrText } from '@shared/otp-qr'
+import type { OtpQrToken } from '@shared/otp-qr'
 import { useI18n } from '../i18n'
 import {
   ManualStepEditor,
@@ -170,6 +172,47 @@ export function AccountDrawer({
   const [otpSecretBusy, setOtpSecretBusy] = useState(false)
   const [otpBackupBusy, setOtpBackupBusy] = useState(false)
   const [otpBackupMessage, setOtpBackupMessage] = useState('')
+  // Google 身份验证器的导出码里可能一次带多个令牌，先列出来让用户挑一个载入。
+  const [otpQrTokens, setOtpQrTokens] = useState<OtpQrToken[]>([])
+  const [otpQrSkipped, setOtpQrSkipped] = useState(0)
+
+  // 验证器截图直接 Ctrl+V：焦点不在输入框里时粘贴事件只会落在 window 上。
+  useEffect(() => {
+    if (!otpExpanded || !otpEditing) return
+    const onPaste = (event: ClipboardEvent): void => {
+      const data = event.clipboardData
+      if (!data) return
+      const image =
+        Array.from(data.files).find((entry) => entry.type.startsWith('image/')) ??
+        Array.from(data.items)
+          .find((item) => item.kind === 'file' && item.type.startsWith('image/'))
+          ?.getAsFile() ??
+        null
+      if (image) {
+        event.preventDefault()
+        void importOtpImage(image)
+        return
+      }
+      const plain = data.getData('text/plain').trim()
+      if (/^otpauth(-migration)?:\/\//i.test(plain)) {
+        event.preventDefault()
+        try {
+          importOtpQrText(plain)
+        } catch (reason) {
+          const message =
+            reason instanceof Error
+              ? reason.message
+              : tr('无法读取二维码', 'Could not read the QR code.', '無法讀取 QR code')
+          setOtpError(message)
+          notify('error', message)
+        }
+      }
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+    // importOtpImage / importOtpQrText 是函数声明，重渲染时引用会变；这里只按面板开关挂一次。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [otpExpanded, otpEditing])
   // 「复用统一账号」收成用户名输入框里的一个小按钮，点开才是浮层，不再占表单一行。
   const [reuseOpen, setReuseOpen] = useState(false)
   const [reuseAnchor, setReuseAnchor] = useState<{
@@ -1052,6 +1095,81 @@ export function AccountDrawer({
     setOtpConfig((current) => ({ ...current, ...patch }))
   }
 
+  /** 把一个令牌填进当前账号的表单。 */
+  function applyOtpToken(token: OtpQrToken): void {
+    setOtpSecret(token.secret)
+    setOtpIssuer(token.issuer ?? token.label ?? '')
+    setOtpConfig(token.config)
+    // 参数来自二维码，别再让预览覆盖它。
+    setOtpConfigTouched(true)
+    setOtpCleared(false)
+    setOtpExpanded(true)
+    setOtpEditing(true)
+    setOtpSecretShown(false)
+    setOtpSecretValue('')
+    setOtpError('')
+    setOtpQrTokens([])
+    setOtpQrSkipped(0)
+  }
+
+  /** 二维码解出来的文本：otpauth:// 直接填，Google 身份验证器的导出码可能含多个令牌。 */
+  function importOtpQrText(decoded: string): void {
+    const payload = decodeOtpQrText(decoded)
+    if (!payload) {
+      setOtpQrTokens([])
+      setOtpQrSkipped(0)
+      throw new Error(
+        tr(
+          '没有在这个二维码或导出文件里找到可用的 OTP 令牌',
+          'No usable OTP token found in this QR code or export file.',
+          '沒有在這個 QR code 或匯出檔案裡找到可用的 OTP 令牌'
+        )
+      )
+    }
+    if (payload.kind === 'otpauth') {
+      setOtpSecret(payload.url)
+      setOtpConfigTouched(false)
+      setOtpCleared(false)
+      setOtpExpanded(true)
+      setOtpEditing(true)
+      setOtpError('')
+      setOtpQrTokens([])
+      setOtpQrSkipped(0)
+      notify(
+        'success',
+        tr('已从二维码读取 OTP 链接', 'OTP link read from the QR code.', '已從 QR code 讀取 OTP 連結')
+      )
+      return
+    }
+    const only = payload.tokens[0]
+    if (payload.tokens.length === 1 && only) {
+      applyOtpToken(only)
+      notify(
+        'success',
+        tr(
+          '已从身份验证器导出码读取令牌',
+          'Token read from the authenticator export.',
+          '已從驗證器匯出碼讀取令牌'
+        )
+      )
+      return
+    }
+    setOtpQrTokens(payload.tokens)
+    setOtpQrSkipped(payload.skipped)
+    setOtpExpanded(true)
+    setOtpEditing(true)
+    setOtpError('')
+    notify(
+      'info',
+      tr(
+        '导出码里有 {count} 个令牌，点一个载入当前账号。',
+        'The export holds {count} tokens. Pick one to load into this account.',
+        '匯出碼裡有 {count} 個令牌，點一個載入目前帳號。',
+        { count: payload.tokens.length }
+      )
+    )
+  }
+
   async function importOtpImage(file: File): Promise<void> {
     try {
       if (!file.type.startsWith('image/')) {
@@ -1082,25 +1200,7 @@ export function AccountDrawer({
           )
         )
       }
-      if (!/^otpauth:\/\//i.test(decoded)) {
-        throw new Error(
-          tr(
-            '这个二维码不是 OTP 绑定链接（otpauth://）',
-            'This QR code is not an otpauth:// link.',
-            '這個 QR code 不是 OTP 綁定連結（otpauth://）'
-          )
-        )
-      }
-      setOtpSecret(decoded)
-      setOtpConfigTouched(false)
-      setOtpCleared(false)
-      setOtpExpanded(true)
-      setOtpEditing(true)
-      setOtpError('')
-      notify(
-        'success',
-        tr('已从二维码读取 OTP 链接', 'OTP link read from the QR code.', '已從 QR code 讀取 OTP 連結')
-      )
+      importOtpQrText(decoded)
     } catch (reason) {
       const message =
         reason instanceof Error
@@ -1109,6 +1209,36 @@ export function AccountDrawer({
       setOtpError(message)
       notify('error', message)
     }
+  }
+
+  /** 拖入 / 选中的文件：图片走二维码识别，文本与 JSON 走导出码解析。 */
+  function importOtpFile(file: File): void {
+    const name = file.name.toLowerCase()
+    const looksLikeImage =
+      file.type.startsWith('image/') || /\.(png|jpe?g|webp|gif|bmp|avif)$/.test(name)
+    if (looksLikeImage) {
+      void importOtpImage(file)
+      return
+    }
+    void file
+      .text()
+      .then((content) => {
+        try {
+          importOtpQrText(content)
+        } catch (reason) {
+          const message =
+            reason instanceof Error
+              ? reason.message
+              : tr('无法读取导出文件', 'Could not read the export file.', '無法讀取匯出檔案')
+          setOtpError(message)
+          notify('error', message)
+        }
+      })
+      .catch(() => {
+        const message = tr('读取文件失败', 'Could not read the file.', '讀取檔案失敗')
+        setOtpError(message)
+        notify('error', message)
+      })
   }
 
   async function toggleOtpSecret(): Promise<void> {
@@ -2780,8 +2910,25 @@ export function AccountDrawer({
               </section>
 
               <section
-                className={`account-form__section${otpExpanded ? ' is-open' : ''}`}
+                className={`account-form__section account-otp-section${otpExpanded ? ' is-open' : ''}`}
                 aria-label="OTP"
+                onDragOver={(event) => {
+                  if (!event.dataTransfer.types.includes('Files')) return
+                  event.preventDefault()
+                  event.dataTransfer.dropEffect = 'copy'
+                  event.currentTarget.classList.add('is-dragging')
+                }}
+                onDragLeave={(event) => {
+                  const next = event.relatedTarget
+                  if (next instanceof Node && event.currentTarget.contains(next)) return
+                  event.currentTarget.classList.remove('is-dragging')
+                }}
+                onDrop={(event) => {
+                  event.preventDefault()
+                  event.currentTarget.classList.remove('is-dragging')
+                  const file = event.dataTransfer.files[0]
+                  if (file) importOtpFile(file)
+                }}
               >
                 <div className="account-form__section-head">
                   <button
@@ -2941,30 +3088,7 @@ export function AccountDrawer({
                 )}
 
                 {otpExpanded && otpEditing && (
-                  <div
-                    className="account-otp__editor"
-                    onPaste={(event) => {
-                      const file = Array.from(event.clipboardData.files).find((entry) =>
-                        entry.type.startsWith('image/')
-                      )
-                      if (!file) return
-                      event.preventDefault()
-                      void importOtpImage(file)
-                    }}
-                    onDragOver={(event) => {
-                      if (event.dataTransfer.types.includes('Files')) {
-                        event.preventDefault()
-                        event.currentTarget.classList.add('is-dragging')
-                      }
-                    }}
-                    onDragLeave={(event) => event.currentTarget.classList.remove('is-dragging')}
-                    onDrop={(event) => {
-                      event.preventDefault()
-                      event.currentTarget.classList.remove('is-dragging')
-                      const file = event.dataTransfer.files[0]
-                      if (file) void importOtpImage(file)
-                    }}
-                  >
+                  <div className="account-otp__editor">
                     <div className="account-otp__row">
                       <span className="input-shell">
                         <KeyRound size={17} />
@@ -3082,30 +3206,72 @@ export function AccountDrawer({
                       <QrCode size={22} aria-hidden="true" />
                       <p>
                         {tr(
-                          '把验证器二维码截图粘贴到这里，或拖入图片；也可以',
-                          'Paste an authenticator QR screenshot here, drop an image, or',
-                          '把驗證器 QR code 截圖貼到這裡，或拖入圖片；也可以'
+                          '把验证器二维码截图或导出的备份文件拖到这里，也可以粘贴截图；或',
+                          'Drop an authenticator QR screenshot or an exported backup here, paste a screenshot, or',
+                          '把驗證器 QR code 截圖或匯出的備份檔拖到這裡，也可以貼上截圖；或'
                         )}
                         <button
                           type="button"
                           className="account-otp__scan-pick"
                           onClick={() => otpImageRef.current?.click()}
                         >
-                          {tr('选择图片', 'choose a file', '選擇圖片')}
+                          {tr('选择文件', 'choose a file', '選擇檔案')}
                         </button>
                       </p>
                       <input
                         ref={otpImageRef}
                         type="file"
-                        accept="image/*"
+                        accept="image/*,.json,.txt,application/json,text/plain"
                         hidden
                         onChange={(event) => {
                           const file = event.target.files?.[0]
                           event.target.value = ''
-                          if (file) void importOtpImage(file)
+                          if (file) importOtpFile(file)
                         }}
                       />
                     </div>
+                    {otpQrTokens.length > 0 && (
+                      <div className="account-otp__tokens">
+                        <p className="account-otp__tokens-note">
+                          {tr(
+                            '导出码里有 {count} 个令牌，点一个载入当前账号。',
+                            'The export holds {count} tokens. Pick one to load into this account.',
+                            '匯出碼裡有 {count} 個令牌，點一個載入目前帳號。',
+                            { count: otpQrTokens.length }
+                          )}
+                          {otpQrSkipped > 0
+                            ? ' ' +
+                              tr(
+                                '另有 {count} 个不支持（计数器或 MD5 令牌）。',
+                                '{count} more are unsupported (counter or MD5 tokens).',
+                                '另有 {count} 個不支援（計數器或 MD5 令牌）。',
+                                { count: otpQrSkipped }
+                              )
+                            : ''}
+                        </p>
+                        <div className="account-otp__tokens-list">
+                          {otpQrTokens.map((token, index) => (
+                            <button
+                              key={`${token.issuer ?? ''}:${token.label ?? ''}:${index}`}
+                              type="button"
+                              className="account-otp__token"
+                              onClick={() => applyOtpToken(token)}
+                            >
+                              <span className="account-otp__token-name">
+                                <strong>
+                                  {token.issuer || token.label || tr('令牌', 'Token', '令牌')}
+                                </strong>
+                                {token.issuer && token.label && <em>{token.label}</em>}
+                              </span>
+                              <span className="account-otp__token-meta">
+                                {token.config.algorithm} · {token.config.digits}{' '}
+                                {tr('位', 'digits', '位')}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     {otpError && <p className="form-error">{otpError}</p>}
                   </div>
                 )}

@@ -24950,7 +24950,7 @@ html[data-color-mode='dark'] .reuse-pop {
   cursor: pointer;
 }
 
-.account-otp__editor.is-dragging {
+.account-otp-section.is-dragging {
   border-radius: var(--radius-md);
   outline: 2px dashed color-mix(in srgb, var(--accent) 60%, transparent);
   outline-offset: -4px;
@@ -32367,4 +32367,94 @@ html[data-color-mode='dark'] .identity-chip--otp {
   font-size: calc(var(--text-title-s) * var(--font-scale, 1));
   line-height: var(--leading-card);
   font-weight: var(--weight-semi);
+}
+
+/* 2026-12-02 · Google 身份验证器导出码：一次解出多个令牌时列出来挑一个 */
+.account-otp__tokens {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+}
+
+.account-otp__tokens-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: var(--leading-aux);
+}
+
+.account-otp__tokens-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.account-otp__token {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--ink);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  text-align: left;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+
+.account-otp__token:hover {
+  border-color: var(--line);
+  background: var(--state-hover-bg);
+}
+
+.account-otp__token:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.account-otp__token-name {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.account-otp__token-name strong {
+  overflow: hidden;
+  font-weight: var(--weight-semi);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-otp__token-name em {
+  flex: 0 0 auto;
+  max-width: 52%;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-style: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-otp__token-meta {
+  flex: 0 0 auto;
+  color: var(--muted-light);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+/* 2026-12-02 · OTP 卡整块接受拖入的二维码截图与验证器导出文件 */
+.account-drawer .account-otp-section.is-dragging {
+  background: color-mix(in srgb, var(--accent) 5%, var(--card));
+  outline: 2px dashed color-mix(in srgb, var(--accent) 60%, transparent);
+  outline-offset: -4px;
 }

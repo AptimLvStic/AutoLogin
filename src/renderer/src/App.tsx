@@ -126,6 +126,20 @@ export default function App(): React.JSX.Element {
     }
   }, [])
 
+  // 主窗口关掉了原生拖放拦截（dragDropEnabled: false），页面才收得到文件拖放；
+  // 但浏览器默认会把落在空白处的文件当成导航，这里统一挡掉，具体区域再自己处理。
+  useEffect(() => {
+    const blockFileDrop = (event: DragEvent): void => {
+      if (event.dataTransfer?.types.includes('Files')) event.preventDefault()
+    }
+    window.addEventListener('dragover', blockFileDrop)
+    window.addEventListener('drop', blockFileDrop)
+    return () => {
+      window.removeEventListener('dragover', blockFileDrop)
+      window.removeEventListener('drop', blockFileDrop)
+    }
+  }, [])
+
   useEffect(() => {
     if (!isTauri()) return
     const openDevTools = (event: KeyboardEvent): void => {

@@ -130,7 +130,6 @@ export function DatabasePasswordDialog({
   return (
     <Modal
       title={title}
-      eyebrow={mode === 'create' ? 'NEW DATABASE' : 'DATABASE PASSWORD'}
       width="480px"
       className="database-password-dialog"
       onClose={onClose}

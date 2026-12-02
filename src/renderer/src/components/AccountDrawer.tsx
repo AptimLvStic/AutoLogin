@@ -4171,7 +4171,7 @@ export function AccountDrawer({
       {recordingFinishOpen && recordingThisAccount && (
         <Modal
           title={tr('保存录制流程', 'Save recorded flow', '儲存錄製流程')}
-          eyebrow="RECORDING SUMMARY"
+          eyebrow={tr('录制流程', 'RECORDING SUMMARY', '錄製流程')}
           width="560px"
           className="recording-summary-dialog"
           onClose={() => {

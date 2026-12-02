@@ -4922,7 +4922,6 @@ export function LibraryScreen({
       {batchStrategyOpen && (
         <Modal
           title={tr('批量操作', 'Batch actions', '批次操作')}
-          eyebrow="BATCH ACTIONS"
           onClose={closeBatchStrategy}
           width="620px"
           className="batch-strategy-modal batch-strategy-drawer"
@@ -5365,7 +5364,7 @@ export function LibraryScreen({
               ? tr('重命名标签页', 'Rename tab', '重新命名標籤頁')
               : tr('重命名数据库', 'Rename database', '重新命名資料庫')
           }
-          eyebrow={renameTabTarget.source === 'bookmarks' ? 'BOOKMARK TAB' : 'DATABASE'}
+          eyebrow={renameTabTarget.source === 'bookmarks' ? tr('书签标签', 'BOOKMARK TAB', '書籤標籤') : tr('数据库', 'DATABASE', '資料庫')}
           onClose={() => {
             if (!tabBusy) setRenameTabTarget(null)
           }}
@@ -5415,7 +5414,6 @@ export function LibraryScreen({
       {renameGroupTarget && (
         <Modal
           title={tr('重命名分组', 'Rename group', '重新命名分組')}
-          eyebrow="GROUP NAME"
           onClose={() => setRenameGroupTarget(null)}
           width="440px"
           className="group-rename-modal"

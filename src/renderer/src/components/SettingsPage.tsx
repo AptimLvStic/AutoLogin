@@ -19,6 +19,7 @@ import {
   RefreshCw,
   RotateCcw,
   ScanText,
+  Search,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -36,6 +37,7 @@ import {
   FONT_SIZE_SCALE_STEP,
   INTERFACE_SCALE_STEP,
   PROXY_PROTOCOLS,
+  TRASH_RETENTION_OPTIONS,
   type AboutInfo,
   type AppLanguage,
   type AppSettings,
@@ -49,6 +51,7 @@ import {
   type DataLocationInfo,
   type ProxySettings,
   type ProxyTestResult,
+  type TrashRetentionDays,
   type UpdateCheckResult
 } from '@shared/types'
 import {
@@ -73,6 +76,7 @@ import { ConfirmDialog, Modal } from './Modal'
 import { InfoTip } from './InfoTip'
 import { IdentityManager } from './IdentityManager'
 import { DatabaseSettings } from './DatabaseSettings'
+import { SettingsSearch } from './SettingsSearch'
 import { UpdateProgress } from './UpdateDialog'
 import { LoadingSpinner } from './LoadingSpinner'
 import { ThemedSelect } from './ThemedSelect'
@@ -164,6 +168,7 @@ export function SettingsPage({
   const [confirmBackup, setConfirmBackup] = useState<BackupRecord | null>(null)
   const [restoringBackup, setRestoringBackup] = useState(false)
   const [resettingSettings, setResettingSettings] = useState(false)
+  const [trashRetentionSaving, setTrashRetentionSaving] = useState(false)
   const scaleSaveTimer = useRef<number | null>(null)
   const fontSizeSaveTimer = useRef<number | null>(null)
   const hudLogoInputRef = useRef<HTMLInputElement | null>(null)
@@ -654,6 +659,17 @@ export function SettingsPage({
 
   async function changeLanguage(language: AppLanguage): Promise<void> {
     await saveInstant({ language })
+  }
+
+  async function changeTrashRetention(days: TrashRetentionDays): Promise<void> {
+    if (trashRetentionSaving) return
+    if (settings.trashRetentionDays === days) return
+    setTrashRetentionSaving(true)
+    try {
+      await saveInstant({ trashRetentionDays: days })
+    } finally {
+      setTrashRetentionSaving(false)
+    }
   }
 
   function updateProxy<K extends keyof ProxySettings>(key: K, value: ProxySettings[K]): void {
@@ -2067,6 +2083,45 @@ export function SettingsPage({
                 </div>
               )}
             </div>
+
+            <SettingsDomainCard
+              icon={<ArchiveRestore size={17} />}
+              title={tr('回收站', 'Trash', '資源回收筒')}
+              description={tr(
+                '删除的账号和书签先放进回收站，超过保留天数后自动清除。',
+                'Deleted accounts and bookmarks go to the trash first and are cleared for good once the retention period passes.',
+                '刪除的帳號和書籤先放進資源回收筒，超過保留天數後自動清除。'
+              )}
+            >
+              <SettingsRow
+                label={tr('保留天数', 'Keep for', '保留天數')}
+                hint={tr(
+                  '回收站里超过这个天数的内容会被永久清除。',
+                  'Anything in the trash older than this is deleted permanently.',
+                  '資源回收筒裡超過這個天數的內容會被永久清除。'
+                )}
+              >
+                <div
+                  className="segmented-control"
+                  role="group"
+                  aria-label={tr('保留天数', 'Keep for', '保留天數')}
+                >
+                  {TRASH_RETENTION_OPTIONS.map((days) => (
+                    <button
+                      key={days}
+                      type="button"
+                      className={settings.trashRetentionDays === days ? 'is-active' : ''}
+                      aria-pressed={settings.trashRetentionDays === days}
+                      disabled={trashRetentionSaving}
+                      onClick={() => void changeTrashRetention(days)}
+                    >
+                      {tr(`${days} 天`, `${days} days`, `${days} 天`)}
+                    </button>
+                  ))}
+                </div>
+              </SettingsRow>
+            </SettingsDomainCard>
+
           </SettingsPanel>
         )}
 
@@ -2396,6 +2451,8 @@ export function SettingsPage({
         </div>
 
       </section>
+
+      <SettingsSearch onModuleChange={onModuleChange} />
 
       {locationConflict && (
         <Modal

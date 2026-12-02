@@ -50,6 +50,7 @@ import {
   Trash2,
   Undo2,
   UserRound,
+  Wrench,
   X
 } from 'lucide-react'
 import {
@@ -57,7 +58,6 @@ import {
   DEFAULT_ACCOUNT_TAB_ID,
   GROUP_MAX_DEPTH,
   GROUP_PATH_SEPARATOR,
-  TRASH_RETENTION_OPTIONS,
   UNGROUPED_GROUP_KEY,
   type AccountBatchIconFetchProgress,
   type AccountTab,
@@ -75,7 +75,6 @@ import {
   type RecipeStep,
   type SelectorTestResult,
   type Site,
-  type TrashRetentionDays,
   type VaultTabState
 } from '@shared/types'
 import { matchesKeyboardShortcut } from '@shared/shortcuts'
@@ -129,7 +128,6 @@ import {
 } from './ManualStepEditor'
 import { DatabasePasswordDialog } from './DatabasePasswordDialog'
 import { ConfirmDialog, Modal } from './Modal'
-import { PageActionMenu } from './PageActionMenu'
 import { PageSizePicker } from './PageSizePicker'
 import { PasswordGenerator } from './PasswordGenerator'
 import { SettingsPage, type SettingsModule } from './SettingsPage'
@@ -140,6 +138,7 @@ type LibraryView =
   | 'bookmarks'
   | 'insights'
   | 'browser'
+  | 'tools'
   | 'passwordGenerator'
   | 'loginLogs'
   | 'appLogs'
@@ -744,8 +743,6 @@ export function LibraryScreen({
   const [trashActionBusy, setTrashActionBusy] = useState(false)
   const [trashPageSize, setTrashPageSize] = useState<AccountPageSize>(20)
   const [trashPage, setTrashPage] = useState(1)
-  const [trashRetentionSaving, setTrashRetentionSaving] = useState(false)
-  const [trashRetentionOpen, setTrashRetentionOpen] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [accountPageSize, setAccountPageSize] = useState<AccountPageSize>(20)
   const accountSort: AccountSortKey = 'recent'
@@ -2091,6 +2088,37 @@ export function LibraryScreen({
     window.requestAnimationFrame(() => searchRef.current?.focus())
   }
 
+
+  // 统计页只读：点账号/书签只跳到对应的库并定位那一行，不在统计页里开编辑抽屉。
+
+
+  function openLibraryEntry(account: AccountWithSite): void {
+    const isBookmark = bookmarkTabIds.has(account.tabId)
+    if (isBookmark) {
+      setBookmarkTabId(account.tabId)
+      switchView('bookmarks')
+    } else {
+      setAccountTabId(account.tabId)
+      switchView('accounts')
+    }
+    setStatusFilter(new Set())
+    let attempts = 0
+    const reveal = (): void => {
+      attempts += 1
+      const row = accountListRef.current?.querySelector<HTMLElement>(
+        `.account-row[data-account-id="${account.id}"]`
+      )
+      if (!row) {
+        if (attempts < 20) window.setTimeout(reveal, 90)
+        return
+      }
+      setSelectedIds(new Set([account.id]))
+      row.scrollIntoView({ block: 'center' })
+      row.focus({ preventScroll: true })
+    }
+    window.requestAnimationFrame(reveal)
+  }
+
   function chooseGroup(group: GroupSummary): void {
     setView(view === 'bookmarks' ? 'bookmarks' : 'accounts')
     // 点当前分组再点一次＝取消筛选，回到“全部账号”。
@@ -2939,32 +2967,6 @@ export function LibraryScreen({
       )
     } finally {
       setTrashActionBusy(false)
-    }
-  }
-
-  async function updateTrashRetention(days: TrashRetentionDays): Promise<void> {
-    if (days === settings.trashRetentionDays || trashRetentionSaving) return
-    setTrashRetentionSaving(true)
-    try {
-      await window.autologin.settings.update({ trashRetentionDays: days })
-      await refreshAll()
-      notify(
-        'success',
-        tr(
-          `回收站保留天数已设为 ${days} 天`,
-          `Recycle Bin retention is now ${days} days.`,
-          `回收站保留天數已設為 ${days} 天`
-        )
-      )
-    } catch (error) {
-      notify(
-        'error',
-        error instanceof Error
-          ? error.message
-          : tr('保留天数更新失败', 'Could not update retention.', '保留天數更新失敗')
-      )
-    } finally {
-      setTrashRetentionSaving(false)
     }
   }
 
@@ -4336,14 +4338,14 @@ export function LibraryScreen({
             </button>
             <button
               className={`sidebar-nav__item${
-                view === 'passwordGenerator' ? ' is-active' : ''
+                view === 'tools' || view === 'passwordGenerator' ? ' is-active' : ''
               }`}
-              onClick={() => switchView('passwordGenerator')}
-              aria-label={tr('密码生成器', 'Password generator', '密碼產生器')}
-              title={tr('密码生成器', 'Password generator', '密碼產生器')}
+              onClick={() => switchView('tools')}
+              aria-label={tr('工具', 'Tools', '工具')}
+              title={tr('工具', 'Tools', '工具')}
             >
-              <Sparkles size={17} />
-              <span>{tr('密码生成器', 'Password generator', '密碼產生器')}</span>
+              <Wrench size={17} />
+              <span>{tr('工具', 'Tools', '工具')}</span>
             </button>
             <button
               className={`sidebar-nav__item${
@@ -4369,6 +4371,7 @@ export function LibraryScreen({
             </button>
           </section>
         </nav>
+
 
         <div className="sidebar-bottom">
           {updateState &&
@@ -6743,16 +6746,64 @@ export function LibraryScreen({
                 else setAccountTabId(tabId)
               }}
               onUnlockLibrary={onUnlockTab}
-              onOpenAccount={(account) => setDrawer({ mode: 'edit', accountId: account.id })}
+              onOpenAccount={openLibraryEntry}
               onOpenAccounts={() => switchView('accounts')}
               onOpenBookmarks={() => switchView('bookmarks')}
               notify={notify}
             />
           )}
 
+          {view === 'tools' && (
+            <section className="page-section tools-page" aria-label={tr('工具', 'Tools', '工具')}>
+              <header className="tools-page__header">
+                <span className="eyebrow">{tr('工具', 'TOOLS', '工具')}</span>
+                <h2>{tr('工具', 'Tools', '工具')}</h2>
+                <p>
+                  {tr(
+                    '一些小工具集中放在这里，全部在本机运行，不会联网。',
+                    'Small utilities live here. Everything runs locally and never goes online.',
+                    '一些小工具集中在這裡，全部在本機執行，不會連網。'
+                  )}
+                </p>
+              </header>
+              <div className="tools-page__list">
+                <button
+                  type="button"
+                  className="tools-page__item"
+                  onClick={() => switchView('passwordGenerator')}
+                >
+                  <span className="tools-page__icon" aria-hidden="true">
+                    <Sparkles size={18} />
+                  </span>
+                  <span className="tools-page__text">
+                    <strong>{tr('密码生成器', 'Password generator', '密碼產生器')}</strong>
+                    <small>
+                      {tr(
+                        '在本地生成强随机密码，可调长度与字符类型。',
+                        'Generate strong random passwords locally, with length and character sets.',
+                        '在本機產生強隨機密碼，可調長度與字元類型。'
+                      )}
+                    </small>
+                  </span>
+                  <ChevronRight size={16} className="tools-page__chevron" aria-hidden="true" />
+                </button>
+              </div>
+            </section>
+          )}
+
           {view === 'passwordGenerator' && (
             <section className="page-section password-generator-page">
-              <PasswordGenerator notify={notify} />
+              <div className="tools-tool-view">
+                <button
+                  type="button"
+                  className="tools-back"
+                  onClick={() => switchView('tools')}
+                >
+                  <ChevronLeft size={15} aria-hidden="true" />
+                  <span>{tr('返回工具', 'Back to tools', '返回工具')}</span>
+                </button>
+                <PasswordGenerator notify={notify} />
+              </div>
             </section>
           )}
 
@@ -6793,36 +6844,6 @@ export function LibraryScreen({
                       />
                       {tr('刷新', 'Refresh', '重新整理')}
                     </button>
-                    <PageActionMenu
-                      open={trashRetentionOpen}
-                      onOpenChange={setTrashRetentionOpen}
-                      label={tr('更多回收站操作', 'More Recycle Bin actions', '更多回收站操作')}
-                      busy={trashRetentionSaving}
-                    >
-                      <span className="page-action-menu__label">
-                        {tr('保留天数', 'Keep for', '保留天數')}
-                      </span>
-                      {TRASH_RETENTION_OPTIONS.map((days) => {
-                        const selected = settings.trashRetentionDays === days
-                        return (
-                          <button
-                            key={days}
-                            type="button"
-                            role="menuitemradio"
-                            aria-checked={selected}
-                            className={selected ? 'is-selected' : ''}
-                            disabled={trashRetentionSaving}
-                            onClick={() => {
-                              setTrashRetentionOpen(false)
-                              void updateTrashRetention(days)
-                            }}
-                          >
-                            <span>{tr(`${days} 天`, `${days} days`, `${days} 天`)}</span>
-                            {selected ? <Check size={13} /> : null}
-                          </button>
-                        )
-                      })}
-                    </PageActionMenu>
                   </>
                 }
                 tabs={
@@ -6839,7 +6860,6 @@ export function LibraryScreen({
                       onClick={() => {
                         setTrashSection('accounts')
                         setTrashSelection(new Set())
-                        setTrashRetentionOpen(false)
                         clearTrashSearch()
                         setTrashDateRange(emptyLogDateRange())
                         setTrashGroup('all')
@@ -6857,7 +6877,6 @@ export function LibraryScreen({
                       onClick={() => {
                         setTrashSection('bookmarks')
                         setTrashSelection(new Set())
-                        setTrashRetentionOpen(false)
                         clearTrashSearch()
                         setTrashDateRange(emptyLogDateRange())
                         setTrashGroup('all')
@@ -7019,14 +7038,6 @@ export function LibraryScreen({
                           {trashSection === 'bookmarks'
                             ? tr('返回书签库', 'Back to bookmarks', '返回書籤庫')
                             : tr('返回账号库', 'Back to accounts', '返回帳號庫')}
-                        </button>
-                        <button
-                          type="button"
-                          className="button button--ghost button--small"
-                          onClick={() => setTrashRetentionOpen(true)}
-                        >
-                          <Settings size={15} />
-                          {tr('调整保留天数', 'Change retention', '調整保留天數')}
                         </button>
                       </>
                     }

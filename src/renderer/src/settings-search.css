@@ -1,0 +1,225 @@
+/* 设置页右下角的悬浮搜索：胶囊按钮 + 向上弹出的搜索面板。
+   颜色、圆角、字号全部走全局变量，跟着主题和字号缩放走。 */
+
+.settings-search {
+  position: fixed;
+  right: 22px;
+  bottom: 22px;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  max-width: calc(100vw - 44px);
+  color: var(--ink);
+}
+
+.settings-search__trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 14px 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-raised, var(--card, #fff));
+  color: var(--ink);
+  font-family: inherit;
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  box-shadow: var(--shadow-md);
+  transition: border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.settings-search__trigger:hover,
+.settings-search__trigger[aria-expanded='true'] {
+  border-color: var(--line-strong);
+  color: var(--accent-strong, var(--accent));
+}
+
+.settings-search__trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.settings-search__trigger-key {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-variant-numeric: tabular-nums;
+}
+
+.settings-search__panel {
+  display: flex;
+  flex-direction: column;
+  width: min(380px, calc(100vw - 48px));
+  max-height: 60vh;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--card, var(--surface, #fff));
+  box-shadow: var(--shadow-md);
+  animation: settings-search-panel-in 0.14s ease-out;
+}
+
+@keyframes settings-search-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.settings-search__field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.settings-search__input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: calc(var(--text-body) * var(--font-scale, 1));
+  line-height: 1.5;
+}
+
+.settings-search__input:focus {
+  outline: none;
+}
+
+.settings-search__input::placeholder {
+  color: var(--muted);
+  opacity: 0.85;
+}
+
+.settings-search__esc {
+  flex-shrink: 0;
+  padding: 1px 5px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+.settings-search__results {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.settings-search__result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  color: var(--ink);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  cursor: pointer;
+}
+
+.settings-search__result:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.settings-search__result.is-active {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent-strong, var(--accent));
+}
+
+.settings-search__result-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-search__result-module {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+.settings-search__empty {
+  margin: 0;
+  padding: 18px 14px;
+  color: var(--muted);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  text-align: center;
+}
+
+.settings-search__footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+/* 跳转后短暂描一下目标行；1.8s 后由组件移除 class。
+   行本来就透明，可以再叠一层淡背景；卡片有自己的底，只给 outline + 呼吸光环，
+   免得把卡片的背景色顶掉。 */
+.settings-search-target {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  animation: settings-search-target-pulse 1.8s ease-out both;
+}
+
+.settings-row.settings-search-target {
+  animation: settings-search-target-pulse 1.8s ease-out both,
+    settings-search-target-tint 1.8s ease-out both;
+}
+
+@keyframes settings-search-target-pulse {
+  0% {
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 20%, transparent);
+  }
+  60% {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 12%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+@keyframes settings-search-target-tint {
+  0% {
+    background-color: color-mix(in srgb, var(--accent) 18%, transparent);
+  }
+  60% {
+    background-color: color-mix(in srgb, var(--accent) 8%, transparent);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-search-target,
+  .settings-search__panel {
+    animation: none;
+  }
+}

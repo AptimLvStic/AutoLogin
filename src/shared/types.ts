@@ -87,6 +87,17 @@ export interface AccountTabUpdateInput {
   color?: string
 }
 
+/** 删除数据库前，确认框要显示账号数量，以及可选的最近一次备份路径。 */
+export interface TabPurgeInfo {
+  accountCount: number
+  latestBackupPath: string | null
+}
+
+export interface TabPurgeOptions {
+  /** 删之前先把这个库的 .autologin 复制到数据目录的 backups 里。 */
+  backup?: boolean
+}
+
 /** 设置页「已打开的数据库」卡片所需的元信息。 */
 export interface DatabaseInfo {
   id: string
@@ -476,10 +487,20 @@ export interface ReusableIdentity {
   createdAt: string
   updatedAt: string
   lastUsedAt?: string
+  /** 平台登录地址，留空时用平台默认登录页 */
+  siteUrl?: string
+  /** 最后一次到平台完成登录认证的时间 */
+  verifiedAt?: string
+  /** 二次验证（TOTP）密钥，可选：到平台验证时用它自动算验证码 */
+  otpSecret?: string
+  otpIssuer?: string
+  otpConfig?: OtpConfig
 }
 
-export interface ReusableIdentityView extends Omit<ReusableIdentity, 'password'> {
+export interface ReusableIdentityView extends Omit<ReusableIdentity, 'password' | 'otpSecret'> {
   referenceCount: number
+  /** 是否保存了二次验证密钥（密钥本身不下发到界面） */
+  hasOtp: boolean
 }
 
 export interface IdentityCreateInput {
@@ -489,6 +510,11 @@ export interface IdentityCreateInput {
   username: string
   password: string
   enabled?: boolean
+  siteUrl?: string
+  /** 可直接粘贴 Base32 密钥或 otpauth:// 链接；空串表示不配置 */
+  otpSecret?: string
+  otpIssuer?: string
+  otpConfig?: OtpConfig
 }
 
 export interface IdentityUpdateInput {
@@ -497,6 +523,34 @@ export interface IdentityUpdateInput {
   username?: string
   password?: string
   enabled?: boolean
+  siteUrl?: string
+  /** 传空串表示清除已保存的二次验证密钥 */
+  otpSecret?: string
+  otpIssuer?: string
+  otpConfig?: OtpConfig
+}
+
+/** 统一账号到平台做一次真实登录认证时的状态。 */
+export type IdentityVerifyStatus =
+  | 'idle'
+  | 'opening'
+  | 'awaiting'
+  | 'success'
+  | 'failed'
+  | 'canceled'
+
+export interface IdentityVerifyState {
+  identityId: string
+  platformName: string
+  loginUrl: string
+  status: IdentityVerifyStatus
+  active: boolean
+  message: string
+  currentUrl: string
+  startedAt?: string
+  finishedAt?: string
+  verifiedAt?: string
+  error?: string
 }
 
 export interface IdentityImportCandidate {
@@ -1156,7 +1210,9 @@ export interface AutologinApi {
     update: (tabId: string, input: AccountTabUpdateInput) => Promise<AccountTab>
     fileStatus: (tabId: string) => Promise<{ exists: boolean }>
     delete: (tabId: string) => Promise<void>
-    purge: (tabId: string) => Promise<void>
+    purge: (tabId: string, options?: TabPurgeOptions) => Promise<void>
+    purgeInfo: (tabId: string) => Promise<TabPurgeInfo>
+    reopen: (tabId: string) => Promise<AccountTab>
     reveal: (tabId: string) => Promise<void>
   }
   groups: {
@@ -1217,6 +1273,10 @@ export interface AutologinApi {
     remove: (identityId: string, mode: 'keep' | 'remove') => Promise<IdentityDeleteResult>
     importFrom: (input: IdentityImportInput) => Promise<ReusableIdentityView>
     applyToAccounts: (input: IdentityReferenceInput) => Promise<AccountWithSite[]>
+    verify: (identityId: string) => Promise<IdentityVerifyState>
+    verifyState: () => Promise<IdentityVerifyState>
+    confirmVerify: () => Promise<IdentityVerifyState>
+    cancelVerify: () => Promise<IdentityVerifyState>
   }
   login: {
     start: (input: LoginStartInput) => Promise<LoginViewState>

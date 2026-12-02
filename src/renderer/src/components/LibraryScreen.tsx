@@ -721,10 +721,12 @@ export function LibraryScreen({
     left: number
     top: number
   } | null>(null)
-  const [tabClosePrompt, setTabClosePrompt] = useState<{
+  const [tabDeletePrompt, setTabDeletePrompt] = useState<{
     tab: AccountTab
-    left: number
-    top: number
+    accountCount: number
+    latestBackupPath: string | null
+    backup: boolean
+    busy: boolean
   } | null>(null)
   const [renameTabTarget, setRenameTabTarget] = useState<AccountTab | null>(null)
   const [renameTabValue, setRenameTabValue] = useState('')
@@ -1416,31 +1418,6 @@ export function LibraryScreen({
   }, [tabMenu])
 
   useEffect(() => {
-    if (!tabClosePrompt) return
-    const close = (): void => setTabClosePrompt(null)
-    const closeOnPointer = (event: PointerEvent): void => {
-      if (
-        event.target instanceof Element &&
-        event.target.closest('.tab-close-popover')
-      ) {
-        return
-      }
-      close()
-    }
-    const closeOnEscape = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') close()
-    }
-    document.addEventListener('pointerdown', closeOnPointer)
-    document.addEventListener('keydown', closeOnEscape)
-    window.addEventListener('blur', close)
-    return () => {
-      document.removeEventListener('pointerdown', closeOnPointer)
-      document.removeEventListener('keydown', closeOnEscape)
-      window.removeEventListener('blur', close)
-    }
-  }, [tabClosePrompt])
-
-  useEffect(() => {
     if (!groupMenu) return
     const closeMenu = (): void => setGroupMenu(null)
     const closeOnPointer = (event: PointerEvent): void => {
@@ -1771,6 +1748,25 @@ export function LibraryScreen({
 
   const refreshAllRef = useRef(refreshAll)
   refreshAllRef.current = refreshAll
+
+  // 选中账号后，点页面里任意空白处都算“取消选择”，只保留行、表头、批量条与表单控件的点击。
+  // 只在表格内部监听时，点表格外（侧栏、工具栏、分页）不会清空，用户会觉得“怎么都取消不掉”。
+  useEffect(() => {
+    if (selectedIds.size === 0) return
+    function handlePointerDown(event: PointerEvent): void {
+      const target = event.target
+      if (target instanceof Element) {
+        const keep = target.closest(
+          '.account-row, .account-list__header, .selection-dock, .modal-layer, [role="menu"], [role="dialog"], button, a, input, label, select, textarea, [contenteditable="true"]'
+        )
+        if (keep) return
+      }
+      setSelectedIds(new Set())
+      selectionAnchorRef.current = null
+    }
+    document.addEventListener('pointerdown', handlePointerDown, true)
+    return () => document.removeEventListener('pointerdown', handlePointerDown, true)
+  }, [selectedIds.size])
 
   // 统一账号改动会同步到引用它的账号，设置页保存后广播这里重新拉取，避免编辑抽屉拿到旧用户名覆盖新值。
   useEffect(() => {
@@ -2368,34 +2364,44 @@ export function LibraryScreen({
     }
   }
 
-  function openTabClosePrompt(tab: AccountTab, anchor?: DOMRect): void {
-    const tabElement = [...document.querySelectorAll<HTMLElement>('.account-tab')]
-      .find((element) => element.dataset.tabId === tab.id)
-    const target = anchor ?? tabElement?.getBoundingClientRect()
-    const width = 272
-    const estimatedHeight = 144
-    const left = Math.min(
-      Math.max(12, (target?.right ?? window.innerWidth - width) - width),
-      window.innerWidth - width - 12
-    )
-    const top = Math.min(
-      target ? target.bottom + 6 : 76,
-      window.innerHeight - estimatedHeight - 12
-    )
+  /** 右键里的「删除数据库」：先跟主进程要账号数量与最近备份，再弹确认框。 */
+  function openTabDeletePrompt(tab: AccountTab): void {
     setTabMenu(null)
-    setTabClosePrompt({ tab, left, top })
+    setTabDeletePrompt({
+      tab,
+      accountCount: 0,
+      latestBackupPath: null,
+      // 默认勾上：删库不可逆，先留一份快照更稳妥。
+      backup: true,
+      busy: false
+    })
+    void window.autologin.tabs
+      .purgeInfo(tab.id)
+      .then((info) => {
+        setTabDeletePrompt((current) =>
+          current && current.tab.id === tab.id
+            ? {
+                ...current,
+                accountCount: info.accountCount,
+                latestBackupPath: info.latestBackupPath
+              }
+            : current
+        )
+      })
+      .catch(() => undefined)
   }
 
   async function closeTab(
     tab: AccountTab,
-    mode: 'close' | 'purge' = 'close'
+    mode: 'close' | 'purge' = 'close',
+    options: { backup?: boolean } = {}
   ): Promise<void> {
     if (tabBusy) return
-    setTabClosePrompt(null)
+    setTabDeletePrompt(null)
     setTabBusy(true)
     try {
       if (mode === 'purge') {
-        await window.autologin.tabs.purge(tab.id)
+        await window.autologin.tabs.purge(tab.id, { backup: options.backup })
       } else {
         await window.autologin.tabs.delete(tab.id)
       }
@@ -2429,16 +2435,64 @@ export function LibraryScreen({
       if (mode === 'purge') {
         setDeletedAccounts(await window.autologin.accounts.listDeleted())
       }
-      notify(
-        'success',
-        tab.source === 'bookmarks'
-          ? mode === 'purge'
+      if (mode === 'purge') {
+        notify(
+          'success',
+          tab.source === 'bookmarks'
             ? tr('书签已关闭并永久删除', 'Bookmark tab and data deleted.', '書籤已關閉並永久刪除')
-            : tr('标签页已关闭', 'Tab closed.', '標籤頁已關閉')
-          : mode === 'purge'
-            ? tr('数据库已关闭并永久删除', 'Database and file deleted.', '資料庫已關閉並永久刪除')
-            : tr('数据库已关闭', 'Database closed.', '資料庫已關閉')
-      )
+            : tr('数据库已关闭并永久删除', 'Database and file deleted.', '資料庫已關閉並永久刪除')
+        )
+      } else {
+        // 关闭不删文件，顺手给一个「重新打开」，避免关了就得去库列表里翻。
+        notify(
+          'success',
+          tab.source === 'bookmarks'
+            ? tr(
+                '已关闭「' + tab.name + '」标签页',
+                'Closed “' + tab.name + '”',
+                '已關閉「' + tab.name + '」標籤頁'
+              )
+            : tr(
+                '已关闭「' + tab.name + '」，文件仍在库列表中',
+                'Closed “' + tab.name + '”; the file stays in the library',
+                '已關閉「' + tab.name + '」，檔案仍在資料庫清單中'
+              ),
+          [
+            {
+              label: tr('重新打开', 'Reopen', '重新開啟'),
+              onClick: () => {
+                void (async () => {
+                  try {
+                    await window.autologin.tabs.reopen(tab.id)
+                    // 重新打开后把标签条与当前库都拉回来：只调 onRefresh 不会更新本组件的 tabs 状态，
+                    // 标签条会一直空着，看上去像“点了没反应”。
+                    setTabs((current) =>
+                      current.map((entry) =>
+                        entry.id === tab.id ? { ...entry, hidden: false } : entry
+                      )
+                    )
+                    if (tab.source === 'bookmarks') {
+                      setBookmarkTabId(tab.id)
+                      setView('bookmarks')
+                    } else {
+                      setAccountTabId(tab.id)
+                      setView('accounts')
+                    }
+                    await refreshAllRef.current()
+                  } catch (error) {
+                    notify(
+                      'error',
+                      error instanceof Error
+                        ? error.message
+                        : tr('重新打开失败', 'Could not reopen', '重新開啟失敗')
+                    )
+                  }
+                })()
+              }
+            }
+          ]
+        )
+      }
     } catch (error) {
       notify(
         'error',
@@ -4545,68 +4599,125 @@ export function LibraryScreen({
             type="button"
             role="menuitem"
             className="is-danger"
-            onClick={() => openTabClosePrompt(tabMenu.tab)}
+            onClick={() => openTabDeletePrompt(tabMenu.tab)}
           >
-            <X size={14} />
+            <Trash2 size={14} />
             {tabMenu.tab.source === 'bookmarks'
-              ? tr('关闭标签页', 'Close tab', '關閉標籤頁')
-              : tr('关闭数据库', 'Close database', '關閉資料庫')}
+              ? tr('删除书签', 'Delete bookmarks', '刪除書籤')
+              : tr('删除数据库', 'Delete database', '刪除資料庫')}
           </button>
         </div>
       )}
 
-      {tabClosePrompt && (
-        <div
-          className="tab-close-popover"
-          role="menu"
-          aria-label={tr(
-            '关闭数据库选项',
-            'Close database options',
-            '關閉資料庫選項'
-          )}
-          style={{ left: tabClosePrompt.left, top: tabClosePrompt.top }}
-        >
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => void closeTab(tabClosePrompt.tab, 'close')}
-            disabled={tabBusy}
-          >
-            <X size={14} />
-            {tabClosePrompt.tab.source === 'bookmarks'
-              ? tr('关闭书签', 'Close bookmark tab', '關閉書籤')
-              : tr('关闭数据库', 'Close database', '關閉資料庫')}
-          </button>
-          <button
-            type="button"
-            role="menuitem"
-            className="is-danger"
-            onClick={() => void closeTab(tabClosePrompt.tab, 'purge')}
-            disabled={tabBusy}
-          >
-            <Trash2 size={14} />
-            {tabClosePrompt.tab.source === 'bookmarks'
+      {tabDeletePrompt && (
+        <Modal
+          title={
+            tabDeletePrompt.tab.source === 'bookmarks'
               ? tr(
-                  '关闭并且删除书签',
-                  'Close and delete bookmark tab',
-                  '關閉並刪除書籤'
+                  '删除「' + tabDeletePrompt.tab.name + '」？',
+                  'Delete “' + tabDeletePrompt.tab.name + '”?',
+                  '刪除「' + tabDeletePrompt.tab.name + '」？'
                 )
               : tr(
-                  '关闭并且删除数据库',
-                  'Close and delete database',
-                  '關閉並刪除資料庫'
+                  '删除「' + tabDeletePrompt.tab.name + '」？',
+                  'Delete “' + tabDeletePrompt.tab.name + '”?',
+                  '刪除「' + tabDeletePrompt.tab.name + '」？'
+                )
+          }
+          onClose={() => {
+            if (!tabDeletePrompt.busy) setTabDeletePrompt(null)
+          }}
+          width="460px"
+          className="tab-delete-dialog"
+        >
+          <p className="modal-description tab-delete-dialog__lede">
+            {tabDeletePrompt.tab.source === 'bookmarks'
+              ? tr(
+                  '这个书签标签和它的浏览记录会永久删除，无法恢复。',
+                  'This bookmark tab and its history are removed for good.',
+                  '這個書籤標籤和它的瀏覽紀錄會永久刪除，無法復原。'
+                )
+              : tr(
+                  '这个数据库和它的 ' +
+                    tabDeletePrompt.accountCount +
+                    ' 个账号会从磁盘永久删除，无法恢复。',
+                  'This database and its ' +
+                    tabDeletePrompt.accountCount +
+                    ' accounts are removed from disk for good.',
+                  '這個資料庫和它的 ' +
+                    tabDeletePrompt.accountCount +
+                    ' 個帳號會從磁碟永久刪除，無法復原。'
                 )}
-          </button>
-          <div className="account-context-menu__divider" aria-hidden="true" />
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => setTabClosePrompt(null)}
-            disabled={tabBusy}
-          >
-            {tr('取消', 'Cancel', '取消')}
-          </button>
-        </div>
+          </p>
+          <p className="tab-delete-dialog__hint">
+            {tabDeletePrompt.tab.source === 'bookmarks'
+              ? tr(
+                  '关闭标签页不会删除数据，只有这里会。',
+                  'Closing a tab keeps the data; only this does not.',
+                  '關閉標籤頁不會刪除資料，只有這裡會。'
+                )
+              : tr(
+                  '关闭数据库不会删除文件，只有这里会。',
+                  'Closing a database keeps the file; only this does not.',
+                  '關閉資料庫不會刪除檔案，只有這裡會。'
+                )}
+          </p>
+          <div className="tab-delete-dialog__options">
+            {tabDeletePrompt.latestBackupPath && (
+              <p className="tab-delete-dialog__backup" title={tabDeletePrompt.latestBackupPath}>
+                <span>{tr('最近备份', 'Latest backup', '最近備份')}</span>
+                <code>{tabDeletePrompt.latestBackupPath}</code>
+              </p>
+            )}
+            {tabDeletePrompt.tab.source !== 'bookmarks' && (
+              <label className="tab-delete-dialog__option">
+                <input
+                  type="checkbox"
+                  checked={tabDeletePrompt.backup}
+                  onChange={(event) =>
+                    setTabDeletePrompt({
+                      ...tabDeletePrompt,
+                      backup: event.target.checked
+                    })
+                  }
+                  disabled={tabDeletePrompt.busy}
+                />
+                <span>
+                  {tr(
+                    '删除前先写一份新备份',
+                    'Write a fresh backup first',
+                    '刪除前先寫一份新備份'
+                  )}
+                </span>
+              </label>
+            )}
+          </div>
+          <div className="modal-actions tab-delete-dialog__actions">
+            <button
+              type="button"
+              className="button button--ghost"
+              onClick={() => setTabDeletePrompt(null)}
+              disabled={tabDeletePrompt.busy}
+            >
+              {tr('取消', 'Cancel', '取消')}
+            </button>
+            <button
+              type="button"
+              className="button button--danger"
+              disabled={tabDeletePrompt.busy}
+              onClick={() =>
+                void closeTab(tabDeletePrompt.tab, 'purge', {
+                  backup: tabDeletePrompt.backup
+                })
+              }
+            >
+              {tabDeletePrompt.busy && <LoaderCircle size={14} className="spin" />}
+              {tabDeletePrompt.tab.source === 'bookmarks'
+                ? tr('删除书签', 'Delete bookmarks', '刪除書籤')
+                : tr('删除数据库', 'Delete database', '刪除資料庫')}
+            </button>
+          </div>
+        </Modal>
       )}
 
       {groupMenu && (
@@ -5500,7 +5611,7 @@ export function LibraryScreen({
                 }
                 onSelect={(tab) => void selectTab(tab)}
                 onOpenMenu={openTabMenu}
-                onClose={(tab, anchor) => openTabClosePrompt(tab, anchor)}
+                onClose={(tab) => void closeTab(tab, 'close')}
                 controls={
                   <>
                     {view === 'accounts' && (

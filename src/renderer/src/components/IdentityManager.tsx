@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Check,
   Clock3,
@@ -19,10 +19,11 @@ import {
 } from 'lucide-react'
 import type {
   IdentityImportCandidate,
-  LoginBatchState,
   IdentityPlatform,
+  IdentityVerifyState,
   ReusableIdentityView
 } from '@shared/types'
+import { defaultIdentityLoginUrl } from '@shared/identity-login'
 import type { Notify } from './Toast'
 import { useI18n } from '../i18n'
 import { InfoTip } from './InfoTip'
@@ -47,6 +48,13 @@ type EditorState = {
   platformName: string
   username: string
   password: string
+  siteUrl: string
+  /** 二次验证 TOTP 密钥；编辑时留空表示不改。 */
+  otpSecret: string
+  /** 已保存的账号原来有没有 2FA 密钥。 */
+  hasOtp: boolean
+  /** 用户点了「清除」，保存时把已有密钥删掉。 */
+  otpClear: boolean
   enabled: boolean
   revealPassword: boolean
   /** 密码是从已保存记录里取出来的，收起时清空，避免误把明文提交回去。 */
@@ -96,7 +104,8 @@ export function IdentityManager({
   const [importBusy, setImportBusy] = useState(false)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<IdentityFilter>('all')
-  const [verifyState, setVerifyState] = useState<{ identityId: string; busy: boolean } | null>(null)
+  const [verifyState, setVerifyState] = useState<IdentityVerifyState | null>(null)
+  const notifiedVerifyRef = useRef('')
 
   const load = useCallback(async () => {
     try {
@@ -171,6 +180,10 @@ export function IdentityManager({
       platformName: '',
       username: '',
       password: '',
+      siteUrl: '',
+      otpSecret: '',
+      hasOtp: false,
+      otpClear: false,
       enabled: true,
       revealPassword: false,
       passwordFetched: false,
@@ -186,6 +199,10 @@ export function IdentityManager({
       platformName: identity.platformName,
       username: identity.username,
       password: '',
+      siteUrl: identity.siteUrl ?? '',
+      otpSecret: '',
+      hasOtp: identity.hasOtp,
+      otpClear: false,
       enabled: identity.enabled,
       revealPassword: false,
       passwordFetched: false,
@@ -221,84 +238,91 @@ export function IdentityManager({
   }
 
   /**
-   * 用一个引用它的账号跑一次登录，验证这份凭据是否还能用。
-   * 只取第一个引用账号，走与列表「登录」按钮相同的 startBatch 流程。
+   * 到平台做一次真实登录认证：后端用系统浏览器打开该平台的登录页，自动填一次
+   * 账号密码，然后盯着地址栏判断是否真的登录成功，成功就把时间记进统一账号。
    */
-  async function verifyIdentity(identity: ReusableIdentityView): Promise<void> {
-    if (verifyState?.busy) return
-    const referenceHint = tr(
-      '还没有账号引用它，先在账号里引用这份凭据再验证',
-      'Not referenced yet — link it from an account first',
-      '還沒有帳號引用它，先在帳號裡引用這份憑證再驗證'
-    )
-    if (identity.referenceCount === 0) {
-      notify('info', referenceHint)
+  async function startVerify(identity: ReusableIdentityView): Promise<void> {
+    if (verifyState?.active) return
+    const loginUrl = identity.siteUrl?.trim() || defaultIdentityLoginUrl(identity.platform)
+    if (!loginUrl) {
+      notify(
+        'info',
+        tr(
+          '这个统一账号还没有登录地址，先在编辑里填上平台登录页地址',
+          'This account has no login URL yet — add one in the editor',
+          '這個統一帳號還沒有登入網址，先在編輯裡填上平台登入頁網址'
+        )
+      )
       return
     }
+    notifiedVerifyRef.current = ''
     try {
-      const running = await window.autologin.login.getBatchState()
-      if (running?.active) {
-        notify(
-          'info',
-          tr('正在登录其他账号，稍后再验证', 'Another login is running — try again shortly', '正在登入其他帳號，稍後再驗證')
-        )
-        return
-      }
-      const accounts = await window.autologin.accounts.list()
-      const target = accounts.find((entry) => entry.identityId === identity.id)
-      if (!target) {
-        notify('info', referenceHint)
-        return
-      }
-      setVerifyState({ identityId: identity.id, busy: true })
-      await window.autologin.login.startBatch([target.id])
-      const deadline = Date.now() + 120_000
-      let state: LoginBatchState | null = null
-      while (Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 700))
-        state = await window.autologin.login.getBatchState()
-        if (!state || !state.active) break
-      }
-      const item = state?.items.find((entry) => entry.accountId === target.id) ?? state?.items[0]
-      const siteName = item?.siteName || target.site.name || target.site.startUrl
-      const label = platformLabel(identity.platform, identity.platformName) + ' · ' + identity.username
-      if (item?.status === 'success') {
-        notify(
-          'success',
-          tr('统一账号可用：' + label + ' 成功登录 ' + siteName, 'Unified account works: ' + label + ' signed in to ' + siteName, '統一帳號可用：' + label + ' 成功登入 ' + siteName)
-        )
-      } else if (item?.status === 'manual') {
-        notify(
-          'info',
-          tr(
-            '凭据已自动填写，' + siteName + ' 需要人工完成验证码或二次验证',
-            'Credentials filled in; ' + siteName + ' needs a human to finish the captcha or 2FA',
-            '憑證已自動填入，' + siteName + ' 需要人工完成驗證碼或兩步驟驗證'
-          )
-        )
-      } else if (!item || item.status === 'canceled') {
-        notify('info', tr('验证已取消', 'Verification cancelled', '驗證已取消'))
-      } else {
-        notify(
-          'error',
-          tr(
-            '统一账号验证失败：' + (item.message || siteName),
-            'Unified account check failed: ' + (item.message || siteName),
-            '統一帳號驗證失敗：' + (item.message || siteName)
-          )
-        )
-      }
+      const next = await window.autologin.identities.verify(identity.id)
+      setVerifyState(next)
     } catch (reason) {
-      notify('error', reason instanceof Error ? reason.message : tr('验证失败', 'Verification failed', '驗證失敗'))
-    } finally {
-      setVerifyState(null)
-      try {
-        await window.autologin.login.close()
-      } catch {
-        /* 关闭失败不影响验证结论 */
-      }
+      notify('error', reason instanceof Error ? reason.message : tr('无法打开平台登录页', 'Could not open the platform login page', '無法開啟平台登入頁'))
     }
   }
+
+  function retryVerify(): void {
+    const identity = list.find((row) => row.id === verifyState?.identityId)
+    if (identity) void startVerify(identity)
+  }
+
+  async function confirmVerify(): Promise<void> {
+    try {
+      setVerifyState(await window.autologin.identities.confirmVerify())
+    } catch (reason) {
+      notify('error', reason instanceof Error ? reason.message : tr('记录验证结果失败', 'Could not record the result', '記錄驗證結果失敗'))
+    }
+  }
+
+  async function cancelVerify(): Promise<void> {
+    try {
+      const next = await window.autologin.identities.cancelVerify()
+      setVerifyState(next && next.status !== 'idle' ? next : null)
+    } catch (reason) {
+      notify('error', reason instanceof Error ? reason.message : tr('取消验证失败', 'Could not cancel', '取消驗證失敗'))
+    }
+  }
+
+  /** 验证在跑的时候轮询后端状态，地址一离开登录页就自动收尾。 */
+  useEffect(() => {
+    if (!verifyState?.active) return
+    const timer = window.setInterval(() => {
+      void window.autologin.identities
+        .verifyState()
+        .then((next) => {
+          if (next) setVerifyState(next)
+        })
+        .catch(() => undefined)
+    }, 900)
+    return () => window.clearInterval(timer)
+  }, [verifyState?.active, verifyState?.identityId])
+
+  /** 有结论时提示一次，并刷新列表把「已验证」时间显示出来。 */
+  useEffect(() => {
+    if (!verifyState) return
+    const { status } = verifyState
+    if (status !== 'success' && status !== 'failed' && status !== 'canceled') return
+    const key = verifyState.identityId + ':' + status + ':' + (verifyState.finishedAt ?? '')
+    if (notifiedVerifyRef.current === key) return
+    notifiedVerifyRef.current = key
+    if (status === 'success') {
+      notify(
+        'success',
+        tr(
+          '验证成功：' + verifyState.platformName + ' 已在浏览器里完成登录',
+          'Verified: signed in to ' + verifyState.platformName,
+          '驗證成功：' + verifyState.platformName + ' 已在瀏覽器裡完成登入'
+        )
+      )
+      void load()
+      broadcastLibraryChange()
+    } else if (status === 'failed') {
+      notify('error', tr('验证没有完成：' + verifyState.message, 'Verification failed: ' + verifyState.message, '驗證沒有完成：' + verifyState.message))
+    }
+  }, [verifyState, notify, load, tr])
 
   async function submitEditor(event: React.FormEvent): Promise<void> {
     event.preventDefault()
@@ -324,7 +348,13 @@ export function IdentityManager({
           platformName: editor.platformName.trim() || undefined,
           username,
           ...(editor.password ? { password: editor.password } : {}),
-          enabled: editor.enabled
+          enabled: editor.enabled,
+          siteUrl: editor.siteUrl.trim(),
+          ...(editor.otpClear
+            ? { otpSecret: '' }
+            : editor.otpSecret.trim()
+              ? { otpSecret: editor.otpSecret.trim() }
+              : {})
         })
         notify('success', tr('统一账号已更新', 'Unified account updated', '統一帳號已更新'))
       } else {
@@ -334,7 +364,9 @@ export function IdentityManager({
           platformName: editor.platformName.trim() || undefined,
           username,
           password: editor.password,
-          enabled: editor.enabled
+          enabled: editor.enabled,
+          siteUrl: editor.siteUrl.trim() || undefined,
+          ...(editor.otpSecret.trim() ? { otpSecret: editor.otpSecret.trim() } : {})
         })
         notify('success', tr('统一账号已创建', 'Unified account created', '統一帳號已建立'))
       }
@@ -627,8 +659,26 @@ export function IdentityManager({
                   ) : (
                     <span className="identity-chip identity-chip--off">{tr('已停用', 'Disabled', '已停用')}</span>
                   )}
+                  {identity.hasOtp && (
+                    <span className="identity-chip identity-chip--otp">
+                      <KeyRound size={11} />
+                      {tr('2FA', '2FA', '2FA')}
+                    </span>
+                  )}
+                  {identity.verifiedAt && (
+                    <span className="identity-chip identity-chip--verified">
+                      <ShieldCheck size={11} />
+                      {tr('已验证', 'Verified', '已驗證')}
+                    </span>
+                  )}
                 </span>
                 <span className="identity-card__meta">
+                  {identity.verifiedAt && (
+                    <span className="is-verified">
+                      <ShieldCheck size={12} />
+                      {tr('已验证 ', 'Verified ', '已驗證 ') + formatMoment(identity.verifiedAt)}
+                    </span>
+                  )}
                   <span className={identity.referenceCount > 0 ? 'is-linked' : ''}>
                     <Link2 size={12} />
                     {identity.referenceCount > 0
@@ -655,16 +705,24 @@ export function IdentityManager({
                 <button
                   type="button"
                   className="icon-button"
-                  onClick={() => void verifyIdentity(identity)}
-                  disabled={identity.referenceCount === 0 || Boolean(verifyState?.busy)}
-                  aria-label={tr('验证可用性', 'Check it works', '驗證可用性')}
+                  onClick={() => void startVerify(identity)}
+                  disabled={Boolean(verifyState?.active)}
+                  aria-label={tr('到平台验证', 'Verify on the platform', '到平台驗證')}
                   title={
-                    identity.referenceCount === 0
-                      ? tr('还没有账号引用它，无法验证', 'Not referenced yet, so there is nothing to sign in to', '還沒有帳號引用它，無法驗證')
-                      : tr('用一个引用它的账号试登录', 'Sign in through an account that references it', '用一個引用它的帳號試登入')
+                    identity.verifiedAt
+                      ? tr(
+                          '已验证于 ' + formatMoment(identity.verifiedAt) + '，点击再验证一次',
+                          'Verified ' + formatMoment(identity.verifiedAt) + ' — click to verify again',
+                          '已驗證於 ' + formatMoment(identity.verifiedAt) + '，點擊再驗證一次'
+                        )
+                      : tr(
+                          '打开 ' + identity.platformName + ' 登录页完成验证',
+                          'Open the ' + identity.platformName + ' login page and verify',
+                          '開啟 ' + identity.platformName + ' 登入頁完成驗證'
+                        )
                   }
                 >
-                  {verifyState?.identityId === identity.id && verifyState.busy ? (
+                  {verifyState?.active && verifyState.identityId === identity.id ? (
                     <LoaderCircle size={14} className="spin" />
                   ) : (
                     <ShieldCheck size={14} />
@@ -805,7 +863,68 @@ export function IdentityManager({
                 </button>
               </span>
             </label>
-            <label className="identity-toggle">
+            <label className="field">
+              <span className="field__label">
+                {tr('登录地址', 'Login URL', '登入網址')}
+                <small>{tr('留空使用平台默认登录页', 'Leave blank to use the platform default', '留空使用平台預設登入頁')}</small>
+              </span>
+              <span className="input-shell">
+                <input
+                  value={editor.siteUrl}
+                  onChange={(event) => setEditor({ ...editor, siteUrl: event.target.value })}
+                  placeholder={
+                    defaultIdentityLoginUrl(editor.platform) ||
+                    tr('https://example.com/login', 'https://example.com/login', 'https://example.com/login')
+                  }
+                  autoComplete="off"
+                />
+              </span>
+            </label>
+            <label className="field">
+              <span className="field__label">
+                {tr('二次验证密钥', 'Two-factor secret', '兩步驟驗證密鑰')}
+                <small>
+                  {tr(
+                    '可选，TOTP 密钥或 otpauth:// 链接；验证到平台时会自动填验证码',
+                    'Optional TOTP secret or otpauth:// link; the code is filled in automatically',
+                    '可選，TOTP 密鑰或 otpauth:// 連結；驗證到平台時會自動填驗證碼'
+                  )}
+                </small>
+              </span>
+              <span className="input-shell">
+                <KeyRound size={14} aria-hidden="true" />
+                <input
+                  value={editor.otpSecret}
+                  onChange={(event) =>
+                    setEditor({ ...editor, otpSecret: event.target.value, otpClear: false })
+                  }
+                  placeholder={
+                    editor.hasOtp && !editor.otpClear
+                      ? tr('已保存，留空则保持不变', 'Saved — leave blank to keep it', '已儲存，留空則保持不變')
+                      : 'JBSWY3DPEHPK3PXP'
+                  }
+                  autoComplete="off"
+                  spellCheck={false}
+                />
+                {editor.identityId && editor.hasOtp && !editor.otpClear && (
+                  <button
+                    type="button"
+                    className="input-action"
+                    onClick={() => setEditor({ ...editor, otpSecret: '', otpClear: true })}
+                    title={tr('清除已保存的密钥', 'Remove the saved secret', '清除已儲存的密鑰')}
+                    aria-label={tr('清除二次验证密钥', 'Remove the two-factor secret', '清除兩步驟驗證密鑰')}
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                )}
+              </span>
+              {editor.otpClear && (
+                <small className="field__hint">
+                  {tr('保存后会清除已保存的二次验证密钥', 'The saved two-factor secret is removed on save', '儲存後會清除已儲存的兩步驟驗證密鑰')}
+                </small>
+              )}
+            </label>
+                        <label className="identity-toggle">
               <input
                 type="checkbox"
                 checked={editor.enabled}
@@ -833,6 +952,71 @@ export function IdentityManager({
               </button>
             </div>
           </form>
+        </Modal>
+      )}
+
+      {verifyState && (
+        <Modal
+          title={tr('验证统一账号', 'Verify unified account', '驗證統一帳號')}
+          className="identity-verify-dialog"
+          onClose={() => {
+            if (!verifyState.active) setVerifyState(null)
+          }}
+          width="460px"
+        >
+          <div className="identity-verify">
+            <div className={'identity-verify__status is-' + verifyState.status}>
+              <span className="identity-verify__icon" aria-hidden="true">
+                {verifyState.active ? (
+                  <LoaderCircle size={15} className="spin" />
+                ) : verifyState.status === 'success' ? (
+                  <ShieldCheck size={15} />
+                ) : (
+                  <X size={15} />
+                )}
+              </span>
+              <div className="identity-verify__text">
+                <strong>{verifyState.platformName}</strong>
+                <p>{verifyState.message}</p>
+              </div>
+            </div>
+            <div className="identity-verify__url" title={verifyState.currentUrl || verifyState.loginUrl}>
+              <Link2 size={13} aria-hidden="true" />
+              <span>{verifyState.currentUrl || verifyState.loginUrl}</span>
+            </div>
+            <p className="identity-verify__hint">
+              {tr(
+                '会自动填入账号密码；存了 2FA 密钥时验证码也会自动填写。设备确认、短信验证码需要人工完成，完成后点「我已登录成功」。',
+                'The credential is filled in automatically, and so is the 2FA code when a secret is saved. Device prompts and SMS codes need a human; confirm here afterwards.',
+                '會自動填入帳號密碼；存了 2FA 密鑰時驗證碼也會自動填寫。裝置確認、簡訊驗證碼需要人工完成，完成後點「我已登入成功」。'
+              )}
+            </p>
+            <div className="modal-actions identity-verify__actions">
+              {verifyState.active ? (
+                <>
+                  <button type="button" className="button button--ghost" onClick={() => void cancelVerify()}>
+                    {tr('取消验证', 'Cancel', '取消驗證')}
+                  </button>
+                  <button type="button" className="button button--primary" onClick={() => void confirmVerify()}>
+                    <Check size={14} />
+                    {tr('我已登录成功', 'I have signed in', '我已登入成功')}
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button type="button" className="button button--ghost" onClick={() => setVerifyState(null)}>
+                    {tr('关闭', 'Close', '關閉')}
+                  </button>
+                  {verifyState.status !== 'success' && (
+                    <button type="button" className="button button--primary" onClick={retryVerify}>
+                      <ShieldCheck size={14} />
+                      {tr('重新验证', 'Try again', '重新驗證')}
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
         </Modal>
       )}
 

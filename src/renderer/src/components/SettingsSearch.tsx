@@ -105,6 +105,8 @@ export function SettingsSearch({
   const listRef = useRef<HTMLUListElement | null>(null)
   const revealTimer = useRef<number | null>(null)
   const highlighted = useRef<HTMLElement | null>(null)
+  /** 高亮是被鼠标指到的（true）还是键盘走到的（false）；只给键盘滚列表。 */
+  const pointerActive = useRef(false)
 
   const moduleLabel = useCallback(
     (module: SettingsSearchModule): string => {
@@ -406,12 +408,17 @@ export function SettingsSearch({
 
   // 键盘上下移动时只滚列表，不带着整页一起跳。
   useEffect(() => {
+    if (pointerActive.current) return
     const list = listRef.current
     if (!list) return
     const item = list.children.item(activeIndex)
     if (!(item instanceof HTMLElement)) return
-    const top = item.offsetTop
-    const bottom = top + item.offsetHeight
+    // offsetTop 的参照物是最近的定位祖先（这里是 fixed 的 .settings-search），
+    // 不是列表本身；用矩形差算才和 scrollTop 同一坐标系。
+    const listRect = list.getBoundingClientRect()
+    const itemRect = item.getBoundingClientRect()
+    const top = itemRect.top - listRect.top + list.scrollTop
+    const bottom = top + itemRect.height
     if (top < list.scrollTop) list.scrollTop = top
     else if (bottom > list.scrollTop + list.clientHeight) {
       list.scrollTop = bottom - list.clientHeight
@@ -430,12 +437,14 @@ export function SettingsSearch({
     if (event.key === 'ArrowDown') {
       event.preventDefault()
       if (results.length === 0) return
+      pointerActive.current = false
       setActiveIndex((index) => (index + 1) % results.length)
       return
     }
     if (event.key === 'ArrowUp') {
       event.preventDefault()
       if (results.length === 0) return
+      pointerActive.current = false
       setActiveIndex((index) => (index - 1 + results.length) % results.length)
       return
     }
@@ -518,7 +527,17 @@ export function SettingsSearch({
                   }
                   role="option"
                   aria-selected={index === activeIndex}
-                  onPointerMove={() => setActiveIndex(index)}
+                  onPointerMove={() => {
+                    // 鼠标只是指到某一行就把它标成当前项，但不跟着滚列表：
+                    // 一滚，指针下的行就换人，会连锁往下滑。
+                    if (activeIndex !== index) {
+                      pointerActive.current = true
+                      setActiveIndex(index)
+                    }
+                  }}
+                  onPointerLeave={() => {
+                    pointerActive.current = false
+                  }}
                   onClick={() => choose(entry)}
                 >
                   <span className="settings-search__result-label">{entry.label}</span>

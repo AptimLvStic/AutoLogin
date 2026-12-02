@@ -182,6 +182,8 @@ import type {
   Site,
   SiteInput,
   StoredAccount,
+  TabPurgeInfo,
+  TabPurgeOptions,
   UpdateCheckResult,
   VaultCryptoInfo,
   VaultData,
@@ -255,6 +257,8 @@ import {
 } from './browser-discovery'
 import { ExternalBrowserHost } from './external-browser'
 import { EmbeddedBrowserController } from './embedded-browser'
+import { IdentityVerifier } from './identity-verifier'
+import { normalizeIdentitySiteUrl } from '@shared/identity-login'
 import { isTrashItemExpired } from './trash-retention'
 import { migrateTabDatabaseFiles } from './tab-database-files'
 import { buildTabSnapshot, indexVaultDataByTab } from './tab-snapshots'
@@ -296,6 +300,7 @@ if (allowDevelopmentOverrides && process.env.AUTOLOGIN_USER_DATA_DIR) {
 let mainWindow: BrowserWindow | null = null
 let loginManager: LoginSessionManager | null = null
 let batchManager: LoginBatchManager | null = null
+let identityVerifier: IdentityVerifier | null = null
 const embeddedBrowserController = new EmbeddedBrowserController((tabs) => {
   sendToRenderer('browser:tabs', tabs)
 })
@@ -859,6 +864,14 @@ function ensureLoginManagers(): void {
       embeddedBrowserController
     )
   }
+  if (!identityVerifier) {
+    identityVerifier = new IdentityVerifier(
+      vault,
+      dataDirectory,
+      allowDevelopmentOverrides ? process.env.AUTOLOGIN_BROWSER_EXECUTABLE : undefined,
+      allowDevelopmentOverrides && process.env.AUTOLOGIN_BROWSER_HEADLESS === '1'
+    )
+  }
   if (!batchManager) {
     batchManager = new LoginBatchManager(
       vault,
@@ -888,8 +901,11 @@ function ensureLoginManagers(): void {
 async function closeLoginManagers(): Promise<void> {
   const currentLoginManager = loginManager
   const currentBatchManager = batchManager
+  const currentVerifier = identityVerifier
   loginManager = null
   batchManager = null
+  identityVerifier = null
+  await currentVerifier?.dispose().catch(() => undefined)
   await Promise.allSettled([
     currentLoginManager?.close() ?? Promise.resolve(),
     currentBatchManager?.close() ?? Promise.resolve()
@@ -1140,10 +1156,32 @@ function registerIpc(): void {
     assertTrustedSender(event)
     await deleteAccountTab(requireId(tabId))
   })
-  ipcMain.handle('tabs:purge', async (event, tabId: unknown) => {
+  ipcMain.handle(
+    'tabs:purge',
+    async (
+      event,
+      tabId: unknown,
+      options: unknown
+    ): Promise<void> => {
+      assertTrustedSender(event)
+      const backup =
+        typeof options === 'object' && options !== null
+          ? (options as { backup?: unknown }).backup === true
+          : false
+      await purgeAccountTab(requireId(tabId), { backup })
+    }
+  )
+  ipcMain.handle('tabs:purge-info', (event, tabId: unknown): TabPurgeInfo => {
     assertTrustedSender(event)
-    await purgeAccountTab(requireId(tabId))
+    return tabPurgeInfo(requireId(tabId))
   })
+  ipcMain.handle(
+    'tabs:reopen',
+    async (event, tabId: unknown): Promise<AccountTab> => {
+      assertTrustedSender(event)
+      return reopenAccountTab(requireId(tabId))
+    }
+  )
   ipcMain.handle('tabs:reveal-path', (event, tabId: unknown): string => {
     assertTrustedSender(event)
     const id = requireId(tabId)
@@ -1411,6 +1449,35 @@ function registerIpc(): void {
       message: `${accounts.length} 个账号已改为引用统一账号`
     })
     return accounts
+  })
+  ipcMain.handle('identities:verify', async (event, identityId: unknown) => {
+    assertTrustedSender(event)
+    const id = requireId(identityId)
+    ensureLoginManagers()
+    if (!identityVerifier) throw new Error('统一账号验证器尚未准备好')
+    return identityVerifier.start(id)
+  })
+  ipcMain.handle('identities:verify-state', (event) => {
+    assertTrustedSender(event)
+    return identityVerifier?.getState() ?? null
+  })
+  ipcMain.handle('identities:verify-confirm', (event) => {
+    assertTrustedSender(event)
+    if (!identityVerifier) throw new Error('统一账号验证器尚未准备好')
+    const state = identityVerifier.confirm()
+    if (state.status === 'success') {
+      appendAppLog(dataDirectory, {
+        level: 'success',
+        category: 'data',
+        message: `统一账号已验证：${state.platformName}`
+      })
+    }
+    return state
+  })
+  ipcMain.handle('identities:verify-cancel', async (event) => {
+    assertTrustedSender(event)
+    if (!identityVerifier) return null
+    return identityVerifier.cancel()
   })
   ipcMain.handle('accounts:set-strategy-batch', (event, payload: unknown) => {
     assertTrustedSender(event)
@@ -3828,9 +3895,10 @@ function identityReferenceCount(data: VaultData, identityId: string): number {
 }
 
 function toIdentityView(identity: ReusableIdentity, data: VaultData): ReusableIdentityView {
-  const { password: _password, ...rest } = identity
+  const { password: _password, otpSecret: _otpSecret, ...rest } = identity
   return {
     ...structuredClone(rest),
+    hasOtp: Boolean(identity.otpSecret),
     referenceCount: identityReferenceCount(data, identity.id)
   }
 }
@@ -3879,6 +3947,10 @@ function createIdentity(input: IdentityCreateInput): ReusableIdentityView {
   if (!tab) throw new Error('数据库不存在')
   if (tab.source === 'bookmarks') throw new Error('书签数据库不支持统一账号')
   const platformName = resolveIdentityPlatformName(input.platform, input.platformName)
+  const siteUrl = normalizeIdentitySiteUrl(input.siteUrl ?? '')
+  const otp = input.otpSecret?.trim()
+    ? normalizeOtpSecret(input.otpSecret, input.otpConfig)
+    : null
   const username = input.username.trim()
   if (!username) throw new Error('请输入统一账号的用户名')
   const duplicate = data.identities.find(
@@ -3900,7 +3972,15 @@ function createIdentity(input: IdentityCreateInput): ReusableIdentityView {
     password: input.password,
     enabled: input.enabled ?? true,
     createdAt: now,
-    updatedAt: now
+    updatedAt: now,
+    ...(siteUrl ? { siteUrl } : {}),
+    ...(otp
+      ? {
+          otpSecret: otp.secret,
+          otpIssuer: input.otpIssuer?.trim() || otp.issuer || platformName,
+          otpConfig: otp.config
+        }
+      : {})
   }
   data.identities.push(identity)
   vault.save()
@@ -3929,6 +4009,24 @@ function updateIdentity(
   }
   if (patch.password !== undefined) identity.password = patch.password
   if (patch.enabled !== undefined) identity.enabled = patch.enabled
+  if (patch.siteUrl !== undefined) {
+    const siteUrl = normalizeIdentitySiteUrl(patch.siteUrl)
+    if (siteUrl) identity.siteUrl = siteUrl
+    else delete identity.siteUrl
+  }
+  if (patch.otpSecret !== undefined) {
+    const raw = patch.otpSecret.trim()
+    if (!raw) {
+      delete identity.otpSecret
+      delete identity.otpIssuer
+      delete identity.otpConfig
+    } else {
+      const otp = normalizeOtpSecret(raw, patch.otpConfig)
+      identity.otpSecret = otp.secret
+      identity.otpIssuer = patch.otpIssuer?.trim() || otp.issuer || identity.platformName
+      identity.otpConfig = otp.config
+    }
+  }
   identity.updatedAt = now
   syncIdentityToAccounts(data, identity, now)
   vault.save()
@@ -4949,10 +5047,16 @@ async function deleteAccountTab(tabId: string): Promise<void> {
   }
 }
 
-async function purgeAccountTab(tabId: string): Promise<void> {
+async function purgeAccountTab(
+  tabId: string,
+  options: TabPurgeOptions = {}
+): Promise<void> {
   const data = vault.requireData()
   const tab = data.tabs.find((entry) => entry.id === tabId)
   if (!tab) throw new Error('标签页不存在')
+  if (options.backup && tab.source !== 'bookmarks') {
+    copyDatabaseBackup(tab)
+  }
 
   const siteIds = new Set(
     data.sites
@@ -5024,6 +5128,82 @@ async function purgeAccountTab(tabId: string): Promise<void> {
     category: 'data',
     message: `${tab.source === 'bookmarks' ? '书签' : '数据库'}已关闭并永久删除：${tab.name}`
   })
+}
+
+/** 删除数据库前的备份目录：数据目录下的 backups/，和导出/备份文件放在一起。 */
+function databaseBackupDirectory(): string {
+  return join(dataDirectory, 'backups')
+}
+
+function databaseBackupFilePrefix(name: string): string {
+  const safe = name.replace(/[\\/:*?"<>|]+/g, '_').trim() || 'database'
+  return `${safe}-`
+}
+
+function databaseBackupFileName(name: string, date = new Date()): string {
+  return `${databaseBackupFilePrefix(name)}${date.toISOString().slice(0, 10)}.autologin`
+}
+
+function latestDatabaseBackupPath(name: string): string | null {
+  const directory = databaseBackupDirectory()
+  if (!existsSync(directory)) return null
+  const prefix = databaseBackupFilePrefix(name)
+  const candidates = readdirSync(directory)
+    .filter((fileName) => fileName.startsWith(prefix) && fileName.endsWith('.autologin'))
+    .map((fileName) => join(directory, fileName))
+    .filter((filePath) => existsSync(filePath))
+    .map((filePath) => ({ filePath, time: statSync(filePath).mtimeMs }))
+    .sort((left, right) => right.time - left.time)
+  return candidates[0]?.filePath ?? null
+}
+
+/** 删库前写一份 .autologin 快照，文件坏了也能从这里补回来。 */
+function copyDatabaseBackup(tab: AccountTab): void {
+  const source = tabDatabasePath(tab)
+  if (!existsSync(source)) return
+  const directory = databaseBackupDirectory()
+  mkdirSync(directory, { recursive: true })
+  copyFileSync(source, join(directory, databaseBackupFileName(tab.name)))
+}
+
+function tabPurgeInfo(tabId: string): TabPurgeInfo {
+  const data = vault.requireData()
+  const tab = data.tabs.find((entry) => entry.id === tabId)
+  if (!tab) throw new Error('标签页不存在')
+  const siteIds = new Set(
+    data.sites.filter((site) => site.tabId === tabId).map((site) => site.id)
+  )
+  const accountCount = new Set(
+    data.accounts
+      .filter(
+        (account) =>
+          account.tabId === tabId || siteIds.has(account.siteId)
+      )
+      .map((account) => account.id)
+  ).size
+  return {
+    accountCount,
+    latestBackupPath:
+      tab.source === 'bookmarks' ? null : latestDatabaseBackupPath(tab.name)
+  }
+}
+
+/** 关闭后从 toast 里点「重新打开」，把隐藏的标签页放回来。 */
+async function reopenAccountTab(tabId: string): Promise<AccountTab> {
+  const data = vault.requireData()
+  const tab = data.tabs.find((entry) => entry.id === tabId)
+  if (!tab) throw new Error('标签页不存在')
+  if (tab.hidden) {
+    tab.hidden = false
+    tab.updatedAt = new Date().toISOString()
+    vault.save()
+    appendAppLog(dataDirectory, {
+      level: 'info',
+      category: 'data',
+      message: `标签页已重新打开：${tab.name}`
+    })
+  }
+  return structuredClone(tab)
 }
 
 function buildAccountTab(

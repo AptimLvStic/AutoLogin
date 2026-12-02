@@ -195,6 +195,13 @@ export const identityPlatformSchema = z.enum([
   'custom'
 ])
 
+export const otpConfigSchema = z.object({
+  algorithm: z.enum(['SHA1', 'SHA256', 'SHA512']),
+  digits: z.union([z.literal(6), z.literal(7), z.literal(8)]),
+  period: z.union([z.literal(15), z.literal(30), z.literal(60)]),
+  type: z.literal('totp')
+})
+
 /** 统一账号（身份）：只存平台 + 用户名 + 密码，站点账号通过 identityId 引用它。 */
 export const reusableIdentitySchema = z.object({
   id: idSchema,
@@ -206,7 +213,12 @@ export const reusableIdentitySchema = z.object({
   enabled: z.boolean().default(true),
   createdAt: z.string(),
   updatedAt: z.string(),
-  lastUsedAt: z.string().optional()
+  lastUsedAt: z.string().optional(),
+  siteUrl: z.string().trim().max(2048).optional(),
+  verifiedAt: z.string().optional(),
+  otpSecret: z.string().max(512).optional(),
+  otpIssuer: z.string().trim().max(120).optional(),
+  otpConfig: otpConfigSchema.optional()
 })
 
 export const accountRecipeSchema = z.object({
@@ -230,12 +242,6 @@ export const manualLoginSelectorsSchema = z
   })
   .strict()
 
-export const otpConfigSchema = z.object({
-  algorithm: z.enum(['SHA1', 'SHA256', 'SHA512']),
-  digits: z.union([z.literal(6), z.literal(7), z.literal(8)]),
-  period: z.union([z.literal(15), z.literal(30), z.literal(60)]),
-  type: z.literal('totp')
-})
 
 export const storedAccountSchema = z.object({
   id: idSchema,
@@ -545,7 +551,11 @@ export const identityCreateInputSchema = z.object({
   platformName: z.string().trim().min(1).max(40).optional(),
   username: z.string().trim().min(1, '请输入统一账号的用户名').max(320),
   password: z.string().max(2048),
-  enabled: z.boolean().optional()
+  enabled: z.boolean().optional(),
+  siteUrl: z.string().trim().max(2048).optional(),
+  otpSecret: z.string().max(512).optional(),
+  otpIssuer: z.string().trim().max(120).optional(),
+  otpConfig: otpConfigSchema.optional()
 })
 
 export const identityUpdateInputSchema = z
@@ -554,7 +564,11 @@ export const identityUpdateInputSchema = z
     platformName: z.string().trim().min(1).max(40).optional(),
     username: z.string().trim().min(1, '请输入统一账号的用户名').max(320).optional(),
     password: z.string().max(2048).optional(),
-    enabled: z.boolean().optional()
+    enabled: z.boolean().optional(),
+    siteUrl: z.string().trim().max(2048).optional(),
+    otpSecret: z.string().max(512).optional(),
+    otpIssuer: z.string().trim().max(120).optional(),
+    otpConfig: otpConfigSchema.optional()
   })
   .strict()
   .refine((value) => Object.keys(value).length > 0, { message: '至少需要更新一项' })

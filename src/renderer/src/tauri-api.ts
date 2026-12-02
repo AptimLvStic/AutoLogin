@@ -38,6 +38,9 @@ const CALL_LABELS: Record<string, string> = {
   'identities:remove': '删除统一账号',
   'identities:import': '导入统一账号',
   'identities:apply': '改为引用统一账号',
+  'identities:verify': '打开平台验证',
+  'identities:verify-confirm': '记录验证结果',
+  'identities:verify-cancel': '取消平台验证',
   'login:start': '打开登录站点',
   'login:start-batch': '批量登录',
   'login:finish-recording': '保存录制流程',
@@ -218,7 +221,10 @@ const api: AutologinApi = {
     update: (tabId, input) => call('tabs:update', tabId, input),
     fileStatus: (tabId) => call('tabs:file-status', tabId),
     delete: (tabId) => call('tabs:delete', tabId),
-    purge: (tabId) => call('tabs:purge', tabId),
+    purge: (tabId, options) =>
+      call('tabs:purge', tabId, options?.backup ? { backup: true } : undefined),
+    purgeInfo: (tabId) => call('tabs:purge-info', tabId),
+    reopen: (tabId) => call('tabs:reopen', tabId),
     reveal: async (tabId) => {
       const path = await call<string>('tabs:reveal-path', tabId)
       try {
@@ -290,7 +296,11 @@ const api: AutologinApi = {
     update: (identityId, patch) => call('identities:update', identityId, patch),
     remove: (identityId, mode) => call('identities:remove', identityId, { mode }),
     importFrom: (input) => call('identities:import', input),
-    applyToAccounts: (input) => call('identities:apply', input)
+    applyToAccounts: (input) => call('identities:apply', input),
+    verify: (identityId) => call('identities:verify', identityId),
+    verifyState: () => call('identities:verify-state'),
+    confirmVerify: () => call('identities:verify-confirm'),
+    cancelVerify: () => call('identities:verify-cancel')
   },
   login: {
     start: (input: LoginStartInput) => call('login:start', input),

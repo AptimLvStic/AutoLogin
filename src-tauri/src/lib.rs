@@ -392,6 +392,41 @@ fn backend_paths(app: &tauri::AppHandle) -> Result<(PathBuf, PathBuf, PathBuf), 
     ))
 }
 
+/// .autologin 的文件图标用单独的数据库角色图，不再复用 exe 的软件图标。
+/// 安装器把文件关联注册到 exe 上，所以启动时把 DefaultIcon 改指到随包安装的 icon-database.ico。
+#[cfg(windows)]
+fn register_database_file_icon(app: &tauri::AppHandle) {
+    use std::os::windows::process::CommandExt;
+
+    let Ok(resource_dir) = app.path().resource_dir() else {
+        return;
+    };
+    let icon = resource_dir.join("icon-database.ico");
+    if !icon.exists() {
+        return;
+    }
+    let value = format!("{},0", simplified_path(icon).display());
+    let _ = std::process::Command::new("reg.exe")
+        .args([
+            "add",
+            "HKCU\\Software\\Classes\\AutoLoginVault\\DefaultIcon",
+            "/ve",
+            "/t",
+            "REG_SZ",
+            "/d",
+            &value,
+            "/f",
+        ])
+        .creation_flags(0x0800_0000)
+        .status();
+
+    // 让已经打开的资源管理器立刻换图标，不用重启。
+    unsafe {
+        use windows_sys::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
+        SHChangeNotify(SHCNE_ASSOCCHANGED as i32, SHCNF_IDLIST, std::ptr::null(), std::ptr::null());
+    }
+}
+
 fn handle_backend_message(
     app: &tauri::AppHandle,
     pending: &Arc<Mutex<HashMap<u64, oneshot::Sender<BackendResult>>>>,
@@ -1454,6 +1489,8 @@ pub fn run() {
             app.manage(BackendState(Arc::new(backend)));
             #[cfg(windows)]
             install_recording_hotkeys(app.handle().clone());
+            #[cfg(windows)]
+            register_database_file_icon(app.handle());
             Ok(())
         })
         .build(tauri::generate_context!())

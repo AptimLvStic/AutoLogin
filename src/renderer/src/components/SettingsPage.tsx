@@ -2107,7 +2107,10 @@ export function SettingsPage({
                   <img src={appLogoUrl} alt="" />
                 </span>
                 <div className="about-hero__identity">
-                  <h2>AutoLogin</h2>
+                  <h2>
+                    AutoLogin
+                    <span className="about-hero__version">v{about?.version ?? appVersion}</span>
+                  </h2>
                   <p>
                     {tr(
                       '本地优先的密码保险库：账号、密码和两步验证都加密保存在这台电脑上，打开网站就能自动登录。',
@@ -2285,9 +2288,6 @@ export function SettingsPage({
                 )}
                 action={
                   <div className="about-update__action">
-                    <span className="about-update__version">
-                      {tr('当前版本', 'Current version', '目前版本')} v{about?.version ?? appVersion}
-                    </span>
                     <button
                       className={'button button--soft button--small' + (checkingUpdates ? ' is-loading' : '')}
                       onClick={() => void checkUpdates()}

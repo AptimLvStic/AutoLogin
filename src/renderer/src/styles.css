@@ -31440,3 +31440,59 @@ html[data-color-mode='dark'] .reuse-chip:hover {
 html[data-color-mode='dark'] .reuse-chip[aria-pressed='true'] {
   background: color-mix(in srgb, var(--accent) 20%, var(--surface));
 }
+
+/* 2026-12-02 · 关于页版本号跟着产品名走，检查更新贴右侧同一条轴 */
+.about-hero__identity h2 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+.about-hero__version {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-medium);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.settings-page--controlled .settings-card__heading > .about-update__action {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+
+/* 2026-12-02 · 标签来源徽标（KDBX / 本地 / CSV）跟标签自己的颜色同步 */
+.account-workspace .account-tab__source {
+  border-color: color-mix(in srgb, var(--tab-color) 30%, var(--card-border));
+  background: color-mix(in srgb, var(--tab-color) 9%, var(--card));
+  color: color-mix(in srgb, var(--tab-color) 68%, var(--ink));
+}
+html[data-color-mode='dark'] .account-workspace .account-tab__source {
+  border-color: color-mix(in srgb, var(--tab-color) 38%, rgba(255, 255, 255, 0.12));
+  background: color-mix(in srgb, var(--tab-color) 18%, var(--card));
+  color: color-mix(in srgb, var(--tab-color) 55%, #ffffff);
+}
+
+/* 2026-12-02 · 同名统一账号靠平台名区分 */
+.reuse-chip__platform {
+  flex: 0 0 auto;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: calc(var(--text-micro) * var(--font-scale, 1));
+}
+.reuse-panel__name em {
+  flex: 0 0 auto;
+  max-width: 46%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-style: normal;
+  font-size: calc(var(--text-micro) * var(--font-scale, 1));
+}

@@ -54,6 +54,7 @@
       "../dist-backend/backend.cjs": "backend/backend.cjs",
       "../PRIVACY.md": "PRIVACY.md",
       "../resources/icon.ico": "icon.ico",
+      "../resources/icon-database.ico": "icon-database.ico",
       "../resources/icon.png": "icon.png",
       "../resources/update-config.json": "update-config.json",
       "resources/bin/node.exe": "bin/node.exe",

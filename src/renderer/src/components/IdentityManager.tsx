@@ -13,11 +13,13 @@ import {
   Plus,
   Power,
   Search,
+  ShieldCheck,
   Trash2,
   X
 } from 'lucide-react'
 import type {
   IdentityImportCandidate,
+  LoginBatchState,
   IdentityPlatform,
   ReusableIdentityView
 } from '@shared/types'
@@ -47,6 +49,8 @@ type EditorState = {
   password: string
   enabled: boolean
   revealPassword: boolean
+  /** 密码是从已保存记录里取出来的，收起时清空，避免误把明文提交回去。 */
+  passwordFetched: boolean
   busy: boolean
   error: string
 }
@@ -92,6 +96,7 @@ export function IdentityManager({
   const [importBusy, setImportBusy] = useState(false)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<IdentityFilter>('all')
+  const [verifyState, setVerifyState] = useState<{ identityId: string; busy: boolean } | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -168,6 +173,7 @@ export function IdentityManager({
       password: '',
       enabled: true,
       revealPassword: false,
+      passwordFetched: false,
       busy: false,
       error: ''
     })
@@ -182,9 +188,116 @@ export function IdentityManager({
       password: '',
       enabled: identity.enabled,
       revealPassword: false,
+      passwordFetched: false,
       busy: false,
       error: ''
     })
+  }
+
+  /** 编辑已保存的统一账号时，眼睛按钮要能看到真实密码，而不是只能看刚输入的字符。 */
+  async function togglePasswordVisibility(): Promise<void> {
+    if (!editor) return
+    if (editor.revealPassword) {
+      setEditor({
+        ...editor,
+        revealPassword: false,
+        ...(editor.passwordFetched ? { password: '', passwordFetched: false } : {})
+      })
+      return
+    }
+    if (editor.identityId && !editor.password) {
+      try {
+        const reveal = await window.autologin.identities.reveal(editor.identityId)
+        setEditor({ ...editor, password: reveal.password, passwordFetched: true, revealPassword: true })
+      } catch (reason) {
+        notify(
+          'error',
+          reason instanceof Error ? reason.message : tr('读取已保存的密码失败', 'Could not read the saved password', '讀取已儲存的密碼失敗')
+        )
+      }
+      return
+    }
+    setEditor({ ...editor, revealPassword: true })
+  }
+
+  /**
+   * 用一个引用它的账号跑一次登录，验证这份凭据是否还能用。
+   * 只取第一个引用账号，走与列表「登录」按钮相同的 startBatch 流程。
+   */
+  async function verifyIdentity(identity: ReusableIdentityView): Promise<void> {
+    if (verifyState?.busy) return
+    const referenceHint = tr(
+      '还没有账号引用它，先在账号里引用这份凭据再验证',
+      'Not referenced yet — link it from an account first',
+      '還沒有帳號引用它，先在帳號裡引用這份憑證再驗證'
+    )
+    if (identity.referenceCount === 0) {
+      notify('info', referenceHint)
+      return
+    }
+    try {
+      const running = await window.autologin.login.getBatchState()
+      if (running?.active) {
+        notify(
+          'info',
+          tr('正在登录其他账号，稍后再验证', 'Another login is running — try again shortly', '正在登入其他帳號，稍後再驗證')
+        )
+        return
+      }
+      const accounts = await window.autologin.accounts.list()
+      const target = accounts.find((entry) => entry.identityId === identity.id)
+      if (!target) {
+        notify('info', referenceHint)
+        return
+      }
+      setVerifyState({ identityId: identity.id, busy: true })
+      await window.autologin.login.startBatch([target.id])
+      const deadline = Date.now() + 120_000
+      let state: LoginBatchState | null = null
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 700))
+        state = await window.autologin.login.getBatchState()
+        if (!state || !state.active) break
+      }
+      const item = state?.items.find((entry) => entry.accountId === target.id) ?? state?.items[0]
+      const siteName = item?.siteName || target.site.name || target.site.startUrl
+      const label = platformLabel(identity.platform, identity.platformName) + ' · ' + identity.username
+      if (item?.status === 'success') {
+        notify(
+          'success',
+          tr('统一账号可用：' + label + ' 成功登录 ' + siteName, 'Unified account works: ' + label + ' signed in to ' + siteName, '統一帳號可用：' + label + ' 成功登入 ' + siteName)
+        )
+      } else if (item?.status === 'manual') {
+        notify(
+          'info',
+          tr(
+            '凭据已自动填写，' + siteName + ' 需要人工完成验证码或二次验证',
+            'Credentials filled in; ' + siteName + ' needs a human to finish the captcha or 2FA',
+            '憑證已自動填入，' + siteName + ' 需要人工完成驗證碼或兩步驟驗證'
+          )
+        )
+      } else if (!item || item.status === 'canceled') {
+        notify('info', tr('验证已取消', 'Verification cancelled', '驗證已取消'))
+      } else {
+        notify(
+          'error',
+          tr(
+            '统一账号验证失败：' + (item.message || siteName),
+            'Unified account check failed: ' + (item.message || siteName),
+            '統一帳號驗證失敗：' + (item.message || siteName)
+          )
+        )
+      }
+    } catch (reason) {
+      notify('error', reason instanceof Error ? reason.message : tr('验证失败', 'Verification failed', '驗證失敗'))
+    } finally {
+      setVerifyState(null)
+      try {
+        await window.autologin.login.close()
+      } catch {
+        /* 关闭失败不影响验证结论 */
+      }
+    }
   }
 
   async function submitEditor(event: React.FormEvent): Promise<void> {
@@ -541,6 +654,24 @@ export function IdentityManager({
                 <button
                   type="button"
                   className="icon-button"
+                  onClick={() => void verifyIdentity(identity)}
+                  disabled={identity.referenceCount === 0 || Boolean(verifyState?.busy)}
+                  aria-label={tr('验证可用性', 'Check it works', '驗證可用性')}
+                  title={
+                    identity.referenceCount === 0
+                      ? tr('还没有账号引用它，无法验证', 'Not referenced yet, so there is nothing to sign in to', '還沒有帳號引用它，無法驗證')
+                      : tr('用一个引用它的账号试登录', 'Sign in through an account that references it', '用一個引用它的帳號試登入')
+                  }
+                >
+                  {verifyState?.identityId === identity.id && verifyState.busy ? (
+                    <LoaderCircle size={14} className="spin" />
+                  ) : (
+                    <ShieldCheck size={14} />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
                   onClick={() => openEdit(identity)}
                   aria-label={tr('编辑', 'Edit', '編輯')}
                   title={tr('编辑', 'Edit', '編輯')}
@@ -657,7 +788,7 @@ export function IdentityManager({
                 <button
                   type="button"
                   className="input-action"
-                  onClick={() => setEditor({ ...editor, revealPassword: !editor.revealPassword })}
+                  onClick={() => void togglePasswordVisibility()}
                   aria-label={
                     editor.revealPassword
                       ? tr('隐藏密码', 'Hide password', '隱藏密碼')

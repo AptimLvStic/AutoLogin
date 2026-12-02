@@ -3616,6 +3616,7 @@ export function AccountDrawer({
                   title={`${identityChoice.username} · ${identityChoice.platformName}`}
                 >
                   <strong>{identityChoice.username}</strong>
+                  <em>{identityChoice.platformName}</em>
                 </span>
                 <button
                   type="button"
@@ -3671,6 +3672,7 @@ export function AccountDrawer({
                           <PlatformMark platform={entry.platform} label={entry.platformName} />
                         </span>
                         <span className="reuse-chip__label">{entry.username}</span>
+                        <span className="reuse-chip__platform">{entry.platformName}</span>
                       </button>
                     ))}
                   </div>

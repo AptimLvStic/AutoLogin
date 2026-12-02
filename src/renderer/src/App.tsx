@@ -456,16 +456,48 @@ export default function App(): React.JSX.Element {
     )
     root.setProperty('--cream', isMagpie ? '#F5F5FC' : '#F8F1E4')
     root.setProperty('--focus-ring', `color-mix(in srgb, ${colors.accent} 72%, transparent)`)
-    // 语义状态色：不跟随主题预设，亮/暗各一套（见设计系统提案）
-    root.setProperty('--danger', isDark ? '#FF9A8B' : '#BE3A2B')
-    root.setProperty('--danger-strong', isDark ? '#FFB6AC' : '#8E2A1F')
-    root.setProperty('--danger-soft', isDark ? 'rgba(255, 154, 139, 0.14)' : '#FBE8E6')
-    root.setProperty('--success', isDark ? '#6FD3A2' : '#1E7A50')
-    root.setProperty('--success-strong', isDark ? '#97E4BE' : '#155E3D')
-    root.setProperty('--success-soft', isDark ? 'rgba(111, 211, 162, 0.14)' : '#E7F5EC')
-    root.setProperty('--warning', isDark ? '#F0B860' : '#A86400')
-    root.setProperty('--warning-soft', isDark ? 'rgba(240, 184, 96, 0.16)' : '#FFF0DD')
-    root.setProperty('--neutral-soft', isDark ? '#22252C' : '#F1F2F6')
+    // 语义色三件套（fg / bg / border）：不跟随主题预设，亮/暗各一套，文字对底色 ≥4.5:1。
+    // 暗色值是单独挑的，不用「加白混合」派生——红色混白会发脏。
+    type SemanticTriplet = [fg: string, bg: string, border: string, strong: string]
+    const semantic: Record<'danger' | 'success' | 'warning' | 'accent' | 'neutral', SemanticTriplet> = isDark
+      ? {
+          danger: ['#FF9A8B', 'rgba(255, 154, 139, 0.14)', 'rgba(255, 154, 139, 0.32)', '#FFB6AC'],
+          success: ['#6FD3A2', 'rgba(111, 211, 162, 0.14)', 'rgba(111, 211, 162, 0.32)', '#97E4BE'],
+          warning: ['#F0B860', 'rgba(240, 184, 96, 0.16)', 'rgba(240, 184, 96, 0.34)', '#F7CE8C'],
+          accent: ['#8D98FF', 'rgba(141, 152, 255, 0.16)', 'rgba(141, 152, 255, 0.34)', '#AAB3FF'],
+          neutral: ['#A4A9B3', '#22252C', 'rgba(255, 255, 255, 0.09)', '#BEC2CB']
+        }
+      : {
+          danger: ['#BE3A2B', '#FBE8E6', '#E6ADA6', '#8E2A1F'],
+          success: ['#1E7A50', '#E7F5EC', '#A3CBB7', '#155E3D'],
+          warning: ['#A86400', '#FFFDEA', '#E1C99A', '#7E4B00'],
+          accent: ['#4A55E0', '#EEF0FF', '#B6BBF4', '#3A42B8'],
+          neutral: ['#5F6672', '#F1F2F6', '#E5E7EB', '#3B414B']
+        }
+    const setSemantic = (name: string, [fg, bg, border, strong]: SemanticTriplet): void => {
+      root.setProperty(`--${name}-fg`, fg)
+      root.setProperty(`--${name}-bg`, bg)
+      root.setProperty(`--${name}-border`, border)
+      root.setProperty(`--${name}-strong`, strong)
+      root.setProperty(`--${name}`, fg)
+    }
+    setSemantic('danger', semantic.danger)
+    setSemantic('success', semantic.success)
+    setSemantic('warning', semantic.warning)
+    root.setProperty('--danger-soft', semantic.danger[1])
+    root.setProperty('--success-soft', semantic.success[1])
+    root.setProperty('--warning-soft', semantic.warning[1])
+    root.setProperty('--neutral-soft', semantic.neutral[1])
+    root.setProperty('--neutral-soft-bg', semantic.neutral[1])
+    root.setProperty('--neutral-soft-fg', semantic.neutral[0])
+    root.setProperty('--neutral-soft-border', semantic.neutral[2])
+    // accent 跟随主题预设，但同样补齐 fg / bg / border 三件套
+    root.setProperty('--accent-fg', colors.accent)
+    root.setProperty('--accent-bg', isDark ? semantic.accent[1] : `color-mix(in srgb, ${colors.accent} 12%, ${colors.surface})`)
+    root.setProperty('--accent-border', isDark ? semantic.accent[2] : `color-mix(in srgb, ${colors.accent} 32%, ${colors.surface})`)
+    root.setProperty('--accent-soft-fg', semantic.accent[0])
+    root.setProperty('--accent-soft-bg', isDark ? semantic.accent[1] : `color-mix(in srgb, ${colors.accent} 12%, ${colors.surface})`)
+    root.setProperty('--accent-soft-border', isDark ? semantic.accent[2] : `color-mix(in srgb, ${colors.accent} 32%, ${colors.surface})`)
     document.documentElement.dataset.colorMode = effectiveColorMode
     document.documentElement.dataset.themePreset = settings.themePreset
     document.documentElement.style.colorScheme = effectiveColorMode

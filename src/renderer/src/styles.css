@@ -127,7 +127,7 @@ p {
   font-weight: var(--weight-semi);
   /* 中文小标题不拉开字距、也不做全大写；英文界面才走下面的覆盖。 */
   letter-spacing: 0.04em;
-  line-height: 1.45;
+  line-height: var(--leading-label);
   text-transform: none;
 }
 
@@ -219,7 +219,7 @@ html[lang='en'] .eyebrow {
   font-size: calc(var(--text-title-m) * var(--font-scale, 1));
   font-weight: var(--weight-bold);
   letter-spacing: -0.04em;
-  line-height: 1.1;
+  line-height: var(--leading-title);
 }
 
 .brand-copy small {
@@ -254,7 +254,6 @@ html[lang='en'] .eyebrow {
 }
 
 .button:hover:not(:disabled) {
-  transform: translateY(-1px);
 }
 
 .button:active:not(:disabled) {
@@ -286,9 +285,7 @@ html[lang='en'] .eyebrow {
 
 .button--primary:hover:not(:disabled) {
   background: var(--accent-strong);
-  box-shadow:
-    0 1px 0 rgba(255, 255, 255, 0.16) inset,
-    0 10px 24px rgba(14, 117, 103, 0.22);
+  box-shadow: none;
 }
 
 .button--ghost {
@@ -332,7 +329,7 @@ html[lang='en'] .eyebrow {
   padding: 0 24px;
   border-radius: var(--radius-md);
   font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-    line-height: 1.45;
+    line-height: var(--leading-label);
 }
 
 .button--small {
@@ -370,7 +367,7 @@ html[lang='en'] .eyebrow {
 }
 
 .icon-button:disabled {
-  opacity: 0.32;
+  opacity: var(--state-disabled-opacity);
 }
 
 .icon-button--small {
@@ -430,7 +427,7 @@ html[lang='en'] .eyebrow {
 
 .reset-setting-button:disabled {
   cursor: not-allowed;
-  opacity: 0.42;
+  opacity: var(--state-disabled-opacity);
 }
 
 .text-button--inline {
@@ -605,7 +602,7 @@ html[lang='en'] .eyebrow {
 }
 
 .segmented-control button:disabled {
-  opacity: 0.35;
+  opacity: var(--state-disabled-opacity);
 }
 
 .segmented-control--wide {
@@ -744,7 +741,7 @@ html[lang='en'] .eyebrow {
   color: #38443e;
   font-family: var(--font-ui);
   font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-    line-height: 1.45;
+    line-height: var(--leading-label);
   font-weight: var(--weight-bold);
   letter-spacing: -0.04em;
 }
@@ -865,7 +862,7 @@ html[lang='en'] .eyebrow {
   padding: 0 32px;
   color: var(--muted);
   font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: 1.75;
+  line-height: var(--leading-body);
 }
 
 .modal-actions {
@@ -957,7 +954,7 @@ html[lang='en'] .eyebrow {
   flex-direction: column;
   justify-content: space-between;
   overflow: hidden;
-  padding: 42px 48px 34px;
+  padding: 48px 48px 48px;
   background:
     linear-gradient(155deg, rgba(255, 255, 255, 0.04), transparent 34%),
     radial-gradient(circle at 78% 68%, rgba(101, 155, 136, 0.2), transparent 28%),
@@ -1018,13 +1015,13 @@ html[lang='en'] .eyebrow {
 
 .auth-story__content h1 {
   max-width: 580px;
-  margin-top: 18px;
+  margin-top: 24px;
   color: var(--cream);
   font-family: var(--font-ui);
   font-size: clamp(calc(var(--text-hero) * var(--font-scale, 1)), calc(5.2vw * var(--font-scale, 1)), calc(72px * var(--font-scale, 1)));
   font-weight: var(--weight-medium);
   letter-spacing: -0.07em;
-  line-height: 1.12;
+  line-height: var(--leading-title);
 }
 
 .auth-story__content p {
@@ -1033,7 +1030,7 @@ html[lang='en'] .eyebrow {
   color: rgba(248, 241, 228, 0.64);
   font-family: var(--font-ui);
   font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-  line-height: 1.9;
+  line-height: var(--leading-body);
 }
 
 .auth-feature-strip {
@@ -1041,15 +1038,15 @@ html[lang='en'] .eyebrow {
   z-index: 2;
   display: flex;
   align-items: center;
-  gap: 22px;
-  padding-top: 20px;
+  gap: 24px;
+  padding-top: 24px;
   border-top: 1px solid rgba(248, 241, 228, 0.12);
 }
 
 .auth-feature-strip span {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
+  gap: 8px;
   color: rgba(248, 241, 228, 0.58);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
   font-weight: var(--weight-medium);
@@ -1099,7 +1096,7 @@ html[lang='en'] .eyebrow {
   height: 84px;
   transform: translate(-50%, -50%);
   border: 1px solid rgba(143, 209, 188, 0.2);
-  border-radius: 26px;
+  border-radius: var(--radius-lg);
   background: rgba(9, 91, 81, 0.42);
   color: rgba(248, 241, 228, 0.74);
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.18);
@@ -1135,7 +1132,7 @@ html[lang='en'] .eyebrow {
   flex-direction: column;
   justify-content: center;
   overflow: auto;
-  padding: 50px 56px 28px;
+  padding: 50px 56px 32px;
   background:
     radial-gradient(circle at 0 0, rgba(255, 255, 255, 0.9), transparent 30%),
     var(--canvas);
@@ -1178,7 +1175,7 @@ html[lang='en'] .eyebrow {
 }
 
 .auth-form-heading {
-  margin-bottom: 28px;
+  margin-bottom: 32px;
 }
 
 .auth-form-heading--center {
@@ -1186,39 +1183,39 @@ html[lang='en'] .eyebrow {
 }
 
 .auth-form-heading h2 {
-  margin-top: 10px;
+  margin-top: 12px;
   color: var(--ink);
   font-family: var(--font-ui);
   font-size: calc(var(--text-display) * var(--font-scale, 1));
   font-weight: var(--weight-semi);
   letter-spacing: -0.055em;
-  line-height: 1.24;
+  line-height: var(--leading-title);
 }
 
 .auth-form-heading p {
-  margin-top: 11px;
+  margin-top: 12px;
   color: var(--muted);
   font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: 1.7;
+  line-height: var(--leading-body);
 }
 
 .auth-form {
   display: flex;
   flex-direction: column;
-  gap: 17px;
+  gap: 24px;
 }
 
 .auth-form--unlock {
-  gap: 14px;
+  gap: 16px;
 }
 
 .auth-warning {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 12px 13px;
+  gap: 12px;
+  padding: 12px 16px;
   border: 1px solid rgba(167, 101, 31, 0.16);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: rgba(247, 234, 217, 0.56);
   color: #7b5a30;
 }
@@ -1231,7 +1228,7 @@ html[lang='en'] .eyebrow {
 
 .auth-warning p {
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: 1.65;
+  line-height: var(--leading-body);
 }
 
 .auth-warning strong {
@@ -1249,8 +1246,8 @@ html[lang='en'] .eyebrow {
 .auth-assurance {
   display: flex;
   flex-wrap: wrap;
-  gap: 13px 18px;
-  margin-top: 20px;
+  gap: 16px 24px;
+  margin-top: 24px;
   padding-top: 16px;
   border-top: 1px solid var(--line);
 }
@@ -1258,7 +1255,7 @@ html[lang='en'] .eyebrow {
 .auth-assurance span {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 8px;
   color: var(--muted);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
 }
@@ -1316,7 +1313,7 @@ html[lang='en'] .eyebrow {
 
 .auth-forgot {
   display: flex;
-  margin: 18px auto 0;
+  margin: 24px auto 0;
 }
 
 /* Boot */
@@ -1753,7 +1750,7 @@ html[lang='en'] .eyebrow {
   font-size: calc(var(--text-display) * var(--font-scale, 1));
   font-weight: var(--weight-semi);
   letter-spacing: -0.055em;
-  line-height: 1.2;
+  line-height: var(--leading-title);
 }
 
 .library-header p {
@@ -2164,7 +2161,7 @@ html[lang='en'] .eyebrow {
   margin-top: 8px;
   color: var(--muted);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: 1.7;
+  line-height: var(--leading-body);
 }
 
 .empty-state .button {
@@ -2281,7 +2278,6 @@ html[lang='en'] .eyebrow {
 }
 
 .drawer-login-button:hover {
-  transform: translateY(-1px);
   background: var(--accent-strong);
 }
 
@@ -2336,7 +2332,6 @@ html[lang='en'] .eyebrow {
 }
 
 .drawer-record-button:hover {
-  transform: translateY(-1px);
   border-color: rgba(14, 117, 103, 0.24);
   background: var(--accent-pale);
 }
@@ -2713,7 +2708,7 @@ html[lang='en'] .eyebrow {
 
 .site-picker__trigger:disabled {
   cursor: default;
-  opacity: 0.82;
+  opacity: var(--state-disabled-opacity);
 }
 
 .site-picker__trigger > span {
@@ -2852,7 +2847,7 @@ html[lang='en'] .eyebrow {
   color: var(--ink);
   font-family: var(--font-ui);
   font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-    line-height: 1.45;
+    line-height: var(--leading-label);
   font-weight: var(--weight-semi);
 }
 
@@ -2861,7 +2856,7 @@ html[lang='en'] .eyebrow {
   margin-top: 4px;
   color: var(--muted);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: 1.65;
+  line-height: var(--leading-body);
 }
 
 .batch-picker__intro .batch-picker__hint {
@@ -3100,18 +3095,18 @@ html[lang='en'] .eyebrow {
 .theme-preset-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 9px;
-  margin: 15px 0 0 46px;
+  gap: 12px;
+  margin: 16px 0 0 48px;
 }
 
 .theme-swatch {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 7px 5px;
+  gap: 8px 8px;
   align-items: center;
-  padding: 7px;
+  padding: 8px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--surface) 78%, transparent);
   color: var(--muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
@@ -3123,7 +3118,6 @@ html[lang='en'] .eyebrow {
 }
 
 .theme-swatch:hover {
-  transform: translateY(-1px);
   border-color: var(--line-strong);
 }
 
@@ -3147,12 +3141,12 @@ html[lang='en'] .eyebrow {
   height: 42px;
   padding: 8px;
   border: 1px solid;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
 }
 
 .theme-swatch__preview i {
   grid-row: 1 / 3;
-  border-radius: 3px;
+  border-radius: var(--radius-sm);
 }
 
 .theme-swatch__preview b,
@@ -3433,7 +3427,7 @@ html[lang='en'] .eyebrow {
   max-width: 360px;
   color: var(--muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.65;
+  line-height: var(--leading-body);
 }
 
 .failure-log-toolbar .settings-inline-actions {
@@ -3479,7 +3473,7 @@ html[lang='en'] .eyebrow {
   margin-top: 4px;
   color: var(--muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .failure-log-row time {
@@ -3526,7 +3520,7 @@ html[lang='en'] .eyebrow {
 .failure-log-empty span {
   max-width: 330px;
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.6;
+  line-height: var(--leading-body);
 }
 
 /* Login workspace */
@@ -3918,7 +3912,7 @@ html[lang='en'] .eyebrow {
   font-size: clamp(calc(var(--text-title-l) * var(--font-scale, 1)), calc(2.5vw * var(--font-scale, 1)), calc(var(--text-display) * var(--font-scale, 1)));
   font-weight: var(--weight-semi);
   letter-spacing: -0.04em;
-  line-height: 1.24;
+  line-height: var(--leading-title);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -3928,7 +3922,7 @@ html[lang='en'] .eyebrow {
   margin-top: 24px;
   color: var(--ink-soft);
   font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: 1.75;
+  line-height: var(--leading-body);
 }
 
 .external-browser-address {
@@ -4041,7 +4035,7 @@ html[lang='en'] .eyebrow {
 .external-browser-steps small {
   color: var(--muted-light);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .external-browser-card__actions {
@@ -4057,7 +4051,7 @@ html[lang='en'] .eyebrow {
   border-top: 1px solid var(--line);
   color: var(--muted-light);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.7;
+  line-height: var(--leading-body);
 }
 
 /* v0.2.3 navigation, selection and favorites */
@@ -4211,7 +4205,7 @@ html[lang='en'] .eyebrow {
 }
 
 .selection-checkbox input:disabled + span {
-  opacity: 0.45;
+  opacity: var(--state-disabled-opacity);
 }
 
 .accounts-table__header {
@@ -4370,7 +4364,7 @@ html[lang='en'] .eyebrow {
   font-size: calc(var(--text-display) * var(--font-scale, 1));
   font-weight: var(--weight-semi);
   letter-spacing: -0.05em;
-  line-height: 1.2;
+  line-height: var(--leading-title);
 }
 
 .page-section__intro p {
@@ -4378,7 +4372,7 @@ html[lang='en'] .eyebrow {
   margin-top: 8px;
   color: var(--muted);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: 1.7;
+  line-height: var(--leading-body);
 }
 
 .log-filters {
@@ -4442,7 +4436,7 @@ html[lang='en'] .eyebrow {
 .logs-empty span {
   max-width: 350px;
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.6;
+  line-height: var(--leading-body);
 }
 
 .log-table-wrap {
@@ -4498,7 +4492,7 @@ html[lang='en'] .eyebrow {
   overflow: hidden;
   color: var(--muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.45;
+  line-height: var(--leading-label);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
@@ -4607,7 +4601,7 @@ html[lang='en'] .eyebrow {
 .settings-page .settings-inline-actions,
 .settings-page .settings-update-row,
 .settings-page .settings-update-status {
-  margin-left: 46px;
+  margin-left: 48px;
 }
 
 .settings-page .settings-location,
@@ -4719,7 +4713,7 @@ html[lang='en'] .eyebrow {
     width: 34px;
     height: 34px;
     font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-      line-height: 1.45;
+      line-height: var(--leading-label);
   }
 
   .account-drawer__header h2 {
@@ -5109,7 +5103,7 @@ html[lang='en'] .eyebrow {
 .favorite-accounts__header p {
   color: var(--muted-light);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .favorite-group-picker__count,
@@ -5342,7 +5336,7 @@ html[lang='en'] .eyebrow {
 
 .drawer-recipes__empty {
   margin: 1px 0 2px;
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .drawer-recipes__list {
@@ -5397,7 +5391,7 @@ html[lang='en'] .eyebrow {
 
 .selector-config-row__result {
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.45;
+  line-height: var(--leading-label);
 }
 
 .selector-config-row__result.is-success {
@@ -5525,7 +5519,7 @@ html[lang='en'] .eyebrow {
 .drawer-recording__hint {
   color: var(--ink-soft);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .drawer-recording__empty {
@@ -5599,7 +5593,7 @@ html[lang='en'] .eyebrow {
   background: var(--warning-soft);
   color: var(--warning);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.5;
+  line-height: var(--leading-aux);
 }
 
 .drawer-recording__status {
@@ -5612,7 +5606,7 @@ html[lang='en'] .eyebrow {
   background: var(--surface);
   color: var(--muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.5;
+  line-height: var(--leading-aux);
 }
 
 .drawer-recording__status.is-warning {
@@ -5673,7 +5667,7 @@ html[lang='en'] .eyebrow {
 }
 
 .drawer-recording-action:disabled {
-  opacity: 0.55;
+  opacity: var(--state-disabled-opacity);
 }
 
 .recording-summary {
@@ -5775,7 +5769,7 @@ html[lang='en'] .eyebrow {
   background: var(--surface);
   color: var(--muted);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: 1.6;
+  line-height: var(--leading-body);
 }
 
 .recording-summary__name {
@@ -5785,7 +5779,7 @@ html[lang='en'] .eyebrow {
 .recording-summary__privacy {
   color: var(--muted-light);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .recipe-details-modal {
@@ -5860,7 +5854,7 @@ html[lang='en'] .eyebrow {
   color: var(--muted);
   font-family: var(--font-ui);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.5;
+  line-height: var(--leading-aux);
   overflow-wrap: anywhere;
 }
 
@@ -5891,7 +5885,7 @@ html[lang='en'] .eyebrow {
 }
 
 .log-bulk-bar .button:disabled {
-  opacity: 0.42;
+  opacity: var(--state-disabled-opacity);
   cursor: not-allowed;
 }
 
@@ -5977,7 +5971,7 @@ html[lang='en'] .eyebrow {
 .log-detail-summary strong {
   color: var(--ink);
   font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-    line-height: 1.45;
+    line-height: var(--leading-label);
 }
 
 .log-detail-summary > span:last-child {
@@ -6037,7 +6031,7 @@ html[lang='en'] .eyebrow {
   margin-top: 8px;
   color: var(--ink-soft);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: 1.65;
+  line-height: var(--leading-body);
   overflow-wrap: anywhere;
 }
 
@@ -6184,7 +6178,7 @@ html[lang='en'] .eyebrow {
   margin-top: 3px;
   color: var(--muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.6;
+  line-height: var(--leading-body);
 }
 
 .settings-panel__body {
@@ -6227,7 +6221,7 @@ html[lang='en'] .eyebrow {
   margin-top: 3px;
   color: var(--muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.6;
+  line-height: var(--leading-body);
 }
 
 .settings-card--split {
@@ -6276,7 +6270,7 @@ html[lang='en'] .eyebrow {
 }
 
 .settings-card .theme-preset-grid {
-  margin-top: 13px;
+  margin-top: 16px;
 }
 
 .settings-card .scale-control {
@@ -6331,7 +6325,7 @@ html[lang='en'] .eyebrow {
 
 .settings-page .settings-card--browser-launch .switch-row > span:first-child {
   gap: 3px;
-  line-height: 1.45;
+  line-height: var(--leading-label);
 }
 
 .settings-card .settings-password-form {
@@ -6354,7 +6348,7 @@ html[lang='en'] .eyebrow {
   background: color-mix(in srgb, var(--danger-soft) 55%, var(--surface));
   color: var(--danger);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.5;
+  line-height: var(--leading-aux);
 }
 
 .proxy-test-result.is-success {
@@ -6472,7 +6466,7 @@ html[lang='en'] .eyebrow {
   font-size: calc(var(--text-body) * var(--font-scale, 1));
   font-weight: var(--weight-bold);
   letter-spacing: -0.01em;
-  line-height: 1.2;
+  line-height: var(--leading-title);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -6533,7 +6527,7 @@ html[lang='en'] .eyebrow {
 }
 
 .sidebar-settings-popover__item:hover {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -6635,6 +6629,52 @@ html[data-color-mode='light'] .auth-feature-strip span {
   --radius-lg: 16px;
   --radius-xs: 6px;
   --radius-pill: 999px;
+
+  /* 语义色三件套：fg 文字 / bg 底色 / border 描边（亮色值，暗色由 App.tsx 覆盖） */
+  --danger-fg: #be3a2b;
+  --danger-bg: #fbe8e6;
+  --danger-border: #e6ada6;
+  --success-fg: #1e7a50;
+  --success-bg: #e7f5ec;
+  --success-border: #a3cbb7;
+  --warning-fg: #a86400;
+  --warning-bg: #fffdea;
+  --warning-border: #e1c99a;
+  --accent-fg: #4a55e0;
+  --accent-bg: #eef0ff;
+  --accent-border: #b6bbf4;
+  --neutral-soft-fg: #5f6672;
+  --neutral-soft-bg: #f1f2f6;
+  --neutral-soft-border: #e5e7eb;
+  --danger: var(--danger-fg);
+  --danger-soft: var(--danger-bg);
+  --success: var(--success-fg);
+  --success-soft: var(--success-bg);
+  --warning: var(--warning-fg);
+  --warning-soft: var(--warning-bg);
+  --accent-soft: var(--accent-bg);
+
+  /* 间距 4pt 网格 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  /* 密度：紧凑 40 / 常规 48 / 宽松 56 */
+  --density-compact: 40px;
+  --density-regular: 48px;
+  --density-loose: 56px;
+
+  /* 状态规则（一次定义，控件复用） */
+  --state-hover-bg: color-mix(in srgb, var(--ink) 5%, transparent);
+  --state-pressed-bg: color-mix(in srgb, var(--ink) 9%, transparent);
+  --state-selected-bg: color-mix(in srgb, var(--accent) 8%, transparent);
+  --state-selected-bar: inset 2px 0 0 var(--accent);
+  --state-disabled-opacity: 0.4;
+  --state-focus-ring: 0 0 0 2px var(--focus-ring);
 }
 
 html,
@@ -6691,7 +6731,7 @@ body {
 }
 
 .window-titlebar__controls button:hover {
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -6798,7 +6838,7 @@ html[data-theme-preset='magpie'][data-color-mode='dark'] .app-shell {
 }
 
 .sidebar-collapse-toggle:hover {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -6864,7 +6904,7 @@ html[data-theme-preset='magpie'][data-color-mode='dark'] .app-shell {
 }
 
 .sidebar-nav__item:hover {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -6947,7 +6987,7 @@ html[data-theme-preset='magpie'][data-color-mode='light'] .sidebar-child-item.is
 }
 
 .sidebar-child-item:hover {
-  background: color-mix(in srgb, var(--ink) 3.5%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -7120,7 +7160,7 @@ html[data-theme-preset='magpie'][data-color-mode='light'] .sidebar-child-item.is
 
 .button--primary:hover:not(:disabled) {
   background: var(--accent-strong);
-  box-shadow: 0 9px 22px color-mix(in srgb, var(--accent) 28%, transparent);
+  box-shadow: none;
 }
 
 .button--soft {
@@ -7199,7 +7239,7 @@ html[data-theme-preset='magpie'][data-color-mode='light'] .sidebar-child-item.is
 }
 
 .account-subnav__item:hover {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -7262,7 +7302,7 @@ html[data-theme-preset='magpie'][data-color-mode='light'] .sidebar-child-item.is
 }
 
 .account-row:hover {
-  background: color-mix(in srgb, var(--ink) 2.8%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
 
 .account-row.is-selected {
@@ -7433,7 +7473,7 @@ html[data-color-mode='dark'] .details-drawer {
 .proxy-mode-option small {
   color: var(--muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.5;
+  line-height: var(--leading-aux);
 }
 
 .settings-password-form {
@@ -7478,13 +7518,13 @@ html[data-color-mode='dark'] .details-drawer {
   color: var(--accent-strong);
   font-family: var(--font-mono);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .data-mapping small {
   color: var(--muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .data-import-result {
@@ -7520,7 +7560,7 @@ html[data-color-mode='dark'] .details-drawer {
   padding-left: 16px;
   color: var(--muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .backup-refresh {
@@ -7729,7 +7769,7 @@ html[data-color-mode='dark'] .details-drawer {
   font-family: var(--font-ui);
   font-size: calc(var(--text-title-m) * var(--font-scale, 1));
   font-weight: var(--weight-bold);
-  line-height: 1.2;
+  line-height: var(--leading-title);
 }
 
 .import-result-dialog__kpis .is-warning strong {
@@ -7812,7 +7852,7 @@ html[data-color-mode='dark'] .details-drawer {
   overflow: hidden;
   color: var(--danger);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.45;
+  line-height: var(--leading-label);
   text-align: right;
 }
 
@@ -7833,7 +7873,7 @@ html[data-color-mode='dark'] .details-drawer {
   margin: 0;
   color: var(--muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.65;
+  line-height: var(--leading-body);
 }
 
 .import-result-dialog__failure {
@@ -7846,7 +7886,7 @@ html[data-color-mode='dark'] .details-drawer {
   background: color-mix(in srgb, var(--danger) 5%, var(--card));
   color: var(--danger);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .import-result-dialog__failure svg {
@@ -8012,7 +8052,7 @@ html[data-color-mode='dark'] .sidebar-nav::-webkit-scrollbar-thumb {
 .update-dialog__release small {
   color: var(--muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.5;
+  line-height: var(--leading-aux);
 }
 
 .update-dialog__status {
@@ -8068,7 +8108,7 @@ html[data-color-mode='dark'] .sidebar-nav::-webkit-scrollbar-thumb {
   flex-direction: column;
   gap: 12px;
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: 1.72;
+  line-height: var(--leading-body);
 }
 
 .update-dialog__markdown h3,
@@ -8076,7 +8116,7 @@ html[data-color-mode='dark'] .sidebar-nav::-webkit-scrollbar-thumb {
   color: var(--ink);
   font-family: var(--font-ui);
   font-weight: var(--weight-semi);
-  line-height: 1.45;
+  line-height: var(--leading-label);
 }
 
 .update-dialog__markdown h3 {
@@ -8262,7 +8302,7 @@ html[data-color-mode='dark'] .sidebar-nav::-webkit-scrollbar-thumb {
   background: rgba(190, 72, 72, 0.06);
   color: var(--danger);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.6;
+  line-height: var(--leading-body);
 }
 
 .update-dialog__actions {
@@ -8506,7 +8546,7 @@ html[data-color-mode='dark'] .sidebar-nav::-webkit-scrollbar-thumb {
 }
 
 .group-context-menu button:hover {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -8605,7 +8645,7 @@ html[data-color-mode='dark'] .sidebar-nav::-webkit-scrollbar-thumb {
 
 .batch-icon-fetch-progress__cancel:disabled {
   cursor: wait;
-  opacity: 0.68;
+  opacity: var(--state-disabled-opacity);
 }
 
 .batch-icon-editor__file-input {
@@ -8727,7 +8767,7 @@ html[data-color-mode='dark'] .sidebar-nav::-webkit-scrollbar-thumb {
 }
 
 .account-subnav__groups-toggle:hover {
-  background: color-mix(in srgb, var(--ink) 3.5%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--muted);
 }
 
@@ -8859,7 +8899,7 @@ html[data-color-mode='dark'] .sidebar-nav::-webkit-scrollbar-thumb {
 }
 
 .search-field__toggle:hover {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -8984,7 +9024,7 @@ html[data-color-mode='dark'] .sidebar-nav::-webkit-scrollbar-thumb {
 }
 
 .settings-tabs button:hover {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -9131,7 +9171,7 @@ html[data-color-mode='dark'] .sidebar-nav::-webkit-scrollbar-thumb {
   margin: 0;
   color: var(--muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.55;
+  line-height: var(--leading-body);
   overflow-wrap: anywhere;
 }
 
@@ -9203,12 +9243,12 @@ html[data-color-mode='dark'] .sidebar-nav::-webkit-scrollbar-thumb {
 
 .log-detail-reason p {
   font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: 1.7;
+  line-height: var(--leading-body);
 }
 
 .log-detail-redaction {
   font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: 1.65;
+  line-height: var(--leading-body);
 }
 
 .site-picker__trigger:hover:not(:disabled),
@@ -9558,7 +9598,7 @@ body.is-resizing-account-subnav .library-view-layout--accounts {
 
 .account-tabs__tool:disabled {
   cursor: not-allowed;
-  opacity: 0.58;
+  opacity: var(--state-disabled-opacity);
 }
 
 .account-tabs__tool-group {
@@ -9602,7 +9642,7 @@ body.is-resizing-account-subnav .library-view-layout--accounts {
 
 .account-import-menu > button:hover,
 .account-import-menu > button:focus-visible {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -9621,7 +9661,7 @@ body.is-resizing-account-subnav .library-view-layout--accounts {
   padding: 8px 8px 8px;
   color: var(--muted-light);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.45;
+  line-height: var(--leading-label);
 }
 
 .batch-cancel {
@@ -9643,7 +9683,7 @@ body.is-resizing-account-subnav .library-view-layout--accounts {
 
 .batch-cancel:disabled {
   cursor: not-allowed;
-  opacity: 0.55;
+  opacity: var(--state-disabled-opacity);
 }
 
 .settings-card--shortcut {
@@ -9691,7 +9731,7 @@ body.is-resizing-account-subnav .library-view-layout--accounts {
 
 .shortcut-capture-input:disabled {
   cursor: not-allowed;
-  opacity: 0.48;
+  opacity: var(--state-disabled-opacity);
 }
 
 @container account-main (max-width: 620px) {
@@ -9824,7 +9864,7 @@ body.is-resizing-account-subnav .library-view-layout--accounts {
 
 .account-context-menu button:hover,
 .account-context-menu button:focus-visible {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -9942,7 +9982,7 @@ body.is-resizing-account-subnav .library-view-layout--accounts {
 }
 
 .trash-row:hover {
-  background: color-mix(in srgb, var(--ink) 2.8%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
 
 .trash-row .account-identity > div {
@@ -10437,7 +10477,7 @@ body.is-resizing-account-subnav .library-view-layout--accounts {
 
 .account-subnav-controls .account-subnav-toggle:hover {
   border-color: var(--card-border);
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -10506,7 +10546,7 @@ body.is-resizing-account-subnav .library-view-layout--accounts {
   overflow: hidden;
   color: var(--muted);
   font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: 1.2;
+  line-height: var(--leading-title);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -10632,7 +10672,7 @@ body.is-resizing-account-subnav .library-view-layout--accounts {
   overflow: visible;
   color: var(--ink-soft);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: 1.45;
+  line-height: var(--leading-label);
   text-overflow: clip;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -10640,7 +10680,7 @@ body.is-resizing-account-subnav .library-view-layout--accounts {
 
 .app-log-row__content p {
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .app-log-table .app-log-row time {
@@ -11146,7 +11186,7 @@ body.is-resizing-account-column {
 
 .account-column-menu button:hover,
 .account-column-menu button:focus-visible {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -11764,7 +11804,7 @@ body.is-resizing-account-column {
 }
 
 .account-tab:hover {
-  background: color-mix(in srgb, var(--ink) 3.5%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -11870,7 +11910,7 @@ body.is-resizing-account-column {
 
 .account-tab-menu > button:hover:not(:disabled),
 .account-tab-menu > button:focus-visible {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -11880,7 +11920,7 @@ body.is-resizing-account-column {
 
 .account-tab-menu > button:disabled {
   cursor: not-allowed;
-  opacity: 0.45;
+  opacity: var(--state-disabled-opacity);
 }
 
 .account-tab-menu__colors {
@@ -12442,7 +12482,7 @@ body.is-resizing-account-column {
   margin: 3px 0 0;
   color: var(--ink);
   font-size: calc(var(--text-title-l) * var(--font-scale, 1));
-  line-height: 1.2;
+  line-height: var(--leading-title);
 }
 
 .password-generator--compact .password-generator__header h2 {
@@ -12455,7 +12495,7 @@ body.is-resizing-account-column {
   margin: 8px 0 0;
   color: var(--muted);
   font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: 1.7;
+  line-height: var(--leading-body);
 }
 
 .password-generator__mark {
@@ -12487,7 +12527,7 @@ body.is-resizing-account-column {
   color: var(--ink);
   font-family: var(--font-mono);
   font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-    line-height: 1.45;
+    line-height: var(--leading-label);
   font-weight: var(--weight-semi);
   letter-spacing: 0.035em;
   text-overflow: ellipsis;
@@ -12505,7 +12545,7 @@ body.is-resizing-account-column {
 }
 
 .password-generator__icon-button:hover {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -12612,7 +12652,7 @@ body.is-resizing-account-column {
   color: var(--ink);
   font-family: var(--font-ui);
   font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-    line-height: 1.45;
+    line-height: var(--leading-label);
   font-weight: var(--weight-bold);
 }
 
@@ -12776,7 +12816,7 @@ body.is-resizing-account-column {
 .password-generator--compact .password-generator__header h2 {
   margin-top: 1px;
   font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-    line-height: 1.45;
+    line-height: var(--leading-label);
 }
 
 .password-generator--compact .password-generator__preview {
@@ -13112,13 +13152,13 @@ body.is-resizing-account-column {
 
 .account-tab__close:hover:not(:disabled),
 .account-tab__close:focus-visible {
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
 .account-tab__close:disabled {
   cursor: not-allowed;
-  opacity: 0.4;
+  opacity: var(--state-disabled-opacity);
 }
 
 .account-tabs__tool-group {
@@ -13827,7 +13867,7 @@ body.is-resizing-account-column {
 }
 
 .account-tab:not(.is-active):hover {
-  border-color: color-mix(in srgb, var(--ink) 8%, transparent);
+  border-color: color-mix(in srgb, var(--ink) 5%, transparent);
   background: color-mix(in srgb, var(--ink) 8%, var(--card));
   color: var(--ink-soft);
 }
@@ -13930,7 +13970,7 @@ html[data-color-mode='dark'] .account-tab.is-active {
   border-radius: var(--radius-sm);
   color: var(--muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .manual-step-empty svg {
@@ -14116,7 +14156,7 @@ body.is-dragging-password-generator * {
 .recipe-details-modal .modal-description {
   margin: 0;
   padding: 4px 24px 24px;
-  line-height: 4;
+  line-height: var(--leading-body);
 }
 
 .account-tabs__scroll {
@@ -14144,7 +14184,7 @@ body.is-dragging-password-generator * {
 }
 
 .account-tab:not(.is-active):hover {
-  background: color-mix(in srgb, var(--ink) 3.5%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
 
 .account-tab.is-active {
@@ -14318,7 +14358,7 @@ html[data-color-mode='dark']
 }
 
 .account-workspace > .library-view-layout--accounts {
-  --account-workspace-radius: 12px;
+  --account-workspace-radius: var(--radius-lg);
   position: relative;
   z-index: 1;
   min-height: 0;
@@ -14383,7 +14423,8 @@ html[data-color-mode='dark']
   height: 22px;
   align-items: center;
   justify-content: center;
-  line-height: 22px;
+  line-height: var(--leading-label);
+  min-height: 22px;
 }
 
 .account-subnav__tree-spacer {
@@ -14471,7 +14512,7 @@ button[aria-disabled='true'] {
 
 .tab-close-popover > button:hover:not(:disabled),
 .tab-close-popover > button:focus-visible {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -14486,7 +14527,7 @@ button[aria-disabled='true'] {
 }
 
 .tab-close-popover > button:disabled {
-  opacity: 0.45;
+  opacity: var(--state-disabled-opacity);
 }
 
 .settings-notice--error {
@@ -14572,7 +14613,8 @@ button[aria-disabled='true'] {
   min-width: 18px;
   height: 18px;
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 18px;
+  line-height: var(--leading-label);
+  min-height: 18px;
 }
 
 .account-subnav__add-group {
@@ -14860,7 +14902,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   background: color-mix(in srgb, var(--sidebar-bg) 72%, var(--card));
   color: var(--ink-soft);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.5;
+  line-height: var(--leading-aux);
   overflow-wrap: anywhere;
 }
 
@@ -14871,7 +14913,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   margin: 12px 0 0;
   color: var(--muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .data-location-conflict__note svg {
@@ -14911,7 +14953,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
 .account-tabs__tool.account-tabs__more:hover:not(:disabled),
 .account-tabs__tool.account-tabs__more[aria-expanded='true'] {
   border: 0;
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -14931,7 +14973,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
 }
 
 .account-more-menu > button:disabled {
-  opacity: 0.42;
+  opacity: var(--state-disabled-opacity);
 }
 
 .account-workspace
@@ -15038,7 +15080,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
 }
 
 .account-subnav__item:hover:not(.is-active) {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -15540,7 +15582,7 @@ body.is-dragging-account-column {
   background: color-mix(in srgb, var(--sidebar-bg, #f5f6f8) 68%, var(--card));
   color: var(--muted-light);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.65;
+  line-height: var(--leading-body);
   text-align: center;
 }
 
@@ -15614,7 +15656,7 @@ body.is-dragging-account-column {
 .database-import-progress__copy small {
   color: var(--muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.45;
+  line-height: var(--leading-label);
 }
 
 .database-import-progress__track {
@@ -15640,7 +15682,7 @@ body.is-dragging-account-column {
 
 .kdbx-password-form input:disabled {
   cursor: not-allowed;
-  opacity: 0.68;
+  opacity: var(--state-disabled-opacity);
 }
 
 @keyframes database-import-progress {
@@ -15722,7 +15764,7 @@ body.is-dragging-account-column {
   border-radius: var(--radius-md);
   color: var(--muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.1;
+  line-height: var(--leading-title);
 }
 
 .sidebar.is-collapsed .sidebar-nav__item > svg {
@@ -15751,7 +15793,7 @@ body.is-dragging-account-column {
 }
 
 .sidebar.is-collapsed .sidebar-nav__item:hover:not(.is-active) {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
 
 .sidebar.is-collapsed .sidebar-bottom {
@@ -15784,11 +15826,11 @@ body.is-dragging-account-column {
   display: block;
   color: inherit;
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.1;
+  line-height: var(--leading-title);
 }
 
 .sidebar.is-collapsed .sidebar-action:hover {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -16085,7 +16127,7 @@ body.is-dragging-account-column {
 
 .account-tabs__tool.account-tabs__more:hover:not(:disabled),
 .account-tabs__tool.account-tabs__more[aria-expanded='true'] {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -16225,7 +16267,7 @@ body.is-dragging-account-column {
   background: color-mix(in srgb, var(--workspace-bg) 56%, var(--card));
   color: var(--muted-light);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.55;
+  line-height: var(--leading-body);
   text-align: left;
 }
 
@@ -16415,7 +16457,7 @@ body.is-dragging-account-column {
   height: 36px;
   border-radius: var(--radius-md);
   font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-    line-height: 1.45;
+    line-height: var(--leading-label);
   font-weight: var(--weight-bold);
 }
 
@@ -16460,7 +16502,7 @@ body.is-dragging-account-column {
   color: var(--ink);
   font-family: var(--font-ui);
   font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-    line-height: 1.45;
+    line-height: var(--leading-label);
   font-weight: var(--weight-bold);
   letter-spacing: -0.012em;
 }
@@ -16472,7 +16514,7 @@ body.is-dragging-account-column {
   color: var(--muted-light);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
   font-weight: var(--weight-regular);
-  line-height: 1.35;
+  line-height: var(--leading-block);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -16578,7 +16620,7 @@ body.is-dragging-account-column {
 }
 
 .row-more-button:hover {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -16673,7 +16715,7 @@ body.is-dragging-account-column {
 }
 
 .selection-dock button:disabled {
-  opacity: 0.45;
+  opacity: var(--state-disabled-opacity);
 }
 
 @keyframes selection-dock-in {
@@ -16756,7 +16798,7 @@ body.is-dragging-account-column {
 }
 
 .batch-status-panel__toggle:hover {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -17029,7 +17071,7 @@ body.is-dragging-account-column {
 }
 
 .embedded-batch-tab:disabled {
-  opacity: 0.58;
+  opacity: var(--state-disabled-opacity);
 }
 
 .embedded-batch-tab__avatar {
@@ -17277,7 +17319,7 @@ body.is-dragging-account-column {
 }
 
 .browser-workspace__tab:hover:not(.is-active) {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
 
 .browser-workspace__tab.is-active {
@@ -17534,7 +17576,7 @@ body.is-dragging-account-column {
 
 .browser-workspace__all-tabs:disabled {
   color: var(--muted-light);
-  opacity: 0.65;
+  opacity: var(--state-disabled-opacity);
 }
 
 html[data-color-mode='dark'] .browser-workspace__tab.is-active {
@@ -17710,7 +17752,7 @@ html[data-color-mode='dark'] .browser-workspace__tab.is-active {
 }
 
 .browser-workspace__icon-button:disabled {
-  opacity: 0.45;
+  opacity: var(--state-disabled-opacity);
 }
 
 .browser-workspace__address {
@@ -18183,7 +18225,7 @@ html[data-color-mode='dark'] .browser-workspace__tab.is-active {
 .browser-workspace__empty p {
   max-width: 390px;
   margin: 0;
-  line-height: 1.6;
+  line-height: var(--leading-body);
 }
 
 .browser-workspace__empty-actions {
@@ -18202,16 +18244,16 @@ html[data-color-mode='dark'] .browser-workspace__tab.is-active {
 .auth-shell {
   grid-template-columns: minmax(320px, 40%) minmax(0, 60%);
   gap: 0;
-  padding: 18px;
+  padding: 24px;
   background: var(--workspace-bg);
 }
 
 .auth-story {
   min-width: 0;
-  padding: clamp(34px, 4vw, 58px);
+  padding: clamp(32px, 4vw, 58px);
   border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
   border-right: 0;
-  border-radius: 14px 0 0 14px;
+  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
   background: #f7f8fa;
   color: var(--ink);
 }
@@ -18229,7 +18271,7 @@ html[data-color-mode='dark'] .browser-workspace__tab.is-active {
 .auth-story__wordmark {
   color: var(--ink);
   font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-    line-height: 1.45;
+    line-height: var(--leading-label);
   font-weight: var(--weight-bold);
   letter-spacing: -0.02em;
 }
@@ -18256,16 +18298,16 @@ html[data-color-mode='dark'] .browser-workspace__tab.is-active {
   );
   font-weight: var(--weight-bold);
   letter-spacing: -0.055em;
-  line-height: 1.17;
+  line-height: var(--leading-title);
 }
 
 .auth-story__content p {
   max-width: 600px;
-  margin-top: 22px;
+  margin-top: 24px;
   color: var(--muted);
   font-family: var(--font-ui);
   font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-  line-height: 1.8;
+  line-height: var(--leading-body);
 }
 
 .auth-orbit {
@@ -18423,7 +18465,7 @@ html[data-color-mode='light'] .auth-story {
   display: inline-flex;
   min-height: 30px;
   align-items: center;
-  padding: 0 11px;
+  padding: 0 12px;
   border: 1px solid color-mix(in srgb, var(--line) 90%, transparent);
   border-radius: 999px;
   background: color-mix(in srgb, var(--card) 84%, transparent);
@@ -18434,9 +18476,9 @@ html[data-color-mode='light'] .auth-story {
 
 .auth-panel {
   min-width: 0;
-  padding: clamp(34px, 5vw, 72px);
+  padding: clamp(32px, 5vw, 72px);
   border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
-  border-radius: 0 14px 14px 0;
+  border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
   background: var(--card);
 }
 
@@ -18450,7 +18492,7 @@ html[data-color-mode='light'] .auth-story {
 }
 
 .auth-form-heading {
-  margin-bottom: 28px;
+  margin-bottom: 32px;
 }
 
 .auth-form-heading .eyebrow {
@@ -18464,14 +18506,14 @@ html[data-color-mode='light'] .auth-story {
   font-size: calc(var(--text-display) * var(--font-scale, 1));
   font-weight: var(--weight-bold);
   letter-spacing: -0.045em;
-  line-height: 1.2;
+  line-height: var(--leading-title);
 }
 
 .auth-form-heading p {
-  margin-top: 9px;
+  margin-top: 12px;
   color: var(--muted);
   font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: 1.6;
+  line-height: var(--leading-body);
 }
 
 .auth-form {
@@ -18510,7 +18552,7 @@ html[data-color-mode='light'] .auth-story {
   height: 42px;
   color: var(--ink);
   font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-    line-height: 1.45;
+    line-height: var(--leading-label);
 }
 
 .input-shell input::placeholder {
@@ -18544,12 +18586,12 @@ html[data-color-mode='light'] .auth-story {
 
 .auth-form .button--primary {
   min-height: 46px;
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   background: var(--accent);
   color: var(--accent-contrast);
   box-shadow: none;
   font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-    line-height: 1.45;
+    line-height: var(--leading-label);
   font-weight: var(--weight-bold);
 }
 
@@ -18564,8 +18606,8 @@ html[data-color-mode='light'] .auth-story {
 
 .auth-forgot {
   display: flex;
-  gap: 6px;
-  margin: 18px auto 0;
+  gap: 8px;
+  margin: 24px auto 0;
   color: var(--muted);
   font-size: calc(var(--text-body) * var(--font-scale, 1));
 }
@@ -18577,7 +18619,7 @@ html[data-color-mode='light'] .auth-story {
 
 .auth-warning {
   border-color: color-mix(in srgb, var(--line) 86%, transparent);
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--warning-soft) 52%, var(--card));
 }
 
@@ -18813,7 +18855,7 @@ html[data-color-mode='dark'] .batch-status-item.is-manual .batch-status-item__st
   overflow: hidden;
   color: inherit;
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.15;
+  line-height: var(--leading-title);
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -19353,7 +19395,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab:not(.is-active) {
 .settings-page--controlled .settings-card--split h4,
 .settings-page--controlled .settings-card--danger h4 {
   font-size: calc(var(--text-title-m) * var(--font-scale, 1));
-  line-height: 1.35;
+  line-height: var(--leading-block);
 }
 
 .settings-page--controlled .settings-control-row__label,
@@ -19363,7 +19405,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab:not(.is-active) {
 .settings-page--controlled .backup-row__identity strong,
 .settings-page--controlled .settings-update-status strong {
   font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-    line-height: 1.45;
+    line-height: var(--leading-label);
 }
 
 .settings-page--controlled .settings-card__heading p,
@@ -19376,7 +19418,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab:not(.is-active) {
 .settings-page--controlled .settings-location code,
 .settings-page--controlled .backup-empty {
   font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .settings-page--controlled .settings-card button,
@@ -19465,7 +19507,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab:not(.is-active) {
 }
 
 .account-workspace .account-tab:hover:not(.is-active) {
-  background: color-mix(in srgb, var(--ink) 3.5%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
 
 .account-workspace .account-tab.is-active,
@@ -19799,7 +19841,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
 
 .password-generator-page .password-generator__header p {
   font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-    line-height: 1.45;
+    line-height: var(--leading-label);
 }
 
 .password-generator-page .password-generator__preview {
@@ -19879,7 +19921,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   font-size: calc(var(--text-title-m) * var(--font-scale, 1));
   font-weight: var(--weight-bold);
   letter-spacing: -0.02em;
-  line-height: 1.2;
+  line-height: var(--leading-title);
 }
 
 .collection-page-header__heading p {
@@ -19887,7 +19929,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   margin: 3px 0 0;
   color: var(--muted);
   font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: 1.35;
+  line-height: var(--leading-block);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -20332,7 +20374,8 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   color: var(--muted-light);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
   font-weight: var(--weight-bold);
-  line-height: 24px;
+  min-height: 24px;
+  line-height: var(--leading-label);
   text-align: center;
 }
 
@@ -20376,7 +20419,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
 
 .log-date-filter__day-grid > button:disabled {
   cursor: not-allowed;
-  opacity: 0.28;
+  opacity: var(--state-disabled-opacity);
 }
 
 .log-date-filter__calendar-actions {
@@ -20409,7 +20452,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
 .log-date-filter__calendar-actions > button:disabled {
   color: var(--muted-light);
   cursor: not-allowed;
-  opacity: 0.45;
+  opacity: var(--state-disabled-opacity);
 }
 
 .log-date-filter__actions {
@@ -20498,7 +20541,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   color: var(--ink-soft);
   font: inherit;
   font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: 1.35;
+  line-height: var(--leading-block);
   text-align: left;
 }
 
@@ -20526,7 +20569,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
 
 .page-action-menu__panel > button:disabled {
   cursor: not-allowed;
-  opacity: 0.48;
+  opacity: var(--state-disabled-opacity);
 }
 
 /* 只有「左侧文字 + 右侧勾选标记」的条目才把图标推到右边；
@@ -20546,7 +20589,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
   font-weight: var(--weight-bold);
   letter-spacing: 0.04em;
-  line-height: 1.4;
+  line-height: var(--leading-card);
   text-transform: uppercase;
 }
 
@@ -20630,7 +20673,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   margin: 0;
   color: var(--muted);
   font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: 1.4;
+  line-height: var(--leading-card);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 1;
 }
@@ -20710,7 +20753,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   color: var(--ink-soft);
   font-size: calc(var(--text-body) * var(--font-scale, 1));
   font-weight: var(--weight-semi);
-  line-height: 1.4;
+  line-height: var(--leading-card);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -20729,7 +20772,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
 }
 
 .app-log-row__expand:hover {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -20739,7 +20782,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   margin-top: 3px;
   color: var(--muted);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: 1.45;
+  line-height: var(--leading-label);
   -webkit-line-clamp: unset;
 }
 
@@ -20792,14 +20835,14 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   margin: 2px 0 0;
   color: var(--ink-soft);
   font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-    line-height: 1.45;
+    line-height: var(--leading-label);
 }
 
 .trash-empty-state p {
   max-width: 520px;
   margin: 0;
   font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: 1.6;
+  line-height: var(--leading-body);
 }
 
 .empty-state__actions {
@@ -21139,7 +21182,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
 }
 
 .credential-history-item:hover {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
 
 .credential-history-item:focus-visible {
@@ -21287,7 +21330,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
 }
 
 .credential-history-field__copy:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -21479,7 +21522,7 @@ html[data-color-mode='dark'] .account-row.is-selected:hover {
 }
 
 .account-subnav__groups-heading-actions button:disabled {
-  opacity: 0.38;
+  opacity: var(--state-disabled-opacity);
 }
 
 .account-workspace .account-subnav__item--group {
@@ -21588,7 +21631,6 @@ html.recording-hud-window #root {
 }
 
 .recording-hud:hover {
-  transform: translateY(-1px);
 }
 
 .recording-hud:active {
@@ -21661,9 +21703,9 @@ html.recording-hud-window #root {
   flex: 0 0 auto;
   flex-direction: column;
   gap: 2px;
-  padding: 6px;
+  padding: 8px;
   border: 1px solid var(--hud-border);
-  border-radius: 12px;
+  border-radius: var(--radius-md);
   background: var(--hud-surface);
   color: var(--hud-ink);
 }
@@ -21673,7 +21715,7 @@ html.recording-hud-window #root {
   min-width: 0;
   flex-direction: column;
   gap: 2px;
-  padding: 4px 8px 5px;
+  padding: 4px 8px 8px;
 }
 
 .hud-menu__title {
@@ -21689,7 +21731,7 @@ html.recording-hud-window #root {
   overflow: hidden;
   color: var(--hud-muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.4;
+  line-height: var(--leading-card);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -21718,7 +21760,7 @@ html.recording-hud-window #root {
   gap: 8px;
   padding: 0 8px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--hud-ink);
   cursor: pointer;
@@ -21732,7 +21774,7 @@ html.recording-hud-window #root {
 
 .hud-menu__item:disabled {
   cursor: default;
-  opacity: 0.45;
+  opacity: var(--state-disabled-opacity);
 }
 
 .hud-menu__item.is-danger {
@@ -21782,9 +21824,9 @@ html.recording-hud-window #root {
   grid-template-columns: minmax(0, 1fr) 14px;
   grid-template-rows: auto auto;
   column-gap: 8px;
-  padding: 5px 8px;
+  padding: 8px 8px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-sm);
   background: transparent;
   color: var(--hud-ink);
   cursor: pointer;
@@ -21870,7 +21912,7 @@ html.recording-hud-window #root {
 .button.is-loading:disabled,
 .button[aria-busy='true']:disabled {
   cursor: progress;
-  opacity: 0.82;
+  opacity: var(--state-disabled-opacity);
   transform: none;
 }
 
@@ -21921,7 +21963,7 @@ html.recording-hud-window #root {
 .recording-save-progress small {
   color: var(--muted);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .recording-summary-dialog > .modal-actions {
@@ -22028,7 +22070,7 @@ html.recording-hud-window #root {
 
 .import-preview-dialog__kpis strong {
   font-size: calc(var(--text-title-m) * var(--font-scale, 1));
-  line-height: 1.2;
+  line-height: var(--leading-title);
 }
 
 .import-preview-dialog__kpis span {
@@ -22184,7 +22226,7 @@ html.recording-hud-window #root {
   background: var(--warning-soft);
   color: var(--warning);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .import-preview-dialog__notice svg {
@@ -22424,7 +22466,7 @@ html.recording-hud-window #root {
 
 .account-status-filter__footer button:disabled {
   color: var(--muted-light);
-  opacity: 0.6;
+  opacity: var(--state-disabled-opacity);
 }
 
 .account-status-filter-bar {
@@ -22563,7 +22605,7 @@ html.recording-hud-window #root {
   box-shadow: 0 10px 26px rgba(17, 22, 32, 0.18);
   font-size: calc(var(--text-body) * var(--font-scale, 1));
   font-weight: var(--weight-regular);
-  line-height: 1.55;
+  line-height: var(--leading-body);
   white-space: normal;
 }
 
@@ -22638,7 +22680,7 @@ html[data-color-mode='dark'] .trash-empty-state h2 {
 /* 1. 三段式：顶部文案 / 中部图形（吃掉全部剩余高度）/ 底部标签 */
 .auth-story {
   gap: 0;
-  padding: 44px clamp(28px, 3.4vw, 48px) 24px;
+  padding: 48px clamp(32px, 3.4vw, 48px) 24px;
 }
 
 .auth-story__content {
@@ -22658,7 +22700,7 @@ html[data-color-mode='dark'] .trash-empty-state h2 {
 }
 
 .auth-story__content h1 {
-  margin-top: 14px;
+  margin-top: 16px;
   font-size: clamp(
     calc(var(--text-display) * var(--font-scale, 1)),
     calc(2.9vw * var(--font-scale, 1)),
@@ -22666,7 +22708,7 @@ html[data-color-mode='dark'] .trash-empty-state h2 {
   );
   font-weight: var(--weight-semi);
   letter-spacing: -0.035em;
-  line-height: 1.16;
+  line-height: var(--leading-title);
 }
 
 .auth-story__line {
@@ -22685,7 +22727,7 @@ html[data-color-mode='dark'] .trash-empty-state h2 {
   max-width: 430px;
   margin-top: 16px;
   font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: 1.75;
+  line-height: var(--leading-body);
   animation: auth-enter-up 520ms 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
@@ -22914,7 +22956,7 @@ html[data-color-mode='dark'] .trash-empty-state h2 {
   }
 
   68% {
-    opacity: 0.5;
+    opacity: var(--state-disabled-opacity);
     transform: scale(0.95);
   }
 
@@ -22943,7 +22985,7 @@ html[data-color-mode='dark'] .trash-empty-state h2 {
 
 /* 4. 右栏：表单 352px 居中；标题/副标题/输入/按钮/忘记密码逐项上移淡入，之后完全静止 */
 .auth-panel {
-  padding: 40px clamp(24px, 3.4vw, 44px);
+  padding: 48px clamp(24px, 3.4vw, 48px);
 }
 
 .auth-panel__inner {
@@ -22965,9 +23007,9 @@ html[data-color-mode='dark'] .trash-empty-state h2 {
 }
 
 .auth-form-heading p {
-  margin-top: 7px;
+  margin-top: 8px;
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: 1.6;
+  line-height: var(--leading-body);
   animation: auth-enter-up 500ms 400ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
@@ -22989,7 +23031,7 @@ html[data-color-mode='dark'] .trash-empty-state h2 {
 }
 
 .auth-submit {
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 .auth-forgot {
@@ -23005,14 +23047,14 @@ html[data-color-mode='dark'] .trash-empty-state h2 {
 
 .auth-trust-row > span {
   min-height: 26px;
-  padding: 0 11px;
+  padding: 0 12px;
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
 }
 
 /* 5. 主操作：实心强调色 + 悬浮阴影 + 箭头位移 */
 .auth-form .button--primary {
   min-height: 44px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   box-shadow: 0 8px 18px color-mix(in srgb, var(--accent) 26%, transparent);
   transition:
     transform 160ms ease,
@@ -23021,8 +23063,7 @@ html[data-color-mode='dark'] .trash-empty-state h2 {
 }
 
 .auth-form .button--primary:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow: 0 10px 22px color-mix(in srgb, var(--accent) 32%, transparent);
+  box-shadow: none;
 }
 
 .auth-form .button--primary .button-icon-slot {
@@ -23606,7 +23647,7 @@ body.is-dragging-group .account-subnav__group-grip:active {
   margin: 8px 0 0;
   color: var(--danger);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: 1.5;
+  line-height: var(--leading-aux);
 }
 
 /* 抽屉的字段是两列网格：标签放在左列，错误提示必须跟输入框同列。 */
@@ -23708,7 +23749,7 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
   color: var(--ink);
   font-family: inherit;
   font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: 1.55;
+  line-height: var(--leading-body);
   resize: vertical;
 }
 
@@ -23864,7 +23905,7 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
   margin-top: 8px;
   color: var(--muted);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: 1.7;
+  line-height: var(--leading-body);
 }
 
 .account-insights__stats {
@@ -23918,7 +23959,7 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
 .account-insights__section-head h3 {
   color: var(--ink);
   font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-    line-height: 1.45;
+    line-height: var(--leading-label);
   font-weight: var(--weight-semi);
 }
 
@@ -24102,7 +24143,7 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
   justify-content: flex-start;
   gap: 2px 8px;
   font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: 1.35;
+  line-height: var(--leading-block);
   text-align: left;
 }
 
@@ -24110,7 +24151,7 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
   flex-basis: 100%;
   margin-top: 1px;
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.45;
+  line-height: var(--leading-label);
   text-align: left;
 }
 
@@ -24155,18 +24196,18 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
 
 .account-insights__card li strong {
   font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: 1.35;
+  line-height: var(--leading-block);
 }
 
 .account-insights__card li small {
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.35;
+  line-height: var(--leading-block);
 }
 
 .account-insights__section-head h3 {
   font-family: var(--font-ui);
   font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-    line-height: 1.45;
+    line-height: var(--leading-label);
 }
 
 /* 1.0.9 · drawer breathing room */
@@ -24300,7 +24341,7 @@ html[data-color-mode='dark'] .reuse-pop {
 .account-insights__stats article > strong {
   grid-area: value;
   font-size: calc(var(--text-title-l) * var(--font-scale, 1));
-  line-height: 1.05;
+  line-height: var(--leading-title);
   letter-spacing: -0.03em;
 }
 .account-insights__stats article > span {
@@ -24354,7 +24395,7 @@ html[data-color-mode='dark'] .reuse-pop {
   background: color-mix(in srgb, var(--accent) 14%, var(--surface));
   color: var(--accent-strong);
   font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-    line-height: 1.45;
+    line-height: var(--leading-label);
   font-weight: var(--weight-bold);
   text-transform: uppercase;
 }
@@ -24369,7 +24410,7 @@ html[data-color-mode='dark'] .reuse-pop {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-    line-height: 1.45;
+    line-height: var(--leading-label);
   font-weight: var(--weight-semi);
 }
 .insights-identity__title small {
@@ -24737,7 +24778,7 @@ html[data-color-mode='dark'] .reuse-pop {
   background: var(--surface);
   color: var(--ink-soft);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: 1.5;
+  line-height: var(--leading-aux);
   cursor: pointer;
 }
 .account-note__toggle:hover,
@@ -24754,7 +24795,7 @@ html[data-color-mode='dark'] .reuse-pop {
   background: var(--surface-2, var(--surface));
   color: var(--ink);
   font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: 1.6;
+  line-height: var(--leading-body);
   overflow-wrap: anywhere;
 }
 .account-note__preview > .markdown-content > :first-child {
@@ -24869,7 +24910,7 @@ html[data-color-mode='dark'] .reuse-pop {
 
 .account-otp__chip-cancel:hover {
   border-color: var(--drawer-border-control, var(--line));
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -24893,7 +24934,7 @@ html[data-color-mode='dark'] .reuse-pop {
 .account-otp__scan p {
   margin: 0;
   font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .account-otp__scan-pick {
@@ -25023,7 +25064,7 @@ html[data-color-mode='dark'] .reuse-pop {
   border: 1px solid color-mix(in srgb, var(--warning) 30%, var(--line));
   background: color-mix(in srgb, var(--warning) 8%, transparent);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: 1.5;
+  line-height: var(--leading-aux);
   color: var(--ink);
 }
 /* 导出记录对话框：form 直接挂在面板上，需要自己撑开左右留白 */
@@ -25055,7 +25096,7 @@ html[data-color-mode='dark'] .reuse-pop {
   transition: border-color 140ms ease, background 140ms ease;
 }
 .insights-kpi svg { color: var(--ink-soft); margin-bottom: 2px; }
-.insights-kpi strong { font-size: calc(var(--text-title-m) * var(--font-scale, 1)); font-weight: var(--weight-semi); line-height: 1.1; }
+.insights-kpi strong { font-size: calc(var(--text-title-m) * var(--font-scale, 1)); font-weight: var(--weight-semi); line-height: var(--leading-title); }
 .insights-kpi span { font-size: calc(var(--text-body-s) * var(--font-scale, 1)); color: var(--ink-soft); }
 .insights-kpi small { font-size: calc(var(--text-caption) * var(--font-scale, 1)); color: var(--ink-faint); }
 .insights-kpi:hover { border-color: var(--line-strong); }
@@ -25132,7 +25173,7 @@ html[data-color-mode='dark'] .reuse-pop {
   text-align: left;
   cursor: pointer;
 }
-.insights-row:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.insights-row:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
 .insights-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .insights-row__main { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .insights-row__main strong { font-size: calc(var(--text-body) * var(--font-scale, 1)); font-weight: var(--weight-semi); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -25417,7 +25458,7 @@ html[data-color-mode='dark'] .library-database-locked-state__mark {
   margin: 0;
   color: var(--muted-light);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: 1.6;
+  line-height: var(--leading-body);
 }
 
 /* 2026-11-25 审计：账号行键盘可达。行可 Tab 到，Enter 编辑、空格选中、Shift+F10 打开右键菜单、↑↓/Home/End 在行间移动。 */
@@ -25638,13 +25679,13 @@ html[data-color-mode='dark'] .library-database-locked-state__mark {
 }
 .insights-locked strong {
   font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-    line-height: 1.45;
+    line-height: var(--leading-label);
   font-weight: var(--weight-semi);
 }
 .insights-locked p {
   margin: 0;
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: 1.6;
+  line-height: var(--leading-body);
   color: var(--ink-soft);
 }
 .insights-locked__field {
@@ -25692,7 +25733,7 @@ html[data-color-mode='dark'] .library-database-locked-state__mark {
   border: 0;
   background: transparent;
   font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: 1.6;
+  line-height: var(--leading-body);
   color: var(--ink-soft);
   text-align: left;
 }
@@ -25734,8 +25775,7 @@ html[data-color-mode='dark'] .library-database-locked-state__mark {
 }
 .account-insights .insights-kpi:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--accent) 38%, var(--line));
-  box-shadow: var(--shadow-sm);
-  transform: translateY(-1px);
+  box-shadow: none;
 }
 .account-insights .insights-kpi.is-active {
   border-color: var(--accent);
@@ -25839,7 +25879,7 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
   gap: 8px;
   margin: 0;
   font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-    line-height: 1.45;
+    line-height: var(--leading-label);
   font-weight: var(--weight-semi);
 }
 .identity-manager__intro p {
@@ -26144,7 +26184,7 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
   max-width: 430px;
   margin: 0;
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: 1.6;
+  line-height: var(--leading-body);
   color: var(--ink-muted);
   text-wrap: pretty;
 }
@@ -26219,7 +26259,7 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
 }
 .identity-toggle small {
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.55;
+  line-height: var(--leading-body);
   color: var(--ink-muted);
 }
 .identity-row__main {
@@ -26288,7 +26328,7 @@ html[data-color-mode='dark'] .identity-filter.is-active {
 }
 .identity-choice small {
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.55;
+  line-height: var(--leading-body);
   color: var(--ink-muted);
 }
 .identity-import__list {
@@ -26407,7 +26447,7 @@ html[data-color-mode='dark'] .identity-filter.is-active {
 }
 
 .account-import-menu__db-menu > button:hover {
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
 }
 
 /* 2026-11-26 统计页第三轮：白底上的层次感 —— 卡片留白、主操作实心、筛选态更明确 */
@@ -26438,7 +26478,7 @@ html[data-color-mode='dark'] .identity-filter.is-active {
 }
 .account-insights .insights-kpi:disabled {
   box-shadow: none;
-  opacity: 0.66;
+  opacity: var(--state-disabled-opacity);
 }
 /* 主操作：导出报表 / 导出统计改用实心强调色，白底上不再是一颗灰按钮 */
 .account-insights .insights-bucket__head {
@@ -26716,7 +26756,7 @@ html[data-color-mode='dark'] .db-library {
 }
 
 .db-library__search-clear:hover {
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -26873,7 +26913,7 @@ html[data-color-mode='dark'] .db-library__badge.is-missing {
   align-items: center;
   justify-content: flex-end;
   gap: 2px;
-  padding-left: 18px;
+  padding-left: 24px;
   background: linear-gradient(
     90deg,
     transparent,
@@ -26910,7 +26950,7 @@ html[data-color-mode='dark'] .db-library__badge.is-missing {
 }
 
 .db-library__row-action:hover {
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -26927,7 +26967,7 @@ html[data-color-mode='dark'] .db-library__badge.is-missing {
   margin: 12px 12px;
   color: var(--muted-light);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: 1.6;
+  line-height: var(--leading-body);
 }
 
 .db-library__foot {
@@ -26973,7 +27013,7 @@ html[data-color-mode='dark'] .db-library__badge.is-missing {
 
 .db-library__foot button:disabled {
   cursor: not-allowed;
-  opacity: 0.6;
+  opacity: var(--state-disabled-opacity);
 }
 
 /* 1.0.12 · 录制步骤「粘贴凭据」来源：主题化下拉放进 input-shell */
@@ -27057,7 +27097,7 @@ html[data-color-mode='dark'] .db-library__badge.is-missing {
 }
 
 .db-shelf__refresh:hover {
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -27298,7 +27338,7 @@ html[data-color-mode='dark'] .db-shelf__badge.is-missing {
   display: block;
   color: var(--ink);
   font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-    line-height: 1.45;
+    line-height: var(--leading-label);
   font-weight: var(--weight-semi);
 }
 
@@ -27375,7 +27415,7 @@ html[data-color-mode='dark'] .db-shelf__badge.is-missing {
 .settings-db-settings__name {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   overflow: hidden;
   font-size: calc(var(--text-body) * var(--font-scale, 1));
 }
@@ -27817,7 +27857,7 @@ html[data-color-mode='dark']
 .account-tabs__tool:hover:not(:disabled),
 .account-tabs__add:hover:not(:disabled) {
   border-color: var(--line);
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -27829,7 +27869,7 @@ html[data-color-mode='dark']
 .account-tabs__tool.account-tabs__create:hover:not(:disabled),
 .account-tabs__tool.account-tabs__create[aria-expanded='true'] {
   border-color: transparent;
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -27837,7 +27877,7 @@ html[data-color-mode='dark']
 .library-header__actions .account-status-filter__button:hover,
 .library-header__refresh:hover:not(:disabled) {
   border-color: var(--line);
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -27852,7 +27892,7 @@ html[data-color-mode='dark'] .account-tabs__tool:hover:not(:disabled) {
 
 .library-header .library-header__search:not(.is-expanded):hover {
   border-color: var(--line);
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -27940,7 +27980,6 @@ html[data-color-mode='dark'] {
   border-color: var(--line-strong);
   background: color-mix(in srgb, var(--ink) 4%, var(--surface-raised));
   color: var(--ink);
-  transform: translateY(-1px);
 }
 
 .insights-jump__button:active {
@@ -28006,7 +28045,7 @@ html[data-color-mode='dark'] .insights-jump__button {
 }
 
 .insights-filters__trigger:disabled {
-  opacity: 0.5;
+  opacity: var(--state-disabled-opacity);
   cursor: default;
 }
 
@@ -28080,7 +28119,7 @@ html[data-color-mode='dark'] .insights-jump__button {
 }
 
 .insights-filters__row:disabled {
-  opacity: 0.5;
+  opacity: var(--state-disabled-opacity);
   cursor: default;
 }
 
@@ -28105,14 +28144,14 @@ html[data-color-mode='dark'] .insights-jump__button {
 .insights-filters__text strong {
   font-size: calc(var(--text-body) * var(--font-scale, 1));
   font-weight: var(--weight-semi);
-  line-height: 1.3;
+  line-height: var(--leading-block);
 }
 
 .insights-filters__text small {
   color: var(--ink-muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
   font-weight: var(--weight-regular);
-  line-height: 1.3;
+  line-height: var(--leading-block);
 }
 
 .insights-filters__value {
@@ -28174,7 +28213,7 @@ html[data-color-mode='dark'] .insights-filters__menu {
 .account-tabs__library:hover:not(:disabled),
 .account-tabs__library[aria-expanded='true'] {
   border-color: var(--line);
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -28214,6 +28253,14 @@ html[data-color-mode='dark'] .account-tabs__library[aria-expanded='true'] {
   --leading-snug: 1.4;
   --leading-normal: 1.55;
   --leading-loose: 1.7;
+
+  /* 行高与字号配对：标题 26/1.25 · 区块 20/1.3 · 卡片 16/1.4 · 正文 14/1.55 · 辅助 13/1.5 · 标签 12/1.45 */
+  --leading-title: 1.25;
+  --leading-block: 1.3;
+  --leading-card: 1.4;
+  --leading-body: 1.55;
+  --leading-aux: 1.5;
+  --leading-label: 1.45;
 
   --tracking-tight: -0.02em;
   --tracking-normal: 0;
@@ -28342,7 +28389,7 @@ html[data-color-mode='dark'] .settings-page--controlled .settings-card--domain {
   max-width: none;
   margin-top: 2px;
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.5;
+  line-height: var(--leading-aux);
 }
 
 .settings-page--controlled .settings-domain__rows {
@@ -28380,7 +28427,7 @@ html[data-color-mode='dark'] .settings-page--controlled .settings-card--domain {
 .settings-page--controlled .settings-row__label small {
   color: var(--muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.5;
+  line-height: var(--leading-aux);
   text-wrap: pretty;
 }
 
@@ -28409,7 +28456,7 @@ html[data-color-mode='dark'] .settings-page--controlled .settings-card--domain {
   gap: 8px;
   color: var(--muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 .settings-page--controlled .settings-note > svg {
@@ -28451,7 +28498,7 @@ html[data-color-mode='dark'] .settings-page--controlled .settings-card--domain {
 }
 
 .settings-page--controlled .segmented-control button:not(.is-active):hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -28532,7 +28579,7 @@ html[data-color-mode='dark'] .settings-page--controlled .segmented-control butto
 }
 
 .settings-page--controlled .settings-reset-icon:hover {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -28603,7 +28650,7 @@ html[data-color-mode='dark'] .settings-page--controlled .segmented-control butto
 .settings-page--controlled .settings-panel__body > .settings-card--split p {
   margin-top: 2px;
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.5;
+  line-height: var(--leading-aux);
 }
 
 /* 2026-11-27 统计页：左侧库列表 + 锁定态只留一张居中解锁卡 */
@@ -28679,7 +28726,7 @@ html[data-color-mode='dark'] .settings-page--controlled .segmented-control butto
 }
 
 .insights-nav__item:hover {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -28919,7 +28966,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   border-radius: var(--radius-sm);
   background: var(--tab-color);
   box-shadow: none;
-  opacity: 0.5;
+  opacity: var(--state-disabled-opacity);
 }
 
 .account-workspace .account-tab.is-active .account-tab__marker {
@@ -29109,7 +29156,7 @@ html[data-color-mode='dark'] .settings-db-settings__badge.is-open {
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
   font-weight: 400;
   letter-spacing: 0;
-  line-height: 1.4;
+  line-height: var(--leading-card);
 }
 
 .account-form__section-toggle {
@@ -29314,7 +29361,7 @@ html[data-color-mode='dark'] .settings-db-settings__badge.is-open {
 }
 
 .settings-db-settings__search-clear:hover {
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -29393,7 +29440,7 @@ html[data-color-mode='dark'] .settings-db-settings__search:focus-within {
 }
 
 .db-shelf__search-clear:hover {
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -29493,9 +29540,9 @@ html[data-color-mode='dark'] .db-shelf__search:focus-within {
    覆盖抽屉内部所有旧值（.account-editor-page 只被抽屉使用）。
    ========================================================================== */
 .account-drawer.account-editor-page {
-  --drawer-radius-card: 14px;
-  --drawer-radius-inner: 10px;
-  --drawer-radius-control: 8px;
+  --drawer-radius-card: var(--radius-lg);
+  --drawer-radius-inner: var(--radius-md);
+  --drawer-radius-control: var(--radius-md);
   --drawer-radius-pill: 999px;
   --drawer-border-card: var(--card-border);
   --drawer-border-control: color-mix(in srgb, var(--ink) 13%, transparent);
@@ -29568,7 +29615,7 @@ html[data-color-mode='dark'] .db-shelf__search:focus-within {
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
   font-weight: var(--weight-regular);
   letter-spacing: 0;
-  line-height: 1.45;
+  line-height: var(--leading-label);
 }
 
 .account-drawer.account-editor-page .account-form__section-badge {
@@ -29635,7 +29682,7 @@ html[data-color-mode='dark'] .db-shelf__search:focus-within {
 .account-drawer.account-editor-page .account-note-input {
   min-height: 84px;
   padding: 8px 12px;
-  line-height: 1.55;
+  line-height: var(--leading-body);
 }
 
 /* 字段标签：比卡片标题低一级（12/500），说明文字 11/400 */
@@ -29644,7 +29691,7 @@ html[data-color-mode='dark'] .db-shelf__search:focus-within {
   color: var(--ink-soft);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
   font-weight: var(--weight-medium);
-  line-height: 1.4;
+  line-height: var(--leading-card);
 }
 
 .account-drawer.account-editor-page .field__label small,
@@ -29652,7 +29699,7 @@ html[data-color-mode='dark'] .db-shelf__search:focus-within {
   color: var(--muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
   font-weight: var(--weight-regular);
-  line-height: 1.45;
+  line-height: var(--leading-label);
 }
 
 .account-drawer.account-editor-page .field__badge {
@@ -29666,7 +29713,7 @@ html[data-color-mode='dark'] .db-shelf__search:focus-within {
 .account-drawer.account-editor-page .field__error {
   color: var(--danger);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.5;
+  line-height: var(--leading-aux);
 }
 
 /* 分段控件：8px 外框 / 6px 内块，和设置页同一套 */
@@ -29803,14 +29850,14 @@ html[data-color-mode='dark'] .db-shelf__search:focus-within {
   color: var(--ink-soft);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
   font-weight: var(--weight-medium);
-  line-height: 1.4;
+  line-height: var(--leading-card);
 }
 
 .drawer-setting-row__label small {
   color: var(--muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
   font-weight: var(--weight-regular);
-  line-height: 1.45;
+  line-height: var(--leading-label);
 }
 
 .account-drawer.account-editor-page .drawer-setting-row__control.segmented-control {
@@ -30078,7 +30125,7 @@ html[data-color-mode='dark'] .db-shelf__search:focus-within {
   padding: 4px 8px 8px;
   color: var(--muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.45;
+  line-height: var(--leading-label);
 }
 
 .account-drawer.account-editor-page .account-drawer__icon-menu > button {
@@ -30110,7 +30157,7 @@ html[data-color-mode='dark'] .db-shelf__search:focus-within {
 }
 
 .account-drawer.account-editor-page .account-drawer__icon-menu > button:disabled {
-  opacity: 0.5;
+  opacity: var(--state-disabled-opacity);
   cursor: default;
 }
 
@@ -30297,7 +30344,7 @@ html[data-color-mode='dark'] .insights-empty {
   place-items: center;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--radius-md);
   background: var(--card);
 }
 
@@ -30470,7 +30517,7 @@ kbd,
 }
 
 .settings-page--controlled .settings-icon-action:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -30480,7 +30527,7 @@ kbd,
 }
 
 .settings-page--controlled .settings-icon-action:disabled {
-  opacity: 0.6;
+  opacity: var(--state-disabled-opacity);
   cursor: progress;
 }
 
@@ -30515,7 +30562,7 @@ kbd,
 
 .account-subnav-collapse-toggle:hover {
   border-color: var(--line);
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -30722,7 +30769,7 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
   font-weight: var(--weight-bold);
   letter-spacing: 0.08em;
-  line-height: 1.4;
+  line-height: var(--leading-card);
 }
 
 .batch-strategy-drawer .modal-header > div > h2 {
@@ -30742,7 +30789,7 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
   margin: 0;
   color: var(--muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.5;
+  line-height: var(--leading-aux);
 }
 
 .batch-strategy-drawer .account-form__section {
@@ -30792,7 +30839,7 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
   font-weight: var(--weight-regular);
   letter-spacing: 0;
-  line-height: 1.45;
+  line-height: var(--leading-label);
 }
 
 .batch-strategy-drawer .account-form__section-head > .button {
@@ -30892,7 +30939,7 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
 .batch-strategy-drawer .drawer-recipes__header small {
   color: var(--muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.45;
+  line-height: var(--leading-label);
 }
 
 .batch-strategy-drawer .batch-strategy-form__body > .form-error {
@@ -30969,13 +31016,13 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
   font-size: calc(var(--text-title-l) * var(--font-scale, 1));
   font-weight: var(--weight-semi);
   letter-spacing: -0.015em;
-  line-height: 1.15;
+  line-height: var(--leading-title);
 }
 .about-hero__identity p {
   max-width: 60ch;
   margin: 8px 0 0;
   font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: 1.6;
+  line-height: var(--leading-body);
   color: var(--ink-muted);
   text-wrap: pretty;
 }
@@ -31014,7 +31061,6 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
 .about-feature:hover {
   border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
   background: color-mix(in srgb, var(--accent) 5%, var(--card));
-  transform: translateY(-1px);
 }
 .about-feature__icon {
   display: inline-flex;
@@ -31034,12 +31080,12 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
   display: block;
   font-size: calc(var(--text-body) * var(--font-scale, 1));
   font-weight: var(--weight-semi);
-  line-height: 1.4;
+  line-height: var(--leading-card);
 }
 .about-feature__text p {
   margin: 2px 0 0;
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: 1.55;
+  line-height: var(--leading-body);
   color: var(--ink-muted);
   text-wrap: pretty;
 }
@@ -31101,7 +31147,7 @@ html[data-color-mode='dark'] .about-feature {
 .database-crypto-dialog .modal-description {
   margin: 0;
   padding: 0;
-  line-height: 1.65;
+  line-height: var(--leading-body);
 }
 
 .database-crypto-form .field {
@@ -31184,7 +31230,7 @@ html[data-color-mode='dark'] .about-feature {
 }
 
 .database-crypto-form .segmented-control button:not(.is-active):hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -31248,7 +31294,7 @@ html[data-color-mode='dark'] .database-crypto__chip {
 }
 
 .account-drawer.account-editor-page .account-otp__reveal:disabled {
-  opacity: 0.55;
+  opacity: var(--state-disabled-opacity);
 }
 
 .account-drawer.account-editor-page .account-otp__backup {
@@ -31282,7 +31328,7 @@ html[data-color-mode='dark'] .database-crypto__chip {
 }
 
 .account-drawer.account-editor-page .account-otp__backup-button:disabled {
-  opacity: 0.55;
+  opacity: var(--state-disabled-opacity);
   cursor: default;
 }
 
@@ -31345,7 +31391,7 @@ html[data-color-mode='dark'] .database-crypto__chip {
   cursor: pointer;
 }
 .reuse-panel__icon:hover {
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
 
@@ -31665,7 +31711,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
 .account-drawer.account-editor-page .site-picker:not(.group-picker) .site-picker__trigger {
   height: auto;
   min-height: 44px;
-  padding: 5px 12px;
+  padding: 8px 12px;
 }
 
 .account-drawer.account-editor-page .site-picker:not(.group-picker) .site-picker__trigger > span {
@@ -31673,11 +31719,11 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
 }
 
 .account-drawer.account-editor-page .site-picker:not(.group-picker) .site-picker__trigger strong {
-  line-height: 1.35;
+  line-height: var(--leading-block);
 }
 
 .account-drawer.account-editor-page .site-picker:not(.group-picker) .site-picker__trigger small {
-  line-height: 1.3;
+  line-height: var(--leading-block);
 }
 
 /* 2) 全局 tooltip 接管 title 后宽度是 max-content：磁盘路径这种长串没有空格，
@@ -31718,8 +31764,8 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
 .tools-page__item {
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
+  gap: 16px;
+  padding: 16px 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface-raised);
@@ -31774,9 +31820,9 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
   display: inline-flex;
   align-self: flex-start;
   align-items: center;
-  gap: 6px;
-  margin: 20px 0 0 clamp(32px, 3vw, 48px);
-  padding: 6px 10px 6px 8px;
+  gap: 8px;
+  margin: 24px 0 0 clamp(32px, 3vw, 48px);
+  padding: 8px 12px 8px 8px;
   border: 0;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -31835,7 +31881,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
 .identity-verify__status {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap: 12px;
   padding: 12px 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
@@ -31895,9 +31941,9 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
 .identity-verify__url {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin: 0;
-  padding: 6px 10px;
+  padding: 8px 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface-raised);
@@ -31929,39 +31975,39 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
 
 .tab-delete-dialog .modal-header {
   align-items: center;
-  padding: 20px 24px 12px;
+  padding: 24px 24px 12px;
 }
 
 .tab-delete-dialog .modal-header h2 {
   margin-top: 0;
   font-size: calc(var(--text-title-m) * var(--font-scale, 1));
   letter-spacing: -0.02em;
-  line-height: 1.3;
+  line-height: var(--leading-block);
 }
 
 .tab-delete-dialog__lede {
   margin: 0;
   padding: 0 24px;
   color: var(--ink-soft);
-  line-height: 1.6;
+  line-height: var(--leading-body);
   text-wrap: pretty;
 }
 
 .tab-delete-dialog__hint {
-  margin: 6px 0 0;
+  margin: 8px 0 0;
   padding: 0 24px;
   color: var(--muted-light);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: 1.55;
+  line-height: var(--leading-body);
   text-wrap: pretty;
 }
 
 .tab-delete-dialog__options {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   margin: 16px 24px 0;
-  padding: 12px 14px;
+  padding: 12px 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface-raised);
@@ -32008,7 +32054,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
 }
 
 .tab-delete-dialog__actions {
-  padding: 20px 24px 20px;
+  padding: 24px 24px 24px;
   gap: 8px;
 }
 
@@ -32035,28 +32081,28 @@ html[data-color-mode='dark'] .button--danger:hover:not(:disabled) {
 
 .identity-verify-dialog .modal-header {
   align-items: center;
-  padding: 20px 24px 0;
+  padding: 24px 24px 0;
 }
 
 .identity-verify-dialog .modal-header h2 {
   margin-top: 0;
   font-size: calc(var(--text-title-m) * var(--font-scale, 1));
   letter-spacing: -0.02em;
-  line-height: 1.3;
+  line-height: var(--leading-block);
 }
 
 .identity-verify {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  padding: 16px 24px 20px;
+  padding: 16px 24px 24px;
 }
 
 .identity-verify__status {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
-  padding: 12px 14px;
+  gap: 12px;
+  padding: 12px 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
   background: var(--surface-raised);
@@ -32099,14 +32145,14 @@ html[data-color-mode='dark'] .button--danger:hover:not(:disabled) {
   color: var(--ink);
   font-size: calc(var(--text-body) * var(--font-scale, 1));
   font-weight: var(--weight-semi);
-  line-height: 1.4;
+  line-height: var(--leading-card);
 }
 
 .identity-verify__text p {
   margin: 3px 0 0;
   color: var(--ink-soft);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: 1.55;
+  line-height: var(--leading-body);
   text-wrap: pretty;
 }
 
@@ -32116,7 +32162,7 @@ html[data-color-mode='dark'] .button--danger:hover:not(:disabled) {
   gap: 8px;
   min-width: 0;
   margin: 0;
-  padding: 7px 10px;
+  padding: 8px 12px;
   border: 1px solid var(--line);
   border-radius: var(--radius-sm);
   background: var(--surface-raised);
@@ -32141,7 +32187,7 @@ html[data-color-mode='dark'] .button--danger:hover:not(:disabled) {
   margin: 0;
   color: var(--muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: 1.6;
+  line-height: var(--leading-body);
   text-wrap: pretty;
 }
 
@@ -32157,4 +32203,168 @@ html[data-color-mode='dark'] .button--danger:hover:not(:disabled) {
 
 html[data-color-mode='dark'] .identity-chip--otp {
   color: color-mix(in srgb, var(--accent) 45%, #ffffff);
+}
+
+/* 2026-12-02 · 设计规范收口：状态规则 / 密度 / 语义色 */
+/* 状态规则只在下面定义一次，控件通过变量或这组选择器复用。 */
+:root {
+  --state-hover-border: color-mix(in srgb, var(--ink) 16%, transparent);
+}
+
+/* hover：底色 +5% ink、描边加深、不位移（位移规则已从各 :hover 块里删除） */
+.button:not(:disabled):not(.button--primary):not(.button--danger):hover,
+.icon-button:not(:disabled):hover,
+.text-button:not(:disabled):hover,
+.settings-tabs button:not(.is-active):hover,
+.sidebar-nav__item:not(.is-active):hover,
+.sidebar-action:not(.is-active):hover,
+.db-library__row:not(.is-active):hover {
+  background-color: var(--state-hover-bg);
+}
+
+/* pressed：底色 +9% ink，位移 ≤1px */
+.button:not(:disabled):active,
+.icon-button:not(:disabled):active,
+.text-button:not(:disabled):active,
+.settings-tabs button:active,
+.sidebar-nav__item:active,
+.sidebar-action:active,
+.db-library__row:active {
+  background-color: var(--state-pressed-bg);
+  transform: none;
+}
+
+/* disabled：40% 不透明，去掉阴影，颜色不动 */
+:disabled,
+[aria-disabled='true'] {
+  box-shadow: none;
+}
+
+/* focus：2px accent 环 + 2px offset（组件已有 ring 的保持原样） */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* selected：accent 8% 底 + 左侧 2px accent 条（用 inset 阴影，不改变布局） */
+.account-row.is-selected,
+.log-table__row.is-selected,
+.trash-row.is-selected {
+  background-color: var(--state-selected-bg);
+  box-shadow: var(--state-selected-bar);
+}
+
+/* 密度：紧凑 40（日志 / 回收站 / 导入预览） */
+.log-table__row {
+  height: var(--density-compact);
+}
+.trash-row {
+  min-height: var(--density-compact);
+}
+
+/* 密度：常规 48（账号 / 书签 / 数据库列表，默认） */
+.account-row {
+  min-height: var(--density-regular);
+}
+
+/* 密度：宽松 56（两行信息的库列表 / 统一账号） */
+.db-library__row {
+  min-height: var(--density-loose);
+}
+.identity-card {
+  min-height: var(--density-loose);
+}
+
+/* 2026-12-02 · 密度收口：把行高压到 40 / 48 / 56 的实际高度 */
+.account-list .account-row,
+.account-workspace .account-row {
+  grid-auto-rows: minmax(0, 1fr);
+  min-height: var(--density-regular);
+  padding: 4px 16px;
+}
+.account-workspace .account-row .monogram {
+  width: 28px;
+  height: 28px;
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+}
+.account-workspace .account-row .account-name-line strong {
+  font-size: calc(var(--text-body) * var(--font-scale, 1));
+  line-height: var(--leading-card);
+}
+.account-workspace .account-row .account-name-line small {
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: var(--leading-label);
+}
+.account-workspace .account-row .account-actions .row-login-button,
+.account-workspace .account-row .account-actions .row-more-button {
+  height: 30px;
+  min-height: 30px;
+}
+
+.log-table__row {
+  height: var(--density-compact);
+  min-height: var(--density-compact);
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.trash-row {
+  min-height: var(--density-compact);
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.identity-card {
+  min-height: var(--density-loose);
+  padding: 8px 12px;
+}
+.identity-card__mark {
+  width: 32px;
+  height: 32px;
+}
+
+/* 2026-12-02 · 密度收口（提高一级特异性，压过页面级 min-height） */
+.logs-page .log-table__row,
+.account-workspace .log-table__row,
+.log-table__row.log-table__grid {
+  height: var(--density-compact);
+  min-height: var(--density-compact);
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.trash-content > .trash-list > .trash-row,
+.trash-list .trash-row,
+.trash-row {
+  height: var(--density-compact);
+  min-height: var(--density-compact);
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.identity-card {
+  padding: 8px 12px;
+}
+/* 2026-12-02 · 日志行两行信息在 40px 内的行高 */
+.log-table__row .log-identity-cell,
+.log-table__row .log-identity-cell strong,
+.log-table__row .log-identity-cell span,
+.log-table__row .log-identity-cell small {
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  line-height: var(--leading-block);
+}
+/* 2026-12-02 · 字号/字重配对收口 */
+.settings-card h4,
+.settings-card .settings-card__heading,
+.settings-card__heading strong {
+  font-weight: var(--weight-bold);
+  line-height: var(--leading-block);
+}
+.account-workspace .account-row .account-name-line strong {
+  font-weight: var(--weight-semi);
+}
+/* 卡片标题 16 / 1.4 / 600 */
+.settings-card h3,
+.settings-card__title,
+.about-card h3 {
+  font-size: calc(var(--text-title-s) * var(--font-scale, 1));
+  line-height: var(--leading-card);
+  font-weight: var(--weight-semi);
 }

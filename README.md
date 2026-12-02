@@ -5,8 +5,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.15">
-    <img alt="Version" src="https://img.shields.io/badge/version-1.0.15-5457E5" />
+  <a href="https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.16">
+    <img alt="Version" src="https://img.shields.io/badge/version-1.0.16-5457E5" />
   </a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4" />
   <img alt="Tauri" src="https://img.shields.io/badge/Tauri-2-24C8DB" />
@@ -14,7 +14,7 @@
 
 AutoLogin 是一款面向 Windows 10/11 x64 的本地优先登录工作台。它不只保存密码，还会记住你在某个站点上的完整登录流程，下次点一下即可重放。
 
-当前版本为 `1.0.15`。桌面外壳使用 Tauri 2，账号、密码、配置、书签和日志都保存在本机；没有 AutoLogin 云账号、云同步或遥测。软件不破解短信验证、扫码或行为验证，也不规避网站风控；图片验证码可选在本机离线识别后自动填入，识别与填写都不离开本机。
+当前版本为 `1.0.16`。桌面外壳使用 Tauri 2，账号、密码、配置、书签和日志都保存在本机；没有 AutoLogin 云账号、云同步或遥测。软件不破解短信验证、扫码或行为验证，也不规避网站风控；图片验证码可选在本机离线识别后自动填入，识别与填写都不离开本机。
 
 ## 为什么还要一个密码管理器
 
@@ -116,8 +116,8 @@ AutoLogin 提供内置浏览器和独立浏览器两种启动方式，默认使�
 
 ## 下载安装
 
-- 最新版本：[AutoLogin v1.0.15](https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.15)
-- 当前安装包：`AutoLogin_1.0.15_x64-setup.exe`
+- 最新版本：[AutoLogin v1.0.16](https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.16)
+- 当前安装包：`AutoLogin_1.0.16_x64-setup.exe`
 - 安装向导与软件同一套界面设计（不是 Windows 原生安装框），可在欢迎页自选是否创建桌面快捷方式与开始菜单项。
 - 安装包尚未配置 Authenticode 代码签名，Windows SmartScreen 可能显示“未知发布者”提示。
 

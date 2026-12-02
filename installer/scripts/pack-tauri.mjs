@@ -23,6 +23,7 @@ for (const name of fs.readdirSync(ocrDir)) {
 }
 push(path.join(repoRoot, 'resources', 'icon.ico'), 'icon.ico');
 push(path.join(repoRoot, 'resources', 'icon.png'), 'icon.png');
+push(path.join(repoRoot, 'resources', 'icon-database.ico'), 'icon-database.ico');
 push(path.join(repoRoot, 'resources', 'update-config.json'), 'update-config.json');
 push(path.join(repoRoot, 'PRIVACY.md'), 'PRIVACY.md');
 

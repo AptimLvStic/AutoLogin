@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Notify } from './Toast'
 import { useAnchoredMenu } from './useAnchoredMenu'
+import { useFocusTrap } from './useFocusTrap'
 import { fileToastActions } from '../toast-actions'
 import jsQR from 'jsqr'
 import {
@@ -2018,19 +2019,50 @@ export function AccountDrawer({
     }
   }
 
+  const drawerRef = useRef<HTMLElement>(null)
+
+  // 抽屉打开时把背后的界面设为 inert：Tab 不再走到列表上，读屏也只看得到这一层。
+  // 抽屉本身 portal 到 body，所以 inert 加在 #root 上不会把自己也禁掉。
+  useEffect(() => {
+    const root = document.getElementById('root')
+    if (!root) return
+    root.setAttribute('inert', '')
+    return () => root.removeAttribute('inert')
+  }, [])
+
+  useFocusTrap(drawerRef, {
+    skipWhenFocusInside: true,
+    onEscape: () => {
+      // 内嵌弹层（Modal / 站点选择 / 图标菜单 / 复用浮层）自己处理 Esc，这里不抢先关抽屉。
+      if (document.querySelector('.modal-layer')) return
+      if (
+        drawerRef.current?.querySelector(
+          '.site-picker__menu, .reuse-pop, .account-drawer__icon-menu'
+        )
+      ) {
+        return
+      }
+      requestDrawerClose()
+    }
+  })
   return (
     <>
-      <div className="account-drawer-layer">
+      {createPortal(
+        <div className="account-drawer-layer">
         <button
           type="button"
           className="account-drawer-backdrop"
-          aria-label={tr('关闭', 'Close', '關閉')}
+          aria-hidden="true"
           tabIndex={-1}
           onClick={requestDrawerClose}
         />
         <section
+          ref={drawerRef}
           className="account-editor-page account-drawer"
+          role="dialog"
+          aria-modal="true"
           aria-labelledby="account-drawer-title"
+          tabIndex={-1}
         >
           <header className="details-header account-drawer__header">
             <div className="details-identity">
@@ -3561,7 +3593,9 @@ export function AccountDrawer({
             </div>
           </form>
         </section>
-      </div>
+      </div>,
+        document.body
+      )}
 
 
       {identityChoicesVisible &&

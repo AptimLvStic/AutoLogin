@@ -66,7 +66,7 @@ describe('AccountDrawer recording save recovery', () => {
 
     renderDrawer({ site, account, loginState, onClose })
 
-    const openSummary = findButton(container, '完成录制')
+    const openSummary = findButton(document.body, '完成录制')
     act(() => openSummary.click())
     const summary = document.querySelector<HTMLElement>('.recording-summary-dialog')
     if (!summary) throw new Error('未打开录制摘要')
@@ -155,7 +155,7 @@ describe('AccountDrawer recording save recovery', () => {
       notify
     })
 
-    act(() => findButton(container, '完成录制').click())
+    act(() => findButton(document.body, '完成录制').click())
     const summary = document.querySelector<HTMLElement>('.recording-summary-dialog')
     if (!summary) throw new Error('未打开录制摘要')
     act(() => findButton(summary, '完成录制').click())
@@ -218,7 +218,7 @@ describe('AccountDrawer recording save recovery', () => {
       notify
     })
 
-    act(() => findButton(container, '完成录制').click())
+    act(() => findButton(document.body, '完成录制').click())
     const summary = document.querySelector<HTMLElement>('.recording-summary-dialog')
     if (!summary) throw new Error('未打开录制摘要')
     act(() => findButton(summary, '完成录制').click())
@@ -277,7 +277,7 @@ describe('AccountDrawer recording save recovery', () => {
 
     renderDrawer({ site, account, loginState, onClose: vi.fn(), notify })
 
-    act(() => findButton(container, '完成录制').click())
+    act(() => findButton(document.body, '完成录制').click())
     const summary = document.querySelector<HTMLElement>('.recording-summary-dialog')
     if (!summary) throw new Error('未打开录制摘要')
     act(() => findButton(summary, '完成录制').click())
@@ -317,7 +317,7 @@ describe('AccountDrawer recording save recovery', () => {
     } as unknown as AutologinApi
 
     renderDrawer({ site, account, loginState, onClose: vi.fn() })
-    act(() => findButton(container, '完成录制').click())
+    act(() => findButton(document.body, '完成录制').click())
     const summary = document.querySelector<HTMLElement>('.recording-summary-dialog')
     if (!summary) throw new Error('未打开录制摘要')
     act(() => findButton(summary, '完成录制').click())

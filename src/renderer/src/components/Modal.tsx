@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef } from 'react'
+import { useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { LoaderCircle, X } from 'lucide-react'
 import { useI18n } from '../i18n'
+import { useFocusTrap } from './useFocusTrap'
 
 export function Modal({
   title,
@@ -22,56 +23,9 @@ export function Modal({
 }): React.JSX.Element {
   const { tr } = useI18n()
   const panelRef = useRef<HTMLDivElement>(null)
-  const onCloseRef = useRef(onClose)
   const titleId = useId()
 
-  useEffect(() => {
-    onCloseRef.current = onClose
-  }, [onClose])
-
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null
-    const panel = panelRef.current
-    const focusable =
-      panel?.querySelector<HTMLElement>(
-        '[data-autofocus], input:not([disabled]), select:not([disabled]), textarea:not([disabled])'
-      ) ??
-      panel?.querySelector<HTMLElement>(
-        'button:not([disabled]), [tabindex]:not([tabindex="-1"])'
-      )
-    focusable?.focus()
-
-    const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
-        onCloseRef.current()
-      }
-      if (event.key !== 'Tab' || !panel) {
-        return
-      }
-      const items = Array.from(
-        panel.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-        )
-      ).filter((element) => element.offsetParent !== null)
-      if (items.length === 0) {
-        return
-      }
-      const first = items[0]!
-      const last = items[items.length - 1]!
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault()
-        last.focus()
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault()
-        first.focus()
-      }
-    }
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('keydown', onKeyDown)
-      previous?.focus()
-    }
-  }, [])
+  useFocusTrap(panelRef, { onEscape: onClose })
 
   return createPortal(
     <div

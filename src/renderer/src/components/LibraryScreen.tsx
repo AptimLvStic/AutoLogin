@@ -4020,6 +4020,36 @@ export function LibraryScreen({
     })
   }
 
+  // 关抽屉后把焦点还给打开它的那一行：抽屉是 portal + 焦点锁，卸载时只会把焦点
+  // 还给打开前的元素（鼠标双击时那是 body），这里补一次「回到触发行」。
+  function closeAccountDrawer(): void {
+    const accountId = drawer?.mode === 'edit' ? drawerAccount?.id : undefined
+    setDrawer(null)
+    if (!accountId) return
+    window.requestAnimationFrame(() => {
+      accountListRef.current
+        ?.querySelector<HTMLElement>(`.account-row[data-account-id="${accountId}"]`)
+        ?.focus()
+    })
+  }
+
+  // 点列表空白处也取消选中：不用非得到底部批量条按「取消」。
+  // 行、表头、按钮这些自己能处理点击的地方一律放过，避免和行选择/排序/菜单打架。
+  function handleTableBackgroundClick(event: React.MouseEvent<HTMLDivElement>): void {
+    if (selectedIds.size === 0) return
+    const target = event.target
+    if (!(target instanceof HTMLElement)) return
+    if (
+      target.closest(
+        '.account-row, .account-list__header, button, a, input, select, textarea, [role="menu"], [role="dialog"]'
+      )
+    ) {
+      return
+    }
+    setSelectedIds(new Set())
+    selectionAnchorRef.current = null
+  }
+
   async function openSelected(): Promise<void> {
     if (selectedIds.size === 0) return
     const usesBuiltinBrowser = selectedAccounts.some(
@@ -6253,6 +6283,7 @@ export function LibraryScreen({
                 className={`account-table-scroll${
                   accountColumnSizing === 'content' ? ' is-fit-content' : ''
                 }`}
+                onClick={handleTableBackgroundClick}
               >
               <section
                 ref={accountListRef}
@@ -7227,7 +7258,7 @@ export function LibraryScreen({
             sites={sites}
             groups={groupDefinitions}
             initialSiteId={drawer.mode === 'create' ? drawer.siteId : undefined}
-            onClose={() => setDrawer(null)}
+            onClose={closeAccountDrawer}
             onSaved={handleSaved}
             onRecord={drawerAccount ? () => onRecord(drawerAccount) : undefined}
             onChanged={refreshAll}
@@ -7678,6 +7709,7 @@ function AccountListRow({
   return (
     <article
       tabIndex={0}
+      data-account-id={account.id}
       aria-label={tr(
         `账号 ${account.site.name}${account.username ? ` · ${account.username}` : ''}`,
         `Account ${account.site.name}${account.username ? ` · ${account.username}` : ''}`,

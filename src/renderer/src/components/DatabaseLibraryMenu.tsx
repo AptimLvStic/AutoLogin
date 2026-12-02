@@ -58,7 +58,6 @@ export function DatabaseLibraryMenu({
   )
   const [library, setLibrary] = useState<DatabaseLibrary | null>(null)
   const [busy, setBusy] = useState(false)
-  const [rowMenu, setRowMenu] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
@@ -124,14 +123,9 @@ export function DatabaseLibraryMenu({
       if (menuRef.current?.contains(target)) return
       if (!controlled && triggerRef.current?.contains(target)) return
       setOpen(false)
-      setRowMenu(null)
     }
     function onKeyDown(event: KeyboardEvent): void {
       if (event.key === 'Escape') {
-        if (rowMenu) {
-          setRowMenu(null)
-          return
-        }
         // 有搜索词时先清空关键词，再按一次才关闭面板。
         if (searchRef.current?.value) {
           setQuery('')
@@ -164,7 +158,7 @@ export function DatabaseLibraryMenu({
       document.removeEventListener('pointerdown', onPointerDown)
       document.removeEventListener('keydown', onKeyDown, true)
     }
-  }, [open, rowMenu, controlled, anchorRef])
+  }, [open, controlled, anchorRef])
 
   async function openEntry(entry: DatabaseLibraryEntry): Promise<void> {
     if (entry.openTabId) {
@@ -173,7 +167,7 @@ export function DatabaseLibraryMenu({
       return
     }
     if (!entry.exists) {
-      setRowMenu(entry.path)
+      relocate(entry)
       return
     }
     setBusy(true)
@@ -225,7 +219,6 @@ export function DatabaseLibraryMenu({
     try {
       await window.autologin.data.forgetRecentDatabase(entry.path)
       setLibrary(await window.autologin.data.databaseLibrary())
-      setRowMenu(null)
       notify(
         'info',
         tr('已从列表移除，磁盘上的文件没有被删除', 'Removed from the list — the file stays on disk', '已從清單移除，磁碟上的檔案沒有被刪除')
@@ -249,17 +242,17 @@ export function DatabaseLibraryMenu({
   function renderRow(entry: DatabaseLibraryEntry): React.JSX.Element {
     const missing = !entry.exists
     const isOpenTab = Boolean(entry.openTabId)
-    const showActions = rowMenu === entry.path
+    // 悬停（或键盘聚焦）时把「固定 / 在文件夹中显示 / 从列表移除」直接摊在行尾，
+    // 不再藏进 ⋯ 二级菜单。按钮常驻 DOM，只靠 CSS 控制可见性，读屏与 Tab 都能拿到。
     return (
       <div
-        className={`db-library__row${missing ? ' is-missing' : ''}${showActions ? ' is-expanded' : ''}`}
+        className={`db-library__row${missing ? ' is-missing' : ''}`}
         key={entry.path}
       >
         <div className="db-library__row-main">
           <button
             type="button"
             className="db-library__row-open"
-            title={entry.path}
             onClick={() => void openEntry(entry)}
           >
             <span className={`db-library__mark is-${entry.kind}`}>
@@ -285,44 +278,52 @@ export function DatabaseLibraryMenu({
               </span>
             )}
           </button>
-          <button
-            type="button"
-            className="db-library__row-more"
-            aria-label={tr('更多库操作', 'More database actions', '更多資料庫操作')}
-            aria-expanded={showActions}
-            onClick={() => setRowMenu(showActions ? null : entry.path)}
-          >
-            ···
-          </button>
-        </div>
-        {showActions && (
           <div className="db-library__row-actions">
-            <button type="button" onClick={() => void togglePinned(entry)}>
-              {entry.pinned ? <PinOff size={13} /> : <Pin size={13} />}
-              {entry.pinned ? tr('取消固定', 'Unpin', '取消固定') : tr('固定到顶部', 'Pin to top', '固定至頂端')}
+            <button
+              type="button"
+              className="db-library__row-action"
+              aria-label={
+                entry.pinned
+                  ? tr('取消固定', 'Unpin', '取消固定')
+                  : tr('固定到列表', 'Pin to top', '固定至頂端')
+              }
+              aria-pressed={entry.pinned}
+              onClick={() => void togglePinned(entry)}
+            >
+              {entry.pinned ? <PinOff size={14} /> : <Pin size={14} />}
             </button>
             {missing ? (
-              <button type="button" onClick={() => relocate(entry)}>
-                <FolderSearch size={13} />
-                {tr('重新定位…', 'Locate file…', '重新定位…')}
+              <button
+                type="button"
+                className="db-library__row-action"
+                aria-label={tr('重新定位…', 'Locate file…', '重新定位…')}
+                onClick={() => relocate(entry)}
+              >
+                <FolderSearch size={14} />
               </button>
             ) : (
               <button
                 type="button"
+                className="db-library__row-action"
+                aria-label={tr('在文件夹中显示', 'Show in folder', '在資料夾中顯示')}
+                title={entry.path}
                 onClick={() => void window.autologin.data.revealExportPath(entry.path)}
               >
-                <FolderOpen size={13} />
-                {tr('在文件夹中显示', 'Show in folder', '在資料夾中顯示')}
+                <FolderOpen size={14} />
               </button>
             )}
             {!isOpenTab && (
-              <button type="button" onClick={() => void forget(entry)}>
-                <Trash2 size={13} />
-                {tr('从列表移除', 'Remove from list', '從清單移除')}
+              <button
+                type="button"
+                className="db-library__row-action"
+                aria-label={tr('从列表移除', 'Remove from list', '從清單移除')}
+                onClick={() => void forget(entry)}
+              >
+                <Trash2 size={14} />
               </button>
             )}
           </div>
-        )}
+        </div>
       </div>
     )
   }
@@ -350,7 +351,6 @@ export function DatabaseLibraryMenu({
           aria-controls={open ? menuId : undefined}
           onClick={() => {
             setOpen(!open)
-            setRowMenu(null)
           }}
           aria-label={tr('库列表', 'Database list', '資料庫清單')}
           title={tr('库列表：新建或切换数据库', 'Databases: create or switch', '資料庫清單：新增或切換資料庫')}

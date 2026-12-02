@@ -32,6 +32,7 @@
     "src/renderer/src/components/BrowserWorkspace.tsx",
     "src/renderer/src/components/ImportPreviewDialog.tsx",
     "src/renderer/src/components/Modal.tsx",
+    "src/renderer/src/components/useFocusTrap.ts",
     "src/renderer/src/components/UpdateDialog.tsx",
     "tests/unit/**/*.ts"
   ]

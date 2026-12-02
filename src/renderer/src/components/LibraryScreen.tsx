@@ -7953,12 +7953,13 @@ function AccountListRow({
                 target={{ accountId: account.id }}
                 onCopy={onCopyOtp}
                 className="account-otp-badge"
+                label="2FA"
                 title={tr(
-                  '点击复制这个动态验证码',
-                  'Click to copy this two-factor code',
-                  '點擊複製這個動態驗證碼'
+                  '两步验证动态码，每 30 秒刷新，点击复制',
+                  'Two-factor code, refreshes every 30 seconds — click to copy',
+                  '兩步驟驗證動態碼，每 30 秒刷新，點擊複製'
                 )}
-                ariaLabel={tr('复制 OTP 验证码', 'Copy OTP code', '複製 OTP 驗證碼')}
+                ariaLabel={tr('复制两步验证动态码', 'Copy two-factor code', '複製兩步驟驗證動態碼')}
               />
             )}
             {recorded && (

@@ -719,7 +719,8 @@ export function IdentityManager({
                     <OtpLiveCode
                       target={{ identityId: identity.id }}
                       className="identity-chip identity-chip--otp"
-                      title={tr('两步验证动态码，点账号可查看密钥', 'Two-factor code — open the account to see the secret', '兩步驟驗證動態碼，點帳號可查看密鑰')}
+                      label="2FA"
+                      title={tr('两步验证动态码，每 30 秒刷新；点账号可查看密钥', 'Two-factor code, refreshes every 30 seconds — open the account to see the secret', '兩步驟驗證動態碼，每 30 秒刷新；點帳號可查看密鑰')}
                     />
                   )}
                   {identity.verifiedAt && (

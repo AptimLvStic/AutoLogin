@@ -134,7 +134,8 @@ export function OtpLiveCode({
   className = '',
   title,
   ariaLabel,
-  active = true
+  active = true,
+  label
 }: {
   target: OtpLiveTarget
   onCopy?: () => void
@@ -142,10 +143,13 @@ export function OtpLiveCode({
   title?: string
   ariaLabel?: string
   active?: boolean
+  /** 徽标前缀，用来说明这串数字是两步验证动态码（账号表、统一账号卡带，弹窗里贴着「两步验证」就不带）。 */
+  label?: string
 }): React.JSX.Element {
   const code = useLiveOtp(target, active)
   const body = (
     <>
+      {label ? <span className="otp-live__label">{label}</span> : null}
       <span className="otp-live__digits">{code ? formatOtpDigits(code.code) : '••• •••'}</span>
       <OtpRing remaining={code ? code.remaining : 1} period={code ? code.period : 30} />
     </>

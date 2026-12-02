@@ -32496,6 +32496,19 @@ html[data-color-mode='dark'] .identity-chip--otp {
   line-height: 1;
 }
 
+/* 这串数字是什么：账号表、统一账号卡里带一个小前缀，避免裸数字看不懂 */
+.otp-live__label {
+  flex: 0 0 auto;
+  padding-right: 5px;
+  border-right: 1px solid color-mix(in srgb, currentColor 26%, transparent);
+  font-family: var(--font-ui);
+  font-size: calc(var(--text-badge) * var(--font-scale, 1));
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.06em;
+  line-height: 1;
+  opacity: 0.82;
+}
+
 .otp-live__ring {
   flex: 0 0 auto;
 }

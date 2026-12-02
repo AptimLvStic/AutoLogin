@@ -13,6 +13,7 @@ import {
   EyeOff,
   FileUp,
   KeyRound,
+  ClipboardPaste,
   QrCode,
   StickyNote,
   Trash2,
@@ -292,7 +293,7 @@ export const OtpSecretEditor = forwardRef<
     Boolean(typedSecret) || (usingSaved && Boolean(savedTarget))
   )
   const detected = Boolean(typedSecret) && Boolean(liveCode)
-  const [advancedOpen, setAdvancedOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
 
   /**
    * 粘贴进来的可能不止是 {{SECRET_pw7jzzsa}}：可能是 otpauth 链接、验证器导出的 JSON，
@@ -350,6 +351,15 @@ export const OtpSecretEditor = forwardRef<
 
   const digits = liveCode ? liveCode.code : ''
   const periods = liveCode ? liveCode.period : value.config.period
+  const shownConfig = value.config
+  const summary = [
+    value.issuer.trim() || null,
+    shownConfig.algorithm.replace('SHA', 'SHA-'),
+    String(shownConfig.digits) + tr(' 位', ' digits', ' 位'),
+    shownConfig.period + tr(' 秒', ' seconds', ' 秒')
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   return (
     <div
@@ -372,73 +382,70 @@ export const OtpSecretEditor = forwardRef<
         if (file) importFile(file)
       }}
     >
-      <div className="otp-panel__paste">
-        <span className="input-shell">
-          <KeyRound size={17} />
-          <input
-            type={showSecret ? 'text' : 'password'}
-            value={value.secret}
-            onChange={(event) => {
-              const pasted = (event.nativeEvent as InputEvent | undefined)?.inputType === 'insertFromPaste'
-              if (pasted && commitPasted(event.target.value)) return
-              patch({ secret: event.target.value, configTouched: false })
-            }}
-            placeholder={
-              usingSaved
-                ? tr(
-                    '粘贴新的 Base32 密钥或 otpauth:// 链接，留空保持不变',
-                    'Paste a new Base32 secret or otpauth:// link, or leave blank',
-                    '貼上新的 Base32 密鑰或 otpauth:// 連結，留空則保持不變'
-                  )
-                : tr(
-                    '粘贴 Base32 密钥或 otpauth:// 链接',
-                    'Paste a Base32 secret or otpauth:// link',
-                    '貼上 Base32 密鑰或 otpauth:// 連結'
-                  )
-            }
-            autoComplete="off"
-            spellCheck={false}
-          />
+      {/* 粘贴不再占用输入框外面的一个方块，作为框内右侧的次级动作和眼睛、清除按钮并排。 */}
+      <span className="input-shell otp-panel__field">
+        <KeyRound size={16} />
+        <input
+          type={showSecret ? 'text' : 'password'}
+          value={value.secret}
+          onChange={(event) => {
+            const pasted = (event.nativeEvent as InputEvent | undefined)?.inputType === 'insertFromPaste'
+            if (pasted && commitPasted(event.target.value)) return
+            patch({ secret: event.target.value, configTouched: false })
+          }}
+          placeholder={
+            usingSaved
+              ? tr(
+                  '粘贴新密钥，留空保持不变',
+                  'Paste a new secret, or leave blank',
+                  '貼上新密鑰，留空則保持不變'
+                )
+              : tr(
+                  '粘贴 Base32 密钥或链接',
+                  'Paste a Base32 secret or link',
+                  '貼上 Base32 密鑰或連結'
+                )
+          }
+          autoComplete="off"
+          spellCheck={false}
+        />
+        <button
+          type="button"
+          className="input-action"
+          onClick={() => void pasteFromClipboard()}
+          title={tr('粘贴', 'Paste', '貼上')}
+          aria-label={tr('粘贴密钥', 'Paste the secret', '貼上密鑰')}
+        >
+          <ClipboardPaste size={15} />
+        </button>
+        <button
+          type="button"
+          className="input-action"
+          onClick={() => setShowSecret((current) => !current)}
+          aria-label={
+            showSecret
+              ? tr('隐藏密钥', 'Hide secret', '隱藏密鑰')
+              : tr('显示密钥', 'Show secret', '顯示密鑰')
+          }
+        >
+          {showSecret ? <EyeOff size={15} /> : <Eye size={15} />}
+        </button>
+        {hasSaved && (
           <button
             type="button"
             className="input-action"
-            onClick={() => setShowSecret((current) => !current)}
-            aria-label={
-              showSecret
-                ? tr('隐藏密钥', 'Hide secret', '隱藏密鑰')
-                : tr('显示密钥', 'Show secret', '顯示密鑰')
-            }
+            onClick={() => {
+              setLocalError('')
+              onClear()
+            }}
+            disabled={cleared}
+            title={tr('清除已保存的密钥', 'Remove the saved secret', '清除已儲存的密鑰')}
+            aria-label={tr('清除两次验证密钥', 'Remove the two-factor secret', '清除兩步驟驗證密鑰')}
           >
-            {showSecret ? <EyeOff size={15} /> : <Eye size={15} />}
+            <Trash2 size={15} />
           </button>
-          {hasSaved && (
-            <button
-              type="button"
-              className="input-action"
-              onClick={() => {
-                setLocalError('')
-                onClear()
-              }}
-              disabled={cleared}
-              title={tr('清除已保存的密钥', 'Remove the saved secret', '清除已儲存的密鑰')}
-              aria-label={tr(
-                '清除两次验证密钥',
-                'Remove the two-factor secret',
-                '清除兩步驟驗證密鑰'
-              )}
-            >
-              <Trash2 size={15} />
-            </button>
-          )}
-        </span>
-        <button
-          type="button"
-          className="otp-panel__paste-btn"
-          onClick={() => void pasteFromClipboard()}
-        >
-          {tr('粘贴', 'Paste', '貼上')}
-        </button>
-      </div>
+        )}
+      </span>
 
       {detected && (
         <div className="otp-panel__detected">
@@ -449,12 +456,12 @@ export const OtpSecretEditor = forwardRef<
               : tr('已识别密钥', 'Secret recognised', '已辨識密鑰')}
           </span>
           <span className="otp-panel__detected-meta">
-            {value.config.algorithm.replace('SHA', 'SHA-')}
+            {shownConfig.algorithm.replace('SHA', 'SHA-')}
             {' · '}
-            {value.config.digits}
+            {shownConfig.digits}
             {tr(' 位', ' digits', ' 位')}
             {' · '}
-            {value.config.period}
+            {shownConfig.period}
             {tr(' 秒', ' seconds', ' 秒')}
           </span>
         </div>
@@ -469,117 +476,114 @@ export const OtpSecretEditor = forwardRef<
             liveCode.code.split('').map((digit, index) => <span key={index}>{digit}</span>)
           ) : (
             <span className="otp-panel__digits-placeholder">
-              {tr('还没有可用的密钥', 'No active secret yet', '還沒有可用的密鑰')}
+              {tr(
+                '粘贴密钥后，这里会显示验证码',
+                'The code shows up once you paste a secret',
+                '貼上密鑰後，這裡會顯示驗證碼'
+              )}
             </span>
           )}
         </div>
-        {liveCode && <OtpRing remaining={liveCode.remaining} period={periods} size={28} />}
+        {liveCode ? (
+          <OtpRing remaining={liveCode.remaining} period={periods} size={28} />
+        ) : null}
         <p className="otp-panel__code-hint">
-          {detected ? (
-            <>
-              {tr('和验证器上的码一致就说明密钥正确', 'If it matches your authenticator, the secret is right', '和驗證器上的碼一致就說明密鑰正確')}
-              <br />
-              {tr('保存后每 {period} 秒自动刷新', 'Refreshes every {period} seconds once saved', '儲存後每 {period} 秒自動重新整理', { period: value.config.period })}
-            </>
-          ) : (
-            tr('保存后每 {period} 秒自动刷新', 'Refreshes every {period} seconds once saved', '儲存後每 {period} 秒自動重新整理', { period: periods })
-          )}
+          {detected
+            ? tr(
+                '和验证器上的码一致就说明密钥正确，保存后每 {period} 秒自动刷新',
+                'If it matches your authenticator the secret is right; it refreshes every {period}s once saved',
+                '和驗證器上的碼一致就說明密鑰正確，儲存後每 {period} 秒自動重新整理',
+                { period: shownConfig.period }
+              )
+            : tr(
+                '保存后每 {period} 秒自动刷新',
+                'Refreshes every {period} seconds once saved',
+                '儲存後每 {period} 秒自動重新整理',
+                { period: periods }
+              )}
         </p>
       </div>
 
-      <label className="field otp-panel__name">
-        <span className="field__label">
-          {tr('显示名称', 'Display name', '顯示名稱')}
-          <small>{tr('（只影响列表里怎么显示，可留空）', '(only affects how it reads in lists)', '（只影響列表裡怎麼顯示，可留空）')}</small>
-        </span>
-        <span className="input-shell">
-          <StickyNote size={16} />
-          <input
-            value={value.issuer}
-            onChange={(event) => patch({ issuer: event.target.value })}
-            maxLength={120}
-            placeholder="GitHub / user@example.com"
-            autoComplete="off"
-          />
-        </span>
-      </label>
-
-      <div className="otp-panel__advanced">
-        <button
-          type="button"
-          className="otp-panel__advanced-toggle"
-          aria-expanded={advancedOpen}
-          onClick={() => setAdvancedOpen((current) => !current)}
-        >
-          <span>{tr('高级参数', 'Advanced parameters', '進階參數')}</span>
-          <small>
-            {value.configTouched
-              ? tr('已手动指定', 'Manual override', '已手動指定')
-              : tr('已自动识别，通常不用改', 'Detected automatically', '已自動辨識，通常不用改')}
-          </small>
-          <ChevronDown size={13} className="otp-panel__advanced-chevron" />
-        </button>
-        {advancedOpen && (
-          <div className="otp-panel__params">
-            <button
-              type="button"
-              className="otp-panel__param"
-              onClick={() =>
-                overrideConfig({
-                  algorithm:
-                    value.config.algorithm === 'SHA1'
-                      ? 'SHA256'
-                      : value.config.algorithm === 'SHA256'
-                        ? 'SHA512'
-                        : 'SHA1'
-                })
-              }
-            >
-              {tr('算法', 'Algorithm', '演算法')}
-              <strong>{value.config.algorithm.replace('SHA', 'SHA-')}</strong>
-              <ChevronDown size={12} />
+      {/* 名称与参数平时收成一行摘要，展开后才出现，避免弹窗一展开就要内部滚动。 */}
+      <div className="otp-panel__more">
+        <div className="otp-panel__more-head">
+          <button
+            type="button"
+            className="otp-panel__more-toggle"
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen((current) => !current)}
+          >
+            <span>{tr('更多设置', 'More options', '更多設定')}</span>
+            <small>{summary}</small>
+            <ChevronDown size={13} className="otp-panel__more-chevron" />
+          </button>
+          {/* 取消紧贴摘要行，不单独占一行，展开编辑时也不用滚动。 */}
+          {onCancel && (
+            <button type="button" className="otp-panel__cancel" onClick={onCancel}>
+              {tr('取消', 'Cancel', '取消')}
             </button>
-            <button
-              type="button"
-              className="otp-panel__param"
-              onClick={() =>
-                overrideConfig({
-                  digits: value.config.digits === 6 ? 7 : value.config.digits === 7 ? 8 : 6
-                })
-              }
-            >
-              {tr('位数', 'Digits', '位數')}
-              <strong>{value.config.digits}</strong>
-              <ChevronDown size={12} />
-            </button>
-            <button
-              type="button"
-              className="otp-panel__param"
-              onClick={() =>
-                overrideConfig({
-                  period: value.config.period === 30 ? 60 : value.config.period === 60 ? 15 : 30
-                })
-              }
-            >
-              {tr('周期', 'Period', '週期')}
-              <strong>{value.config.period}s</strong>
-              <ChevronDown size={12} />
-            </button>
-            {value.configTouched && (
-              <button
-                type="button"
-                className="otp-panel__param-reset"
-                onClick={() => patch({ configTouched: false })}
-              >
-                {tr('恢复自动识别', 'Reset to detected', '恢復自動辨識')}
-              </button>
-            )}
+          )}
+        </div>
+        {moreOpen && (
+          <div className="otp-panel__more-body">
+            <label className="field otp-panel__name">
+              <span className="field__label">
+                {tr('显示名称', 'Display name', '顯示名稱')}
+              </span>
+              <span className="input-shell">
+                <StickyNote size={16} />
+                <input
+                  value={value.issuer}
+                  onChange={(event) => patch({ issuer: event.target.value })}
+                  maxLength={120}
+                  placeholder="GitHub / user@example.com"
+                  autoComplete="off"
+                />
+              </span>
+            </label>
+            <div className="otp-panel__params">
+              <ParamMenu
+                label={tr('算法', 'Algorithm', '演算法')}
+                value={value.config.algorithm}
+                options={[
+                  { value: 'SHA1', label: 'SHA-1' },
+                  { value: 'SHA256', label: 'SHA-256' },
+                  { value: 'SHA512', label: 'SHA-512' }
+                ]}
+                onChange={(next) => overrideConfig({ algorithm: next as OtpConfig['algorithm'] })}
+              />
+              <ParamMenu
+                label={tr('位数', 'Digits', '位數')}
+                value={String(value.config.digits)}
+                options={['6', '7', '8'].map((item) => ({ value: item, label: item }))}
+                onChange={(next) => overrideConfig({ digits: Number(next) as OtpConfig['digits'] })}
+              />
+              <ParamMenu
+                label={tr('周期', 'Period', '週期')}
+                value={String(value.config.period)}
+                options={[
+                  { value: '30', label: '30s' },
+                  { value: '60', label: '60s' },
+                  { value: '15', label: '15s' }
+                ]}
+                onChange={(next) => overrideConfig({ period: Number(next) as OtpConfig['period'] })}
+              />
+              {value.configTouched && (
+                <button
+                  type="button"
+                  className="otp-panel__param-reset"
+                  onClick={() => patch({ configTouched: false })}
+                >
+                  {tr('恢复自动识别', 'Reset to detected', '恢復自動辨識')}
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>
 
       <div className="otp-panel__import">
-        <span className="otp-panel__import-label">{tr('或导入：', 'Or import:', '或匯入：')}</span>
+        <span className="otp-panel__import-label">{tr('或导入', 'Or import', '或匯入')}</span>
         <button
           type="button"
           className="otp-panel__import-btn"
@@ -610,7 +614,7 @@ export const OtpSecretEditor = forwardRef<
           }}
         />
         <span className="otp-panel__import-hint">
-          {tr('可直接 Ctrl+V 粘贴截图', 'Or press Ctrl+V to paste', '可直接 Ctrl+V 貼上截圖')}
+          {tr('可直接 Ctrl+V 粘贴', 'or press Ctrl+V', '或按 Ctrl+V 貼上')}
         </span>
         <input
           ref={imageInputRef}
@@ -677,13 +681,8 @@ export const OtpSecretEditor = forwardRef<
 
       {shownError && <p className="form-error">{shownError}</p>}
 
-      {(onCancel || onSave) && (
+      {onSave && (
         <div className="otp-panel__actions">
-          {onCancel && (
-            <button type="button" className="button button--ghost button--small" onClick={onCancel}>
-              {tr('取消', 'Cancel', '取消')}
-            </button>
-          )}
           {onSave && (
             <button
               type="button"
@@ -726,7 +725,6 @@ export const OtpSecretEditor = forwardRef<
             <input
               ref={backupInputRef}
               type="file"
-              
               hidden
               onChange={(event) => {
                 const file = event.target.files?.[0]
@@ -745,3 +743,80 @@ export const OtpSecretEditor = forwardRef<
     </div>
   )
 })
+
+/**
+ * 参数下拉：算法 / 位数 / 周期都是有限选项，做成真正的下拉列表，
+ * 不再靠反复点击循环（原来三个按钮点一下换一个值，用户看不出是循环）。
+ */
+function ParamMenu({
+  label,
+  value,
+  options,
+  onChange
+}: {
+  label: string
+  value: string
+  options: { value: string; label: string }[]
+  onChange(next: string): void
+}): React.JSX.Element {
+  const { tr } = useI18n()
+  const [open, setOpen] = useState(false)
+  const boxRef = useRef<HTMLSpanElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const onPointer = (event: PointerEvent): void => {
+      if (!(event.target instanceof Node)) return
+      if (boxRef.current?.contains(event.target)) return
+      setOpen(false)
+    }
+    const onEscape = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointer)
+    document.addEventListener('keydown', onEscape)
+    return () => {
+      document.removeEventListener('pointerdown', onPointer)
+      document.removeEventListener('keydown', onEscape)
+    }
+  }, [open])
+
+  const current = options.find((option) => option.value === value)?.label ?? value
+
+  return (
+    <span className="otp-param" ref={boxRef}>
+      <button
+        type="button"
+        className="otp-param__button"
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={label}
+        onClick={() => setOpen((current) => !current)}
+      >
+        <span className="otp-param__label">{label}</span>
+        <strong>{current}</strong>
+        <ChevronDown size={12} />
+      </button>
+      {open && (
+        <span className="otp-param__menu" role="listbox" aria-label={tr(label, label, label)}>
+          {options.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              role="option"
+              aria-selected={option.value === value}
+              className={'otp-param__option' + (option.value === value ? ' is-active' : '')}
+              onClick={() => {
+                onChange(option.value)
+                setOpen(false)
+              }}
+            >
+              <span className="otp-param__tick">{option.value === value && <Check size={12} />}</span>
+              {option.label}
+            </button>
+          ))}
+        </span>
+      )}
+    </span>
+  )
+}

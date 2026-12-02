@@ -33249,3 +33249,826 @@ html[data-color-mode='dark'] .account-otp__inherited {
   padding: 0 6px;
   font-size: calc(var(--text-badge) * var(--font-scale, 1));
 }
+
+/* 2026-12-03 · 两步验证卡片（OtpCard）：账号抽屉与「编辑统一账号」弹框共用同一套结构、文案与尺寸 */
+.otp-card {
+  display: flex;
+  min-width: 0;
+  flex: 0 0 auto;
+  flex-direction: column;
+  border: 1px solid color-mix(in srgb, var(--line) 90%, transparent);
+  border-radius: var(--radius-md);
+  background: var(--card);
+}
+
+.otp-card__head {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 2px;
+  padding-right: 10px;
+}
+
+.otp-card__toggle {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+  grid-template-columns: 26px minmax(0, 1fr) 20px auto 14px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0 10px 14px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.otp-card__toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  border-radius: var(--radius-md);
+}
+
+.otp-card__mark {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent-strong);
+}
+
+.otp-card__titles {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.otp-card__titles strong {
+  color: var(--ink);
+  font-size: calc(var(--text-body) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+  letter-spacing: -0.01em;
+}
+
+.otp-card__titles small {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted-light);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-card);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.otp-card__info {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  color: var(--muted-light);
+  cursor: help;
+}
+
+.otp-card__badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  background: var(--neutral-soft);
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.otp-card__badge.is-enabled {
+  background: var(--success-soft);
+  color: var(--success-strong);
+}
+
+.otp-card__badge.is-pending {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.otp-card__badge.is-unset {
+  background: var(--neutral-soft);
+  color: var(--muted-light);
+}
+
+.otp-card__chevron {
+  color: var(--muted);
+  transition: transform 160ms ease;
+}
+
+.otp-card.is-open .otp-card__chevron {
+  transform: rotate(180deg);
+}
+
+.otp-card__copy {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.otp-card__copy:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+
+.otp-card__body {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+  padding: 2px 14px 14px;
+}
+
+.otp-card__code-row {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+}
+
+.otp-card__digits {
+  display: flex;
+  gap: 4px;
+}
+
+.otp-card__digits > span {
+  display: grid;
+  min-width: 28px;
+  height: 34px;
+  place-items: center;
+  padding: 0 3px;
+  border: 1px solid color-mix(in srgb, var(--line) 90%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
+  color: var(--ink);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: calc(var(--text-title-m) * var(--font-scale, 1));
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.otp-card__digits > .otp-card__loading {
+  min-width: 0;
+  height: 34px;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-regular);
+}
+
+.otp-card__countdown {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  color: var(--accent-strong);
+  font-size: calc(var(--text-badge) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+  font-variant-numeric: tabular-nums;
+}
+
+.otp-card__countdown svg {
+  position: absolute;
+  inset: 0;
+}
+
+.otp-card__countdown.is-expiring {
+  color: var(--danger);
+}
+
+.otp-card__params {
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+.otp-card__params.is-manual {
+  color: var(--warning);
+}
+
+.otp-card__secret {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+.otp-card__secret-label {
+  flex: 0 0 auto;
+}
+
+.otp-card__secret-box {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-soft);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  letter-spacing: 0.08em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: all;
+}
+
+.otp-card__secret small {
+  color: var(--muted-light);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+.otp-card__link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-strong);
+  font: inherit;
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+
+.otp-card__link:disabled {
+  opacity: var(--state-disabled-opacity);
+  cursor: default;
+}
+
+.otp-card__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.otp-card__icon:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);
+}
+
+.otp-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.otp-card .account-otp__inherited {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
+  color: var(--ink-soft);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: var(--leading-snug);
+}
+
+.otp-card .account-otp__inherited svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  color: var(--accent-strong);
+}
+
+.otp-card__backup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 8px;
+  padding: 10px 14px 14px;
+  border-top: 1px dashed var(--line);
+}
+
+.otp-card__backup .account-otp__backup-button,
+.otp-panel .account-otp__backup-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--ink-soft);
+  font-family: inherit;
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.otp-card__backup .account-otp__backup-button:hover:not(:disabled),
+.otp-panel .account-otp__backup-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 5%, var(--card));
+  color: var(--ink);
+}
+
+.otp-card__backup .account-otp__backup-button:disabled,
+.otp-panel .account-otp__backup-button:disabled {
+  opacity: var(--state-disabled-opacity);
+  cursor: default;
+}
+
+.otp-card__backup .account-otp__backup-note,
+.otp-panel .account-otp__backup-note {
+  flex: 1 0 100%;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: var(--leading-snug);
+  text-align: right;
+}
+
+.otp-panel .account-otp__backup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 8px;
+  margin-top: 0;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
+/* 共享编辑器：输入行 40 高，粘贴 / 眼睛 / 清除都在框内右侧 */
+.otp-panel__field {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 6px 0 12px;
+  gap: 6px;
+}
+
+.otp-panel__field > svg {
+  flex: 0 0 auto;
+  color: var(--muted-light);
+}
+
+.otp-panel__field input {
+  height: 36px;
+}
+
+.otp-panel__field .input-action {
+  width: 26px;
+  height: 26px;
+}
+
+.otp-panel__digits > span {
+  min-width: 28px;
+  height: 34px;
+  padding: 0 3px;
+  font-size: calc(var(--text-title-m) * var(--font-scale, 1));
+  font-weight: var(--weight-bold);
+}
+
+/* 空态是占位文字，不是按钮：去掉边框和底色 */
+.otp-panel__digits .otp-panel__digits-placeholder {
+  display: block;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted-light);
+  font-family: inherit;
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-snug);
+}
+
+/* 「更多设置」一行摘要，展开后才出现名称与参数 */
+.otp-panel__more {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.otp-panel__more-toggle {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  font-weight: var(--weight-medium);
+  text-align: left;
+  cursor: pointer;
+}
+
+.otp-panel__more-toggle small {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted-light);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-regular);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.otp-panel__more-chevron {
+  flex: 0 0 auto;
+  margin-left: auto;
+  color: var(--muted);
+  transition: transform 160ms ease;
+}
+
+.otp-panel__more-toggle[aria-expanded='true'] .otp-panel__more-chevron {
+  transform: rotate(180deg);
+}
+
+.otp-panel__more-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* 参数选用真下拉，不再循环点击 */
+.otp-param {
+  position: relative;
+  display: inline-flex;
+}
+
+.otp-param__button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--muted);
+  font: inherit;
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  cursor: pointer;
+}
+
+.otp-param__button:hover {
+  background: color-mix(in srgb, var(--ink) 5%, var(--card));
+}
+
+.otp-param__button strong {
+  color: var(--ink);
+  font-weight: var(--weight-semi);
+}
+
+.otp-param__button svg {
+  color: var(--muted-light);
+}
+
+.otp-param__menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 40;
+  display: flex;
+  min-width: 112px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  box-shadow: 0 10px 24px rgb(20 22 28 / 12%);
+}
+
+.otp-param__option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--ink-soft);
+  font: inherit;
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  text-align: left;
+  cursor: pointer;
+}
+
+.otp-param__option:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--ink);
+}
+
+.otp-param__option.is-active {
+  color: var(--accent-strong);
+  font-weight: var(--weight-medium);
+}
+
+.otp-param__tick {
+  margin-left: auto;
+  color: var(--accent-strong);
+}
+
+html[data-color-mode='dark'] .otp-param__menu {
+  box-shadow: 0 12px 28px rgb(0 0 0 / 46%);
+}
+
+/* 2026-12-03 · 编辑统一账号：展开两步验证也不用滚动就能保存（紧凑头部 / 字段 / 卡片 / 页脚） */
+.identity-form-dialog .modal-header {
+  padding: 16px 28px 10px;
+}
+
+.identity-form-dialog .modal-header h2 {
+  margin-top: 4px;
+  font-size: calc(var(--text-title-m) * var(--font-scale, 1));
+}
+
+.identity-form-dialog .identity-form {
+  gap: 10px;
+}
+
+.identity-form-dialog .field {
+  gap: 6px;
+}
+
+.identity-form-dialog .field__label {
+  min-height: 0;
+}
+
+.identity-form-dialog .identity-form__grid {
+  gap: 10px 14px;
+}
+
+.identity-form-dialog .identity-form .input-shell,
+.identity-form-dialog .identity-form .select-control,
+.identity-form-dialog .identity-form .site-picker__trigger {
+  height: 40px;
+  min-height: 40px;
+}
+
+.identity-form-dialog .identity-form .input-shell input {
+  height: 34px;
+}
+
+.identity-form-dialog .identity-form__banner {
+  gap: 8px;
+  padding: 8px 10px;
+}
+
+.identity-form-dialog .identity-form__banner-mark {
+  width: 26px;
+  height: 26px;
+}
+
+.identity-form-dialog .identity-toggle {
+  gap: 10px;
+  padding: 8px 10px;
+}
+
+.identity-form-dialog .identity-form > .modal-actions {
+  padding: 10px 28px 12px;
+}
+
+/* 卡片与编辑器整体收紧一档 */
+.identity-form-dialog .otp-card__body {
+  gap: 10px;
+  padding: 2px 12px 12px;
+}
+
+.identity-form-dialog .otp-card__head {
+  padding-right: 8px;
+}
+
+.identity-form-dialog .otp-card__toggle {
+  padding: 8px 0 8px 12px;
+}
+
+.identity-form-dialog .otp-card__digits > span {
+  min-width: 26px;
+  height: 40px;
+}
+
+.identity-form-dialog .otp-card__backup {
+  padding: 8px 12px 12px;
+}
+
+.identity-form-dialog .otp-panel {
+  gap: 10px;
+}
+
+.identity-form-dialog .otp-panel__code {
+  gap: 8px;
+}
+
+.identity-form-dialog .otp-panel__import {
+  gap: 8px;
+  padding-top: 10px;
+}
+
+/* 取消挪到「更多设置」摘要行右侧，不额外占一行 */
+.otp-panel__more-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.otp-panel__more-head .otp-panel__more-toggle {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.otp-panel__cancel {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  cursor: pointer;
+  padding: 0 2px;
+  border-radius: var(--radius-sm);
+}
+
+.otp-panel__cancel:hover {
+  color: var(--ink);
+}
+
+/* 2026-12-03 · 编辑统一账号：再收一档，展开「更多设置」也放得下 */
+.identity-form-dialog .modal-header {
+  padding: 12px 28px 8px;
+}
+
+.identity-form-dialog .identity-form {
+  gap: 8px;
+}
+
+.identity-form-dialog .identity-form__grid {
+  gap: 8px 14px;
+}
+
+.identity-form-dialog .identity-form__banner {
+  padding: 6px 10px;
+}
+
+.identity-form-dialog .identity-form__banner-text small {
+  line-height: 1.3;
+}
+
+.identity-form-dialog .identity-toggle {
+  padding: 6px 10px;
+}
+
+.identity-form-dialog .identity-form > .modal-actions {
+  padding: 8px 28px 10px;
+}
+
+.identity-form-dialog .otp-card__toggle {
+  padding: 6px 0 6px 12px;
+}
+
+.identity-form-dialog .otp-card__digits > span {
+  height: 36px;
+  min-width: 24px;
+}
+
+.identity-form-dialog .otp-card__backup {
+  padding: 6px 12px 10px;
+}
+
+.identity-form-dialog .otp-panel {
+  gap: 8px;
+}
+
+/* 显示名称改成行内标签，和参数下拉并排的高度 */
+.otp-panel__name {
+  display: grid;
+  grid-template-columns: 78px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.otp-panel__name .field__label {
+  display: block;
+  min-height: 0;
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+.otp-panel__name .input-shell {
+  height: 38px;
+  min-height: 38px;
+}
+
+.otp-panel__name .input-shell input {
+  height: 32px;
+}
+
+.otp-panel__more-body {
+  gap: 8px;
+  padding: 8px 0 0;
+}
+
+/* 2026-12-03 · 编辑统一账号：两列布局，让弹框在 100% 缩放下也不需要滚动 */
+.identity-form-dialog .identity-form__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 350px;
+  gap: 16px 18px;
+  align-items: start;
+}
+
+.identity-form-dialog .identity-form__main {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.identity-form-dialog .identity-form__aside {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.identity-form-dialog .identity-form__aside .otp-card {
+  width: 100%;
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__toggle {
+  padding-left: 10px;
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__digits > span {
+  min-width: 24px;
+  height: 34px;
+}
+
+/* 右栏只有 350px，副标题允许折行，别用省略号吞掉半句话 */
+.identity-form-dialog .identity-form__aside .otp-card__titles small {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.4;
+}
+
+/* 弹框右栏比抽屉窄，提示语会折成三行，这里只保留验证码本身 */
+.identity-form-dialog .identity-form__aside .otp-panel__code-hint {
+  display: none;
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__code-row {
+  gap: 8px;
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__body {
+  padding: 2px 10px 10px;
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__backup {
+  padding: 6px 10px 10px;
+}
+
+.identity-form-dialog .identity-form__aside .otp-panel {
+  gap: 8px;
+}
+
+.identity-form-dialog .identity-form__aside .otp-panel__import {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+@media (max-width: 760px) {
+  .identity-form-dialog .identity-form__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

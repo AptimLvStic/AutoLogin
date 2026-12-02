@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Notify } from './Toast'
+import { OtpCard, type OtpCardStatus } from './OtpCard'
 import { OtpSecretEditor } from './OtpSecretEditor'
 import { useAnchoredMenu } from './useAnchoredMenu'
 import { useFocusTrap } from './useFocusTrap'
@@ -179,6 +180,24 @@ export function AccountDrawer({
   // 账号引用了带 2FA 的统一账号时，卡片上的动态码来自那个统一账号，账号自己不改密钥。
 
   const otpInherited = Boolean(account?.otpInheritedLabel)
+  // 状态词与统一账号弹框一致：已启用 / 待保存 / 未设置。填了新密钥还没保存就是「待保存」。
+  const otpCardStatus: OtpCardStatus = otpSecret.trim()
+    ? 'pending'
+    : account?.hasOtp && !otpCleared
+      ? 'enabled'
+      : 'unset'
+  const otpCardSubtitle =
+    otpInherited && !otpCleared
+      ? tr(
+          `来自统一账号 ${account?.otpInheritedLabel}`,
+          `From the unified account “${account?.otpInheritedLabel}”`,
+          `來自統一帳號 ${account?.otpInheritedLabel}`
+        )
+      : otpEditing && account?.hasOtp && !otpCleared
+        ? tr('正在编辑：粘贴新密钥会覆盖已保存的', 'Editing — a new secret replaces the saved one', '正在編輯：貼上新密鑰會覆蓋已儲存的')
+        : account?.hasOtp && !otpCleared
+          ? tr('每 30 秒刷新，来自已保存的密钥', 'Refreshes every 30 seconds from the saved secret', '每 30 秒重新整理，來自已儲存的密鑰')
+          : tr('支持 SHA-1 / SHA-256 / SHA-512 的 TOTP', 'Supports SHA-1 / SHA-256 / SHA-512 TOTP', '支援 SHA-1 / SHA-256 / SHA-512 的 TOTP')
 
   // 验证器截图直接 Ctrl+V：焦点不在输入框里时粘贴事件只会落在 window 上。
   useEffect(() => {
@@ -305,7 +324,6 @@ export function AccountDrawer({
   const reuseTriggerRef = useRef<HTMLButtonElement>(null)
   const reusePopRef = useRef<HTMLDivElement>(null)
   const otpImageRef = useRef<HTMLInputElement>(null)
-  const otpBackupInputRef = useRef<HTMLInputElement>(null)
   const startUrlRef = useRef<HTMLInputElement>(null)
   const usernameRef = useRef<HTMLInputElement>(null)
   const passwordRef = useRef<HTMLInputElement>(null)
@@ -1284,6 +1302,20 @@ export function AccountDrawer({
           'Secret copied and will clear in 30 seconds.',
           '密鑰已複製，30 秒後自動清除'
         )
+      )
+    } catch (reason) {
+      notify('error', reason instanceof Error ? reason.message : tr('复制失败', 'Copy failed.', '複製失敗'))
+    }
+  }
+
+  async function copyOtpCode(): Promise<void> {
+    const code = otpCode?.code
+    if (!code) return
+    try {
+      await window.autologin.clipboard.writeSecret(code)
+      notify(
+        'success',
+        tr('验证码已复制，30 秒内有效', 'Code copied — valid for 30 seconds.', '驗證碼已複製，30 秒內有效')
       )
     } catch (reason) {
       notify('error', reason instanceof Error ? reason.message : tr('复制失败', 'Copy failed.', '複製失敗'))
@@ -2928,278 +2960,113 @@ export function AccountDrawer({
                 )}
               </section>
 
-              <section
-                className={`account-form__section account-otp-section${otpExpanded ? ' is-open' : ''}`}
-                aria-label="OTP"
-                onDragOver={(event) => {
-                  if (!event.dataTransfer.types.includes('Files')) return
-                  event.preventDefault()
-                  event.dataTransfer.dropEffect = 'copy'
-                  event.currentTarget.classList.add('is-dragging')
+              <OtpCard
+                open={otpExpanded}
+                onToggle={() => {
+                  setOtpExpanded((value) => !value)
+                  if (!account?.hasOtp || otpCleared) setOtpEditing(true)
                 }}
-                onDragLeave={(event) => {
-                  const next = event.relatedTarget
-                  if (next instanceof Node && event.currentTarget.contains(next)) return
-                  event.currentTarget.classList.remove('is-dragging')
-                }}
-                onDrop={(event) => {
-                  event.preventDefault()
-                  event.currentTarget.classList.remove('is-dragging')
-                  const file = event.dataTransfer.files[0]
-                  if (file) importOtpFile(file)
-                }}
-              >
-                <div className="account-form__section-head">
-                  <button
-                    type="button"
-                    className="account-form__section-toggle"
-                    aria-expanded={otpExpanded}
-                    onClick={() => {
-                      setOtpExpanded((value) => !value)
-                      if (!account?.hasOtp || otpCleared) setOtpEditing(true)
-                    }}
-                  >
-                    <ShieldCheck size={15} />
-                    <span className="account-form__section-title">
-                      {tr('两步验证', 'Two-step verification', '兩步驗證')}
-                      <small>
-                        {otpInherited && !otpCleared
-                          ? tr(
-                              `来自统一账号 ${account?.otpInheritedLabel}`,
-                              `From the unified account \`${account?.otpInheritedLabel}\``,
-                              `來自統一帳號 ${account?.otpInheritedLabel}`
-                            )
-                          : otpEditing && account?.hasOtp && !otpCleared
-                            ? tr('正在编辑：粘贴新密钥会覆盖已保存的', 'Editing — a new secret replaces the saved one', '正在編輯：貼上新密鑰會覆蓋已儲存的')
-                            : tr('每 30 秒刷新，来自已保存的密钥', 'Refreshes every 30 seconds from the saved secret', '每 30 秒重新整理，來自已儲存的密鑰')}
-                      </small>
-                    </span>
-                    <span
-                      className="account-otp__info"
-                      title={tr(
-                        '支持 {digits} 位、{period} 秒的 {algorithm} TOTP。密钥只保存在本机加密数据库中，不会上传。',
-                        'Supports {digits}-digit, {period}-second {algorithm} TOTP. The secret stays in the local encrypted vault.',
-                        '支援 {digits} 位、{period} 秒的 {algorithm} TOTP。密鑰只儲存在本機加密資料庫中，不會上傳。',
-                        {
-                          digits: otpConfig.digits,
-                          period: otpConfig.period,
-                          algorithm: otpConfig.algorithm.replace('SHA', 'SHA-')
-                        }
-                      )}
-                      aria-label={tr('TOTP 支持说明', 'TOTP support notes', 'TOTP 支援說明')}
-                      role="img"
-                      onClick={(event) => event.stopPropagation()}
-                    >
-                      <Info size={14} />
-                    </span>
-                    <span className={`account-form__section-badge${account?.hasOtp && !otpCleared ? ' is-on' : ''}`}>
-                      {account?.hasOtp && !otpCleared ? tr('已启用', 'Enabled', '已啟用') : tr('未启用', 'Not enabled', '未啟用')}
-                    </span>
-                    <ChevronDown size={14} className="account-form__section-chevron" />
-                  </button>
-                </div>
-
-                {otpExpanded && account?.hasOtp && !otpCleared && !otpEditing && (
-                  <div className="account-otp__configured">
-                    <div className="account-otp__code-row">
-                      <div
-                        className="account-otp__digits"
-                        aria-label={otpCode ? otpCode.code.split('').join(' ') : undefined}
-                      >
-                        {otpCode ? (
-                          <>
-                            {otpCode.code.split('').map((digit, index) => (
-                              <span key={index}>{digit}</span>
-                            ))}
-                          </>
-                        ) : (
-                          <span className="account-otp__loading">
-                            {tr('正在生成…', 'Generating…', '正在產生…')}
-                          </span>
-                        )}
-                      </div>
-                      <div
-                        className={`account-otp__countdown${otpCode && otpCode.remaining <= 5 ? ' is-expiring' : ''}`}
-                        aria-label={tr('剩余秒数', 'Seconds left', '剩餘秒數')}
-                      >
-                        <svg viewBox="0 0 36 36" aria-hidden="true">
-                          <circle cx="18" cy="18" r="15" className="account-otp__ring-track" />
-                          <circle
-                            cx="18"
-                            cy="18"
-                            r="15"
-                            className="account-otp__ring-value"
-                            strokeDasharray={String(2 * Math.PI * 15)}
-                            strokeDashoffset={
-                              otpCode
-                                ? 2 * Math.PI * 15 * (1 - otpCode.remaining / Math.max(1, otpCode.period))
-                                : 0
-                            }
-                          />
-                        </svg>
-                        <span>{otpCode?.remaining ?? '--'}</span>
-                      </div>
-                      <span
-                        className={`account-otp__params${otpConfigTouched ? ' is-manual' : ''}`}
-                        title={
-                          otpConfigTouched
-                            ? tr('已手动指定参数', 'Parameters set manually', '已手動指定參數')
-                            : tr('参数由密钥自动识别', 'Parameters detected from the secret', '參數由密鑰自動辨識')
-                        }
-                      >
-                        {(otpCode?.config ?? otpConfig).algorithm.replace('SHA', 'SHA-')}
-                        {' · '}
-                        {(otpCode?.config ?? otpConfig).digits}
-                        {tr(' 位', ' digits', ' 位')}
-                        {' · '}
-                        {(otpCode?.config ?? otpConfig).period}
-                        {tr(' 秒', ' seconds', ' 秒')}
-                      </span>
-                    </div>
-                    <div className="account-otp__secret">
-                      <span>{tr('密钥', 'Secret', '密鑰')}</span>
-                      <span className={`account-otp__secret-box${otpSecretShown ? ' is-revealed' : ''}`}>
-                        <code>{otpSecretShown && otpSecretValue ? otpSecretValue : '••••••••••••'}</code>
-                      </span>
-                      <small>
-                        {otpSecretShown
-                          ? tr('明文只留在内存，收起即清空', 'Shown from memory only', '明文只留在記憶體，收起即清空')
-                          : tr('已加密保存', 'Encrypted locally', '已加密儲存')}
-                      </small>
-                      <button
-                        type="button"
-                        className="account-otp__reveal"
-                        onClick={() => void toggleOtpSecret()}
-                        disabled={otpSecretBusy}
-                      >
-                        {otpSecretBusy
-                          ? tr('读取中…', 'Loading…', '讀取中…')
-                          : otpSecretShown
-                            ? tr('隐藏', 'Hide', '隱藏')
-                            : tr('查看', 'View', '檢視')}
-                      </button>
-                      <button
-                        type="button"
-                        className="account-otp__reveal account-otp__reveal--icon"
-                        onClick={() => void copyOtpSecret()}
-                        aria-label={tr('复制密钥', 'Copy secret', '複製密鑰')}
-                        title={tr('复制密钥', 'Copy secret', '複製密鑰')}
-                      >
-                        <Copy size={12} />
-                      </button>
-                    </div>
-                    {otpInherited ? (
-                    <p className="account-otp__inherited">
-                      <Layers3 size={13} aria-hidden="true" />
-                      <span>
-                        {tr(
-                          `两步验证来自统一账号「${account?.otpInheritedLabel}」。要换密钥或关闭，请到 设置 → 账号管理。`,
-                          `This code comes from the unified account “${account?.otpInheritedLabel}”. To change or turn it off, open Settings → Accounts.`,
-                          `兩步驗證來自統一帳號「${account?.otpInheritedLabel}」。要更換密鑰或關閉，請到 設定 → 帳號管理。`
-                        )}
-                      </span>
-                    </p>
-                  ) : (
-                    <div className="account-otp__actions">
-                      <button
-                        type="button"
-                        className="button button--primary button--small"
-                        onClick={() => {
-                          setOtpEditing(true)
-                          setOtpSecret('')
-                        }}
-                      >
-                        <RefreshCw size={13} />
-                        {tr('更换密钥', 'Replace secret', '更換密鑰')}
-                      </button>
-                      <button
-                        type="button"
-                        className="button button--ghost button--small is-danger"
-                        onClick={() => setConfirmOtpClear(true)}
-                      >
-                        <Trash2 size={13} />
-                        {tr('关闭两步验证', 'Turn off 2FA', '關閉兩步驗證')}
-                      </button>
-                    </div>
-                  )}
-                  </div>
-                )}
-
-                {otpExpanded && otpEditing && (
-                  <OtpSecretEditor
-                    value={{
-                      secret: otpSecret,
-                      issuer: otpIssuer,
-                      config: otpConfig,
-                      configTouched: otpConfigTouched
-                    }}
-                    onChange={(next) => {
-                      setOtpSecret(next.secret)
-                      setOtpIssuer(next.issuer)
-                      setOtpConfig(next.config)
-                      setOtpConfigTouched(next.configTouched)
-                      if (next.secret.trim()) setOtpCleared(false)
-                    }}
-                    hasSaved={Boolean(account?.hasOtp) && !otpCleared}
-                    cleared={otpCleared}
-                    onClear={() => {
-                      setOtpSecret('')
-                      setOtpCleared(true)
-                      setOtpError('')
-                    }}
-                    onCancel={otpCleared ? () => setOtpCleared(false) : undefined}
-                    onNotify={notify}
-                    error={otpError}
-                    savedTarget={account?.id ? { accountId: account.id } : undefined}
-                  />
-                )}
-
-                {otpExpanded && (
-                  <div className="account-otp__backup">
-                    <button
-                      type="button"
-                      className="account-otp__backup-button"
-                      onClick={() => void exportOtpBackup()}
-                      disabled={otpBackupBusy || !account?.hasOtp || otpCleared}
-                      title={
-                        account?.hasOtp && !otpCleared
-                          ? undefined
-                          : tr('先保存账号才能导出备份', 'Save the account before exporting', '先儲存帳號才能匯出備份')
+                status={otpCardStatus}
+                subtitle={otpCardSubtitle}
+                config={otpConfig}
+                configTouched={otpConfigTouched}
+                live={otpCode}
+                onCopyCode={() => void copyOtpCode()}
+                secret={
+                  !otpInherited && account?.hasOtp && !otpCleared
+                    ? {
+                        busy: otpSecretBusy,
+                        shown: otpSecretShown,
+                        value: otpSecretValue,
+                        onToggle: () => void toggleOtpSecret(),
+                        onCopy: () => void copyOtpSecret()
                       }
-                    >
-                      <Download size={13} />
-                      {tr('导出令牌备份', 'Export token backup', '匯出令牌備份')}
-                    </button>
-                    {!otpInherited && (
-                      <button
-                        type="button"
-                        className="account-otp__backup-button"
-                        onClick={() => otpBackupInputRef.current?.click()}
-                        disabled={otpBackupBusy}
-                      >
-                        <Upload size={13} />
-                        {tr('导入令牌备份', 'Import token backup', '匯入令牌備份')}
-                      </button>
-                    )}
-                    <input
-                      ref={otpBackupInputRef}
-                      type="file"
-                      /* 导出文件常常没有扩展名，这里不再限制 */
-                      hidden
-                      onChange={(event) => {
-                        const file = event.target.files?.[0]
-                        event.target.value = ''
-                        if (file) void importOtpBackup(file)
+                    : undefined
+                }
+                inheritedLabel={otpInherited && !otpCleared ? account?.otpInheritedLabel : undefined}
+                onEdit={() => {
+                  setOtpEditing(true)
+                  setOtpSecret('')
+                }}
+                onDisable={() => setConfirmOtpClear(true)}
+                infoTitle={tr(
+                  '支持 {digits} 位、{period} 秒的 {algorithm} TOTP。密钥只保存在本机加密数据库中，不会上传。',
+                  'Supports {digits}-digit, {period}-second {algorithm} TOTP. The secret stays in the local encrypted vault.',
+                  '支援 {digits} 位、{period} 秒的 {algorithm} TOTP。密鑰只儲存在本機加密資料庫中，不會上傳。',
+                  {
+                    digits: otpConfig.digits,
+                    period: otpConfig.period,
+                    algorithm: otpConfig.algorithm.replace('SHA', 'SHA-')
+                  }
+                )}
+                backup={{
+                  canExport: Boolean(account?.hasOtp) && !otpCleared,
+                  busy: otpBackupBusy,
+                  onExport: () => void exportOtpBackup(),
+                  onImport: (file) => void importOtpBackup(file),
+                  message: otpBackupMessage
+                }}
+                editor={
+                  otpEditing ? (
+                    <OtpSecretEditor
+                      value={{
+                        secret: otpSecret,
+                        issuer: otpIssuer,
+                        config: otpConfig,
+                        configTouched: otpConfigTouched
                       }}
+                      onChange={(next) => {
+                        setOtpSecret(next.secret)
+                        setOtpIssuer(next.issuer)
+                        setOtpConfig(next.config)
+                        setOtpConfigTouched(next.configTouched)
+                        if (next.secret.trim()) setOtpCleared(false)
+                      }}
+                      hasSaved={Boolean(account?.hasOtp) && !otpCleared}
+                      cleared={otpCleared}
+                      onClear={() => {
+                        setOtpSecret('')
+                        setOtpCleared(true)
+                        setOtpError('')
+                      }}
+                      onCancel={
+                        otpCleared
+                          ? () => setOtpCleared(false)
+                          : account?.hasOtp
+                            ? () => {
+                                setOtpEditing(false)
+                                setOtpSecret('')
+                                setOtpError('')
+                              }
+                            : undefined
+                      }
+                      onNotify={notify}
+                      error={otpError}
+                      savedTarget={account?.id ? { accountId: account.id } : undefined}
                     />
-                  </div>
-                )}
-                {otpExpanded && otpBackupMessage && (
-                  <p className="account-otp__backup-note" role="status">
-                    {otpBackupMessage}
-                  </p>
-                )}
-              </section>
+                  ) : undefined
+                }
+                className="account-otp-section"
+                sectionProps={{
+                  onDragOver: (event) => {
+                    if (!event.dataTransfer.types.includes('Files')) return
+                    event.preventDefault()
+                    event.dataTransfer.dropEffect = 'copy'
+                    event.currentTarget.classList.add('is-dragging')
+                  },
+                  onDragLeave: (event) => {
+                    const next = event.relatedTarget
+                    if (next instanceof Node && event.currentTarget.contains(next)) return
+                    event.currentTarget.classList.remove('is-dragging')
+                  },
+                  onDrop: (event) => {
+                    event.preventDefault()
+                    event.currentTarget.classList.remove('is-dragging')
+                    const file = event.dataTransfer.files[0]
+                    if (file) importOtpFile(file)
+                  }
+                }}
+              />
 
               {!isBookmark && (
                 <section

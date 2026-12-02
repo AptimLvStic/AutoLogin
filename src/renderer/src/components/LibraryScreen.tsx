@@ -7930,7 +7930,7 @@ function AccountListRow({
         <SiteMark site={account.site} />
         <div>
           <div className="account-name-line">
-            <strong>
+            <strong title={account.site.name}>
               <RowHighlight text={account.site.name} query={query} />
             </strong>
             {account.site.needsReview && (
@@ -7962,6 +7962,14 @@ function AccountListRow({
                 ariaLabel={tr('复制两步验证动态码', 'Copy two-factor code', '複製兩步驟驗證動態碼')}
               />
             )}
+
+          </div>
+          <small className="account-site-domain" title={account.site.startUrl}>
+            <span className="account-site-domain__text">
+              {account.site.startUrl
+                ? siteDomain(account.site.startUrl)
+                : tr('尚未填写登录地址', 'No sign-in URL', '尚未填寫登入位址')}
+            </span>
             {recorded && (
               <span
                 className="account-needs-badge is-recorded"
@@ -7975,11 +7983,6 @@ function AccountListRow({
                 {tr('已录制', 'Recorded', '已錄製')}
               </span>
             )}
-          </div>
-          <small className="account-site-domain" title={account.site.startUrl}>
-            {account.site.startUrl
-              ? siteDomain(account.site.startUrl)
-              : tr('尚未填写登录地址', 'No sign-in URL', '尚未填寫登入位址')}
           </small>
         </div>
       </div>

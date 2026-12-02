@@ -33221,3 +33221,31 @@ html[data-color-mode='dark'] .identity-chip--otp {
 html[data-color-mode='dark'] .account-otp__inherited {
   background: color-mix(in srgb, var(--accent) 12%, var(--card));
 }
+
+/* 2026-12-02 · 账号行：动态码留在名称行，把「已录制」这类状态徽标挪到域名行，
+   否则站点名会被两枚徽标挤成 0 宽（90% 界面缩放下实测过）。 */
+.account-row .account-name-line strong {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.account-row .account-site-domain {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+}
+
+.account-row .account-site-domain__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-row .account-site-domain .account-needs-badge {
+  flex: 0 0 auto;
+  height: 16px;
+  padding: 0 6px;
+  font-size: calc(var(--text-badge) * var(--font-scale, 1));
+}

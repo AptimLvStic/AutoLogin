@@ -118,10 +118,12 @@ export function DatabaseCreateIcon({ busy }: { busy: boolean }): React.JSX.Eleme
 type Translate = ReturnType<typeof useI18n>['tr']
 
 /**
- * 标签上的来源徽标只服务于「外来 / 特殊来源」。autologin 与 local 是默认类型，
- * 占九成以上的库都是它，逐个标签再写一遍「本地」只会挤占库名宽度，所以不渲染。
+ * 标签上的来源徽标只服务于「外来 / 特殊来源」。local 是软件自己新建的默认库，
+ * 占九成以上的库都是它，逐个标签再写一遍「本地」只会挤占库名宽度，所以不渲染；
+ * 而 autologin 是导入进来的快照文件，给个「本地」徽标区分它和自带库。
  */
 function sourceLabel(source: AccountTabSource, tr: Translate): string {
+  if (source === 'autologin') return tr('本地', 'Local', '本機')
   if (source === 'csv') return 'CSV'
   if (source === 'kdbx') return 'KDBX'
   if (source === 'bookmarks') {

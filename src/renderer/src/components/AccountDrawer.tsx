@@ -182,7 +182,6 @@ export function AccountDrawer({
   const [extrasExpanded, setExtrasExpanded] = useState(true)
   const [loginConfigExpanded, setLoginConfigExpanded] = useState(false)
   const [credentialQuery, setCredentialQuery] = useState('')
-  const [credentialBusy, setCredentialBusy] = useState(false)
   const [identities, setIdentities] = useState<ReusableIdentityView[]>([])
   const [identityChoice, setIdentityChoice] = useState<ReusableIdentityView | null>(null)
   const [identityReleased, setIdentityReleased] = useState(false)
@@ -325,19 +324,14 @@ export function AccountDrawer({
       group.path.toLocaleLowerCase().includes(query)
     )
   }, [groupOptions, groupPickerQuery])
-  const credentialSources = useMemo(
-    () => accounts.filter((entry) => entry.id !== account?.id && entry.username.trim()),
-    [account?.id, accounts]
-  )
   const credentialQueryText = credentialQuery.trim().toLocaleLowerCase()
-  // 统一账号优先：没搜索时只列统一账号（最多 4 个，按最近使用排）；
-  // 库里还没有统一账号的人才退回到旧行为，直接列普通账号，避免这块面板空着。
+  // 这里只列「统一账号」：普通账号要先在 设置 → 账号管理 里转成统一账号才会出现在这块。
   const identityOptions = useMemo(() => {
     const source = identities.filter(
       (entry) =>
         entry.enabled || entry.id === identityChoice?.id || entry.id === account?.identityId
     )
-    if (!credentialQueryText) return source.slice(0, 4)
+    if (!credentialQueryText) return source
     return source.filter((entry) =>
       [entry.username, entry.platformName]
         .join(' ')
@@ -345,22 +339,9 @@ export function AccountDrawer({
         .includes(credentialQueryText)
     )
   }, [account?.identityId, credentialQueryText, identities, identityChoice?.id])
-  const credentialOptions = useMemo(() => {
-    if (credentialQueryText) {
-      return credentialSources
-        .filter((entry) =>
-          [entry.username, entry.label, entry.site.name]
-            .join(' ')
-            .toLocaleLowerCase()
-            .includes(credentialQueryText)
-        )
-        .slice(0, 6)
-    }
-    if (identities.length > 0) return []
-    return credentialSources.slice(0, 4)
-  }, [credentialQueryText, credentialSources, identities.length])
   const identityChoicesVisible =
-    !isBookmark && (identityOptions.length > 0 || credentialOptions.length > 0 || identities.length > 0 || credentialSources.length > 0)
+    !isBookmark &&
+    (identityOptions.length > 0 || identities.length > 0 || Boolean(account?.identityId))
   useEffect(() => {
     let cancelled = false
     // 旧版 preload / 单元测试里可能没有 identities 通道，缺失时当作没有统一账号即可。
@@ -1322,32 +1303,6 @@ export function AccountDrawer({
         '已解除引用，儲存後該帳號使用自己的使用者名稱和密碼'
       )
     )
-  }
-
-  async function applyCredential(source: AccountWithSite): Promise<void> {
-    setCredentialBusy(true)
-    try {
-      const reveal = await window.autologin.accounts.reveal(source.id)
-      setIdentityChoice(null)
-      setIdentityReleased(false)
-      setUsername(source.username)
-      setPassword(reveal.password)
-      setShowPassword(true)
-      hideRevealedPassword()
-      setReuseOpen(false)
-      notify(
-        'success',
-        tr(
-          `已复制 ${source.username} 的用户名和密码`,
-          `Copied the credentials of ${source.username}`,
-          `已複製 ${source.username} 的使用者名稱和密碼`
-        )
-      )
-    } catch (reason) {
-      notify('error', reason instanceof Error ? reason.message : tr('读取凭据失败', 'Could not read the credential.', '讀取憑證失敗'))
-    } finally {
-      setCredentialBusy(false)
-    }
   }
 
   async function applyRestoredCredentials(saved: AccountWithSite): Promise<void> {
@@ -3696,78 +3651,40 @@ export function AccountDrawer({
                     autoComplete="off"
                   />
                 </span>
-                <div className="reuse-panel__list">
-                  {identityOptions.map((entry) => (
-                    <button
-                      key={entry.id}
-                      type="button"
-                      className="reuse-panel__row reuse-panel__row--identity"
-                      onClick={() => selectIdentity(entry)}
-                      disabled={!entry.enabled}
-                    >
-                      <span
-                        className="reuse-panel__mark"
-                        aria-hidden="true"
-                        style={{ '--identity-tint': PLATFORM_TINT[entry.platform] } as React.CSSProperties}
+                {identityOptions.length > 0 ? (
+                  <div className="reuse-panel__chips">
+                    {identityOptions.map((entry) => (
+                      <button
+                        key={entry.id}
+                        type="button"
+                        className={`reuse-chip${entry.id === account?.identityId ? ' is-active' : ''}`}
+                        onClick={() => selectIdentity(entry)}
+                        disabled={!entry.enabled}
+                        aria-pressed={entry.id === account?.identityId}
+                        title={`${entry.username} · ${entry.platformName}`}
                       >
-                        <PlatformMark platform={entry.platform} label={entry.platformName} />
-                      </span>
-                      <span className="reuse-panel__name">
-                        <strong>{entry.username}</strong>
-                        <em>
-                          {entry.platformName}
-                          {entry.enabled ? '' : ` · ${tr('已停用', 'Disabled', '已停用')}`}
-                        </em>
-                      </span>
-                      {entry.id === account?.identityId && (
-                        <Check size={13} className="reuse-panel__check" />
-                      )}
-                    </button>
-                  ))}
-                  {identityOptions.length === 0 && credentialOptions.length === 0 && (
-                    <p className="reuse-panel__empty">
-                      {identities.length === 0
-                        ? tr(
-                            '还没有统一账号，可在 设置 → 账号管理 中新建',
-                            'No unified accounts yet — create one in Settings → Accounts',
-                            '還沒有統一帳號，可在 設定 → 帳號管理 中新建'
-                          )
-                        : tr(
-                            '没有匹配的统一账号',
-                            'No matching unified account',
-                            '沒有符合的統一帳號'
-                          )}
-                    </p>
-                  )}
-                  {credentialOptions.length > 0 && (
-                    <p className="reuse-panel__group">
-                      {tr(
-                        '普通账号 · 点击复制一次',
-                        'Regular accounts · copy once',
-                        '普通帳號 · 點擊複製一次'
-                      )}
-                    </p>
-                  )}
-                  {credentialOptions.map((entry) => (
-                    <button
-                      key={entry.id}
-                      type="button"
-                      className="reuse-panel__row"
-                      onClick={() => void applyCredential(entry)}
-                      disabled={credentialBusy}
-                    >
-                      <SiteMark site={entry.site} />
-                      <span className="reuse-panel__name">
-                        <strong>{entry.username}</strong>
-                        <em>
-                          {entry.site.name}
-                          {entry.hasOtp ? ` · ${tr('含 OTP', 'with OTP', '含 OTP')}` : ''}
-                        </em>
-                      </span>
-                      {credentialBusy && <LoaderCircle size={13} className="spin" />}
-                    </button>
-                  ))}
-                </div>
+                        <span
+                          className="reuse-panel__mark"
+                          aria-hidden="true"
+                          style={{ '--identity-tint': PLATFORM_TINT[entry.platform] } as React.CSSProperties}
+                        >
+                          <PlatformMark platform={entry.platform} label={entry.platformName} />
+                        </span>
+                        <span className="reuse-chip__label">{entry.username}</span>
+                      </button>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="reuse-panel__empty">
+                    {identities.length === 0
+                      ? tr(
+                          '还没有统一账号，可在 设置 → 账号管理 中新建或把普通账号转成统一账号',
+                          'No unified accounts yet — create one, or convert a regular account, in Settings → Accounts',
+                          '還沒有統一帳號，可在 設定 → 帳號管理 中新建或把普通帳號轉成統一帳號'
+                        )
+                      : tr('没有匹配的统一账号', 'No matching unified account', '沒有符合的統一帳號')}
+                  </p>
+                )}
               </>
             )}
           </div>,

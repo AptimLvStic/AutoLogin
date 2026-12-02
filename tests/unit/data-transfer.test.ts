@@ -320,6 +320,29 @@ describe('data transfer', () => {
     ])
   })
 
+  it('re-imports a CSV exported from the report even without a password column', async () => {
+    const directory = createDirectory()
+    const path = join(directory, 'report-export.csv')
+    writeFileSync(
+      path,
+      [
+        '\uFEFF站点,登录地址,分组,用户名,备注,最近使用',
+        '导出站点,https://export.example/login,工作,ops@example.com,顺手记一句,2026-12-02 09:06'
+      ].join('\r\n'),
+      'utf8'
+    )
+
+    const parsed = await parseCsvImport(path)
+    expect(parsed.candidates[0]).toMatchObject({
+      siteName: '导出站点',
+      startUrl: 'https://export.example/login',
+      siteGroup: '工作',
+      username: 'ops@example.com',
+      password: ''
+    })
+    expect(parsed.candidates[0]!.missingFields).toContain('password')
+  })
+
   it('turns slash-delimited CSV groups into parent and child groups', async () => {
     const directory = createDirectory()
     const path = join(directory, 'nested-groups.csv')

@@ -5504,6 +5504,8 @@ function buildDatabaseLibrary(): DatabaseLibrary {
           : tab.sourcePath
             ? resolve(tab.sourcePath)
             : copyPath
+      // 文件被移走或改名后这条标签指向的是旧路径：不摆上列表，磁盘上的新文件交给下面的扫描补。
+      if (!existsSync(path) && !pendingNewDatabaseTabIds.has(tab.id)) continue
       if (!isDatabaseInDataDirectory(path)) continue
       const key = path.toLocaleLowerCase()
       const existing = entries.get(key)
@@ -5519,6 +5521,43 @@ function buildDatabaseLibrary(): DatabaseLibrary {
         pinned: false,
         exists: existsSync(path),
         ...openTabExtras(tab, path)
+      })
+    }
+  }
+  // 数据目录里还可能躺着没进索引、也不是标签的库文件（外部拷进来的、在资源管理器里改过名的）：
+  // 直接扫磁盘补齐，列表才和「数据目录下真实存在的数据库」一致，外部改名后名字也跟着文件走。
+  for (const directory of [
+    join(dataDirectory, 'tabs', 'autologin'),
+    join(dataDirectory, 'tabs', 'kdbx'),
+    join(dataDirectory, 'tabs')
+  ]) {
+    let fileNames: string[] = []
+    try {
+      fileNames = readdirSync(directory)
+    } catch {
+      continue
+    }
+    for (const fileName of fileNames) {
+      const kind = databaseKindForPath(fileName)
+      if (!kind) continue
+      const filePath = join(directory, fileName)
+      let stats
+      try {
+        stats = statSync(filePath)
+      } catch {
+        continue
+      }
+      if (!stats.isFile()) continue
+      const key = resolve(filePath).toLocaleLowerCase()
+      if (entries.has(key)) continue
+      entries.set(key, {
+        path: filePath,
+        name: databaseNameFromFileName(fileName),
+        kind,
+        lastOpenedAt: stats.mtime.toISOString(),
+        pinned: false,
+        exists: true,
+        ...openTabExtras(openTabs.get(key), filePath)
       })
     }
   }

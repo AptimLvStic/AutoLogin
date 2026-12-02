@@ -24219,32 +24219,6 @@ html[data-color-mode='dark'] .reuse-pop {
   color: var(--ink-muted);
 }
 
-.reuse-panel__row {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  width: 100%;
-  padding: 7px 8px;
-  border: 1px solid transparent;
-  border-radius: 8px;
-  background: var(--surface);
-  text-align: left;
-  cursor: pointer;
-}
-.reuse-panel__row:hover {
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
-  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
-}
-.reuse-panel__row[disabled] {
-  opacity: .6;
-  cursor: default;
-}
-.reuse-panel__row .monogram {
-  width: 24px;
-  height: 24px;
-  border-radius: 6px;
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-}
 
 
 /* 1.0.9 · identity-first insights */
@@ -25799,13 +25773,6 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
   background: color-mix(in srgb, var(--accent) 14%, var(--surface));
 }
 
-.reuse-panel__group {
-  margin: 6px 0 2px;
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
-  letter-spacing: .02em;
-  color: var(--ink-muted);
-}
 /* 1.0.12 · settings → unified accounts */
 .identity-manager {
   display: flex;
@@ -26725,7 +26692,8 @@ html[data-color-mode='dark'] .db-library__search:focus-within {
   gap: 2px;
   overflow-y: auto;
   padding: 8px;
-  scrollbar-gutter: stable;
+  /* 不要 stable：没有滚动条时也会在右侧预留一条沟槽，行高亮看起来像没撑满 */
+  scrollbar-gutter: auto;
 }
 
 .db-library__label {
@@ -31280,11 +31248,6 @@ html[data-color-mode='dark'] .database-crypto__chip {
   gap: 2px;
   scrollbar-gutter: auto;
 }
-.reuse-panel__row {
-  gap: 8px;
-  padding: 6px 8px;
-  border-radius: 7px;
-}
 .reuse-panel__name {
   display: flex;
   align-items: baseline;
@@ -31298,16 +31261,6 @@ html[data-color-mode='dark'] .database-crypto__chip {
   overflow: hidden;
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
   font-weight: var(--weight-semi);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.reuse-panel__name em {
-  flex: 0 0 auto;
-  max-width: 46%;
-  overflow: hidden;
-  font-size: calc(var(--text-micro) * var(--font-scale, 1));
-  font-style: normal;
-  color: var(--muted);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -31337,10 +31290,6 @@ html[data-color-mode='dark'] .database-crypto__chip {
 .reuse-panel__icon:hover {
   background: color-mix(in srgb, var(--ink) 8%, transparent);
   color: var(--ink);
-}
-.reuse-panel__check {
-  flex: 0 0 auto;
-  color: var(--accent);
 }
 
 /* 吸底动作条与 OTP 备份按钮统一靠右，并留出与卡片一致的内边距 */
@@ -31376,6 +31325,7 @@ html[data-color-mode='dark'] .reuse-panel__mark {
 /* 2026-12-02 · 隐私说明独立成栏：只放摘要，完整文本走「打开完整隐私说明」 */
 .privacy-summary .privacy-points {
   display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: 8px;
   margin: 14px 0 0;
   padding: 0;
@@ -31430,4 +31380,63 @@ html[data-color-mode='dark'] .reuse-panel__mark {
 }
 html[data-color-mode='dark'] .privacy-summary .privacy-point {
   background: color-mix(in srgb, var(--ink) 6%, transparent);
+}
+
+/* 2026-12-02 · 复用统一账号只列统一账号，并改成标签按钮（chip） */
+.reuse-pop .reuse-panel__chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: min(232px, 34vh);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 1px;
+}
+.reuse-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-height: 30px;
+  padding: 2px 9px 2px 3px;
+  border: 1px solid var(--card-border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  line-height: var(--leading-snug);
+  cursor: pointer;
+}
+.reuse-chip:hover {
+  border-color: color-mix(in srgb, var(--accent) 34%, var(--line));
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+}
+.reuse-chip[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--accent) 46%, var(--line));
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  color: var(--accent-strong);
+}
+.reuse-chip[disabled] {
+  opacity: .55;
+  cursor: default;
+}
+.reuse-chip .reuse-panel__mark {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+}
+.reuse-chip__label {
+  max-width: 168px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+html[data-color-mode='dark'] .reuse-chip {
+  background: rgba(255, 255, 255, .04);
+}
+html[data-color-mode='dark'] .reuse-chip:hover {
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+}
+html[data-color-mode='dark'] .reuse-chip[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--accent) 20%, var(--surface));
 }

@@ -63,6 +63,8 @@ export const CSV_TEMPLATE = [
 const CSV_HEADER_ALIASES: Record<string, string> = {
   sitename: 'siteName',
   '站点名称': 'siteName',
+  // 导出报表用的表头是「站点」，再导入回来时也得认，否则自己导出的 CSV 自己读不进来。
+  '站点': 'siteName',
   starturl: 'startUrl',
   '登录地址': 'startUrl',
   sitegroup: 'siteGroup',
@@ -74,7 +76,9 @@ const CSV_HEADER_ALIASES: Record<string, string> = {
   autosubmit: 'autoSubmit',
   '自动提交': 'autoSubmit',
   favorite: 'favorite',
-  '收藏': 'favorite'
+  '收藏': 'favorite',
+  // 导出报表会带上「备注」「最近使用」，它们不是可导入字段，认下来当未知列忽略即可。
+  '备注': 'note'
 }
 
 export interface ImportedLoginCandidate {
@@ -176,7 +180,8 @@ function parseCsvBuffer(buffer: Buffer): ParsedImport {
   }
 
   const headers = new Set(Object.keys(records[0] ?? {}))
-  const missing = ['siteName', 'startUrl', 'username', 'password'].filter(
+  // 密码列可以没有：导出报表默认不含密码，导回来时按「缺密码」标出来，仍然可以导入。
+  const missing = ['siteName', 'startUrl', 'username'].filter(
     (header) => !headers.has(header)
   )
   if (missing.length > 0) {

@@ -83,7 +83,6 @@ export type SettingsModule =
   | 'accounts'
   | 'databases'
   | 'data'
-  | 'privacy'
   | 'about'
 
 type SettingSavePhase = 'saving' | 'saved' | 'error'
@@ -988,7 +987,6 @@ export function SettingsPage({
     ['accounts', tr('账号管理', 'Accounts', '帳號管理')],
     ['databases', tr('数据库', 'Databases', '資料庫')],
     ['data', tr('数据与备份', 'Data & backups', '資料與備份')],
-    ['privacy', tr('隐私说明', 'Privacy', '隱私說明')],
     ['about', tr('关于与更新', 'About & updates', '關於與更新')]
   ]
   return (
@@ -2092,103 +2090,6 @@ export function SettingsPage({
           </SettingsPanel>
         )}
 
-        {module === 'privacy' && (
-          <SettingsPanel
-            icon={<ShieldCheck size={18} />}
-            title={tr('隐私与数据安全', 'Privacy and data safety', '隱私與資料安全')}
-            description={tr(
-              '数据只留在本机，不含遥测与广告追踪。',
-              'Everything stays on this device — no telemetry, no ad tracking.',
-              '資料只留在本機，不含遙測與廣告追蹤。'
-            )}
-          >
-            <div className="settings-card privacy-summary">
-              <SettingsCardHeading
-                icon={<ShieldCheck size={17} />}
-                title={tr(
-                  'AutoLogin 这样对待你的数据',
-                  'How AutoLogin treats your data',
-                  'AutoLogin 這樣對待你的資料'
-                )}
-                description={tr(
-                  '这里是摘要，完整的隐私说明可以单独打开。',
-                  'A short summary — the full notice opens separately.',
-                  '這裡是摘要，完整的隱私說明可以另外開啟。'
-                )}
-              />
-              <ul className="privacy-points">
-                {[
-                  {
-                    title: tr('数据只在本机', 'Stays on this device', '只留在本機'),
-                    copy: tr(
-                      '账号、密码和两步验证密钥只保存在本机的加密保险库里，不上传，也不跨设备同步。',
-                      'Accounts, passwords and 2FA secrets live only in the encrypted vault on this device. Nothing is uploaded or synced.',
-                      '帳號、密碼和兩步驗證金鑰只保存在本機的加密保險庫裡，不上傳，也不跨裝置同步。'
-                    )
-                  },
-                  {
-                    title: tr('主密码与加密', 'Master password and encryption', '主密碼與加密'),
-                    copy: tr(
-                      '主密码只在本机用于派生密钥，不会写入任何文件；库内容以 AES-256-GCM 加密后落盘。',
-                      'The master password only derives the key on this device and is never written to a file. Vault content is encrypted with AES-256-GCM before it touches the disk.',
-                      '主密碼只在本機用於派生金鑰，不會寫入任何檔案；庫內容以 AES-256-GCM 加密後才落盤。'
-                    )
-                  },
-                  {
-                    title: tr('网络访问', 'Network access', '網路存取'),
-                    copy: tr(
-                      '只有你主动检查更新或测试代理时才联网，没有遥测，也没有广告追踪。',
-                      'The app only goes online when you check for updates or test the proxy. No telemetry, no ad tracking.',
-                      '只有你主動檢查更新或測試代理時才連網，沒有遙測，也沒有廣告追蹤。'
-                    )
-                  },
-                  {
-                    title: tr('验证码识别', 'Captcha solving', '驗證碼辨識'),
-                    copy: tr(
-                      '图片验证码由本机 ONNX 模型识别，图片只在内存里处理，不落盘、不外传。',
-                      'Image captchas are read by an on-device ONNX model. The image is handled in memory only — never written or sent out.',
-                      '圖片驗證碼由本機 ONNX 模型辨識，圖片只在記憶體裡處理，不落盤、不外傳。'
-                    )
-                  },
-                  {
-                    title: tr('网站会话', 'Website sessions', '網站工作階段'),
-                    copy: tr(
-                      '登录用的浏览器会话由 Windows 用户级机制保护，AutoLogin 不保存站点 cookie。',
-                      'Browser sessions are protected by Windows user-level mechanisms, and AutoLogin keeps no site cookies.',
-                      '登入用的瀏覽器工作階段由 Windows 使用者層級機制保護，AutoLogin 不保存站點 cookie。'
-                    )
-                  }
-                ].map((point) => (
-                  <li className="privacy-point" key={point.title}>
-                    <strong>{point.title}</strong>
-                    <p>{point.copy}</p>
-                  </li>
-                ))}
-              </ul>
-              <div className="privacy-summary__foot">
-                <span>
-                  {tr(
-                    '完整条款以随安装包发布的隐私说明为准。',
-                    'The notice shipped with the installer is the authoritative version.',
-                    '完整條款以隨安裝包發布的隱私說明為準。'
-                  )}
-                </span>
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => void openPrivacyFile()}
-                  disabled={openingPrivacyFile}
-                >
-                  {openingPrivacyFile ? <LoaderCircle size={13} className="spin" /> : null}
-                  {openingPrivacyFile
-                    ? tr('打开中…', 'Opening…', '開啟中…')
-                    : tr('打开完整隐私说明', 'Open the full notice', '開啟完整隱私說明')}
-                </button>
-              </div>
-            </div>
-          </SettingsPanel>
-        )}
-
         {module === 'about' && (
           <SettingsPanel
             icon={<Info size={18} />}
@@ -2301,6 +2202,78 @@ export function SettingsPage({
               </ul>
             </div>
 
+            <div className="settings-card privacy-summary">
+              <SettingsCardHeading
+                icon={<ShieldCheck size={17} />}
+                title={tr('隐私与数据安全', 'Privacy and data safety', '隱私與資料安全')}
+                description={tr(
+                  '数据只留在本机，不含遥测与广告追踪。',
+                  'Data stays on this device — no telemetry, no ad tracking.',
+                  '資料只留在本機，不含遙測與廣告追蹤。'
+                )}
+              />
+              <ul className="privacy-points">
+                {[
+                  {
+                    title: tr('数据只在本机', 'Stays on this device', '只留在本機'),
+                    copy: tr(
+                      '账号、密码与两步验证密钥只写进这台电脑上的加密文件，没有账号体系，也不做云同步。',
+                      'Accounts, passwords and 2FA secrets are written only to encrypted files on this machine. No account system, no cloud sync.',
+                      '帳號、密碼與兩步驗證金鑰只寫進這台電腦上的加密檔案，沒有帳號體系，也不做雲端同步。'
+                    )
+                  },
+                  {
+                    title: tr('网络访问', 'Network access', '網路存取'),
+                    copy: tr(
+                      '只有你主动检查更新、测试代理或打开网站时才联网，没有遥测，也没有广告追踪。',
+                      'The app connects only when you check for updates, test the proxy or open a site. No telemetry, no ad tracking.',
+                      '只有你主動檢查更新、測試代理或開啟網站時才連網，沒有遙測，也沒有廣告追蹤。'
+                    )
+                  },
+                  {
+                    title: tr('网站会话', 'Website sessions', '網站工作階段'),
+                    copy: tr(
+                      '登录用的浏览器会话由 Windows 用户级机制保护，AutoLogin 不保存站点 cookie。',
+                      'Browser sessions are protected by Windows user-level mechanisms, and AutoLogin keeps no site cookies.',
+                      '登入用的瀏覽器工作階段由 Windows 使用者層級機制保護，AutoLogin 不保存站點 cookie。'
+                    )
+                  },
+                  {
+                    title: tr('导出与备份', 'Exports and backups', '匯出與備份'),
+                    copy: tr(
+                      '导出的 CSV、整库文件和令牌备份都由你自己保管；令牌备份里是明文密钥，请放在可信位置。',
+                      'Exported CSV files, vault snapshots and token backups are yours to keep; a token backup holds plain-text secrets, so store it somewhere safe.',
+                      '匯出的 CSV、整庫檔案和令牌備份都由你自己保管；令牌備份裡是明文金鑰，請放在可信位置。'
+                    )
+                  }
+                ].map((point) => (
+                  <li className="privacy-point" key={point.title}>
+                    <strong>{point.title}</strong>
+                    <p>{point.copy}</p>
+                  </li>
+                ))}
+              </ul>
+              <div className="privacy-summary__foot">
+                <span>
+                  {tr(
+                    '完整条款以随安装包发布的隐私说明为准。',
+                    'The notice shipped with the installer is the authoritative version.',
+                    '完整條款以隨安裝包發布的隱私說明為準。'
+                  )}
+                </span>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => void openPrivacyFile()}
+                  disabled={openingPrivacyFile}
+                >
+                  {openingPrivacyFile ? <LoaderCircle size={13} className="spin" /> : null}
+                  {openingPrivacyFile
+                    ? tr('打开中…', 'Opening…', '開啟中…')
+                    : tr('打开完整隐私说明', 'Open the full notice', '開啟完整隱私說明')}
+                </button>
+              </div>
+            </div>
             <div className="settings-card">
               <SettingsCardHeading
                 icon={<RefreshCw size={17} />}

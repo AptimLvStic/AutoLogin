@@ -31645,3 +31645,31 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
 .settings-storage__backups-head > div {
   min-width: 0;
 }
+
+/* 2026-12-02 两处文字溢出：
+   1) 抽屉「选择站点」的 trigger 里是两行（站点名 + host），却被控件高度规则压成 38px，
+      第二行跑到框外。这里只对「选择站点」（不含 .group-picker，分组只有一行）放开高度。 */
+.account-drawer.account-editor-page .site-picker:not(.group-picker) .site-picker__trigger {
+  height: auto;
+  min-height: 44px;
+  padding: 5px 12px;
+}
+
+.account-drawer.account-editor-page .site-picker:not(.group-picker) .site-picker__trigger > span {
+  gap: 2px;
+}
+
+.account-drawer.account-editor-page .site-picker:not(.group-picker) .site-picker__trigger strong {
+  line-height: 1.35;
+}
+
+.account-drawer.account-editor-page .site-picker:not(.group-picker) .site-picker__trigger small {
+  line-height: 1.3;
+}
+
+/* 2) 全局 tooltip 接管 title 后宽度是 max-content：磁盘路径这种长串没有空格，
+   max-width 只限制了盒子，文字照旧顶出去。允许任意位置断行，让 max-width 真正生效。 */
+.app-tooltip {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}

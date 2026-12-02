@@ -24932,13 +24932,17 @@ html[data-color-mode='dark'] .reuse-pop {
 }
 
 .account-otp__scan p {
+  flex: 1 1 auto;
+  min-width: 0;
   margin: 0;
   font-size: calc(var(--text-body) * var(--font-scale, 1));
   line-height: var(--leading-body);
 }
 
 .account-otp__scan-pick {
+  flex: 0 0 auto;
   margin-left: 4px;
+  white-space: nowrap;
   padding: 0;
   border: 0;
   background: none;
@@ -32733,5 +32737,463 @@ html[data-color-mode='dark'] .identity-chip--otp {
 .identity-otp-card__saved small {
   flex: 1 0 100%;
   color: var(--muted-light);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+/* 2026-12-02 · 统一账号弹框里的两步验证编辑区：和账号抽屉同一套紧凑尺寸 */
+.identity-otp-card__body {
+  gap: 12px;
+  padding: 12px 16px 16px;
+}
+
+.identity-otp-card__body .account-otp__editor {
+  gap: 12px;
+}
+
+.identity-otp-card__body .account-otp__row,
+.identity-otp-card__body .account-otp__editor .input-shell {
+  min-height: 38px;
+  height: 38px;
+}
+
+.identity-otp-card__body .account-otp__editor .field {
+  gap: 6px;
+}
+
+.identity-otp-card__body .account-otp__editor .field__label {
+  color: var(--ink-soft);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-medium);
+}
+
+.identity-otp-card__body .account-otp__scan {
+  padding: 12px 14px;
+}
+
+.identity-otp-card__body .account-otp__backup {
+  justify-content: flex-end;
+  margin-top: 0;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
+.identity-otp-card__body .account-otp__backup-note {
+  margin: 0;
+  padding: 0;
+}
+
+/* 2026-12-02 · 统一账号弹框里的两步验证：备份按钮与扫码区对齐抽屉 */
+.identity-otp-card__body .account-otp__backup {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  width: 100%;
+  justify-content: flex-end;
+  gap: 6px 8px;
+  margin-top: 0;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
+.identity-otp-card__body .account-otp__backup-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--ink-soft);
+  font-family: inherit;
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.identity-otp-card__body .account-otp__backup-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ink) 5%, var(--card));
+  color: var(--ink);
+}
+
+.identity-otp-card__body .account-otp__backup-button:disabled {
+  opacity: var(--state-disabled-opacity);
+  cursor: default;
+}
+
+.identity-otp-card__body .account-otp__scan {
+  min-height: 56px;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.identity-otp-card__body .account-otp__scan p {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: var(--leading-snug);
+}
+
+.identity-otp-card__body .account-otp__scan-pick {
+  flex: 0 0 auto;
+  margin-left: 0;
+  white-space: nowrap;
+}
+
+/* 卡片头与卡片体左右内边距对齐 */
+.identity-otp-card__head {
+  padding: 10px 16px;
+}
+
+/* 2026-12-02 · 两步验证面板统一结构（抽屉与统一账号弹框共用） */
+.otp-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  border-radius: var(--radius-md);
+}
+
+.otp-panel.is-dragging {
+  outline: 2px dashed color-mix(in srgb, var(--accent) 60%, transparent);
+  outline-offset: 4px;
+  background: color-mix(in srgb, var(--accent) 4%, transparent);
+}
+
+.otp-panel__paste {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.otp-panel__paste .input-shell {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.otp-panel__paste-btn {
+  flex: 0 0 auto;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--ink-soft);
+  font-family: inherit;
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.otp-panel__paste-btn:hover {
+  background: color-mix(in srgb, var(--ink) 5%, var(--card));
+  color: var(--ink);
+}
+
+.otp-panel__detected {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+
+.otp-panel__detected-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--success-soft);
+  color: var(--success-strong);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-medium);
+}
+
+.otp-panel__detected-meta {
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+.otp-panel__code {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 56px;
+}
+
+.otp-panel__code.is-empty {
+  gap: 10px;
+}
+
+.otp-panel__digits {
+  display: flex;
+  gap: 6px;
+}
+
+.otp-panel__digits > span {
+  display: grid;
+  place-items: center;
+  min-width: 36px;
+  height: 46px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--ink);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: calc(var(--text-title-m) * var(--font-scale, 1));
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.otp-panel__digits-placeholder {
+  min-width: 0 !important;
+  padding: 0 12px !important;
+  border-style: dashed !important;
+  color: var(--muted) !important;
+  font-family: inherit !important;
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1)) !important;
+  font-weight: var(--weight-regular) !important;
+}
+
+.otp-panel__code-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: var(--leading-snug);
+}
+
+.otp-panel__name .field__label {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 4px;
+}
+
+.otp-panel__name .field__label small {
+  color: var(--muted-light);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-regular);
+}
+
+.otp-panel__advanced {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.otp-panel__advanced-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-soft);
+  font-family: inherit;
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+  cursor: pointer;
+}
+
+.otp-panel__advanced-toggle small {
+  color: var(--muted-light);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-regular);
+}
+
+.otp-panel__advanced-chevron {
+  color: var(--muted);
+  transition: transform 0.16s ease;
+}
+
+.otp-panel__advanced-toggle[aria-expanded='true'] .otp-panel__advanced-chevron {
+  transform: rotate(180deg);
+}
+
+.otp-panel__params {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.otp-panel__param {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--muted);
+  font-family: inherit;
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  cursor: pointer;
+}
+
+.otp-panel__param strong {
+  color: var(--ink);
+  font-weight: var(--weight-semi);
+}
+
+.otp-panel__param:hover {
+  background: color-mix(in srgb, var(--ink) 5%, var(--card));
+}
+
+.otp-panel__param-reset {
+  align-self: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-strong);
+  font-family: inherit;
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.otp-panel__import {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--line);
+}
+
+.otp-panel__import-label {
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+.otp-panel__import-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--ink-soft);
+  font-family: inherit;
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.otp-panel__import-btn:hover {
+  background: color-mix(in srgb, var(--ink) 5%, var(--card));
+  color: var(--ink);
+}
+
+.otp-panel__import-hint {
+  margin-left: auto;
+  color: var(--muted-light);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+.otp-panel__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.identity-otp-card__heading-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.identity-otp-card__heading-text small {
+  color: var(--muted-light);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-regular);
+}
+
+/* 2026-12-02 · 统一账号页的字号向账号列表看齐 */
+.identity-manager__intro h3 {
+  font-size: calc(var(--text-body) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+  line-height: var(--leading-block);
+}
+
+.identity-manager__intro p {
+  margin-top: 2px;
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: var(--leading-snug);
+}
+
+.identity-stats {
+  border-radius: var(--radius-md);
+}
+
+.identity-stat {
+  padding: 10px 14px;
+}
+
+.identity-stat__value {
+  font-size: calc(var(--text-title-s) * var(--font-scale, 1));
+  line-height: var(--leading-title);
+}
+
+.identity-stat__label {
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+.identity-manager__actions .button {
+  min-height: 32px;
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+}
+
+.identity-manager .identity-chip {
+  height: 18px;
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+.identity-manager .identity-search {
+  height: 32px;
+}
+
+.identity-manager .identity-search input {
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+}
+
+.identity-manager .identity-filter {
+  height: 24px;
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+.identity-manager .identity-card {
+  padding: 10px 12px;
+}
+
+.identity-manager .identity-card__mark {
+  width: 32px;
+  height: 32px;
+}
+
+.identity-manager .identity-card__title strong {
+  font-size: calc(var(--text-body) * var(--font-scale, 1));
+}
+
+.identity-manager .identity-card__meta {
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+}
+/* 设置页作用域会把卡内控件统一抬到 14px（.settings-page--controlled .settings-card button），
+   统一账号页要比照账号列表：控件 13px、辅助 12px。 */
+.settings-page--controlled .settings-card .identity-manager button,
+.settings-page--controlled .settings-card .identity-manager input,
+.settings-page--controlled .settings-card .identity-manager select,
+.settings-page--controlled .settings-card .identity-manager textarea {
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+}
+
+.settings-page--controlled .settings-card .identity-manager .identity-filter,
+.settings-page--controlled .settings-card .identity-manager .identity-chip,
+.settings-page--controlled .settings-card .identity-manager .identity-manager__intro p,
+.settings-page--controlled .settings-card .identity-manager .identity-stat__label {
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
 }

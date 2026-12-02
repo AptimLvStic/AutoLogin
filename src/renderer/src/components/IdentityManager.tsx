@@ -20,6 +20,7 @@ import {
 } from 'lucide-react'
 import type {
   IdentityImportCandidate,
+  OtpConfig,
   IdentityPlatform,
   IdentityVerifyState,
   ReusableIdentityView
@@ -30,6 +31,10 @@ import { useI18n } from '../i18n'
 import { InfoTip } from './InfoTip'
 import { Modal } from './Modal'
 import { PLATFORM_TINT, PlatformMark } from './PlatformMark'
+import { OtpSecretEditor } from './OtpSecretEditor'
+import { parseOtpBackup, serializeOtpBackup } from '@shared/otp-backup'
+import { DEFAULT_OTP_CONFIG } from '@shared/types'
+import { fileToastActions } from '../toast-actions'
 import { OtpLiveCode, OtpRing, formatOtpDigits, useLiveOtp } from './OtpLiveCode'
 import { ThemedSelect } from './ThemedSelect'
 
@@ -53,12 +58,16 @@ type EditorState = {
   siteUrl: string
   /** 二次验证 TOTP 密钥；编辑时留空表示不改。 */
   otpSecret: string
+  /** 发行方或账号标签，和密钥一起保存。 */
+  otpIssuer: string
+  /** TOTP 参数（算法 / 位数 / 周期），默认跟统一配置。 */
+  otpConfig: OtpConfig
+  /** 参数是用户手动改过的，不再被预览覆盖。 */
+  otpConfigTouched: boolean
   /** 已保存的账号原来有没有 2FA 密钥。 */
   hasOtp: boolean
   /** 用户点了「清除」，保存时把已有密钥删掉。 */
   otpClear: boolean
-  /** 密钥默认打码，和抽屉里的两步验证卡一致。 */
-  revealOtpSecret: boolean
   /** 已保存的密钥按需取回，收起时清空，明文只在内存里。 */
   savedOtpSecret: string
   /** 两步验证卡默认收成一行，只有要改密钥时才展开。 */
@@ -113,6 +122,8 @@ export function IdentityManager({
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<IdentityFilter>('all')
   const [verifyState, setVerifyState] = useState<IdentityVerifyState | null>(null)
+  const [otpBackupBusy, setOtpBackupBusy] = useState(false)
+  const [otpBackupMessage, setOtpBackupMessage] = useState('')
   const notifiedVerifyRef = useRef('')
 
   // 编辑弹框里的动态码走和账号行相同的取码 hook：取一次码后本地每秒自减，只读不续期。
@@ -203,6 +214,114 @@ export function IdentityManager({
     return formatDate(date, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
   }
 
+  /** 导出令牌备份：和账号抽屉里的两步验证卡使用同一份序列化格式。 */
+  async function exportIdentityOtpBackup(): Promise<void> {
+    if (!editor?.identityId) return
+    setOtpBackupBusy(true)
+    setOtpBackupMessage('')
+    try {
+      const reveal = await window.autologin.identities.revealOtp(editor.identityId)
+      const content = serializeOtpBackup([
+        {
+          issuer: reveal.issuer ?? (editor.platformName.trim() || undefined),
+          label: editor.platformName.trim() || undefined,
+          siteUrl: editor.siteUrl.trim() || undefined,
+          username: editor.username.trim() || undefined,
+          secret: reveal.secret,
+          config: reveal.config,
+          accountId: editor.identityId
+        }
+      ])
+      const now = new Date()
+      const pad = (value: number): string => String(value).padStart(2, '0')
+      const stamp =
+        String(now.getFullYear()) +
+        pad(now.getMonth() + 1) +
+        pad(now.getDate()) +
+        pad(now.getHours()) +
+        pad(now.getMinutes()) +
+        pad(now.getSeconds())
+      const label =
+        (editor.otpIssuer || editor.platformName || editor.username || 'token')
+          .replace(/[\\/:*?"<>|\s]+/g, '-')
+          .replace(/^-+|-+$/g, '')
+          .slice(0, 40) || 'token'
+      const result = await window.autologin.data.saveText({
+        content,
+        fileName: 'AutoLogin-OTP-' + label + '-' + stamp + '.json',
+        extension: 'json'
+      })
+      if (result.canceled) return
+      setOtpBackupMessage('')
+      notify(
+        'success',
+        tr(
+          '令牌备份已导出，文件里是明文密钥，请存放在安全的地方。',
+          'Token backup exported. The file holds the secret in plain text — keep it somewhere safe.',
+          '已匯出令牌備份。檔案裡是明文密鑰，請存放在安全的地方。'
+        ),
+        fileToastActions(tr, result.filePath, notify)
+      )
+    } catch (reason) {
+      const message =
+        reason instanceof Error
+          ? reason.message
+          : tr('导出令牌备份失败', 'Could not export the token backup.', '匯出令牌備份失敗')
+      setOtpBackupMessage(message)
+      notify('error', message)
+    } finally {
+      setOtpBackupBusy(false)
+    }
+  }
+
+  /** 导入令牌备份：先填进表单，点保存才生效。 */
+  async function importIdentityOtpBackup(file: File): Promise<void> {
+    setOtpBackupMessage('')
+    try {
+      const tokens = parseOtpBackup(await file.text())
+      const token = tokens[0]
+      if (!token) {
+        throw new Error(
+          tr('备份文件里没有可识别的令牌', 'No token found in the backup.', '備份檔案裡沒有可辨識的令牌')
+        )
+      }
+      setEditor((current) =>
+        current
+          ? {
+              ...current,
+              otpSecret: token.secret,
+              otpIssuer: token.issuer ?? '',
+              otpConfig: token.config,
+              otpConfigTouched: true,
+              otpClear: false
+            }
+          : current
+      )
+      setOtpBackupMessage(
+        tokens.length > 1
+          ? tr(
+              '备份里有 {count} 个令牌，已载入第一个，点「保存」后生效。',
+              'The backup holds {count} tokens; the first one is loaded. Use Save to apply it.',
+              '備份裡有 {count} 個令牌，已載入第一個，點「儲存」後生效。',
+              { count: tokens.length }
+            )
+          : tr(
+              '已载入令牌，点「保存」后生效。',
+              'Token loaded. Use Save to apply it.',
+              '已載入令牌，點「儲存」後生效。'
+            )
+      )
+      notify('success', tr('已导入令牌', 'Token imported.', '已匯入令牌'))
+    } catch (reason) {
+      const message =
+        reason instanceof Error
+          ? reason.message
+          : tr('导入令牌备份失败', 'Could not import the token backup.', '匯入令牌備份失敗')
+      setOtpBackupMessage(message)
+      notify('error', message)
+    }
+  }
+
   function openCreate(): void {
     setEditor({
       platform: 'github',
@@ -211,9 +330,11 @@ export function IdentityManager({
       password: '',
       siteUrl: '',
       otpSecret: '',
+      otpIssuer: '',
+      otpConfig: DEFAULT_OTP_CONFIG,
+      otpConfigTouched: false,
       hasOtp: false,
       otpClear: false,
-      revealOtpSecret: false,
       savedOtpSecret: '',
       otpExpanded: false,
       enabled: true,
@@ -233,9 +354,11 @@ export function IdentityManager({
       password: '',
       siteUrl: identity.siteUrl ?? '',
       otpSecret: '',
+      otpIssuer: '',
+      otpConfig: DEFAULT_OTP_CONFIG,
+      otpConfigTouched: false,
       hasOtp: identity.hasOtp,
       otpClear: false,
-      revealOtpSecret: false,
       savedOtpSecret: '',
       otpExpanded: false,
       enabled: identity.enabled,
@@ -409,7 +532,11 @@ export function IdentityManager({
           ...(editor.otpClear
             ? { otpSecret: '' }
             : editor.otpSecret.trim()
-              ? { otpSecret: editor.otpSecret.trim() }
+              ? {
+                  otpSecret: editor.otpSecret.trim(),
+                  otpIssuer: editor.otpIssuer.trim() || undefined,
+                  otpConfig: editor.otpConfig
+                }
               : {})
         })
         notify('success', tr('统一账号已更新', 'Unified account updated', '統一帳號已更新'))
@@ -422,7 +549,13 @@ export function IdentityManager({
           password: editor.password,
           enabled: editor.enabled,
           siteUrl: editor.siteUrl.trim() || undefined,
-          ...(editor.otpSecret.trim() ? { otpSecret: editor.otpSecret.trim() } : {})
+          ...(editor.otpSecret.trim()
+            ? {
+                otpSecret: editor.otpSecret.trim(),
+                otpIssuer: editor.otpIssuer.trim() || undefined,
+                otpConfig: editor.otpConfig
+              }
+            : {})
         })
         notify('success', tr('统一账号已创建', 'Unified account created', '統一帳號已建立'))
       }
@@ -945,29 +1078,15 @@ export function IdentityManager({
               <div className="identity-otp-card__head">
                 <span className="identity-otp-card__heading">
                   <ShieldCheck size={15} aria-hidden="true" />
-                  {tr('两步验证', 'Two-factor', '兩步驟驗證')}
-                </span>
-                {editorOtpActive && (
-                  <span
-                    className="identity-otp-card__code"
-                    title={
-                      editorOtp
-                        ? tr('剩余 ' + editorOtp.remaining + ' 秒', editorOtp.remaining + 's left', '剩餘 ' + editorOtp.remaining + ' 秒')
-                        : undefined
-                    }
-                  >
-                    <span className={'identity-otp-card__digits' + (editorOtp ? '' : ' is-pending')}>
-                      {editorOtp ? formatOtpDigits(editorOtp.code) : '••• •••'}
-                    </span>
-                    {editorOtp && (
-                      <OtpRing
-                        remaining={editorOtp.remaining}
-                        period={editorOtp.period || 30}
-                        size={16}
-                      />
-                    )}
+                  <span className="identity-otp-card__heading-text">
+                    {tr('两步验证', 'Two-factor', '兩步驟驗證')}
+                    <small>
+                      {editorHasSavedOtp
+                        ? tr('每 30 秒刷新，来自已保存的密钥', 'Refreshes every 30 seconds from the saved secret', '每 30 秒重新整理，來自已儲存的密鑰')
+                        : tr('支持 SHA-1 / SHA-256 / SHA-512 的 TOTP', 'Supports SHA-1 / SHA-256 / SHA-512 TOTP', '支援 SHA-1 / SHA-256 / SHA-512 的 TOTP')}
+                    </small>
                   </span>
-                )}
+                </span>
                 <span className={'identity-otp-card__badge' + (editorHasSavedOtp ? ' is-on' : '')}>
                   {editorHasSavedOtp
                     ? tr('已启用', 'Enabled', '已啟用')
@@ -1001,94 +1120,43 @@ export function IdentityManager({
               </div>
               {editor.otpExpanded && (
                 <div className="identity-otp-card__body">
-                  {editorHasSavedOtp && (
-                    <span className="identity-otp-card__saved">
-                      <span className="identity-otp-card__secret" title={editor.savedOtpSecret || undefined}>
-                        {editor.savedOtpSecret || '••••••••'}
-                      </span>
-                      <button
-                        type="button"
-                        className="input-action"
-                        onClick={() => void toggleSavedOtpSecret()}
-                        title={
-                          editor.savedOtpSecret
-                            ? tr('收起已保存的密钥', 'Hide the saved secret', '收起已儲存的密鑰')
-                            : tr('查看已保存的密钥', 'Show the saved secret', '查看已儲存的密鑰')
-                        }
-                        aria-label={
-                          editor.savedOtpSecret
-                            ? tr('隐藏已保存的两步验证密钥', 'Hide the saved two-factor secret', '隱藏已儲存的兩步驟驗證密鑰')
-                            : tr('查看已保存的两步验证密钥', 'Show the saved two-factor secret', '查看已儲存的兩步驟驗證密鑰')
-                        }
-                      >
-                        {editor.savedOtpSecret ? <EyeOff size={14} /> : <Eye size={14} />}
-                      </button>
-                      <small>
-                        {tr('已保存的密钥，明文只留在内存，收起即清空', 'Saved secret — the plain text stays in memory only', '已儲存的密鑰，明文只留在記憶體，收起即清空')}
-                      </small>
-                    </span>
-                  )}
-                  <span className="input-shell">
-                    <KeyRound size={14} aria-hidden="true" />
-                    <input
-                      type={editor.revealOtpSecret ? 'text' : 'password'}
-                      value={editor.otpSecret}
-                      onChange={(event) =>
-                        setEditor({ ...editor, otpSecret: event.target.value, otpClear: false })
-                      }
-                      placeholder={
-                        editor.hasOtp && !editor.otpClear
-                          ? tr('粘贴新密钥，留空则保持不变', 'Paste a new secret — leave blank to keep it', '貼上新密鑰，留空則保持不變')
-                          : 'JBSWY3DPEHPK3PXP'
-                      }
-                      autoComplete="off"
-                      spellCheck={false}
-                    />
-                    {editor.otpSecret.trim().length > 0 && (
-                      <button
-                        type="button"
-                        className="input-action"
-                        onClick={() =>
-                          setEditor({ ...editor, revealOtpSecret: !editor.revealOtpSecret })
-                        }
-                        title={
-                          editor.revealOtpSecret
-                            ? tr('隐藏密钥', 'Hide the secret', '隱藏密鑰')
-                            : tr('显示密钥', 'Show the secret', '顯示密鑰')
-                        }
-                        aria-label={
-                          editor.revealOtpSecret
-                            ? tr('隐藏二次验证密钥', 'Hide the two-factor secret', '隱藏兩步驟驗證密鑰')
-                            : tr('显示二次验证密钥', 'Show the two-factor secret', '顯示兩步驟驗證密鑰')
-                        }
-                      >
-                        {editor.revealOtpSecret ? <EyeOff size={14} /> : <Eye size={14} />}
-                      </button>
-                    )}
-                    {editorHasSavedOtp && (
-                      <button
-                        type="button"
-                        className="input-action"
-                        onClick={() => setEditor({ ...editor, otpSecret: '', otpClear: true })}
-                        title={tr('清除已保存的密钥', 'Remove the saved secret', '清除已儲存的密鑰')}
-                        aria-label={tr('清除二次验证密钥', 'Remove the two-factor secret', '清除兩步驟驗證密鑰')}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    )}
-                  </span>
-                  <small className="field__hint">
-                    {tr(
-                      '支持 TOTP 密钥、otpauth:// 链接或验证器导出文件，保存后登录时会自动填验证码',
-                      'Accepts a TOTP secret, an otpauth:// link or an authenticator export; the code is filled in automatically',
-                      '支援 TOTP 密鑰、otpauth:// 連結或驗證器匯出檔，儲存後登入時會自動填驗證碼'
-                    )}
-                  </small>
-                  {editor.otpClear && (
-                    <small className="field__hint">
-                      {tr('保存后会清除已保存的二次验证密钥', 'The saved two-factor secret is removed on save', '儲存後會清除已儲存的兩步驟驗證密鑰')}
-                    </small>
-                  )}
+                  <OtpSecretEditor
+                    value={{
+                      secret: editor.otpSecret,
+                      issuer: editor.otpIssuer,
+                      config: editor.otpConfig,
+                      configTouched: editor.otpConfigTouched
+                    }}
+                    onChange={(next) =>
+                      setEditor((current) =>
+                        current
+                          ? {
+                              ...current,
+                              otpSecret: next.secret,
+                              otpIssuer: next.issuer,
+                              otpConfig: next.config,
+                              otpConfigTouched: next.configTouched,
+                              otpClear: next.secret.trim() ? false : current.otpClear
+                            }
+                          : current
+                      )
+                    }
+                    hasSaved={editorHasSavedOtp}
+                    savedTarget={editorHasSavedOtp && editor.identityId ? { identityId: editor.identityId } : undefined}
+                    cleared={editor.otpClear}
+                    onClear={() => setEditor({ ...editor, otpSecret: '', otpClear: true })}
+                    onCancel={
+                      editor.otpClear ? () => setEditor({ ...editor, otpClear: false }) : undefined
+                    }
+                    onNotify={notify}
+                    backup={{
+                      canExport: editorHasSavedOtp,
+                      busy: otpBackupBusy,
+                      onExport: () => void exportIdentityOtpBackup(),
+                      onImport: (file) => void importIdentityOtpBackup(file),
+                      message: otpBackupMessage
+                    }}
+                  />
                 </div>
               )}
             </div>

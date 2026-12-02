@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Notify } from './Toast'
+import { OtpSecretEditor } from './OtpSecretEditor'
 import { useAnchoredMenu } from './useAnchoredMenu'
 import { useFocusTrap } from './useFocusTrap'
 import { fileToastActions } from '../toast-actions'
@@ -3088,192 +3089,32 @@ export function AccountDrawer({
                 )}
 
                 {otpExpanded && otpEditing && (
-                  <div className="account-otp__editor">
-                    <div className="account-otp__row">
-                      <span className="input-shell">
-                        <KeyRound size={17} />
-                        <input
-                          type={showOtpSecret ? 'text' : 'password'}
-                          value={otpSecret}
-                          onChange={(event) => {
-                            setOtpSecret(event.target.value)
-                            setOtpConfigTouched(false)
-                            setOtpCleared(false)
-                          }}
-                          placeholder={
-                            account?.hasOtp && !otpCleared
-                              ? tr(
-                                  '粘贴新密钥，留空保持不变',
-                                  'Paste a new secret, or leave blank to keep it',
-                                  '貼上新密鑰，留空則保持不變'
-                                )
-                              : tr(
-                                  '粘贴 Base32 密钥或 otpauth:// 链接',
-                                  'Paste a Base32 secret or otpauth:// link',
-                                  '貼上 Base32 密鑰或 otpauth:// 連結'
-                                )
-                          }
-                          autoComplete="off"
-                          spellCheck={false}
-                        />
-                        <button
-                          type="button"
-                          className="input-action"
-                          onClick={() => setShowOtpSecret((value) => !value)}
-                          aria-label={showOtpSecret ? tr('隐藏密钥', 'Hide secret', '隱藏密鑰') : tr('显示密钥', 'Show secret', '顯示密鑰')}
-                        >
-                          {showOtpSecret ? <EyeOff size={15} /> : <Eye size={15} />}
-                        </button>
-                      </span>
-                    </div>
-                    <label className="field">
-                      <span className="field__label">
-                        {tr('发行方或账号标签', 'Issuer or label', '發行方或帳號標籤')}
-                      </span>
-                      <span className="input-shell">
-                        <StickyNote size={16} />
-                        <input
-                          value={otpIssuer}
-                          onChange={(event) => setOtpIssuer(event.target.value)}
-                          maxLength={120}
-                          placeholder="GitHub / user@example.com"
-                          autoComplete="off"
-                        />
-                      </span>
-                    </label>
-                    <div className="account-otp__chips">
-                      <button
-                        type="button"
-                        className="account-otp__chip"
-                        title={tr('点击切换算法', 'Click to change algorithm', '點擊切換演算法')}
-                        onClick={() =>
-                          overrideOtpConfig({
-                            algorithm:
-                              otpConfig.algorithm === 'SHA1'
-                                ? 'SHA256'
-                                : otpConfig.algorithm === 'SHA256'
-                                  ? 'SHA512'
-                                  : 'SHA1'
-                          })
-                        }
-                      >
-                        {otpConfig.algorithm.replace('SHA', 'SHA-')}
-                      </button>
-                      <button
-                        type="button"
-                        className="account-otp__chip"
-                        title={tr('点击切换位数', 'Click to change digits', '點擊切換位數')}
-                        onClick={() =>
-                          overrideOtpConfig({
-                            digits: otpConfig.digits === 6 ? 7 : otpConfig.digits === 7 ? 8 : 6
-                          })
-                        }
-                      >
-                        {otpConfig.digits} {tr('位', 'digits', '位')}
-                      </button>
-                      <button
-                        type="button"
-                        className="account-otp__chip"
-                        title={tr('点击切换周期', 'Click to change period', '點擊切換週期')}
-                        onClick={() =>
-                          overrideOtpConfig({
-                            period: otpConfig.period === 30 ? 60 : otpConfig.period === 60 ? 15 : 30
-                          })
-                        }
-                      >
-                        {otpConfig.period}s
-                      </button>
-                      <span className={`account-otp__chip-note${otpConfigTouched ? ' is-manual' : ''}`}>
-                        {otpConfigTouched
-                          ? tr('已手动指定', 'Manual override', '已手動指定')
-                          : tr('自动识别', 'Detected', '自動辨識')}
-                      </span>
-                      {account?.hasOtp && !otpCleared && (
-                        <button
-                          type="button"
-                          className="account-otp__chip-cancel"
-                          onClick={() => {
-                            setOtpEditing(false)
-                            setOtpSecret('')
-                            setOtpError('')
-                          }}
-                        >
-                          {tr('取消', 'Cancel', '取消')}
-                        </button>
-                      )}
-                    </div>
-                    <div className="account-otp__scan">
-                      <QrCode size={22} aria-hidden="true" />
-                      <p>
-                        {tr(
-                          '把验证器二维码截图或导出的备份文件拖到这里，也可以粘贴截图；或',
-                          'Drop an authenticator QR screenshot or an exported backup here, paste a screenshot, or',
-                          '把驗證器 QR code 截圖或匯出的備份檔拖到這裡，也可以貼上截圖；或'
-                        )}
-                        <button
-                          type="button"
-                          className="account-otp__scan-pick"
-                          onClick={() => otpImageRef.current?.click()}
-                        >
-                          {tr('选择文件', 'choose a file', '選擇檔案')}
-                        </button>
-                      </p>
-                      <input
-                        ref={otpImageRef}
-                        type="file"
-                        accept="image/*,.json,.txt,application/json,text/plain"
-                        hidden
-                        onChange={(event) => {
-                          const file = event.target.files?.[0]
-                          event.target.value = ''
-                          if (file) importOtpFile(file)
-                        }}
-                      />
-                    </div>
-                    {otpQrTokens.length > 0 && (
-                      <div className="account-otp__tokens">
-                        <p className="account-otp__tokens-note">
-                          {tr(
-                            '导出码里有 {count} 个令牌，点一个载入当前账号。',
-                            'The export holds {count} tokens. Pick one to load into this account.',
-                            '匯出碼裡有 {count} 個令牌，點一個載入目前帳號。',
-                            { count: otpQrTokens.length }
-                          )}
-                          {otpQrSkipped > 0
-                            ? ' ' +
-                              tr(
-                                '另有 {count} 个不支持（计数器或 MD5 令牌）。',
-                                '{count} more are unsupported (counter or MD5 tokens).',
-                                '另有 {count} 個不支援（計數器或 MD5 令牌）。',
-                                { count: otpQrSkipped }
-                              )
-                            : ''}
-                        </p>
-                        <div className="account-otp__tokens-list">
-                          {otpQrTokens.map((token, index) => (
-                            <button
-                              key={`${token.issuer ?? ''}:${token.label ?? ''}:${index}`}
-                              type="button"
-                              className="account-otp__token"
-                              onClick={() => applyOtpToken(token)}
-                            >
-                              <span className="account-otp__token-name">
-                                <strong>
-                                  {token.issuer || token.label || tr('令牌', 'Token', '令牌')}
-                                </strong>
-                                {token.issuer && token.label && <em>{token.label}</em>}
-                              </span>
-                              <span className="account-otp__token-meta">
-                                {token.config.algorithm} · {token.config.digits}{' '}
-                                {tr('位', 'digits', '位')}
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                    {otpError && <p className="form-error">{otpError}</p>}
-                  </div>
+                  <OtpSecretEditor
+                    value={{
+                      secret: otpSecret,
+                      issuer: otpIssuer,
+                      config: otpConfig,
+                      configTouched: otpConfigTouched
+                    }}
+                    onChange={(next) => {
+                      setOtpSecret(next.secret)
+                      setOtpIssuer(next.issuer)
+                      setOtpConfig(next.config)
+                      setOtpConfigTouched(next.configTouched)
+                      if (next.secret.trim()) setOtpCleared(false)
+                    }}
+                    hasSaved={Boolean(account?.hasOtp) && !otpCleared}
+                    cleared={otpCleared}
+                    onClear={() => {
+                      setOtpSecret('')
+                      setOtpCleared(true)
+                      setOtpError('')
+                    }}
+                    onCancel={otpCleared ? () => setOtpCleared(false) : undefined}
+                    onNotify={notify}
+                    error={otpError}
+                    savedTarget={account?.id ? { accountId: account.id } : undefined}
+                  />
                 )}
 
                 {otpExpanded && (

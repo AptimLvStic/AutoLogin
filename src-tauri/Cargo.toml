@@ -1,6 +1,6 @@
 [package]
 name = "autologin-tauri"
-version = "1.0.16"
+version = "1.0.17"
 description = "AutoLogin desktop application"
 authors = ["AutoLogin"]
 license = "UNLICENSED"

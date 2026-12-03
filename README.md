@@ -5,8 +5,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.16">
-    <img alt="Version" src="https://img.shields.io/badge/version-1.0.16-5457E5" />
+  <a href="https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.17">
+    <img alt="Version" src="https://img.shields.io/badge/version-1.0.17-5457E5" />
   </a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4" />
   <img alt="Tauri" src="https://img.shields.io/badge/Tauri-2-24C8DB" />
@@ -14,7 +14,7 @@
 
 AutoLogin 是一款面向 Windows 10/11 x64 的本地优先登录工作台。它不只保存密码，还会记住你在某个站点上的完整登录流程，下次点一下即可重放。
 
-当前版本为 `1.0.16`。桌面外壳使用 Tauri 2，账号、密码、配置、书签和日志都保存在本机；没有 AutoLogin 云账号、云同步或遥测。软件不破解短信验证、扫码或行为验证，也不规避网站风控；图片验证码可选在本机离线识别后自动填入，识别与填写都不离开本机。
+当前版本为 `1.0.17`。桌面外壳使用 Tauri 2，账号、密码、配置、书签和日志都保存在本机；没有 AutoLogin 云账号、云同步或遥测。软件不破解短信验证、扫码或行为验证，也不规避网站风控；图片验证码可选在本机离线识别后自动填入，识别与填写都不离开本机。
 
 ## 为什么还要一个密码管理器
 
@@ -65,11 +65,13 @@ AutoLogin 的做法是：把一次成功的登录过程完整演一遍，记录�
 - 账号支持站点、分组、多账号、搜索、批量打开、列宽调整和显示列配置。
 - 改密码时保留历史版本，可按时间查看、逐条复制或一键还原。
 - 两步验证（OTP）在账号抽屉里可以查看密钥、复制当前验证码，也能导出或导入令牌备份（JSON 含明文密钥，需自行妥善保管）。
-- 设置 → 账号管理里的「统一账号」可以集中维护 Google / GitHub / Microsoft 等身份，被引用的账号会同步更新；统一账号卡片和账号引用处显示对应平台的图标。
+- 每个数据库可以单独开启「解锁时用 Windows Hello 确认」，开启后解锁要额外按指纹、做人脸或输入 PIN；新建数据库默认开启。
+- 设置 → 账号管理里的「统一账号」可以集中维护 Google / GitHub / Microsoft 等身份，被引用的账号会同步更新；统一账号卡片和账号引用处显示对应平台的图标，带两步验证的账号还会直接显示动态码。
+- 统一账号的摘要用 Windows DPAPI 加密后落盘，数据库锁定时也能在 设置 → 账号管理 里查看和编辑。
 - 书签支持分组、访问默认浏览器和批量打开，不包含账号密码、自动提交或登录流程。
 - 账号与书签共用回收站，可恢复或永久删除，并显示记录来源标签。
 - 内置密码生成器、闲置自动锁定、三语界面、亮暗模式、主题与界面比例、网络代理、数据目录迁移和自动备份位置设置。
-- 设置分为常规、账号管理、数据库、数据与备份、隐私说明、关于与更新六栏；「隐私说明」用五条要点概述本机数据怎么处理，可单独打开完整说明。
+- 设置分为常规、账号管理、数据库、数据与备份、关于与更新五栏；隐私与数据安全以要点卡片的形式收在「关于与更新」里，也可以单独打开完整说明。
 - 默认使用内置浏览器；独立浏览器默认启用纯净模式，启动前清洗扩展和崩溃恢复配置。
 
 ## 安全设计
@@ -81,6 +83,8 @@ AutoLogin 的做法是：把一次成功的登录过程完整演一遍，记录�
 | 落盘方式 | 临时文件 → `fsync` → 原子替换，失败时回滚 |
 | 数据库密码 | 只在本地 sidecar 内存中使用，不写入磁盘；锁定或闲置超时后清理 |
 | 启动备份 | 加密快照滚动保留最新 3 份 |
+| 统一账号摘要 | 用 Windows DPAPI（当前 Windows 用户绑定）加密后写入 `vault.json`，拷走文件在本机之外无法解开 |
+| 解锁二次确认 | 可选 Windows Hello（PIN / 人脸 / 指纹），建库默认开启，只对这台电脑生效，不随备份导出 |
 | 浏览器自动化 | 通过仅绑定 `127.0.0.1` 的随机 CDP 端口连接 Chrome / Edge 或内置 WebView2 |
 | 页面隔离 | 自动填充代码运行在独立的 `autologin-agent` world |
 | 网络行为 | 无遥测、无云同步、无远程字体、不请求远程 favicon |
@@ -116,8 +120,8 @@ AutoLogin 提供内置浏览器和独立浏览器两种启动方式，默认使�
 
 ## 下载安装
 
-- 最新版本：[AutoLogin v1.0.16](https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.16)
-- 当前安装包：`AutoLogin_1.0.16_x64-setup.exe`
+- 最新版本：[AutoLogin v1.0.17](https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.17)
+- 当前安装包：`AutoLogin_1.0.17_x64-setup.exe`
 - 安装向导与软件同一套界面设计（不是 Windows 原生安装框），可在欢迎页自选是否创建桌面快捷方式与开始菜单项。
 - 安装包尚未配置 Authenticode 代码签名，Windows SmartScreen 可能显示“未知发布者”提示。
 

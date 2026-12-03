@@ -1,6 +1,6 @@
 {
   "productName": "AutoLogin Setup",
-  "version": "1.0.16",
+  "version": "1.0.17",
   "identifier": "com.autologin.installer",
   "build": {
     "beforeDevCommand": "npm run dev",

@@ -151,9 +151,18 @@ export function IdentityManager({
 
   async function copyEditorOtpCode(): Promise<void> {
     if (!editorOtp) return
+    // 周期可能不是 30 秒，提示跟着真实周期走。
+    const period = editorOtp.period
     try {
       await window.autologin.clipboard.writeSecret(editorOtp.code)
-      notify('success', tr('验证码已复制，30 秒内有效', 'Code copied — valid for 30 seconds', '驗證碼已複製，30 秒內有效'))
+      notify(
+        'success',
+        tr(
+          `验证码已复制，${period} 秒内有效`,
+          `Code copied — valid for ${period} seconds`,
+          `驗證碼已複製，${period} 秒內有效`
+        )
+      )
     } catch {
       notify('error', tr('无法写入剪贴板', 'Could not write to the clipboard', '無法寫入剪貼簿'))
     }

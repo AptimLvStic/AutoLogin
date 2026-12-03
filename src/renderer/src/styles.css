@@ -34185,3 +34185,31 @@ html[data-color-mode='dark'] .otp-param__menu {
 .otp-card__actions .button--danger-ghost:hover:not(:disabled) {
   background: var(--danger-soft);
 }
+
+/* 2026-12-03 · 两步验证兼容性：导不进来的令牌要一条条说清原因 */
+.account-otp__issues {
+  display: grid;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: var(--leading-snug);
+}
+
+.account-otp__issues li {
+  position: relative;
+  padding-left: 12px;
+}
+
+.account-otp__issues li::before {
+  content: "";
+  position: absolute;
+  top: 0.62em;
+  left: 2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--warning);
+}

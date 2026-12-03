@@ -175,8 +175,6 @@ export function AccountDrawer({
   const [otpBackupBusy, setOtpBackupBusy] = useState(false)
   const [otpBackupMessage, setOtpBackupMessage] = useState('')
   // Google 身份验证器的导出码里可能一次带多个令牌，先列出来让用户挑一个载入。
-  const [otpQrTokens, setOtpQrTokens] = useState<OtpQrToken[]>([])
-  const [otpQrSkipped, setOtpQrSkipped] = useState(0)
   // 账号引用了带 2FA 的统一账号时，卡片上的动态码来自那个统一账号，账号自己不改密钥。
 
   const otpInherited = Boolean(account?.otpInheritedLabel)
@@ -1130,22 +1128,25 @@ export function AccountDrawer({
     setOtpSecretShown(false)
     setOtpSecretValue('')
     setOtpError('')
-    setOtpQrTokens([])
-    setOtpQrSkipped(0)
   }
 
   /** 二维码解出来的文本：otpauth:// 直接填，Google 身份验证器的导出码可能含多个令牌。 */
   function importOtpQrText(decoded: string): void {
     const payload = decodeOtpQrText(decoded)
     if (!payload) {
-      setOtpQrTokens([])
-      setOtpQrSkipped(0)
       throw new Error(
         tr(
           '没有在这个二维码或导出文件里找到可用的 OTP 令牌',
           'No usable OTP token found in this QR code or export file.',
           '沒有在這個 QR code 或匯出檔案裡找到可用的 OTP 令牌'
         )
+      )
+    }
+    // 算不了的令牌（Steam、计数器、参数越界）直接说原因，绝不按 TOTP 硬填一个错密钥。
+    if (payload.kind === 'unsupported') {
+      throw new Error(
+        payload.issues[0]?.detail ??
+          tr('这个令牌当前版本还处理不了', 'This token is not supported yet.', '這個令牌目前版本還處理不了')
       )
     }
     if (payload.kind === 'otpauth') {
@@ -1155,8 +1156,6 @@ export function AccountDrawer({
       setOtpExpanded(true)
       setOtpEditing(true)
       setOtpError('')
-      setOtpQrTokens([])
-      setOtpQrSkipped(0)
       notify(
         'success',
         tr('已从二维码读取 OTP 链接', 'OTP link read from the QR code.', '已從 QR code 讀取 OTP 連結')
@@ -1164,30 +1163,50 @@ export function AccountDrawer({
       return
     }
     const only = payload.tokens[0]
-    if (payload.tokens.length === 1 && only) {
-      applyOtpToken(only)
+    if (!only) {
+      throw new Error(
+        payload.issues[0]?.detail ??
+          tr(
+            '导出文件里没有可用的 TOTP 令牌',
+            'This export holds no usable TOTP token.',
+            '匯出檔案裡沒有可用的 TOTP 令牌'
+          )
+      )
+    }
+    applyOtpToken(only)
+    if (payload.tokens.length > 1) {
       notify(
-        'success',
+        'info',
         tr(
-          '已从身份验证器导出码读取令牌',
-          'Token read from the authenticator export.',
-          '已從驗證器匯出碼讀取令牌'
+          '导出码里有 {count} 个令牌，已载入第一个；要换别的可以在编辑器里挑。',
+          'The export holds {count} tokens; the first one is loaded. Open the editor to pick another.',
+          '匯出碼裡有 {count} 個令牌，已載入第一個；要換別的可以在編輯器裡挑。',
+          { count: payload.tokens.length }
         )
       )
       return
     }
-    setOtpQrTokens(payload.tokens)
-    setOtpQrSkipped(payload.skipped)
-    setOtpExpanded(true)
-    setOtpEditing(true)
-    setOtpError('')
+    if (payload.issues.length > 0) {
+      notify(
+        'info',
+        tr(
+          '已载入 1 个令牌，另有 {count} 个没有导入：{reason}',
+          'Loaded 1 token. {count} more were skipped: {reason}',
+          '已載入 1 個令牌，另有 {count} 個沒有匯入：{reason}',
+          {
+            count: payload.issues.length,
+            reason: payload.issues.map((issue) => issue.detail).join(' ')
+          }
+        )
+      )
+      return
+    }
     notify(
-      'info',
+      'success',
       tr(
-        '导出码里有 {count} 个令牌，点一个载入当前账号。',
-        'The export holds {count} tokens. Pick one to load into this account.',
-        '匯出碼裡有 {count} 個令牌，點一個載入目前帳號。',
-        { count: payload.tokens.length }
+        '已从身份验证器导出码读取令牌',
+        'Token read from the authenticator export.',
+        '已從驗證器匯出碼讀取令牌'
       )
     )
   }
@@ -1311,11 +1330,17 @@ export function AccountDrawer({
   async function copyOtpCode(): Promise<void> {
     const code = otpCode?.code
     if (!code) return
+    // 周期可能不是 30 秒（二维码里写了 period），提示要跟着真实周期走。
+    const period = otpCode?.period ?? otpConfig.period
     try {
       await window.autologin.clipboard.writeSecret(code)
       notify(
         'success',
-        tr('验证码已复制，30 秒内有效', 'Code copied — valid for 30 seconds.', '驗證碼已複製，30 秒內有效')
+        tr(
+          `验证码已复制，${period} 秒内有效`,
+          `Code copied — valid for ${period} seconds.`,
+          `驗證碼已複製，${period} 秒內有效`
+        )
       )
     } catch (reason) {
       notify('error', reason instanceof Error ? reason.message : tr('复制失败', 'Copy failed.', '複製失敗'))
@@ -1390,6 +1415,12 @@ export function AccountDrawer({
       // 这个按钮也能吃验证器 App 导出的文件（Google 导出码、阿里云 MFA 的 JSON），
       // 它们没有 .json 之类的扩展名，格式也和 AutoLogin 自己的备份不同。
       const exported = decodeOtpQrText(text)
+      if (exported && exported.kind === 'unsupported') {
+        throw new Error(
+          exported.issues[0]?.detail ??
+            tr('这个文件里的令牌当前版本还处理不了', 'This file holds an unsupported token.', '這個檔案裡的令牌目前還處理不了')
+        )
+      }
       const tokens =
         exported && exported.kind === 'migration'
           ? exported.tokens.map((token) => ({
@@ -3050,6 +3081,8 @@ export function AccountDrawer({
                 sectionProps={{
                   onDragOver: (event) => {
                     if (!event.dataTransfer.types.includes('Files')) return
+                    // 落在编辑器内部就交给编辑器自己处理（它有多令牌选择器），这里只接管整张卡。
+                    if (event.target instanceof Element && event.target.closest('.otp-panel')) return
                     event.preventDefault()
                     event.dataTransfer.dropEffect = 'copy'
                     event.currentTarget.classList.add('is-dragging')
@@ -3060,6 +3093,7 @@ export function AccountDrawer({
                     event.currentTarget.classList.remove('is-dragging')
                   },
                   onDrop: (event) => {
+                    if (event.target instanceof Element && event.target.closest('.otp-panel')) return
                     event.preventDefault()
                     event.currentTarget.classList.remove('is-dragging')
                     const file = event.dataTransfer.files[0]

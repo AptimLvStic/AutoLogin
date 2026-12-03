@@ -23,6 +23,7 @@ import jsQR from 'jsqr'
 import type { OtpConfig } from '@shared/types'
 import { decodeOtpQrText, normalizeOtpSecretValue } from '@shared/otp-qr'
 import type { OtpQrToken } from '@shared/otp-qr'
+import type { OtpIssue } from '@shared/otp-params'
 import type { Notify } from './Toast'
 import { useI18n } from '../i18n'
 import { OtpRing, useLiveOtp } from './OtpLiveCode'
@@ -98,6 +99,8 @@ export const OtpSecretEditor = forwardRef<
   const [showSecret, setShowSecret] = useState(false)
   const [tokens, setTokens] = useState<OtpQrToken[]>([])
   const [skipped, setSkipped] = useState(0)
+  /** 没能导入的令牌及原因；算不了的令牌必须说出来，不能默默少一个。 */
+  const [issues, setIssues] = useState<OtpIssue[]>([])
   const [localError, setLocalError] = useState('')
   const imageInputRef = useRef<HTMLInputElement>(null)
   const backupInputRef = useRef<HTMLInputElement>(null)
@@ -125,6 +128,7 @@ export const OtpSecretEditor = forwardRef<
     })
     setTokens([])
     setSkipped(0)
+    setIssues([])
     setLocalError('')
   }
 
@@ -140,6 +144,7 @@ export const OtpSecretEditor = forwardRef<
     if (!payload) {
       setTokens([])
       setSkipped(0)
+      setIssues([])
       throw new Error(
         tr(
           '没有在这个二维码或导出文件里找到可用的 OTP 令牌',
@@ -148,10 +153,20 @@ export const OtpSecretEditor = forwardRef<
         )
       )
     }
+    if (payload.kind === 'unsupported') {
+      setTokens([])
+      setSkipped(0)
+      setIssues(payload.issues)
+      throw new Error(
+        payload.issues[0]?.detail ??
+          tr('这个令牌当前版本还处理不了', 'This token is not supported yet.', '這個令牌目前版本還處理不了')
+      )
+    }
     if (payload.kind === 'otpauth') {
       onChange({ ...latestValue.current, secret: payload.url, configTouched: false })
       setTokens([])
       setSkipped(0)
+      setIssues([])
       setLocalError('')
       notify(
         'success',
@@ -160,20 +175,44 @@ export const OtpSecretEditor = forwardRef<
       return
     }
     const only = payload.tokens[0]
-    if (payload.tokens.length === 1 && only) {
+    if (!only) {
+      setTokens([])
+      setSkipped(payload.skipped)
+      setIssues(payload.issues)
+      throw new Error(
+        payload.issues[0]?.detail ??
+          tr(
+            '导出文件里没有可用的 TOTP 令牌',
+            'This export holds no usable TOTP token.',
+            '匯出檔案裡沒有可用的 TOTP 令牌'
+          )
+      )
+    }
+    if (payload.tokens.length === 1) {
       applyToken(only)
+      // 只载入一个也要说清楚别的为什么没进来，否则用户以为全都导入了。
+      setSkipped(payload.skipped)
+      setIssues(payload.issues)
       notify(
-        'success',
-        tr(
-          '已从身份验证器导出码读取令牌',
-          'Token read from the authenticator export.',
-          '已從驗證器匯出碼讀取令牌'
-        )
+        payload.issues.length > 0 ? 'info' : 'success',
+        payload.issues.length > 0
+          ? tr(
+              '已载入 1 个令牌，另有 {count} 个没有导入，原因见下面。',
+              'Loaded 1 token. {count} more were skipped — see the reasons below.',
+              '已載入 1 個令牌，另有 {count} 個沒有匯入，原因見下方。',
+              { count: payload.issues.length }
+            )
+          : tr(
+              '已从身份验证器导出码读取令牌',
+              'Token read from the authenticator export.',
+              '已從驗證器匯出碼讀取令牌'
+            )
       )
       return
     }
     setTokens(payload.tokens)
     setSkipped(payload.skipped)
+    setIssues(payload.issues)
     setLocalError('')
     notify(
       'info',
@@ -306,8 +345,10 @@ export const OtpSecretEditor = forwardRef<
       try {
         importDecoded(text)
         return true
-      } catch {
-        return false
+      } catch (reason) {
+        // 解析失败也要吃掉这段文本：否则链接会被当成密钥存进表单，看起来像是成功了。
+        reportError(reason, tr('无法读取这段内容', 'Could not read this text.', '無法讀取這段內容'))
+        return true
       }
     }
     const normalized = normalizeOtpSecretValue(text)
@@ -399,9 +440,9 @@ export const OtpSecretEditor = forwardRef<
                   '貼上新密鑰，留空則保持不變'
                 )
               : tr(
-                  '粘贴 Base32 密钥或链接',
-                  'Paste a Base32 secret or link',
-                  '貼上 Base32 密鑰或連結'
+                  '粘贴 Base32 / Base64 密钥或链接',
+                  'Paste a Base32 / Base64 secret or link',
+                  '貼上 Base32 / Base64 密鑰或連結'
                 )
           }
           autoComplete="off"
@@ -621,12 +662,12 @@ export const OtpSecretEditor = forwardRef<
               '匯出碼裡有 {count} 個令牌，點一個載入目前帳號。',
               { count: tokens.length }
             )}
-            {skipped > 0
+            {skipped > 0 && issues.length === 0
               ? ' ' +
                 tr(
-                  '另有 {count} 个不支持（计数器或 MD5 令牌）。',
-                  '{count} more are unsupported (counter or MD5 tokens).',
-                  '另有 {count} 個不支援（計數器或 MD5 令牌）。',
+                  '另有 {count} 个令牌无法导入。',
+                  '{count} more could not be imported.',
+                  '另有 {count} 個令牌無法匯入。',
                   { count: skipped }
                 )
               : ''}
@@ -652,6 +693,14 @@ export const OtpSecretEditor = forwardRef<
         </div>
       )}
 
+      {issues.length > 0 && (
+        <ul className="account-otp__issues">
+          {issues.map((issue, index) => (
+            <li key={issue.code + ':' + index}>{issue.detail}</li>
+          ))}
+        </ul>
+      )}
+
       {cleared && (
         <p className="field__hint">
           {tr(
@@ -662,7 +711,10 @@ export const OtpSecretEditor = forwardRef<
         </p>
       )}
 
-      {shownError && <p className="form-error">{shownError}</p>}
+      {/* 清单里已经写了同一条原因就不再重复一遍红色的错误条。 */}
+      {shownError && !issues.some((issue) => issue.detail === shownError) && (
+        <p className="form-error">{shownError}</p>
+      )}
 
       {onSave && (
         <div className="otp-panel__actions">

@@ -92,7 +92,7 @@ describe('otp qr payloads', () => {
 
   it('rejects a payload without any usable token', () => {
     const url = migrationUrl([{ secret: githubSecret, name: 'hotp', type: 1 }])
-    expect(() => parseOtpMigration(url)).toThrow('暂不支持')
+    expect(() => parseOtpMigration(url)).toThrow('HOTP')
   })
 
   it('rejects links that are not migration exports', () => {
@@ -140,7 +140,8 @@ describe('authenticator JSON exports', () => {
     expect(decodeOtpQrText(exported)).toEqual({
       kind: 'migration',
       tokens: parsed?.tokens,
-      skipped: 0
+      skipped: 0,
+      issues: []
     })
   })
 
@@ -153,11 +154,16 @@ describe('authenticator JSON exports', () => {
     expect(parsed?.tokens[0]?.label).toBe('GitHub')
   })
 
-  it('skips entries without a usable secret and ignores other JSON', () => {
+  it('reports entries whose secret cannot be read instead of dropping them silently', () => {
     const parsed = parseAuthenticatorJson(
       JSON.stringify([{ accountName: 'broken', secret: 'not base32!' }, { accountName: 'empty' }])
     )
-    expect(parsed).toBeNull()
+    expect(parsed?.tokens).toEqual([])
+    expect(parsed?.skipped).toBe(2)
+    expect(parsed?.issues.map((issue) => issue.code)).toEqual([
+      'invalid-secret',
+      'invalid-secret'
+    ])
     expect(parseAuthenticatorJson('{"hello":"world"}')).toBeNull()
     expect(parseAuthenticatorJson('not json')).toBeNull()
   })

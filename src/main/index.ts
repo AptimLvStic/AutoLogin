@@ -4400,6 +4400,7 @@ function createAccount(input: {
   favorite?: boolean
   loginStrategy?: 'auto' | 'manual'
   loginBrowser?: 'standalone' | 'builtin'
+  pureBrowserMode?: boolean
   manualSelectors?: {
     username?: string
     password?: string
@@ -4457,6 +4458,8 @@ function createAccount(input: {
     favorite: input.favorite ?? false,
     loginStrategy,
     loginBrowser,
+    // 不写死：调用方没传时保持 undefined，运行期跟随「设置 → 浏览器 → 纯净浏览器模式」。
+    pureBrowserMode: input.pureBrowserMode,
     manualSelectors,
     manualSteps,
     sortOrder: nextAccountSortOrder(data, site.tabId),
@@ -4525,7 +4528,8 @@ async function testSelector(input: SelectorTestInput): Promise<SelectorTestResul
       headless: true,
       proxy: vault.getSettings().proxy,
       initialUrl: normalizeUrl(input.url?.trim() || site.startUrl),
-      pureMode: vault.getSettings().pureBrowserMode
+      // 选择器测试要靠脚本注入探针，与账号级「纯净浏览器模式」无关。
+      pureMode: true
     })
     const page = await host.createPage({
       initialUrl: normalizeUrl(input.url?.trim() || site.startUrl),
@@ -4598,6 +4602,7 @@ function updateAccount(
     activeRecipeId?: string
     loginStrategy?: 'auto' | 'manual'
     loginBrowser?: 'standalone' | 'builtin'
+    pureBrowserMode?: boolean
     manualSelectors?: {
       username?: string
       password?: string
@@ -4677,6 +4682,7 @@ function updateAccount(
   if (patch.favorite !== undefined) account.favorite = patch.favorite
   if (patch.loginStrategy !== undefined) account.loginStrategy = patch.loginStrategy
   if (patch.loginBrowser !== undefined) account.loginBrowser = patch.loginBrowser
+  if (patch.pureBrowserMode !== undefined) account.pureBrowserMode = patch.pureBrowserMode
   if (patch.manualSelectors !== undefined) {
     account.manualSelectors = normalizeManualSelectors({
       ...account.manualSelectors,
@@ -5125,6 +5131,7 @@ function toPublicAccount(account: StoredAccount, site: Site): AccountWithSite {
     favorite: account.favorite,
     loginStrategy: account.loginStrategy ?? 'auto',
     loginBrowser: account.loginBrowser ?? 'standalone',
+    pureBrowserMode: account.pureBrowserMode,
     manualSelectors: structuredClone(account.manualSelectors),
     manualSteps: structuredClone(account.manualSteps),
     recipes: structuredClone(account.recipes ?? []),

@@ -4381,9 +4381,22 @@ export function LibraryScreen({
       )
       return
     }
+    const pureBrowserMode = account.pureBrowserMode ?? settings.pureBrowserMode
     const opened = await onStartBatch([account.id])
     if (opened) {
       setDrawer(null)
+      if (!pureBrowserMode) {
+        // 关闭纯净模式后只剩「普通打开」：没有内置浏览器可切，提示用户自己完成登录。
+        notify(
+          'info',
+          tr(
+            `“${account.site.name}”已用默认浏览器打开，请在浏览器里手动登录`,
+            `“${account.site.name}” is open in your default browser — sign in there.`,
+            `「${account.site.name}」已用預設瀏覽器開啟，請在瀏覽器中手動登入`
+          )
+        )
+        return
+      }
       if (account.loginBrowser === 'builtin') setView('browser')
     }
   }
@@ -7435,6 +7448,7 @@ export function LibraryScreen({
             bookmarkMode={view === 'bookmarks'}
             account={drawer.mode === 'edit' ? drawerAccount ?? undefined : undefined}
             defaultLoginBrowser={settings.defaultLoginBrowser}
+            defaultPureBrowserMode={settings.pureBrowserMode}
             focusField={drawer.mode === 'edit' ? drawer.focusField : undefined}
             accounts={accounts}
             sites={sites}

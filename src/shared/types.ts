@@ -434,6 +434,12 @@ export interface Account {
   favorite: boolean
   loginStrategy: LoginStrategy
   loginBrowser: LoginBrowser
+  /**
+   * 纯净浏览器模式：true 用带调试端口的 Chromium 打开并可自动代填；
+   * false 用系统默认浏览器普通打开、不注入脚本。
+   * 缺省表示沿用全局设置（settings.pureBrowserMode）。
+   */
+  pureBrowserMode?: boolean
   manualSelectors?: ManualLoginSelectors
   manualSteps?: RecipeStep[]
   recipes?: AccountRecipe[]
@@ -693,6 +699,7 @@ export interface AccountCreateInput {
   favorite?: boolean
   loginStrategy?: LoginStrategy
   loginBrowser?: LoginBrowser
+  pureBrowserMode?: boolean
   manualSelectors?: ManualLoginSelectors
   manualSteps?: RecipeStep[]
   note?: string
@@ -709,6 +716,7 @@ export interface AccountUpdateInput {
   activeRecipeId?: string
   loginStrategy?: LoginStrategy
   loginBrowser?: LoginBrowser
+  pureBrowserMode?: boolean
   manualSelectors?: ManualLoginSelectors
   manualSteps?: RecipeStep[]
   note?: string

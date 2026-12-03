@@ -96,7 +96,8 @@ export class IdentityVerifier {
         headless: this.headlessBrowser,
         proxy: settings.proxy,
         initialUrl: loginUrl,
-        pureMode: settings.pureBrowserMode
+        // 身份验证全程由程序代填，必须带调试端口；纯净浏览器模式关掉的只是「账号登录」那条路。
+        pureMode: true
       })
       if (token !== this.token) {
         await host.close().catch(() => undefined)

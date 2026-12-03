@@ -9,6 +9,8 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { appendAppLog } from './app-log'
+import { shell } from '../tauri/backend-runtime'
 import type {
   EmbeddedBrowserBounds,
   LoginBatchItem,
@@ -17,8 +19,10 @@ import type {
   LoginStatus,
   LoginViewState,
   LoginLogEntry,
-  LoginLogQuery
+  LoginLogQuery,
+  StoredAccount
 } from '@shared/types'
+import { resolvePureBrowserMode } from '@shared/pure-browser'
 import type { EmbeddedBrowserProvider } from './embedded-browser'
 import {
   clearManagedSessionDirectoriesWithRetry,
@@ -338,6 +342,12 @@ export class LoginBatchManager {
       this.markFailed(accountId, '账号不存在')
       return
     }
+    // 关闭了纯净浏览器模式：不启动受控浏览器，直接交给系统默认浏览器普通打开。
+    // 没有调试端口就注入不了脚本，自动代填随之失效，这里只标记「待人工」。
+    if (!resolvePureBrowserMode(account, this.vault.getSettings())) {
+      await this.openPlainBrowser(accountId, account, generation)
+      return
+    }
     const builtin = account.loginBrowser === 'builtin'
     this.updateItem(accountId, {
       status: 'opening',
@@ -390,6 +400,50 @@ export class LoginBatchManager {
         error instanceof Error ? error.message : '无法启动浏览器'
       )
     }
+  }
+
+  /**
+   * 账号关闭了「纯净浏览器模式」时的打开方式：不拉起受控 Chromium，也不连调试端口，
+   * 只用系统默认浏览器打开登录页，剩下的交给用户手动完成。
+   */
+  private async openPlainBrowser(
+    accountId: string,
+    account: StoredAccount,
+    generation: number
+  ): Promise<void> {
+    const site = this.vault.requireData().sites.find((entry) => entry.id === account.siteId)
+    const startUrl = site?.startUrl?.trim()
+    if (!startUrl) {
+      this.markFailed(accountId, '账号缺少登录地址，请先补全')
+      return
+    }
+    this.updateItem(accountId, {
+      status: 'opening',
+      message: '正在用默认浏览器打开',
+      startedAt: new Date().toISOString()
+    })
+    appendAppLog(this.userDataPath, {
+      level: 'info',
+      category: 'login',
+      message: '纯净浏览器模式已关闭，用默认浏览器普通打开',
+      details: `${account.label} · ${startUrl}`
+    })
+    try {
+      await shell.openExternal(startUrl)
+    } catch (error) {
+      if (generation === this.generation) {
+        this.markFailed(
+          accountId,
+          error instanceof Error ? error.message : '无法打开默认浏览器'
+        )
+      }
+      return
+    }
+    if (generation !== this.generation) return
+    this.markManual(
+      accountId,
+      '纯净浏览器模式已关闭，已用默认浏览器打开，请在浏览器里手动登录'
+    )
   }
 
   private handleLoginState(
@@ -692,7 +746,8 @@ export class LoginBatchManager {
         headless: this.headlessBrowser,
         proxy: this.vault.getSettings().proxy,
         initialUrl,
-        pureMode: this.vault.getSettings().pureBrowserMode
+        // 走到这里说明本次批量里都是开启纯净模式的账号：受控浏览器一定带调试端口。
+        pureMode: true
       })
       this.host = host
       return host

@@ -94,6 +94,8 @@ interface AccountDrawerProps {
   bookmarkMode?: boolean
   account?: AccountWithSite
   defaultLoginBrowser?: LoginBrowser
+  /** 全局「纯净浏览器模式」默认值，账号没单独设置时用它。 */
+  defaultPureBrowserMode?: boolean
   focusField?: 'url' | 'username' | 'password'
   accounts?: AccountWithSite[]
   sites: Site[]
@@ -115,6 +117,7 @@ export function AccountDrawer({
   bookmarkMode = false,
   account,
   defaultLoginBrowser = 'builtin',
+  defaultPureBrowserMode = true,
   focusField,
   accounts = [],
   sites,
@@ -271,6 +274,12 @@ export function AccountDrawer({
   const [loginBrowser, setLoginBrowser] = useState<LoginBrowser>(
     account?.loginBrowser ?? defaultLoginBrowser
   )
+  // 账号级纯净浏览器模式。新建账号默认开启；编辑时没存过值的旧账号跟随全局默认值。
+  const [pureBrowserMode, setPureBrowserMode] = useState<boolean | undefined>(
+    account ? account.pureBrowserMode : true
+  )
+  const pureBrowserModeFollowsDefault = pureBrowserMode === undefined
+  const pureBrowserModeEnabled = pureBrowserMode ?? defaultPureBrowserMode
   const [manualSteps, setManualSteps] = useState<RecipeStep[]>(() =>
     initialManualSteps(account)
   )
@@ -348,6 +357,7 @@ export function AccountDrawer({
     otpCleared,
     loginStrategy,
     loginBrowser,
+    pureBrowserMode,
     manualSteps
   })
   const initialFormSnapshotRef = useRef<string | null>(null)
@@ -975,6 +985,8 @@ export function AccountDrawer({
               : {
                   loginStrategy,
                   loginBrowser,
+                  // 没动过就留空，运行期跟随全局设置；动过才写进账号。
+                  ...(pureBrowserMode === undefined ? {} : { pureBrowserMode }),
                   manualSteps:
                     loginStrategy === 'manual' ? normalizeManualSteps(manualSteps) : []
                 }),
@@ -1008,6 +1020,7 @@ export function AccountDrawer({
             note: note.trim(),
             loginStrategy: isBookmark ? 'auto' : loginStrategy,
             loginBrowser: isBookmark ? 'standalone' : loginBrowser,
+            ...(isBookmark || pureBrowserMode === undefined ? {} : { pureBrowserMode }),
             manualSteps:
               isBookmark || loginStrategy !== 'manual'
                 ? []
@@ -1775,6 +1788,17 @@ export function AccountDrawer({
 
   async function startRecording(): Promise<void> {
     if (!onRecord) return
+    if (!pureBrowserModeEnabled) {
+      notify(
+        'info',
+        tr(
+          '纯净浏览器模式已关闭，录制流程需要脚本注入，请先打开它',
+          'Pure browser mode is off. Recording needs script injection — turn it on first.',
+          '純淨瀏覽器模式已關閉，錄製流程需要指令碼注入，請先開啟它'
+        )
+      )
+      return
+    }
     if (recipes.length >= 3) {
       notify(
         'info',
@@ -3119,9 +3143,9 @@ export function AccountDrawer({
                         {tr('登录方式', 'Login method', '登入方式')}
                         <small>
                           {tr(
-                            `当前：${loginStrategy === 'manual' ? '手动配置' : '自动识别'} · ${loginBrowser === 'standalone' ? '独立浏览器' : '内置浏览器'}`,
-                            `Current: ${loginStrategy === 'manual' ? 'manual' : 'auto detect'} · ${loginBrowser === 'standalone' ? 'standalone browser' : 'built-in browser'}`,
-                            `目前：${loginStrategy === 'manual' ? '手動設定' : '自動識別'} · ${loginBrowser === 'standalone' ? '獨立瀏覽器' : '內建瀏覽器'}`
+                            `当前：${loginStrategy === 'manual' ? '手动配置' : '自动识别'} · ${loginBrowser === 'standalone' ? '独立浏览器' : '内置浏览器'} · ${pureBrowserModeEnabled ? '可自动代填' : '仅普通打开'}`,
+                            `Current: ${loginStrategy === 'manual' ? 'manual' : 'auto detect'} · ${loginBrowser === 'standalone' ? 'standalone browser' : 'built-in browser'} · ${pureBrowserModeEnabled ? 'autofill on' : 'plain open only'}`,
+                            `目前：${loginStrategy === 'manual' ? '手動設定' : '自動識別'} · ${loginBrowser === 'standalone' ? '獨立瀏覽器' : '內建瀏覽器'} · ${pureBrowserModeEnabled ? '可自動代填' : '僅一般開啟'}`
                           )}
                         </small>
                       </span>
@@ -3176,6 +3200,35 @@ export function AccountDrawer({
                               {tr('独立浏览器', 'Standalone', '獨立瀏覽器')}
                             </button>
                           </div>
+                        </div>
+                        <div className="drawer-setting-row">
+                          <span className="drawer-setting-row__label">
+                            {tr('纯净浏览器模式', 'Pure browser mode', '純淨瀏覽器模式')}
+                            <small>
+                              {pureBrowserModeEnabled
+                                ? tr(
+                                    '用带调试端口的 Chromium 打开，可注入脚本自动代填',
+                                    'Opens a scriptable Chromium build, so autofill works',
+                                    '用帶除錯埠的 Chromium 開啟，可注入指令碼自動代填'
+                                  )
+                                : tr(
+                                    '用系统默认浏览器普通打开：不注入脚本，也就没有自动代填',
+                                    'Opens in your default browser with no injection — no autofill',
+                                    '用系統預設瀏覽器一般開啟：不注入指令碼，也就沒有自動代填'
+                                  )}
+                              {pureBrowserModeFollowsDefault
+                                ? tr('（跟随全局设置）', ' (follows the global setting)', '（跟隨全域設定）')
+                                : ''}
+                            </small>
+                          </span>
+                          <label className="switch-row__hit">
+                            <input
+                              type="checkbox"
+                              checked={pureBrowserModeEnabled}
+                              onChange={(event) => setPureBrowserMode(event.target.checked)}
+                            />
+                            <span className="switch" />
+                          </label>
                         </div>
                         <div className="drawer-setting-row">
                           <span className="drawer-setting-row__label">

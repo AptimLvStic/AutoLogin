@@ -1093,9 +1093,9 @@ export function SettingsPage({
               <SettingsRow
                 label={tr('纯净浏览器模式', 'Pure browser mode', '純淨瀏覽器模式')}
                 hint={tr(
-                  '关闭扩展、后台组件、翻译弹窗与崩溃恢复提示。个别站点必须靠扩展登录时才需要关掉。',
-                  'Turns off extensions, background components, translate prompts and crash-restore bubbles. Only switch it off when a site requires extensions.',
-                  '關閉擴充功能、背景元件、翻譯提示與當機還原提示。只有個別站點必須靠擴充功能登入時才需要關掉。'
+                  '开启后用带调试端口的 Chromium 打开，可注入脚本自动代填；关闭后只用系统默认浏览器普通打开，无法自动代填。这是账号没有单独设置时的默认值。',
+                  'On: accounts open in a scriptable Chromium build, so autofill works. Off: they open in your default browser with no injection and no autofill. This is the default for accounts without their own setting.',
+                  '開啟後用帶除錯埠的 Chromium 開啟，可注入指令碼自動代填；關閉後只用系統預設瀏覽器一般開啟，無法自動代填。這是帳號沒有單獨設定時的預設值。'
                 )}
               >
                 <label className="switch-row__hit">

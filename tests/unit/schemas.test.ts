@@ -237,6 +237,33 @@ describe('shared input schemas', () => {
     ).toBe(false)
   })
 
+  it('keeps the per-account pure browser switch optional', () => {
+    const now = new Date().toISOString()
+    const base = {
+      id: 'account-1',
+      siteId: 'site-1',
+      label: 'Example',
+      username: 'user',
+      password: 'secret',
+      favorite: false,
+      createdAt: now,
+      updatedAt: now
+    }
+    expect(storedAccountSchema.parse(base).pureBrowserMode).toBeUndefined()
+    expect(storedAccountSchema.parse({ ...base, pureBrowserMode: false }).pureBrowserMode).toBe(
+      false
+    )
+    expect(
+      accountCreateInputSchema.safeParse({
+        siteId: 'site-1',
+        label: 'Main',
+        username: 'user',
+        password: '',
+        pureBrowserMode: false
+      }).success
+    ).toBe(true)
+  })
+
   it('limits each account to three recorded flows', () => {
     const now = new Date().toISOString()
     const recipe = {

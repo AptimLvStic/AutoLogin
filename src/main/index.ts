@@ -1617,13 +1617,17 @@ function registerIpc(): void {
       throw new Error(firstIssue(parsed.error))
     }
     const accounts = setAccountStrategyBatch(parsed.data)
+    const extras = [
+      parsed.data.autoSubmit === undefined ? null : '自动提交',
+      parsed.data.pureBrowserMode === undefined ? null : '纯净浏览器模式'
+    ].filter((entry): entry is string => entry !== null)
     appendAppLog(dataDirectory, {
       level: 'success',
       category: 'data',
       message:
-        parsed.data.autoSubmit === undefined
+        extras.length === 0
           ? `批量更新 ${accounts.length} 个账号的登录配置`
-          : `批量更新 ${accounts.length} 个账号的登录配置和自动提交`
+          : `批量更新 ${accounts.length} 个账号的登录配置和${extras.join('、')}`
     })
     return accounts
   })
@@ -4434,6 +4438,8 @@ function createAccount(input: {
   const loginStrategy = input.loginStrategy ?? 'auto'
   const loginBrowser =
     input.loginBrowser ?? vault.getSettings().defaultLoginBrowser ?? 'builtin'
+  // 设置页里的开关只决定新建账号的初始值；建好之后各账号自己保存，批量操作也能改。
+  const pureBrowserMode = input.pureBrowserMode ?? vault.getSettings().pureBrowserMode
   const manualSelectors = normalizeManualSelectors(input.manualSelectors)
   const manualSteps = input.manualSteps?.length
     ? structuredClone(input.manualSteps)
@@ -4461,8 +4467,7 @@ function createAccount(input: {
     favorite: input.favorite ?? false,
     loginStrategy,
     loginBrowser,
-    // 不写死：调用方没传时保持 undefined，运行期跟随「设置 → 浏览器 → 纯净浏览器模式」。
-    pureBrowserMode: input.pureBrowserMode,
+    pureBrowserMode,
     manualSelectors,
     manualSteps,
     sortOrder: nextAccountSortOrder(data, site.tabId),
@@ -4765,6 +4770,9 @@ function setAccountStrategyBatch(
       input.loginBrowser ??
       vault.getSettings().defaultLoginBrowser ??
       'builtin'
+    if (input.pureBrowserMode !== undefined) {
+      account.pureBrowserMode = input.pureBrowserMode
+    }
     if (input.loginStrategy === 'manual' && sharedSteps) {
       account.manualSelectors = undefined
       account.manualSteps = structuredClone(sharedSteps)

@@ -733,6 +733,8 @@ export interface AccountBatchStrategyInput {
   loginBrowser?: LoginBrowser
   /** 不传表示不改动各账号的自动提交状态。 */
   autoSubmit?: boolean
+  /** 不传表示不改动各账号的纯净浏览器模式。 */
+  pureBrowserMode?: boolean
   manualSelectors?: ManualLoginSelectors
   manualSteps?: RecipeStep[]
 }

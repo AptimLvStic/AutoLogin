@@ -775,6 +775,10 @@ export function LibraryScreen({
   const [batchBrowser, setBatchBrowser] = useState<LoginBrowser>('standalone')
   /** 批量改「自动提交」：keep = 不动，on/off = 统一改成开/关。 */
   const [batchAutoSubmit, setBatchAutoSubmit] = useState<'keep' | 'on' | 'off'>('keep')
+  /** 批量改「纯净浏览器模式」：keep = 不动，on/off = 统一改成开/关。 */
+  const [batchPureBrowserMode, setBatchPureBrowserMode] = useState<'keep' | 'on' | 'off'>(
+    'keep'
+  )
   const [batchSteps, setBatchSteps] = useState<RecipeStep[]>([])
   const [batchStepTests, setBatchStepTests] = useState<
     Record<string, SelectorTestResult>
@@ -3641,6 +3645,16 @@ export function LibraryScreen({
     setBatchAutoSubmit(
       autoSubmits.size === 1 ? (selectedAccounts[0]?.site.autoSubmit ? 'on' : 'off') : 'keep'
     )
+    const pureModes = new Set(
+      selectedAccounts.map((account) => account.pureBrowserMode ?? true)
+    )
+    setBatchPureBrowserMode(
+      pureModes.size === 1
+        ? (selectedAccounts[0]?.pureBrowserMode ?? true)
+          ? 'on'
+          : 'off'
+        : 'keep'
+    )
     const candidateSteps = firstAccount?.manualSteps?.length
       ? structuredClone(firstAccount.manualSteps)
       : manualSelectorsToSteps(firstAccount?.manualSelectors)
@@ -3746,6 +3760,9 @@ export function LibraryScreen({
         loginStrategy: batchStrategy,
         loginBrowser: batchBrowser,
         ...(batchAutoSubmit === 'keep' ? {} : { autoSubmit: batchAutoSubmit === 'on' }),
+        ...(batchPureBrowserMode === 'keep'
+          ? {}
+          : { pureBrowserMode: batchPureBrowserMode === 'on' }),
         ...(batchStrategy === 'manual' && stepsProvided
           ? { manualSteps: normalizedSteps }
           : {})
@@ -3756,19 +3773,26 @@ export function LibraryScreen({
       setBatchStepTests({})
       setBatchStepTesting(null)
       setSelectedIds(new Set())
+      const changedZh: string[] = []
+      const changedEn: string[] = []
+      const changedTw: string[] = []
+      if (batchAutoSubmit !== 'keep') {
+        changedZh.push('自动提交')
+        changedEn.push('auto submit')
+        changedTw.push('自動提交')
+      }
+      if (batchPureBrowserMode !== 'keep') {
+        changedZh.push('纯净浏览器模式')
+        changedEn.push('pure browser mode')
+        changedTw.push('純淨瀏覽器模式')
+      }
       notify(
         'success',
-        batchAutoSubmit === 'keep'
-          ? tr(
-              `已更新 ${selectedAccountCount} 个账号的登录配置和登录方式`,
-              `Updated login configuration and method for ${selectedAccountCount} accounts.`,
-              `已更新 ${selectedAccountCount} 個帳號的登入設定和登入方式`
-            )
-          : tr(
-              `已更新 ${selectedAccountCount} 个账号的登录配置、登录方式和自动提交`,
-              `Updated login configuration, method and auto-submit for ${selectedAccountCount} accounts.`,
-              `已更新 ${selectedAccountCount} 個帳號的登入設定、登入方式和自動提交`
-            )
+        tr(
+          `已更新 ${selectedAccountCount} 个账号的登录配置和登录方式${changedZh.length > 0 ? `，并调整了${changedZh.join('、')}` : ''}`,
+          `Updated login configuration and method for ${selectedAccountCount} accounts${changedEn.length > 0 ? `, including ${changedEn.join(' and ')}` : ''}.`,
+          `已更新 ${selectedAccountCount} 個帳號的登入設定和登入方式${changedTw.length > 0 ? `，並調整了${changedTw.join('、')}` : ''}`
+        )
       )
     } catch (error) {
       setBatchStrategyError(
@@ -4394,7 +4418,7 @@ export function LibraryScreen({
       )
       return
     }
-    const pureBrowserMode = account.pureBrowserMode ?? settings.pureBrowserMode
+    const pureBrowserMode = account.pureBrowserMode ?? true
     const opened = await onStartBatch([account.id])
     if (opened) {
       setDrawer(null)
@@ -5377,6 +5401,69 @@ export function LibraryScreen({
                           aria-pressed={batchAutoSubmit === 'off'}
                           onClick={() => {
                             setBatchAutoSubmit('off')
+                            setBatchStrategyError('')
+                          }}
+                        >
+                          {tr('关闭', 'Off', '關閉')}
+                        </button>
+                      </div>
+                    </div>
+                    <div className="drawer-setting-row">
+                      <span className="drawer-setting-row__label">
+                        {tr('纯净浏览器模式', 'Pure browser mode', '純淨瀏覽器模式')}
+                        <small>
+                          {batchPureBrowserMode === 'keep'
+                            ? tr(
+                                '保持各账号现有的纯净浏览器模式设置',
+                                'Keep each account’s current pure browser mode setting',
+                                '保持各帳號現有的純淨瀏覽器模式設定'
+                              )
+                            : batchPureBrowserMode === 'on'
+                              ? tr(
+                                  '用带调试端口的 Chromium 打开，可自动代填',
+                                  'Open a scriptable Chromium build, so autofill works',
+                                  '用帶除錯埠的 Chromium 開啟，可自動代填'
+                                )
+                              : tr(
+                                  '只用系统默认浏览器普通打开，不注入脚本，也就没有自动代填',
+                                  'Plain open in the default browser — no injection, no autofill',
+                                  '只用系統預設瀏覽器一般開啟，不注入指令碼，也就沒有自動代填'
+                                )}
+                        </small>
+                      </span>
+                      <div
+                        className="segmented-control drawer-setting-row__control"
+                        role="group"
+                        aria-label={tr('纯净浏览器模式', 'Pure browser mode', '純淨瀏覽器模式')}
+                      >
+                        <button
+                          type="button"
+                          className={batchPureBrowserMode === 'keep' ? 'is-active' : undefined}
+                          aria-pressed={batchPureBrowserMode === 'keep'}
+                          onClick={() => {
+                            setBatchPureBrowserMode('keep')
+                            setBatchStrategyError('')
+                          }}
+                        >
+                          {tr('保持不动', 'Keep', '保持不動')}
+                        </button>
+                        <button
+                          type="button"
+                          className={batchPureBrowserMode === 'on' ? 'is-active' : undefined}
+                          aria-pressed={batchPureBrowserMode === 'on'}
+                          onClick={() => {
+                            setBatchPureBrowserMode('on')
+                            setBatchStrategyError('')
+                          }}
+                        >
+                          {tr('开启', 'On', '開啟')}
+                        </button>
+                        <button
+                          type="button"
+                          className={batchPureBrowserMode === 'off' ? 'is-active' : undefined}
+                          aria-pressed={batchPureBrowserMode === 'off'}
+                          onClick={() => {
+                            setBatchPureBrowserMode('off')
                             setBatchStrategyError('')
                           }}
                         >

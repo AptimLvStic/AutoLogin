@@ -242,7 +242,7 @@ export class LoginSessionManager {
     }
     // 纯净浏览器模式关闭后没有调试端口，注入不了脚本：录制与自动代填都无从谈起。
     // 批量登录会走「默认浏览器普通打开」分支，不会到这里；这里挡住直接调用。
-    if (!resolvePureBrowserMode(account, this.vault.getSettings())) {
+    if (!resolvePureBrowserMode(account)) {
       throw new Error(
         mode === 'record'
           ? '该账号已关闭「纯净浏览器模式」，录制流程需要脚本注入。请先在账号的登录方式里打开它。'

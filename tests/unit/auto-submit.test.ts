@@ -77,3 +77,26 @@ describe('batch auto submit', () => {
     ).toBe(false)
   })
 })
+
+describe('batch pure browser mode', () => {
+  it('accepts an optional pureBrowserMode flag and leaves it unset by default', () => {
+    const base = { accountIds: ['acc-1'], loginStrategy: 'auto' as const }
+    expect(accountBatchStrategyInputSchema.parse(base).pureBrowserMode).toBeUndefined()
+    expect(
+      accountBatchStrategyInputSchema.parse({ ...base, pureBrowserMode: false }).pureBrowserMode
+    ).toBe(false)
+    expect(
+      accountBatchStrategyInputSchema.parse({ ...base, pureBrowserMode: true }).pureBrowserMode
+    ).toBe(true)
+  })
+
+  it('rejects non-boolean pureBrowserMode values', () => {
+    const base = { accountIds: ['acc-1'], loginStrategy: 'auto' as const }
+    expect(
+      accountBatchStrategyInputSchema.safeParse({ ...base, pureBrowserMode: 'off' }).success
+    ).toBe(false)
+    expect(
+      accountBatchStrategyInputSchema.safeParse({ ...base, pureBrowserMode: null }).success
+    ).toBe(false)
+  })
+})

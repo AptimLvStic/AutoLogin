@@ -1098,9 +1098,9 @@ export function SettingsPage({
               <SettingsRow
                 label={tr('纯净浏览器模式', 'Pure browser mode', '純淨瀏覽器模式')}
                 hint={tr(
-                  '开启后用带调试端口的 Chromium 打开，可注入脚本自动代填；关闭后只用系统默认浏览器普通打开，无法自动代填。这是账号没有单独设置时的默认值。',
-                  'On: accounts open in a scriptable Chromium build, so autofill works. Off: they open in your default browser with no injection and no autofill. This is the default for accounts without their own setting.',
-                  '開啟後用帶除錯埠的 Chromium 開啟，可注入指令碼自動代填；關閉後只用系統預設瀏覽器一般開啟，無法自動代填。這是帳號沒有單獨設定時的預設值。'
+                  '只决定新建账号的初始值：开启后用带调试端口的 Chromium 打开，可注入脚本自动代填；关闭后只用系统默认浏览器普通打开，无法自动代填。已有账号请在账号侧栏或批量操作里单独改。',
+                  'Only sets the starting value for new accounts. On: open in a scriptable Chromium build, so autofill works. Off: open in your default browser with no injection and no autofill. Change existing accounts from the account drawer or batch actions.',
+                  '只決定新建帳號的初始值：開啟後用帶除錯埠的 Chromium 開啟，可注入指令碼自動代填；關閉後只用系統預設瀏覽器一般開啟，無法自動代填。已有帳號請在帳號側欄或批次操作裡單獨改。'
                 )}
               >
                 <label className="switch-row__hit">

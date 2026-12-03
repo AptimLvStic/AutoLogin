@@ -617,6 +617,7 @@ export const accountBatchStrategyInputSchema = z
     loginStrategy: z.enum(LOGIN_STRATEGIES),
     loginBrowser: z.enum(LOGIN_BROWSERS).optional(),
     autoSubmit: z.boolean().optional(),
+    pureBrowserMode: z.boolean().optional(),
     manualSelectors: manualLoginSelectorsSchema.optional(),
     manualSteps: z.array(recipeStepSchema).max(30).optional()
   })

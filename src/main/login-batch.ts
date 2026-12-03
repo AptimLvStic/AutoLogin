@@ -344,7 +344,7 @@ export class LoginBatchManager {
     }
     // 关闭了纯净浏览器模式：不启动受控浏览器，直接交给系统默认浏览器普通打开。
     // 没有调试端口就注入不了脚本，自动代填随之失效，这里只标记「待人工」。
-    if (!resolvePureBrowserMode(account, this.vault.getSettings())) {
+    if (!resolvePureBrowserMode(account)) {
       await this.openPlainBrowser(accountId, account, generation)
       return
     }

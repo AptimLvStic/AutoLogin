@@ -461,6 +461,7 @@ export function mergeImportedLogins(
       favorite: candidate.favorite,
       loginStrategy: 'auto',
       loginBrowser: defaultLoginBrowser(data),
+      pureBrowserMode: data.settings.pureBrowserMode,
       sortOrder: data.accounts.filter((entry) => entry.tabId === tabId).length,
       createdAt: now,
       updatedAt: now

@@ -34323,3 +34323,220 @@ html[data-color-mode='dark'] .settings-db-settings__badge.is-hello {
 .library-database-locked-state:has(> .library-database-locked-state__hello) > .library-database-locked-state__form {
   margin-top: 18px;
 }
+/* 2026-12-03 · 新建数据库对话框：说明块 + 分区 + 密码工具 + Windows Hello 卡片 */
+.database-password-form {
+  gap: var(--space-4);
+}
+
+.db-password-lead {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--neutral-soft);
+}
+
+.db-password-lead__mark {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  color: var(--accent);
+}
+
+.db-password-lead__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.db-password-lead__body strong {
+  color: var(--ink);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+}
+
+.db-password-lead__body p {
+  margin: 0;
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: var(--leading-aux);
+  text-wrap: pretty;
+}
+
+.db-password-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.db-password-section__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 24px;
+}
+
+.db-password-section__title {
+  color: var(--ink-soft);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+  letter-spacing: 0.04em;
+}
+
+.db-password-section__meta {
+  color: var(--muted-light);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+.db-password-generate {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--accent);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+}
+
+.db-password-generate:hover {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+}
+
+.db-password-generate:disabled {
+  opacity: var(--state-disabled-opacity);
+  cursor: default;
+}
+
+.db-password-file-hint {
+  display: block;
+  margin-top: 2px;
+  color: var(--muted-light);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: var(--leading-aux);
+  overflow-wrap: anywhere;
+}
+
+.db-password-file-hint code {
+  font-family: var(--font-mono);
+  font-size: calc(var(--text-badge) * var(--font-scale, 1));
+  color: var(--ink-soft);
+}
+
+.db-password-file-hint.is-warning {
+  color: var(--danger);
+}
+
+.db-hello-card {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: start;
+  padding: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  cursor: pointer;
+}
+
+.db-hello-card.is-on {
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
+  background: color-mix(in srgb, var(--accent) 5%, var(--card));
+}
+
+.db-hello-card.is-unavailable {
+  cursor: default;
+  opacity: var(--state-disabled-opacity);
+}
+
+.db-hello-card__mark {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--success) 12%, var(--surface));
+  color: var(--success-strong);
+}
+
+.db-hello-card.is-on .db-hello-card__mark {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--accent);
+}
+
+.db-hello-card__text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+.db-hello-card__title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  color: var(--ink);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+}
+
+.db-hello-card__chip {
+  padding: 2px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--neutral-soft);
+  color: var(--muted);
+  font-size: calc(var(--text-badge) * var(--font-scale, 1));
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.02em;
+}
+
+.db-hello-card.is-on .db-hello-card__chip {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent-strong);
+}
+
+.db-hello-card__text small {
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: var(--leading-aux);
+  text-wrap: pretty;
+}
+
+.db-hello-card input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  margin: 4px 0 0;
+  accent-color: var(--accent);
+}
+
+.db-password-actions {
+  justify-content: space-between;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.db-password-actions__note {
+  min-width: 0;
+  color: var(--muted-light);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: var(--leading-aux);
+}
+
+.db-password-actions__buttons {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-3);
+}

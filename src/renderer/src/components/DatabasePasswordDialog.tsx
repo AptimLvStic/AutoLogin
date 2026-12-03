@@ -1,6 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
-import { Eye, EyeOff, Fingerprint, KeyRound, LoaderCircle, PencilLine } from 'lucide-react'
+import {
+  Database,
+  Eye,
+  EyeOff,
+  Fingerprint,
+  KeyRound,
+  LoaderCircle,
+  PencilLine,
+  ShieldCheck,
+  Wand2
+} from 'lucide-react'
 import { isDatabaseNameFileSafe } from '@shared/database-files'
+import {
+  DEFAULT_PASSWORD_GENERATOR_OPTIONS,
+  generatePassword
+} from '@shared/password-generator'
 import type { WindowsHelloStatus } from '@shared/types'
 import { useI18n } from '../i18n'
 import { Modal } from './Modal'
@@ -50,7 +64,8 @@ export function DatabasePasswordDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [helloStatus, setHelloStatus] = useState<WindowsHelloStatus | null>(null)
-  const [helloGate, setHelloGate] = useState(false)
+  // 默认开启：默认每个数据库解锁都要过 Windows Hello，用户可以取消勾选关掉。
+  const [helloGate, setHelloGate] = useState(true)
   const nameRef = useRef<HTMLInputElement>(null)
 
   // 建库时才知道这台电脑能不能用 Windows Hello（有没有设 PIN / 人脸）。
@@ -60,7 +75,10 @@ export function DatabasePasswordDialog({
     void window.autologin.vault
       .helloStatus()
       .then((status) => {
-        if (active) setHelloStatus(status)
+        if (!active) return
+        setHelloStatus(status)
+        // 这台电脑没有 Windows Hello：勾着也没意义，取消勾选并禁用。
+        if (status.available !== true) setHelloGate(false)
       })
       .catch(() => undefined)
     return () => {
@@ -150,53 +168,159 @@ export function DatabasePasswordDialog({
     }
   }
 
+  /** 一键生成强密码：同时填好两个密码框并切成明文，方便记到自己的密码本里。 */
+  function fillGeneratedPassword(): void {
+    const generated = generatePassword({ ...DEFAULT_PASSWORD_GENERATOR_OPTIONS, length: 20 })
+    setNextPassword(generated)
+    setConfirmPassword(generated)
+    setShowPassword(true)
+  }
+
+  const leadIcon =
+    mode === 'create' ? (
+      <Database size={18} />
+    ) : mode === 'unlock' ? (
+      <KeyRound size={18} />
+    ) : (
+      <ShieldCheck size={18} />
+    )
+  const passwordSectionTitle =
+    mode === 'create'
+      ? tr('加密密码', 'Encryption password', '加密密碼')
+      : mode === 'unlock'
+        ? tr('数据库密码', 'Database password', '資料庫密碼')
+        : tr('密码修改', 'Password change', '密碼修改')
+  const confirmMismatch = Boolean(confirmPassword) && nextPassword !== confirmPassword
+
   return (
     <Modal
       title={title}
-      width="480px"
-      className="database-password-dialog"
+      width={mode === 'create' ? '520px' : '480px'}
+      className={`database-password-dialog database-password-dialog--${mode}`}
       onClose={onClose}
     >
       <form className="database-password-form" onSubmit={submit}>
-        <p className="modal-description">
-          {databaseName ? <strong>{databaseName} · </strong> : null}
-          {description}
-        </p>
+        <div className="db-password-lead">
+          <span className="db-password-lead__mark" aria-hidden="true">
+            {leadIcon}
+          </span>
+          <div className="db-password-lead__body">
+            {databaseName ? <strong>{databaseName}</strong> : null}
+            <p>{description}</p>
+          </div>
+        </div>
+
         {mode === 'create' && (
-          <label className={`field${nameIssue ? ' is-invalid' : ''}`}>
-            <span className="field__label">
-              {tr('数据库名称', 'Database name', '資料庫名稱')}
-            </span>
-            <span className="input-shell">
-              <PencilLine size={17} />
-              <input
-                ref={nameRef}
-                type="text"
-                value={name}
-                onChange={(event) => setName(event.target.value)}
-                data-autofocus
-                placeholder={tr('例如：工作库', 'For example: Work vault', '例如：工作庫')}
-                maxLength={40}
-                autoComplete="off"
-                spellCheck={false}
-                aria-invalid={Boolean(nameIssue)}
-              />
-            </span>
-            {nameIssue && <span className="field__error">{nameIssue}</span>}
-          </label>
+          <section className="db-password-section">
+            <header className="db-password-section__head">
+              <span className="db-password-section__title">
+                {tr('基本信息', 'Basics', '基本資訊')}
+              </span>
+              <span className="db-password-section__meta">{name.length}/40</span>
+            </header>
+            <label className={`field${nameIssue ? ' is-invalid' : ''}`}>
+              <span className="field__label">
+                {tr('数据库名称', 'Database name', '資料庫名稱')}
+              </span>
+              <span className="input-shell">
+                <PencilLine size={17} />
+                <input
+                  ref={nameRef}
+                  type="text"
+                  value={name}
+                  onChange={(event) => setName(event.target.value)}
+                  data-autofocus
+                  placeholder={tr('例如：工作库', 'For example: Work vault', '例如：工作庫')}
+                  maxLength={40}
+                  autoComplete="off"
+                  spellCheck={false}
+                  aria-invalid={Boolean(nameIssue)}
+                />
+              </span>
+              {nameIssue ? (
+                <span className="field__error">{nameIssue}</span>
+              ) : (
+                <span className="db-password-file-hint">
+                  {tr('会保存成', 'Saved as', '會儲存成')}{' '}
+                  <code>{trimmedName || tr('未命名', 'Untitled', '未命名')}.autologin</code>
+                </span>
+              )}
+            </label>
+          </section>
         )}
-        {needsCurrent && (
+
+        <section className="db-password-section">
+          {mode !== 'unlock' && (
+            <header className="db-password-section__head">
+              <span className="db-password-section__title">{passwordSectionTitle}</span>
+              {needsConfirm ? (
+                <button
+                  type="button"
+                  className="db-password-generate"
+                  onClick={fillGeneratedPassword}
+                  disabled={busy}
+                >
+                  <Wand2 size={14} aria-hidden="true" />
+                  {tr('生成强密码', 'Generate a strong one', '產生強密碼')}
+                </button>
+              ) : (
+                <span className="db-password-section__meta">
+                  {tr('至少 10 个字符', 'At least 10 characters', '至少 10 個字元')}
+                </span>
+              )}
+            </header>
+          )}
+
+          {needsCurrent && (
+            <label className="field">
+              <span className="field__label">
+                {tr('当前数据库密码', 'Current database password', '目前資料庫密碼')}
+              </span>
+              <span className="input-shell">
+                <KeyRound size={17} />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={currentPassword}
+                  onChange={(event) => setCurrentPassword(event.target.value)}
+                  autoComplete="current-password"
+                />
+                <button
+                  type="button"
+                  className="input-action"
+                  onClick={() => setShowPassword((current) => !current)}
+                  aria-label={
+                    showPassword
+                      ? tr('隐藏密码', 'Hide password', '隱藏密碼')
+                      : tr('显示密码', 'Show password', '顯示密碼')
+                  }
+                >
+                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </span>
+            </label>
+          )}
+
           <label className="field">
             <span className="field__label">
-              {tr('当前数据库密码', 'Current database password', '目前資料庫密碼')}
+              {mode === 'create'
+                ? tr('设置密码', 'Password', '設定密碼')
+                : mode === 'unlock'
+                  ? tr('数据库密码', 'Database password', '資料庫密碼')
+                  : tr('新数据库密码', 'New database password', '新資料庫密碼')}
             </span>
             <span className="input-shell">
               <KeyRound size={17} />
               <input
                 type={showPassword ? 'text' : 'password'}
-                value={currentPassword}
-                onChange={(event) => setCurrentPassword(event.target.value)}
-                autoComplete="current-password"
+                value={nextPassword}
+                onChange={(event) => setNextPassword(event.target.value)}
+                placeholder={
+                  mode === 'unlock'
+                    ? tr('输入密码', 'Enter password', '輸入密碼')
+                    : tr('至少 10 个字符', 'At least 10 characters', '至少 10 個字元')
+                }
+                autoComplete={mode === 'unlock' ? 'current-password' : 'new-password'}
+                data-autofocus={mode === 'create' ? undefined : true}
               />
               <button
                 type="button"
@@ -212,91 +336,78 @@ export function DatabasePasswordDialog({
               </button>
             </span>
           </label>
-        )}
-        <label className="field">
-          <span className="field__label">
-            {mode === 'create'
-              ? tr('数据库密码', 'Database password', '資料庫密碼')
-              : mode === 'unlock'
-                ? tr('数据库密码', 'Database password', '資料庫密碼')
-                : tr('新数据库密码', 'New database password', '新資料庫密碼')}
-          </span>
-          <span className="input-shell">
-            <KeyRound size={17} />
-            <input
-              type={showPassword ? 'text' : 'password'}
-              value={nextPassword}
-              onChange={(event) => setNextPassword(event.target.value)}
-              placeholder={
-                mode === 'unlock'
-                  ? tr('输入密码', 'Enter password', '輸入密碼')
-                  : tr('至少 10 个字符', 'At least 10 characters', '至少 10 個字元')
-              }
-              autoComplete={mode === 'unlock' ? 'current-password' : 'new-password'}
-              data-autofocus={mode === 'create' ? undefined : true}
-            />
-            <button
-              type="button"
-              className="input-action"
-              onClick={() => setShowPassword((current) => !current)}
-              aria-label={
-                showPassword
-                  ? tr('隐藏密码', 'Hide password', '隱藏密碼')
-                  : tr('显示密码', 'Show password', '顯示密碼')
-              }
-            >
-              {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
-            </button>
-          </span>
-        </label>
-        {needsConfirm && nextPassword && <PasswordStrength password={nextPassword} />}
-        {needsConfirm && (
-          <label className="field">
-            <span className="field__label">
-              {mode === 'create'
-                ? tr('确认密码', 'Confirm password', '確認密碼')
-                : tr('确认新密码', 'Confirm new password', '確認新密碼')}
-            </span>
-            <span className="input-shell">
-              <KeyRound size={17} />
-              <input
-                type={showPassword ? 'text' : 'password'}
-                value={confirmPassword}
-                onChange={(event) => setConfirmPassword(event.target.value)}
-                autoComplete="new-password"
-              />
-            </span>
-          </label>
-        )}
+
+          {needsConfirm && nextPassword && <PasswordStrength password={nextPassword} />}
+
+          {needsConfirm && (
+            <label className={`field${confirmMismatch ? ' is-invalid' : ''}`}>
+              <span className="field__label">
+                {mode === 'create'
+                  ? tr('再输一次', 'Type it again', '再輸入一次')
+                  : tr('确认新密码', 'Confirm new password', '確認新密碼')}
+              </span>
+              <span className="input-shell">
+                <ShieldCheck size={17} />
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  autoComplete="new-password"
+                  aria-invalid={confirmMismatch}
+                />
+              </span>
+              {confirmMismatch && (
+                <span className="db-password-file-hint is-warning">
+                  {tr('两次输入不一致', 'The two entries do not match', '兩次輸入不一致')}
+                </span>
+              )}
+            </label>
+          )}
+        </section>
+
         {mode === 'create' && (
-          <label className="hello-gate-field">
+          <label
+            className={`db-hello-card${helloGate ? ' is-on' : ''}${
+              helloStatus && helloStatus.available !== true ? ' is-unavailable' : ''
+            }`}
+          >
+            <span className="db-hello-card__mark" aria-hidden="true">
+              <Fingerprint size={18} />
+            </span>
+            <span className="db-hello-card__text">
+              <span className="db-hello-card__title">
+                {tr(
+                  '解锁时用 Windows Hello 确认',
+                  'Ask Windows Hello on unlock',
+                  '解鎖時用 Windows Hello 確認'
+                )}
+                <span className="db-hello-card__chip">
+                  {helloStatus && helloStatus.available !== true
+                    ? tr('不可用', 'Unavailable', '不可用')
+                    : helloGate
+                      ? tr('默认开启', 'On by default', '預設開啟')
+                      : tr('已关闭', 'Off', '已關閉')}
+                </span>
+              </span>
+              <small>
+                {helloStatus && !helloStatus.available
+                  ? helloStatus.message
+                  : tr(
+                      '密码输对之后，还要按指纹、做人脸或输入 PIN 才能打开这个库。这个开关只对这台电脑生效，导出备份里不带。',
+                      'After the right password you still press a fingerprint, use your face or type the PIN. The gate stays on this PC and is not part of exported backups.',
+                      '密碼輸入正確後，還要按指紋、做人臉或輸入 PIN 才能開啟這個庫。這個開關只對這台電腦生效，匯出備份裡不帶。'
+                    )}
+              </small>
+            </span>
             <input
               type="checkbox"
               checked={helloGate}
               onChange={(event) => setHelloGate(event.target.checked)}
               disabled={busy || helloStatus?.available !== true}
             />
-            <span className="hello-gate-field__text">
-              <strong>
-                <Fingerprint size={14} aria-hidden="true" />
-                {tr(
-                  '解锁时再用 Windows Hello 确认一次',
-                  'Also ask Windows Hello on unlock',
-                  '解鎖時再用 Windows Hello 確認一次'
-                )}
-              </strong>
-              <small>
-                {helloStatus && !helloStatus.available
-                  ? helloStatus.message
-                  : tr(
-                      '输完密码后还要按指纹、做人脸或输入 PIN。只对这台电脑生效，导出备份里不带这个开关。',
-                      'After the password you press a fingerprint, use your face or type the PIN. This gate stays on this PC and is not part of exported backups.',
-                      '輸入完密碼後還要按指紋、做人臉或輸入 PIN。只對這台電腦生效，匯出備份裡不帶這個開關。'
-                    )}
-              </small>
-            </span>
           </label>
         )}
+
         {mode === 'unlock' && helloRequired && (
           <p className="hello-gate-hint">
             <Fingerprint size={14} aria-hidden="true" />
@@ -307,24 +418,35 @@ export function DatabasePasswordDialog({
             )}
           </p>
         )}
+
         {error && <p className="form-error">{error}</p>}
-        <div className="modal-actions">
-          <button className="button button--ghost" type="button" onClick={onClose} disabled={busy}>
-            {tr('取消', 'Cancel', '取消')}
-          </button>
-          <button
-            className={`button button--primary${busy ? ' is-loading' : ''}`}
-            type="submit"
-            disabled={!canSubmit}
-            aria-busy={busy}
-          >
-            {busy && <LoaderCircle size={15} className="spin" />}
+
+        <div className="modal-actions db-password-actions">
+          <span className="db-password-actions__note">
             {mode === 'create'
-              ? tr('创建数据库', 'Create database', '建立資料庫')
-              : mode === 'unlock'
-                ? tr('解锁', 'Unlock', '解鎖')
-                : tr('更新密码', 'Update password', '更新密碼')}
-          </button>
+              ? tr('创建后会自动打开这个数据库', 'The database opens right after it is created', '建立後會自動開啟這個資料庫')
+              : mode === 'change'
+                ? tr('只会重新加密这一个数据库', 'Only this database gets re-encrypted', '只會重新加密這一個資料庫')
+                : ''}
+          </span>
+          <div className="db-password-actions__buttons">
+            <button className="button button--ghost" type="button" onClick={onClose} disabled={busy}>
+              {tr('取消', 'Cancel', '取消')}
+            </button>
+            <button
+              className={`button button--primary${busy ? ' is-loading' : ''}`}
+              type="submit"
+              disabled={!canSubmit}
+              aria-busy={busy}
+            >
+              {busy && <LoaderCircle size={15} className="spin" />}
+              {mode === 'create'
+                ? tr('创建数据库', 'Create database', '建立資料庫')
+                : mode === 'unlock'
+                  ? tr('解锁', 'Unlock', '解鎖')
+                  : tr('更新密码', 'Update password', '更新密碼')}
+            </button>
+          </div>
         </div>
       </form>
     </Modal>

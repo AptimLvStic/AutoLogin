@@ -36,7 +36,7 @@ export function PasswordStrength({ password }: { password: string }): React.JSX.
           />
         ))}
       </div>
-      <div className="password-strength__copy">
+      <div className="password-strength__meta">
         <strong>{labels[score] ?? labels[0]}</strong>
         <span>{hints[score] ?? hints[0]}</span>
       </div>

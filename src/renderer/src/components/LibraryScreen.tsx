@@ -1771,6 +1771,21 @@ export function LibraryScreen({
     return () => document.removeEventListener('pointerdown', handlePointerDown, true)
   }, [selectedIds.size])
 
+  // 搜索框展开后，点页面上任意其它地方都收回成图标；有查询词时保留，免得把生效中的筛选和结果藏起来。
+  useEffect(() => {
+    if (!searchExpanded) return
+    function collapseOnOutsidePointer(event: PointerEvent): void {
+      const target = event.target
+      if (target instanceof Node && searchContainerRef.current?.contains(target)) return
+      if (search) return
+      setSearchExpanded(false)
+      searchRef.current?.blur()
+    }
+    document.addEventListener('pointerdown', collapseOnOutsidePointer, true)
+    return () =>
+      document.removeEventListener('pointerdown', collapseOnOutsidePointer, true)
+  }, [search, searchExpanded])
+
   // 统一账号改动会同步到引用它的账号，设置页保存后广播这里重新拉取，避免编辑抽屉拿到旧用户名覆盖新值。
   useEffect(() => {
     function handleLibraryChanged(): void {
@@ -1819,6 +1834,7 @@ export function LibraryScreen({
     setView(next)
     setDrawer(null)
     setSearch('')
+    setSearchExpanded(false)
     setGroupSearch('')
     setColumnMenuOpen(false)
     setGroupFilter(null)

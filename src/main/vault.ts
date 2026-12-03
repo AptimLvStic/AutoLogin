@@ -140,7 +140,9 @@ function sliceForTab(data: VaultData, tabId: string): TabSlice {
     accounts: data.accounts.filter((item) => item.tabId === tabId),
     groupDefinitions: data.groupDefinitions.filter((item) => item.tabId === tabId),
     deletedAccounts: data.deletedAccounts.filter((item) => item.tabId === tabId),
-    identities: data.identities.filter((item) => item.tabId === tabId)
+    // 统一账号是软件级数据：跟着外壳走，不进任何库的加密载荷，
+    // 这样数据库锁着也能读、能改、能看动态码。
+    identities: []
   }
 }
 
@@ -587,6 +589,10 @@ export class VaultManager {
   }
 
   requireData(): VaultData {
+    // 外壳（含明文区）在启动时就已经装配好，统一账号这类软件级数据不需要解锁数据库也能读。
+    if (!this.data) {
+      this.initShell()
+    }
     if (!this.data) {
       throw new VaultError('保险库已锁定', 'LOCKED')
     }
@@ -700,10 +706,13 @@ export class VaultManager {
       accounts: pick(data.accounts),
       groupDefinitions: pick(data.groupDefinitions),
       deletedAccounts: pick(data.deletedAccounts),
-      identities: pick(data.identities)
+      // 统一账号对所有库共用，始终明文保存在外壳里（和书签库同一级别），
+      // 数据库锁定只保护库里的站点与账号，不影响统一账号。
+      identities: [...data.identities]
     }
   }
 
+  /** 只丢掉这个库里加密的行；统一账号存在外壳明文区，锁库/解锁都不该动它。 */
   private dropTabRows(tabId: string): void {
     const data = this.data
     if (!data) return
@@ -711,7 +720,6 @@ export class VaultManager {
     data.accounts = data.accounts.filter((item) => item.tabId !== tabId)
     data.groupDefinitions = data.groupDefinitions.filter((item) => item.tabId !== tabId)
     data.deletedAccounts = data.deletedAccounts.filter((item) => item.tabId !== tabId)
-    data.identities = data.identities.filter((item) => item.tabId !== tabId)
   }
 
   private mergeSlice(tabId: string, slice: TabSlice): void {
@@ -723,7 +731,13 @@ export class VaultManager {
       ...slice.groupDefinitions.map((item) => ({ ...item, tabId }))
     )
     data.deletedAccounts.push(...slice.deletedAccounts.map((item) => ({ ...item, tabId })))
-    data.identities.push(...slice.identities.map((item) => ({ ...item, tabId })))
+    // 统一账号常驻外壳明文区，解锁时只补进旧格式里还留在载荷内的那些；
+    // 已经在壳里的以壳里的为准（可能是锁定期间改过的）。
+    const knownIdentityIds = new Set(data.identities.map((item) => item.id))
+    for (const identity of slice.identities) {
+      if (knownIdentityIds.has(identity.id)) continue
+      data.identities.push({ ...identity, tabId })
+    }
   }
 
   private persistShell(): void {

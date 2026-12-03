@@ -106,6 +106,42 @@ describe('VaultManager', () => {
     expect(manager.status().tabs).toEqual([{ id: 'local', locked: false }])
   })
 
+  it('keeps unified accounts readable while every database is locked', async () => {
+    const { manager } = createManager()
+    await manager.create()
+    await openDemoTab(manager)
+    addDemoAccount(manager)
+    const data = manager.requireData()
+    data.identities.push({
+      id: 'identity-1',
+      tabId: 'local',
+      platform: 'github',
+      platformName: 'GitHub',
+      username: 'unified@example.test',
+      password: 'unified-password',
+      enabled: true,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z'
+    })
+    manager.save()
+
+    // 站点与账号仍加密在库里，统一账号则落在外壳明文区：锁库后也读得到、改得了。
+    const raw = readFileSync(manager.path, 'utf8')
+    expect(raw).not.toContain('never-write-this-in-plaintext')
+    expect(raw).toContain('unified@example.test')
+
+    manager.lock()
+    expect(manager.status().unlocked).toBe(false)
+    expect(manager.requireData().accounts).toEqual([])
+    expect(manager.requireData().identities.map((entry) => entry.username)).toEqual([
+      'unified@example.test'
+    ])
+
+    // 解锁时不能把外壳里的那份覆盖丢。
+    await manager.unlockTab('local', DATABASE_PASSWORD)
+    expect(manager.requireData().identities.map((entry) => entry.id)).toEqual(['identity-1'])
+  })
+
   it('adopts a key for a tab that only exists in the freshly replaced tab list', async () => {
     const { manager } = createManager()
     await manager.create()

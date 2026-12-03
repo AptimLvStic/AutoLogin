@@ -987,6 +987,7 @@ function registerIpc(): void {
       await restoreKdbxTabFromCopy(kdbxTab, parsed.data.password)
     }
     const status = await vault.unlockTab(parsed.data.tabId, parsed.data.password)
+    syncIdentitiesAfterUnlock()
     if (kdbxTab && kdbxTab.source !== 'bookmarks') {
       rememberRecentDatabase(
         tabDatabasePath(kdbxTab),
@@ -3982,7 +3983,8 @@ function syncIdentityToAccounts(
   data: VaultData,
   identity: ReusableIdentity,
   now: string
-): void {
+): number {
+  let changed = 0
   for (const account of data.accounts) {
     if (account.identityId !== identity.id) continue
     if (
@@ -3998,6 +4000,32 @@ function syncIdentityToAccounts(
     account.needsSecret = !identity.password
     account.credentialUpdatedAt = now
     account.updatedAt = now
+    changed += 1
+  }
+  return changed
+}
+
+/**
+ * 数据库解锁后补一次同步：统一账号现在存在外壳明文区，锁定期间也能改，
+ * 而引用它的账号行躺在加密载荷里，解锁后要把最新的用户名/密码补回去。
+ */
+function syncIdentitiesAfterUnlock(): void {
+  const data = vault.peekData()
+  if (!data) return
+  const now = new Date().toISOString()
+  let changed = 0
+  for (const identity of data.identities) {
+    changed += syncIdentityToAccounts(data, identity, now)
+  }
+  // 统一账号被删掉时引用它的库可能正锁着，解锁后把这些悬空的引用清掉。
+  const identityIds = new Set(data.identities.map((identity) => identity.id))
+  for (const account of data.accounts) {
+    if (!account.identityId || identityIds.has(account.identityId)) continue
+    account.identityId = undefined
+    changed += 1
+  }
+  if (changed > 0) {
+    vault.save()
   }
 }
 
@@ -5191,6 +5219,14 @@ async function purgeAccountTab(
   data.deletedAccounts = data.deletedAccounts.filter(
     (record) => record.tabId !== tabId && !accountIds.has(record.account.id)
   )
+  // 统一账号存在外壳明文区，删除数据库时跟着这个库一起删掉，并清掉别处留下的悬空引用。
+  data.identities = data.identities.filter((identity) => identity.tabId !== tabId)
+  const remainingIdentityIds = new Set(data.identities.map((identity) => identity.id))
+  for (const account of data.accounts) {
+    if (account.identityId && !remainingIdentityIds.has(account.identityId)) {
+      account.identityId = undefined
+    }
+  }
   delete data.settings.groupOrders[tabId]
   if (tabId === DEFAULT_ACCOUNT_TAB_ID) {
     data.settings.groupOrder = []

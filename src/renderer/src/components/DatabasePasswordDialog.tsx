@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { Eye, EyeOff, KeyRound, LoaderCircle, PencilLine } from 'lucide-react'
+import { Eye, EyeOff, Fingerprint, KeyRound, LoaderCircle, PencilLine } from 'lucide-react'
 import { isDatabaseNameFileSafe } from '@shared/database-files'
+import type { WindowsHelloStatus } from '@shared/types'
 import { useI18n } from '../i18n'
 import { Modal } from './Modal'
 import { PasswordStrength } from './PasswordStrength'
@@ -19,7 +20,8 @@ export function DatabasePasswordDialog({
   suggestedName,
   takenNames,
   onClose,
-  onSubmit
+  onSubmit,
+  helloRequired = false
 }: {
   mode: DatabasePasswordMode
   databaseName?: string
@@ -27,12 +29,16 @@ export function DatabasePasswordDialog({
   suggestedName?: string
   /** create：已在用的数据库名称，用来就地提示重名。 */
   takenNames?: string[]
+  /** unlock：这个库要求解锁前先过 Windows Hello。 */
+  helloRequired?: boolean
   onClose: () => void
   onSubmit: (payload: {
     currentPassword?: string
     nextPassword: string
-    /** create：用户最终确认的数据库名称。 */
+      /** create：用户最终确认的数据库名称。 */
     name?: string
+    /** create：建库时同时开启「解锁前过 Windows Hello」。 */
+    helloGate?: boolean
   }) => Promise<void>
 }): React.JSX.Element {
   const { tr } = useI18n()
@@ -43,7 +49,24 @@ export function DatabasePasswordDialog({
   const [showPassword, setShowPassword] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [helloStatus, setHelloStatus] = useState<WindowsHelloStatus | null>(null)
+  const [helloGate, setHelloGate] = useState(false)
   const nameRef = useRef<HTMLInputElement>(null)
+
+  // 建库时才知道这台电脑能不能用 Windows Hello（有没有设 PIN / 人脸）。
+  useEffect(() => {
+    if (mode !== 'create') return
+    let active = true
+    void window.autologin.vault
+      .helloStatus()
+      .then((status) => {
+        if (active) setHelloStatus(status)
+      })
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [mode])
 
   // 新建数据库时把默认名称整段选中：想改名直接输入，不想改就保留建议值。
   useEffect(() => {
@@ -114,7 +137,7 @@ export function DatabasePasswordDialog({
       await onSubmit({
         currentPassword: needsCurrent ? currentPassword : undefined,
         nextPassword,
-        ...(mode === 'create' ? { name: trimmedName } : {})
+        ...(mode === 'create' ? { name: trimmedName, helloGate } : {})
       })
     } catch (reason) {
       setError(
@@ -244,6 +267,45 @@ export function DatabasePasswordDialog({
               />
             </span>
           </label>
+        )}
+        {mode === 'create' && (
+          <label className="hello-gate-field">
+            <input
+              type="checkbox"
+              checked={helloGate}
+              onChange={(event) => setHelloGate(event.target.checked)}
+              disabled={busy || helloStatus?.available !== true}
+            />
+            <span className="hello-gate-field__text">
+              <strong>
+                <Fingerprint size={14} aria-hidden="true" />
+                {tr(
+                  '解锁时再用 Windows Hello 确认一次',
+                  'Also ask Windows Hello on unlock',
+                  '解鎖時再用 Windows Hello 確認一次'
+                )}
+              </strong>
+              <small>
+                {helloStatus && !helloStatus.available
+                  ? helloStatus.message
+                  : tr(
+                      '输完密码后还要按指纹、做人脸或输入 PIN。只对这台电脑生效，导出备份里不带这个开关。',
+                      'After the password you press a fingerprint, use your face or type the PIN. This gate stays on this PC and is not part of exported backups.',
+                      '輸入完密碼後還要按指紋、做人臉或輸入 PIN。只對這台電腦生效，匯出備份裡不帶這個開關。'
+                    )}
+              </small>
+            </span>
+          </label>
+        )}
+        {mode === 'unlock' && helloRequired && (
+          <p className="hello-gate-hint">
+            <Fingerprint size={14} aria-hidden="true" />
+            {tr(
+              '输完密码后，系统还会要求你用 Windows Hello 确认一次。',
+              'After the password, Windows Hello will ask you to confirm again.',
+              '輸入完密碼後，系統還會要求你用 Windows Hello 確認一次。'
+            )}
+          </p>
         )}
         {error && <p className="form-error">{error}</p>}
         <div className="modal-actions">

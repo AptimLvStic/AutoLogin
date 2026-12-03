@@ -124,6 +124,11 @@ interface VaultShell {
   recoveredTabs: Record<string, string>
   /** 书签标签页没有密码，内容以明文保存在外壳里。 */
   plain: TabSlice
+  /**
+   * 开启了「解锁前先过 Windows Hello」的库。
+   * 这是本机安全设置：不进导出快照，也不随数据库一起迁移。
+   */
+  helloGates?: Record<string, true>
 }
 
 type TabSlice = {
@@ -213,6 +218,7 @@ export class VaultManager {
       unlocked: this.tabKeys.size > 0,
       autoLockMinutes: this.autoLockMinutes,
       legacyPasswordRequired: this.legacyPasswordRequired,
+      helloGates: Object.keys(this.shell?.helloGates ?? {}),
       tabs: (this.shell?.tabs ?? []).map((tab) => ({
         id: tab.id,
         locked: this.isTabLocked(tab.id)
@@ -242,6 +248,10 @@ export class VaultManager {
         recoveredTabs:
           raw.recoveredTabs && typeof raw.recoveredTabs === 'object'
             ? { ...raw.recoveredTabs }
+            : {},
+        helloGates:
+          raw.helloGates && typeof raw.helloGates === 'object'
+            ? { ...raw.helloGates }
             : {},
         plain: {
           sites: Array.isArray(raw.plain?.sites) ? raw.plain.sites : [],
@@ -276,6 +286,34 @@ export class VaultManager {
     return !this.tabKeys.has(tabId)
   }
 
+  /** 这个库解锁前是否要求先通过 Windows Hello。 */
+  requiresHello(tabId: string): boolean {
+    this.initShell()
+    return this.shell?.helloGates?.[tabId] === true
+  }
+
+  /** 打开/关闭某个库的 Windows Hello 解锁验证。返回开关后的状态。 */
+  setHelloGate(tabId: string, enabled: boolean): boolean {
+    const shell = this.requireShell()
+    if (!shell.tabs.some((item) => item.id === tabId)) {
+      throw new VaultError('数据库不存在', 'INVALID')
+    }
+    const next: Record<string, true> = {}
+    for (const [id, value] of Object.entries(shell.helloGates ?? {})) {
+      if (value && id !== tabId) next[id] = true
+    }
+    if (enabled) next[tabId] = true
+    shell.helloGates = next
+    this.shell = shell
+    if (this.data) {
+      this.persistShell()
+    } else {
+      // 库锁着也要能关掉这个开关，所以这里只重写外壳文件。
+      this.writeShellFile(shell, true)
+    }
+    return this.requiresHello(tabId)
+  }
+
   async create(): Promise<VaultStatus> {
     if (existsSync(this.shellPath) || existsSync(this.legacyPath)) {
       throw new VaultError('保险库已存在', 'EXISTS')
@@ -287,6 +325,7 @@ export class VaultManager {
       favoriteGroups: [],
       tabBlobs: {},
       recoveredTabs: {},
+      helloGates: {},
       plain: {
         sites: [],
         accounts: [],
@@ -772,10 +811,21 @@ export class VaultManager {
       favoriteGroups: data.favoriteGroups,
       tabBlobs,
       recoveredTabs: shell.recoveredTabs,
+      helloGates: this.helloGateSet(shell, data.tabs),
       plain: this.plainSlice(data)
     }
     this.writeShellFile(next, true)
     this.shell = next
+  }
+
+  /** 已经删掉的库不该继续占着开关，写盘时按当前标签页列表收割一次。 */
+  private helloGateSet(shell: VaultShell, tabs: AccountTab[]): Record<string, true> {
+    const tabIds = new Set(tabs.map((tab) => tab.id))
+    const next: Record<string, true> = {}
+    for (const [tabId, value] of Object.entries(shell.helloGates ?? {})) {
+      if (value && tabIds.has(tabId)) next[tabId] = true
+    }
+    return next
   }
 
   private writeShellFile(shell: VaultShell, keepBackup: boolean): void {

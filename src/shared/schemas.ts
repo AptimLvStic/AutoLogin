@@ -657,7 +657,8 @@ export const accountTabCreateInputSchema = z
     name: tabFileSafeNameSchema.optional(),
     color: tabColorSchema.optional(),
     source: z.enum(['local', 'bookmarks']).optional(),
-    password: databasePasswordSchema.optional()
+    password: databasePasswordSchema.optional(),
+    helloGate: z.boolean().optional()
   })
   .strict()
   .optional()
@@ -728,6 +729,13 @@ export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1),
   nextPassword: masterPasswordSchema
 })
+
+export const vaultHelloGateSchema = z
+  .object({
+    tabId: idSchema,
+    enabled: z.boolean()
+  })
+  .strict()
 
 export const vaultTabUnlockSchema = z
   .object({

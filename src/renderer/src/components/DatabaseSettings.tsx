@@ -3,6 +3,7 @@ import { InfoTip } from './InfoTip'
 import {
   Database,
   Download,
+  Fingerprint,
   FolderOpen,
   FolderSearch,
   KeyRound,
@@ -99,13 +100,20 @@ export function DatabaseSettings({
   const [removeTarget, setRemoveTarget] = useState<DatabaseLibraryEntry | null>(null)
   const [removing, setRemoving] = useState(false)
   /** 库多起来之后列表要能搜：按名字与路径一起匹配，和标签条那个库列表一致。 */
+  /** 哪些库要求解锁前先过 Windows Hello（外壳里的开关）。 */
+  const [helloGates, setHelloGates] = useState<string[]>([])
   const [query, setQuery] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
 
   const load = useCallback(async (): Promise<void> => {
     setBusy(true)
     try {
-      setLibrary(await window.autologin.data.databaseLibrary())
+      const [nextLibrary, status] = await Promise.all([
+        window.autologin.data.databaseLibrary(),
+        window.autologin.vault.status()
+      ])
+      setLibrary(nextLibrary)
+      setHelloGates(status.helloGates)
     } catch (error) {
       notify(
         'error',
@@ -140,6 +148,52 @@ export function DatabaseSettings({
         error instanceof Error
           ? error.message
           : tr('更新固定状态失败', 'Could not update the pin', '更新固定狀態失敗')
+      )
+    } finally {
+      setPending(null)
+    }
+  }
+
+  async function toggleHelloGate(entry: DatabaseLibraryEntry): Promise<void> {
+    const tabId = entry.openTabId
+    if (!tabId) return
+    const enabled = !helloGates.includes(tabId)
+    setPending(entry.path)
+    if (enabled) {
+      notify(
+        'info',
+        tr(
+          '请在弹出的 Windows Hello 窗口完成确认（PIN / 人脸 / 指纹）。',
+          'Confirm in the Windows Hello window that just opened.',
+          '請在跳出的 Windows Hello 視窗完成確認（PIN / 人臉 / 指紋）。'
+        )
+      )
+    }
+    try {
+      await window.autologin.vault.setHelloGate({ tabId, enabled })
+      const status = await window.autologin.vault.status()
+      setHelloGates(status.helloGates)
+      await onVaultStatusChange()
+      notify(
+        'success',
+        enabled
+          ? tr(
+              `「${entry.name}」以后解锁要先过 Windows Hello`,
+              `"${entry.name}" will ask Windows Hello before unlocking.`,
+              `「${entry.name}」以後解鎖要先過 Windows Hello`
+            )
+          : tr(
+              `「${entry.name}」已关闭 Windows Hello 确认`,
+              `Windows Hello is no longer required for "${entry.name}".`,
+              `「${entry.name}」已關閉 Windows Hello 確認`
+            )
+      )
+    } catch (error) {
+      notify(
+        'error',
+        error instanceof Error
+          ? error.message
+          : tr('切换 Windows Hello 失败', 'Could not change Windows Hello', '切換 Windows Hello 失敗')
       )
     } finally {
       setPending(null)
@@ -508,6 +562,19 @@ export function DatabaseSettings({
                       >
                         {stateLabel}
                       </span>
+                      {helloGates.includes(entry.openTabId ?? '') && (
+                        <span
+                          className="settings-db-settings__badge is-hello"
+                          title={tr(
+                            '解锁前需要 Windows Hello 确认',
+                            'Windows Hello is required before unlocking',
+                            '解鎖前需要 Windows Hello 確認'
+                          )}
+                        >
+                          <Fingerprint size={11} aria-hidden="true" />
+                          Windows Hello
+                        </span>
+                      )}
                       {isExternal(entry) && (
                         <span className="settings-db-settings__badge is-quiet">
                           {tr('外部文件', 'External', '外部檔案')}
@@ -575,6 +642,30 @@ export function DatabaseSettings({
                       >
                         <ShieldCheck size={14} />
                         {tr('加密方式…', 'Encryption…', '加密方式…')}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!opened || entry.kind === 'kdbx'}
+                        title={
+                          entry.kind === 'kdbx'
+                            ? tr(
+                                'KDBX 数据库的二次验证由 KeePass 管理',
+                                'KDBX two-factor prompts are managed by KeePass',
+                                'KDBX 資料庫的二次驗證由 KeePass 管理'
+                              )
+                            : !opened
+                              ? tr('先打开这个库才能设置', 'Open the database first', '先開啟這個資料庫才能設定')
+                              : undefined
+                        }
+                        onClick={() => {
+                          setMenuPath(null)
+                          void toggleHelloGate(entry)
+                        }}
+                      >
+                        <Fingerprint size={14} />
+                        {helloGates.includes(entry.openTabId ?? '')
+                          ? tr('关闭 Windows Hello 确认', 'Stop asking Windows Hello', '關閉 Windows Hello 確認')
+                          : tr('开启 Windows Hello 确认', 'Ask Windows Hello on unlock', '開啟 Windows Hello 確認')}
                       </button>
                       <button
                         type="button"
@@ -876,6 +967,7 @@ export function DatabaseSettings({
         <DatabasePasswordDialog
           mode="unlock"
           databaseName={unlockTarget.name}
+          helloRequired={helloGates.includes(unlockTarget.openTabId)}
           onClose={() => setUnlockTarget(null)}
           onSubmit={async ({ nextPassword }) => {
             const tabId = unlockTarget.openTabId as string

@@ -34213,3 +34213,104 @@ html[data-color-mode='dark'] .otp-param__menu {
   border-radius: 999px;
   background: var(--warning);
 }
+
+/* 2026-12-03 · Windows Hello 二次认证：库列表徽标 + 建库/解锁提示 */
+.settings-db-settings__badge.is-hello {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+  color: var(--success-strong);
+}
+
+html[data-color-mode='dark'] .settings-db-settings__badge.is-hello {
+  color: var(--success);
+}
+
+.hello-gate-field {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--neutral-soft);
+  cursor: pointer;
+}
+
+.hello-gate-field:has(input:disabled) {
+  cursor: default;
+  opacity: var(--state-disabled-opacity);
+}
+
+.hello-gate-field input {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  accent-color: var(--accent);
+}
+
+.hello-gate-field__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.hello-gate-field__text strong {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);
+  line-height: var(--leading-snug);
+}
+
+.hello-gate-field__text strong svg {
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+
+.hello-gate-field__text small {
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: var(--leading-snug);
+  text-wrap: pretty;
+}
+
+.hello-gate-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: var(--leading-snug);
+}
+
+.hello-gate-hint svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: var(--accent);
+}
+
+/* 2026-12-03 · 锁定态提示「还要过一次 Windows Hello」 */
+.library-database-locked-state > p.library-database-locked-state__hello {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--neutral-soft);
+  color: var(--ink-soft);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: var(--leading-snug);
+  text-wrap: pretty;
+}
+
+.library-database-locked-state__hello svg {
+  flex: 0 0 auto;
+  color: var(--accent);
+}

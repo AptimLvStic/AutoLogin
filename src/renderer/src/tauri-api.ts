@@ -2,6 +2,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import type {
   AccountBatchIconFetchProgress,
+  WindowsHelloStatus,
   AccountCreateInput,
   AccountUpdateInput,
   AppSettingsPatch,
@@ -98,6 +99,10 @@ function callTimeout(channel: string): number {
     channel === 'data:import-kdbx' ||
     channel === 'data:import-autologin' ||
     channel === 'data:import-bookmarks' ||
+    // Windows Hello 会等用户在系统对话框里按指纹 / 输 PIN，不能用默认 35 秒。
+    channel === 'vault:tab-unlock' ||
+    channel === 'vault:hello-gate' ||
+    channel === 'tabs:create' ||
     channel === 'app:reset-browser-profile' ||
     channel === 'app:download-update'
   ) {
@@ -204,6 +209,8 @@ const api: AutologinApi = {
     lock: () => call('vault:lock'),
     unlockTab: (input) => call('vault:tab-unlock', input),
     lockTab: (tabId) => call('vault:tab-lock', tabId),
+    helloStatus: () => call<WindowsHelloStatus>('vault:hello-status'),
+    setHelloGate: (input) => call('vault:hello-gate', input),
     changeTabPassword: (input) => call('vault:tab-password', input),
     tabCrypto: (tabId) => call('vault:tab-crypto', tabId),
     changeTabCrypto: (input) => call('vault:tab-crypto-change', input)

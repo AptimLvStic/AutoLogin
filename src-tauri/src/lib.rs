@@ -57,6 +57,9 @@ fn is_private_network_url(value: &str) -> bool {
 #[cfg(windows)]
 mod browser_page;
 
+#[cfg(windows)]
+mod windows_hello;
+
 #[cfg(all(test, windows))]
 mod tests {
     use super::{installer_path_from_payload, is_private_network_url};
@@ -359,6 +362,10 @@ fn backend_timeout(channel: &str) -> Duration {
                 | "data:import-kdbx"
                 | "data:import-autologin"
                 | "data:import-bookmarks"
+                // Windows Hello 的系统对话框要等用户按指纹 / 输入 PIN，30 秒不够。
+                | "vault:tab-unlock"
+                | "vault:hello-gate"
+                | "tabs:create"
         )
     {
         Duration::from_secs(10 * 60)
@@ -476,6 +483,41 @@ fn write_backend_message(stdin: &Arc<Mutex<ChildStdin>>, message: &Value) {
     }
 }
 
+fn windows_hello_status() -> BackendResult {
+    #[cfg(windows)]
+    {
+        windows_hello::status()
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(json!({
+            "available": false,
+            "state": "unsupported",
+            "message": "当前系统不支持 Windows Hello。"
+        }))
+    }
+}
+
+fn windows_hello_verify(app: &tauri::AppHandle, payload: &Value) -> BackendResult {
+    #[cfg(windows)]
+    {
+        let message = payload
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or("确认你的身份");
+        let window = app
+            .get_webview_window("main")
+            .ok_or_else(|| "主窗口不可用，无法发起 Windows Hello 验证".to_string())?;
+        let handle = window.hwnd().map_err(|error| error.to_string())?;
+        windows_hello::verify(handle.0 as isize, message)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (app, payload);
+        Err("当前系统不支持 Windows Hello".to_string())
+    }
+}
+
 fn handle_backend_control(
     app: &tauri::AppHandle,
     stdin: &Arc<Mutex<ChildStdin>>,
@@ -521,6 +563,8 @@ fn handle_backend_control(
                     .and_then(|path| reveal_path(path.to_string()))
                     .map(|_| Value::Null),
                 "install-update" => install_update(&app, Some(&payload)),
+                "windows-hello-status" => windows_hello_status(),
+                "windows-hello-verify" => windows_hello_verify(&app, &payload),
                 _ => Err(format!("未知的本地窗口操作：{action}")),
             };
             let response = match result {

@@ -77,6 +77,7 @@ import {
   siteInputSchema,
   vaultTabCryptoSchema,
   vaultTabPasswordSchema,
+  vaultHelloGateSchema,
   vaultTabUnlockSchema
 } from '@shared/schemas'
 import {
@@ -982,6 +983,10 @@ function registerIpc(): void {
       throw new Error(firstIssue(parsed.error))
     }
     const kdbxTab = vault.peekTab(parsed.data.tabId)
+    // 这个库要求二次确认：密码正确也只解到一半，先过 Windows Hello 再说。
+    if (vault.requiresHello(parsed.data.tabId)) {
+      await requireWindowsHello(`解锁数据库「${kdbxTab?.name ?? '数据库'}」`)
+    }
     // 没有载荷时 unlockTab 会直接报错，先从本地副本把数据读回来并建立密钥。
     if (kdbxTab?.source === 'kdbx' && !vault.tabHasStoredData(kdbxTab.id)) {
       await restoreKdbxTabFromCopy(kdbxTab, parsed.data.password)
@@ -1027,6 +1032,40 @@ function registerIpc(): void {
     sessionIndex.replace(vault.requireData().accounts.map((account) => account.id))
     return status
   })
+  ipcMain.handle(
+    'vault:hello-status',
+    async (event): Promise<{ available: boolean; state: string; message: string }> => {
+      assertTrustedSender(event)
+      return await requestNative('windows-hello-status', {}, 15_000)
+    }
+  )
+  ipcMain.handle(
+    'vault:hello-gate',
+    async (event, payload: unknown): Promise<{ enabled: boolean }> => {
+      assertTrustedSender(event)
+      const parsed = vaultHelloGateSchema.safeParse(payload)
+      if (!parsed.success) {
+        throw new Error(firstIssue(parsed.error))
+      }
+      const tab = vault.peekTab(parsed.data.tabId)
+      if (!tab) throw new Error('数据库不存在')
+      if (tab.source === 'bookmarks') {
+        throw new Error('书签库没有密码，不需要二次验证')
+      }
+      if (parsed.data.enabled) {
+        await requireWindowsHello(`为「${tab.name}」开启 Windows Hello 解锁确认`)
+      }
+      const enabled = vault.setHelloGate(parsed.data.tabId, parsed.data.enabled)
+      appendAppLog(dataDirectory, {
+        level: 'info',
+        category: 'vault',
+        message: enabled
+          ? `已开启 Windows Hello 解锁确认：${tab.name}`
+          : `已关闭 Windows Hello 解锁确认：${tab.name}`
+      })
+      return { enabled }
+    }
+  )
   ipcMain.handle('vault:tab-lock', (event, tabId: unknown): VaultStatus => {
     assertTrustedSender(event)
     const id = requireId(tabId)
@@ -1132,11 +1171,19 @@ function registerIpc(): void {
     if (!parsed.success) {
       throw new Error(firstIssue(parsed.error))
     }
+    const wantsHelloGate = parsed.data?.helloGate === true
+    if (wantsHelloGate && parsed.data?.source !== 'bookmarks') {
+      // 先确认身份再落库：用户取消就什么都不创建。
+      await requireWindowsHello(`新建数据库「${parsed.data?.name ?? '新数据库'}」`)
+    }
     const tab = createAccountTab(parsed.data)
     if (tab.source !== 'bookmarks' && parsed.data?.password) {
       await vault.adoptTabKey(tab.id, parsed.data.password)
       pendingNewDatabaseTabIds.add(tab.id)
       syncTabSnapshotFiles(vault.requireData(), [tab.id])
+    }
+    if (wantsHelloGate && tab.source !== 'bookmarks') {
+      vault.setHelloGate(tab.id, true)
     }
     if (tab.source !== 'bookmarks') {
       // 新建的库立刻进库列表，否则固定/最近打开里看不到刚建的库。
@@ -4009,6 +4056,33 @@ function syncIdentityToAccounts(
  * 数据库解锁后补一次同步：统一账号现在存在外壳明文区，锁定期间也能改，
  * 而引用它的账号行躺在加密载荷里，解锁后要把最新的用户名/密码补回去。
  */
+/**
+ * 让系统弹一次 Windows Hello（PIN / 人脸 / 指纹）。
+ * 只有真的验证通过才放行；不可用或用户取消都抛错，调用方保持原状。
+ */
+async function requireWindowsHello(scene: string): Promise<void> {
+  let result: { verified: boolean; message?: string }
+  try {
+    result = await requestNative<{ verified: boolean; message?: string }>(
+      'windows-hello-verify',
+      { message: `AutoLogin 请求确认身份：${scene}` },
+      60_000
+    )
+  } catch (error) {
+    // 系统对话框没走完（超时 / WinRT 起不来）也当成取消：调用方保持原状。
+    throw new Error(
+      error instanceof Error && error.message
+        ? `${error.message.replace(/。$/, '')}，操作已取消`
+        : 'Windows Hello 确认没有完成，操作已取消'
+    )
+  }
+  if (!result.verified) {
+    throw new Error(
+      (result.message || 'Windows Hello 验证没有通过').replace(/。$/, '') + '，操作已取消'
+    )
+  }
+}
+
 function syncIdentitiesAfterUnlock(): void {
   const data = vault.peekData()
   if (!data) return

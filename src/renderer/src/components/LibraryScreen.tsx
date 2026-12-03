@@ -24,6 +24,7 @@ import {
   Eye,
   EyeOff,
   FileClock,
+  Fingerprint,
   FolderOpen,
   Globe2,
   GripVertical,
@@ -2238,7 +2239,8 @@ export function LibraryScreen({
   async function createTab(
     source: 'local' | 'bookmarks' = 'local',
     password?: string,
-    name?: string
+    name?: string,
+    helloGate?: boolean
   ): Promise<AccountTab | null> {
     if (tabBusy) return null
     // 新数据库要先有自己的密码：先弹密码对话框，再带着密码创建。
@@ -2254,7 +2256,12 @@ export function LibraryScreen({
               name: tr('新书签标签', 'New bookmark tab', '新書籤標籤'),
               source
             }
-          : { source, password, ...(name ? { name } : {}) }
+          : {
+              source,
+              password,
+              ...(name ? { name } : {}),
+              ...(helloGate ? { helloGate: true } : {})
+            }
       )
       setTabs((current) => [...current, tab])
       if (source === 'local') {
@@ -7433,8 +7440,9 @@ export function LibraryScreen({
           onClose={() => {
             if (!tabBusy) setCreateDatabaseOpen(false)
           }}
-          onSubmit={async ({ nextPassword, name }) => {
-            const tab = await createTab('local', nextPassword, name)
+          onSubmit={async ({ nextPassword, name, helloGate }) => {
+            // helloGate：建库时勾了「解锁时再用 Windows Hello 确认」，后端会先验一次身份再落盘。
+            const tab = await createTab('local', nextPassword, name, helloGate)
             // 创建成功才关对话框；失败时 createTab 已经用 toast 说明原因，
             // 保留对话框让用户直接改密码重试。
             if (tab) setCreateDatabaseOpen(false)
@@ -8179,6 +8187,21 @@ function DatabaseLockedState({
   const [error, setError] = useState('')
   const [openDatabaseRequest, setOpenDatabaseRequest] = useState(0)
   const [openingDatabase, setOpeningDatabase] = useState(false)
+  /** 这个库开了 Windows Hello 解锁确认：输完密码还要过一次系统验证。 */
+  const [helloGated, setHelloGated] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    void window.autologin.vault
+      .status()
+      .then((status) => {
+        if (!cancelled) setHelloGated(status.helloGates.includes(tab.id))
+      })
+      .catch(() => undefined)
+    return () => {
+      cancelled = true
+    }
+  }, [tab.id])
 
   async function submit(event: React.FormEvent): Promise<void> {
     event.preventDefault()
@@ -8221,6 +8244,16 @@ function DatabaseLockedState({
           '這個資料庫已鎖定。輸入它自己的密碼即可繼續，其他資料庫不受影響。'
         )}
       </p>
+      {helloGated ? (
+        <p className="library-database-locked-state__hello">
+          <Fingerprint size={14} />
+          {tr(
+            '输完密码还要用 Windows Hello 确认一次（PIN / 人脸 / 指纹）。',
+            'After the password, Windows Hello asks for a PIN, face or fingerprint.',
+            '輸完密碼還要用 Windows Hello 確認一次（PIN / 人臉 / 指紋）。'
+          )}
+        </p>
+      ) : null}
       <form className="library-database-locked-state__form" onSubmit={(event) => void submit(event)}>
         <div className={`input-shell${error ? ' is-error' : ''}`}>
           <LockKeyhole size={16} />

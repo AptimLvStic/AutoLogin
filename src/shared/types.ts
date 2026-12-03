@@ -80,6 +80,8 @@ export interface AccountTabCreateInput {
   source?: 'local' | 'bookmarks'
   /** 数据库级密码；source 为 bookmarks 时可省略。 */
   password?: string
+  /** 建库时顺带开启「解锁前过 Windows Hello」，需要当场验证一次。 */
+  helloGate?: boolean
 }
 
 export interface AccountTabUpdateInput {
@@ -288,7 +290,21 @@ export interface VaultStatus {
   autoLockMinutes: AutoLockMinutes
   /** 旧版（主密码）保险库尚未迁移到数据库级密码。 */
   legacyPasswordRequired: boolean
+  /** 解锁前必须先通过 Windows Hello 的库。 */
+  helloGates: string[]
   tabs: VaultTabState[]
+}
+
+/** Windows Hello（PIN / 人脸 / 指纹）的可用性和结果，来自系统接口。 */
+export interface WindowsHelloStatus {
+  available: boolean
+  state: string
+  message: string
+}
+
+export interface VaultHelloGateInput {
+  tabId: string
+  enabled: boolean
 }
 
 export interface VaultTabUnlockInput {
@@ -1217,6 +1233,10 @@ export interface AutologinApi {
     lock: () => Promise<VaultStatus>
     unlockTab: (input: VaultTabUnlockInput) => Promise<VaultStatus>
     lockTab: (tabId: string) => Promise<VaultStatus>
+    /** 这台电脑是否支持 Windows Hello，以及支持到什么程度。 */
+    helloStatus: () => Promise<WindowsHelloStatus>
+    /** 打开/关闭某个库的二次身份确认；开启时当场验证一次。 */
+    setHelloGate: (input: VaultHelloGateInput) => Promise<{ enabled: boolean }>
     changeTabPassword: (input: VaultTabPasswordInput) => Promise<void>
     tabCrypto: (tabId: string) => Promise<VaultCryptoInfo | null>
     changeTabCrypto: (input: VaultTabCryptoInput) => Promise<void>

@@ -5,8 +5,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.17">
-    <img alt="Version" src="https://img.shields.io/badge/version-1.0.17-5457E5" />
+  <a href="https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.18">
+    <img alt="Version" src="https://img.shields.io/badge/version-1.0.18-5457E5" />
   </a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4" />
   <img alt="Tauri" src="https://img.shields.io/badge/Tauri-2-24C8DB" />
@@ -28,7 +28,7 @@ AutoLogin 不只是一个密码本。除了记住账号密码，它还能把你�
 
 整个软件只有桌面端：没有云账号，没有同步，没有遥测。密码和登录流程都留在你自己的电脑上。
 
-当前版本：`1.0.17`。
+当前版本：`1.0.18`。
 
 ---
 
@@ -42,7 +42,7 @@ AutoLogin 不只是一个密码本。除了记住账号密码，它还能把你�
 
 ## 三分钟上手
 
-1. **下载安装**：[最新版 v1.0.17](https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.17)，安装包为 `AutoLogin_1.0.17_x64-setup.exe`。
+1. **下载安装**：[最新版 v1.0.18](https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.18)，安装包为 `AutoLogin_1.0.18_x64-setup.exe`。
 2. **新建数据库**：第一次打开时建一个数据库，设一个只有你知道的密码。这个密码保护库里所有账号，忘了无法找回（可开启 Windows Hello，用指纹 / 人脸 / PIN 解锁）。
 3. **把账号放进去**：手动新建，或从 KDBX、CSV、浏览器书签导入。
 4. **登录一次给它看**：第一次点「登录」，按平时的习惯正常操作，AutoLogin 会把步骤录下来；也可以登录后点「录制新流程」补录。
@@ -198,8 +198,8 @@ AutoLogin 提供两种打开方式，默认用内置浏览器，也可以按账�
 
 ## 下载与安装
 
-- 最新版本：[AutoLogin v1.0.17](https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.17)
-- 安装包：`AutoLogin_1.0.17_x64-setup.exe`
+- 最新版本：[AutoLogin v1.0.18](https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.18)
+- 安装包：`AutoLogin_1.0.18_x64-setup.exe`
 - 安装向导也是 AutoLogin 自己的界面，欢迎页可以自选是否创建桌面快捷方式与开始菜单项。
 - 安装包目前没有 Authenticode 签名，Windows SmartScreen 可能提示「未知发布者」，选择「仍要运行」即可。
 - 安装版支持应用内更新，更新源优先走项目 CDN，失败时回退到 GitHub Releases。

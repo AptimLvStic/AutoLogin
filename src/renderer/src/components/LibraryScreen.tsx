@@ -1424,6 +1424,8 @@ export function LibraryScreen({
     if (!groupMenu) return
     const closeMenu = (): void => setGroupMenu(null)
     const closeOnPointer = (event: PointerEvent): void => {
+      // 右键按下不在这里关：紧接着的 contextmenu 会重新打开，菜单就永远关不掉。
+      if (event.button === 2) return
       if (
         event.target instanceof Element &&
         event.target.closest(
@@ -1434,14 +1436,26 @@ export function LibraryScreen({
       }
       closeMenu()
     }
+    const closeOnContextMenu = (event: MouseEvent): void => {
+      const target = event.target
+      if (
+        target instanceof Element &&
+        target.closest('.group-context-menu, .account-subnav__group-row')
+      ) {
+        return
+      }
+      closeMenu()
+    }
     const closeOnEscape = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') setGroupMenu(null)
     }
     document.addEventListener('pointerdown', closeOnPointer)
+    document.addEventListener('contextmenu', closeOnContextMenu)
     document.addEventListener('keydown', closeOnEscape)
     window.addEventListener('blur', closeMenu)
     return () => {
       document.removeEventListener('pointerdown', closeOnPointer)
+      document.removeEventListener('contextmenu', closeOnContextMenu)
       document.removeEventListener('keydown', closeOnEscape)
       window.removeEventListener('blur', closeMenu)
     }
@@ -1982,6 +1996,8 @@ export function LibraryScreen({
   function openColumnMenu(event: React.MouseEvent<HTMLElement>): void {
     event.preventDefault()
     event.stopPropagation()
+    // 右键会 stopPropagation，分组菜单要在这里主动收起，避免两个菜单叠着。
+    setGroupMenu(null)
     const menuWidth = 214
     const menuHeight = 386
     setColumnMenuPosition({
@@ -2318,6 +2334,7 @@ export function LibraryScreen({
   ): void {
     event.preventDefault()
     event.stopPropagation()
+    setGroupMenu(null)
     const width = 224
     const height = 218
     setTabMenu({
@@ -2822,6 +2839,7 @@ export function LibraryScreen({
   ): void {
     event.preventDefault()
     event.stopPropagation()
+    setGroupMenu(null)
     const pointer = event.nativeEvent
     openAccountMenuAt(account, pointer.clientX, pointer.clientY)
   }
@@ -3509,11 +3527,15 @@ export function LibraryScreen({
   ): void {
     event.preventDefault()
     event.stopPropagation()
-    setGroupMenu({
-      group,
-      left: Math.max(8, Math.min(event.clientX, window.innerWidth - 196)),
-      top: Math.max(8, Math.min(event.clientY, window.innerHeight - 198))
-    })
+    const path = groupDragPath(group)
+    const left = Math.max(8, Math.min(event.clientX, window.innerWidth - 196))
+    const top = Math.max(8, Math.min(event.clientY, window.innerHeight - 198))
+    // Toggle：同一个分组再次右键 = 关闭，换分组才重新定位。
+    setGroupMenu((current) =>
+      current && path && groupDragPath(current.group) === path
+        ? null
+        : { group, left, top }
+    )
   }
 
   function openGroupMenuFromKeyboard(
@@ -5836,11 +5858,14 @@ export function LibraryScreen({
                                         beginGroupPointerDrag(event, group)
                                       }
                                 }
-                                onContextMenu={
-                                  isUngrouped
-                                    ? undefined
-                                    : (event) => openGroupMenu(event, group)
-                                }
+                                onContextMenu={(event) => {
+                                  if (isUngrouped) {
+                                    event.preventDefault()
+                                    setGroupMenu(null)
+                                    return
+                                  }
+                                  openGroupMenu(event, group)
+                                }}
                                 style={
                                   isUngrouped
                                     ? undefined

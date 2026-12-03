@@ -712,19 +712,19 @@ html[lang='en'] .eyebrow {
   background: var(--accent);
 }
 
-.password-strength__copy {
+.password-strength__meta {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
 
-.password-strength__copy strong {
+.password-strength__meta strong {
   color: var(--ink-soft);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
 }
 
-.password-strength__copy span {
+.password-strength__meta span {
   color: var(--muted);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
 }
@@ -34313,4 +34313,13 @@ html[data-color-mode='dark'] .settings-db-settings__badge.is-hello {
 .library-database-locked-state__hello svg {
   flex: 0 0 auto;
   color: var(--accent);
+}
+/* 2026-12-03 · 锁定态 Windows Hello 提示条：和上面的说明留一点呼吸，
+   和下面的密码表单保持一组，别让中间那块空白比上下都大。 */
+.library-database-locked-state > p.library-database-locked-state__hello {
+  margin: 12px 0 0;
+}
+
+.library-database-locked-state:has(> .library-database-locked-state__hello) > .library-database-locked-state__form {
+  margin-top: 18px;
 }

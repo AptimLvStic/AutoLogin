@@ -2,6 +2,7 @@ import { createInterface } from 'node:readline'
 import {
   backendHandlerCount,
   dispatchBackendRequest,
+  markNativeChannelReady,
   resolveNativeRequest
 } from './backend-runtime'
 import { markChannel } from '../main/block-watchdog'
@@ -63,7 +64,7 @@ async function waitForBackend(): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  await import('../main/index')
+  const { prepareVaultSecrets } = await import('../main/index')
   await waitForBackend()
   write({ type: 'ready', handlers: backendHandlerCount() })
 
@@ -121,6 +122,13 @@ async function main(): Promise<void> {
   input.on('close', () => {
     originalConsole.info('Local service input closed')
     process.exit(0)
+  })
+
+  // ‘line’ 监听挂上之后本地命令通道才真正可用：主进程的 native 请求要靠它
+  // 把响应交回 requestNative()。统一账号的 DPAPI 解封放在这里，顺序不能提前。
+  markNativeChannelReady()
+  void prepareVaultSecrets().catch((error: unknown) => {
+    console.error('Failed to unseal unified accounts', error)
   })
 }
 

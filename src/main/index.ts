@@ -643,6 +643,32 @@ function initializeDataStores(): void {
   )
   backupManager = new BackupManager(backupDirectory)
   sessionIndex = new SessionIndex(dataDirectory)
+  // 切换数据目录会重建 VaultManager：统一账号的 DPAPI 封存要重新解一遍。
+  void vault.loadSealedIdentities().catch((error: unknown) => {
+    console.error('统一账号解封失败', error)
+  })
+}
+
+/**
+ * 统一账号用 Windows DPAPI 封存（vault.identities.dpapi），外壳文件里只剩标记。
+ * 启动时必须先解出来，再开始接界面请求，否则统一账号看起来是空的。
+ */
+export async function prepareVaultSecrets(): Promise<void> {
+  if (!vault) return
+  await vault.loadSealedIdentities()
+}
+
+/**
+ * 统一账号是 DPAPI 封存的，外壳里只有 identitiesSealed 标记。
+ * 每个统一账号接口都先等一次解封：否则第一个请求看到的是空列表，
+ * 随后的写入还会把「空」当成真实状态，把封存文件覆盖掉。
+ */
+async function ensureVaultSecrets(): Promise<void> {
+  try {
+    await vault.loadSealedIdentities()
+  } catch (error) {
+    console.error('统一账号解封失败', error)
+  }
 }
 
 function initializeBackupLocation(): void {
@@ -1053,8 +1079,15 @@ function registerIpc(): void {
         throw new Error('书签库没有密码，不需要二次验证')
       }
       if (parsed.data.enabled) {
+        const availability = await windowsHelloAvailability()
+        if (!availability.available) {
+          throw new Error(
+            availability.message || '这台电脑还没有设置 Windows Hello，先到系统设置里配置 PIN 或指纹'
+          )
+        }
         await requireWindowsHello(`为「${tab.name}」开启 Windows Hello 解锁确认`)
       }
+      windowsHelloCache = null
       const enabled = vault.setHelloGate(parsed.data.tabId, parsed.data.enabled)
       appendAppLog(dataDirectory, {
         level: 'info',
@@ -1171,7 +1204,8 @@ function registerIpc(): void {
     if (!parsed.success) {
       throw new Error(firstIssue(parsed.error))
     }
-    const wantsHelloGate = parsed.data?.helloGate === true
+    // 默认开启：只有调用方显式传 false（用户取消勾选）才不要求 Hello。
+    const wantsHelloGate = parsed.data?.helloGate !== false
     if (wantsHelloGate && parsed.data?.source !== 'bookmarks') {
       // 先确认身份再落库：用户取消就什么都不创建。
       await requireWindowsHello(`新建数据库「${parsed.data?.name ?? '新数据库'}」`)
@@ -1182,8 +1216,9 @@ function registerIpc(): void {
       pendingNewDatabaseTabIds.add(tab.id)
       syncTabSnapshotFiles(vault.requireData(), [tab.id])
     }
-    if (wantsHelloGate && tab.source !== 'bookmarks') {
-      vault.setHelloGate(tab.id, true)
+    if (tab.source !== 'bookmarks') {
+      // 默认开启时这里只是清掉可能残留的例外；取消勾选则记录成例外。
+      vault.setHelloGate(tab.id, wantsHelloGate)
     }
     if (tab.source !== 'bookmarks') {
       // 新建的库立刻进库列表，否则固定/最近打开里看不到刚建的库。
@@ -1419,21 +1454,25 @@ function registerIpc(): void {
     })
     return account
   })
-  ipcMain.handle('identities:list', (event, tabId: unknown) => {
+  ipcMain.handle('identities:list', async (event, tabId: unknown) => {
     assertTrustedSender(event)
+    await ensureVaultSecrets()
     return listIdentities(requireOptionalTabId(tabId))
   })
-  ipcMain.handle('identities:candidates', (event, tabId: unknown) => {
+  ipcMain.handle('identities:candidates', async (event, tabId: unknown) => {
     assertTrustedSender(event)
+    await ensureVaultSecrets()
     return listIdentityCandidates(requireOptionalTabId(tabId))
   })
-  ipcMain.handle('identities:reveal', (event, identityId: unknown) => {
+  ipcMain.handle('identities:reveal', async (event, identityId: unknown) => {
     assertTrustedSender(event)
+    await ensureVaultSecrets()
     const identity = findIdentity(vault.requireData(), requireId(identityId))
     return { username: identity.username, password: identity.password }
   })
-  ipcMain.handle('identities:otp-secret', (event, identityId: unknown): OtpSecretReveal => {
+  ipcMain.handle('identities:otp-secret', async (event, identityId: unknown): Promise<OtpSecretReveal> => {
     assertTrustedSender(event)
+    await ensureVaultSecrets()
     // 显式查看密钥和 accounts:otp-secret 一样会续期自动锁定。
     const identity = findIdentity(vault.requireData(), requireId(identityId))
     if (!identity.otpSecret) {
@@ -1446,8 +1485,9 @@ function registerIpc(): void {
       expiresAt: Date.now() + 30_000
     }
   })
-  ipcMain.handle('identities:otp', (event, identityId: unknown): OtpCode => {
+  ipcMain.handle('identities:otp', async (event, identityId: unknown): Promise<OtpCode> => {
     assertTrustedSender(event)
+    await ensureVaultSecrets()
     // 只读路径：和 accounts:otp 一样用 peekData，动态码每秒刷新不会续期自动锁定。
     const data = vault.peekData()
     if (!data) {
@@ -1460,11 +1500,13 @@ function registerIpc(): void {
     const code = generateTotp(identity.otpSecret, Date.now(), identity.otpConfig)
     return { ...code, issuer: identity.otpIssuer ?? code.issuer }
   })
-  ipcMain.handle('identities:create', (event, payload: unknown) => {
+  ipcMain.handle('identities:create', async (event, payload: unknown) => {
     assertTrustedSender(event)
+    await ensureVaultSecrets()
     const parsed = identityCreateInputSchema.safeParse(payload)
     if (!parsed.success) throw new Error(firstIssue(parsed.error))
     const identity = createIdentity(parsed.data)
+    await vault.flushIdentities()
     appendAppLog(dataDirectory, {
       level: 'success',
       category: 'data',
@@ -1473,12 +1515,14 @@ function registerIpc(): void {
     })
     return identity
   })
-  ipcMain.handle('identities:update', (event, identityId: unknown, payload: unknown) => {
+  ipcMain.handle('identities:update', async (event, identityId: unknown, payload: unknown) => {
     assertTrustedSender(event)
+    await ensureVaultSecrets()
     const id = requireId(identityId)
     const parsed = identityUpdateInputSchema.safeParse(payload)
     if (!parsed.success) throw new Error(firstIssue(parsed.error))
     const identity = updateIdentity(id, parsed.data)
+    await vault.flushIdentities()
     appendAppLog(dataDirectory, {
       level: 'success',
       category: 'data',
@@ -1487,12 +1531,14 @@ function registerIpc(): void {
     })
     return identity
   })
-  ipcMain.handle('identities:remove', (event, identityId: unknown, payload: unknown) => {
+  ipcMain.handle('identities:remove', async (event, identityId: unknown, payload: unknown) => {
     assertTrustedSender(event)
+    await ensureVaultSecrets()
     const id = requireId(identityId)
     const parsed = identityRemoveInputSchema.safeParse(payload)
     if (!parsed.success) throw new Error(firstIssue(parsed.error))
     const result = removeIdentity(id, parsed.data.mode)
+    await vault.flushIdentities()
     appendAppLog(dataDirectory, {
       level: 'success',
       category: 'data',
@@ -1503,11 +1549,13 @@ function registerIpc(): void {
     })
     return result
   })
-  ipcMain.handle('identities:import', (event, payload: unknown) => {
+  ipcMain.handle('identities:import', async (event, payload: unknown) => {
     assertTrustedSender(event)
+    await ensureVaultSecrets()
     const parsed = identityImportInputSchema.safeParse(payload)
     if (!parsed.success) throw new Error(firstIssue(parsed.error))
     const identity = importIdentity(parsed.data)
+    await vault.flushIdentities()
     appendAppLog(dataDirectory, {
       level: 'success',
       category: 'data',
@@ -1516,11 +1564,13 @@ function registerIpc(): void {
     })
     return identity
   })
-  ipcMain.handle('identities:apply', (event, payload: unknown) => {
+  ipcMain.handle('identities:apply', async (event, payload: unknown) => {
     assertTrustedSender(event)
+    await ensureVaultSecrets()
     const parsed = identityReferenceInputSchema.safeParse(payload)
     if (!parsed.success) throw new Error(firstIssue(parsed.error))
     const accounts = applyIdentityToAccounts(parsed.data)
+    await vault.flushIdentities()
     appendAppLog(dataDirectory, {
       level: 'success',
       category: 'data',
@@ -1530,6 +1580,7 @@ function registerIpc(): void {
   })
   ipcMain.handle('identities:verify', async (event, identityId: unknown) => {
     assertTrustedSender(event)
+    await ensureVaultSecrets()
     const id = requireId(identityId)
     ensureLoginManagers()
     if (!identityVerifier) throw new Error('统一账号验证器尚未准备好')
@@ -1539,10 +1590,12 @@ function registerIpc(): void {
     assertTrustedSender(event)
     return identityVerifier?.getState() ?? null
   })
-  ipcMain.handle('identities:verify-confirm', (event) => {
+  ipcMain.handle('identities:verify-confirm', async (event) => {
     assertTrustedSender(event)
+    await ensureVaultSecrets()
     if (!identityVerifier) throw new Error('统一账号验证器尚未准备好')
     const state = identityVerifier.confirm()
+    if (state.status === 'success') await vault.flushIdentities()
     if (state.status === 'success') {
       appendAppLog(dataDirectory, {
         level: 'success',
@@ -4057,10 +4110,55 @@ function syncIdentityToAccounts(
  * 而引用它的账号行躺在加密载荷里，解锁后要把最新的用户名/密码补回去。
  */
 /**
+ * 这台电脑现在能不能用 Windows Hello。
+ * 结果缓存 30 秒：解锁是高频操作，每次都问一遍没有意义。
+ */
+let windowsHelloCache: { available: boolean; message: string; at: number } | null = null
+
+async function windowsHelloAvailability(): Promise<{ available: boolean; message: string }> {
+  if (windowsHelloCache && Date.now() - windowsHelloCache.at < 30_000) {
+    return { available: windowsHelloCache.available, message: windowsHelloCache.message }
+  }
+  try {
+    const status = await requestNative<{ available: boolean; message?: string }>(
+      'windows-hello-status',
+      {},
+      15_000
+    )
+    const snapshot = {
+      available: status.available === true,
+      message: status.message ?? '',
+      at: Date.now()
+    }
+    windowsHelloCache = snapshot
+    return { available: snapshot.available, message: snapshot.message }
+  } catch (error) {
+    // 查不到就当不可用：宁可少问一次，也不要把用户锁在库外面。
+    appendAppLog(dataDirectory, {
+      level: 'error',
+      category: 'vault',
+      message: '无法查询 Windows Hello 状态，本次跳过二次确认',
+      details: sanitizeLogDetails(error instanceof Error ? error.message : String(error))
+    })
+    return { available: false, message: '' }
+  }
+}
+
+/**
  * 让系统弹一次 Windows Hello（PIN / 人脸 / 指纹）。
- * 只有真的验证通过才放行；不可用或用户取消都抛错，调用方保持原状。
+ * 只有真的验证通过才放行；用户取消或验证失败都抛错，调用方保持原状。
+ * 这台电脑没设置 Hello 时直接放行（只靠数据库密码），否则会把人锁在门外。
  */
 async function requireWindowsHello(scene: string): Promise<void> {
+  const availability = await windowsHelloAvailability()
+  if (!availability.available) {
+    appendAppLog(dataDirectory, {
+      level: 'info',
+      category: 'vault',
+      message: `这台电脑没有可用的 Windows Hello，跳过二次确认：${scene}`
+    })
+    return
+  }
   let result: { verified: boolean; message?: string }
   try {
     result = await requestNative<{ verified: boolean; message?: string }>(

@@ -95,6 +95,9 @@ const ipcEventListeners = new Map<string, Set<IpcEventListener>>()
 const windows: BrowserWindow[] = []
 const pendingNativeRequests = new Map<number, PendingNativeRequest>()
 let nextNativeRequestId = 1
+// 统一账号解封要经过本地命令通道，通道没就绪时发出去的请求没人读响应，
+// 会在 15 秒后超时。启动早期先不要发，等 stdin 监听挂好再标记就绪。
+let nativeChannelReady = false
 
 Object.defineProperty(process, 'resourcesPath', {
   value: resourcesPath,
@@ -112,6 +115,14 @@ export function emitBackendEvent(channel: string, payload: unknown): void {
 
 function emitControl(action: string, payload?: unknown, requestId?: number): void {
   writeWire({ type: 'control', action, requestId, payload })
+}
+
+export function markNativeChannelReady(): void {
+  nativeChannelReady = true
+}
+
+export function nativeChannelReadyNow(): boolean {
+  return nativeChannelReady
 }
 
 export function requestNative<T = unknown>(

@@ -2260,7 +2260,7 @@ export function LibraryScreen({
               source,
               password,
               ...(name ? { name } : {}),
-              ...(helloGate ? { helloGate: true } : {})
+              ...(helloGate === undefined ? {} : { helloGate })
             }
       )
       setTabs((current) => [...current, tab])
@@ -7441,7 +7441,7 @@ export function LibraryScreen({
             if (!tabBusy) setCreateDatabaseOpen(false)
           }}
           onSubmit={async ({ nextPassword, name, helloGate }) => {
-            // helloGate：建库时勾了「解锁时再用 Windows Hello 确认」，后端会先验一次身份再落盘。
+            // helloGate：默认勾选（= 解锁要过 Windows Hello）；取消勾选则显式传 false 记成例外。
             const tab = await createTab('local', nextPassword, name, helloGate)
             // 创建成功才关对话框；失败时 createTab 已经用 toast 说明原因，
             // 保留对话框让用户直接改密码重试。

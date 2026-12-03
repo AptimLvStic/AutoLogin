@@ -142,6 +142,56 @@ describe('VaultManager', () => {
     expect(manager.requireData().identities.map((entry) => entry.id)).toEqual(['identity-1'])
   })
 
+  it('gates every database behind Windows Hello unless the user opted out', async () => {
+    const { manager, directory } = createManager()
+    await manager.create()
+    await openDemoTab(manager)
+
+    // 默认开启：刚建的库就要过 Hello。
+    expect(manager.requiresHello('local')).toBe(true)
+    expect(manager.status().helloGates).toEqual(['local'])
+
+    // 关掉后记成例外，写盘并跨重启保留。
+    expect(manager.setHelloGate('local', false)).toBe(false)
+    expect(manager.requiresHello('local')).toBe(false)
+    expect(manager.status().helloGates).toEqual([])
+
+    const fresh = new VaultManager(directory, () => undefined)
+    expect(fresh.requiresHello('local')).toBe(false)
+
+    // 再打开就清掉例外。
+    expect(fresh.setHelloGate('local', true)).toBe(true)
+    expect(fresh.requiresHello('local')).toBe(true)
+    expect(fresh.status().helloGates).toEqual(['local'])
+  })
+
+  it('keeps the sealed unified accounts untouched until they are unsealed', async () => {
+    const { manager, directory } = createManager()
+    await manager.create()
+    await openDemoTab(manager)
+
+    const sealPath = join(directory, 'vault.identities.dpapi')
+    const sealedBytes = Buffer.from([7, 8, 9, 10])
+    writeFileSync(sealPath, sealedBytes)
+    const shell = JSON.parse(readFileSync(manager.path, 'utf8')) as Record<string, unknown>
+    writeFileSync(
+      manager.path,
+      JSON.stringify({
+        ...shell,
+        identitiesSealed: true,
+        plain: { ...(shell.plain as Record<string, unknown>), identities: [] }
+      })
+    )
+
+    // 测试环境没有本地命令通道，解封会被跳过：这时绝不能拿空列表去覆盖密文。
+    const fresh = new VaultManager(directory, () => undefined)
+    await fresh.loadSealedIdentities()
+    fresh.requireData()
+    fresh.save()
+
+    expect(readFileSync(sealPath)).toEqual(sealedBytes)
+  })
+
   it('adopts a key for a tab that only exists in the freshly replaced tab list', async () => {
     const { manager } = createManager()
     await manager.create()

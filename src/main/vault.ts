@@ -8,6 +8,7 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  writeFileSync,
   writeSync
 } from 'node:fs'
 import { promises as fsPromises } from 'node:fs'
@@ -37,6 +38,7 @@ import type {
 } from '@shared/vault-crypto'
 import { vaultDataSchema } from '@shared/schemas'
 import { DEFAULT_APP_SETTINGS } from '@shared/theme'
+import { nativeChannelReadyNow, requestNative } from '../tauri/backend-runtime'
 import {
   ACCOUNT_TAB_COLORS,
   DEFAULT_ACCOUNT_TAB_ID
@@ -125,10 +127,16 @@ interface VaultShell {
   /** 书签标签页没有密码，内容以明文保存在外壳里。 */
   plain: TabSlice
   /**
-   * 开启了「解锁前先过 Windows Hello」的库。
+   * 关掉了「解锁前先过 Windows Hello」的库。
+   * 默认每个需要密码的库都要过 Hello，所以这里存的是例外。
    * 这是本机安全设置：不进导出快照，也不随数据库一起迁移。
    */
-  helloGates?: Record<string, true>
+  helloOptOut?: Record<string, true>
+  /**
+   * 统一账号已经改用 Windows DPAPI 单独封存：外壳文件里只留这个标记，
+   * plain.identities 会一直写成空数组，真正的列表存在 vault.identities.dpapi。
+   */
+  identitiesSealed?: true
 }
 
 type TabSlice = {
@@ -190,12 +198,27 @@ export class VaultManager {
   private saveListener:
     | ((data: VaultData, options?: VaultSaveOptions) => void)
     | null = null
+  private readonly identitiesSealPath: string
+  /** 最后一次成功封存的统一账号 JSON，用来判断这次保存是不是真的动了它。 */
+  private sealedIdentityJson: string | null = null
+  /** 本次运行从封存文件里解出来的统一账号。 */
+  private sealedIdentities: VaultData['identities'] | null = null
+  private identitiesSealed = false
+  /** 本次进程里是否真的把 DPAPI 封存解出来过（identitiesSealed 只表示「落盘是封存格式」）。 */
+  private identitiesHydrated = false
+  /** 解不开封存文件（换了 Windows 账号或电脑）时不再覆盖它。 */
+  private identitySealBroken = false
+  private sealRun: Promise<void> | null = null
+  private pendingIdentityJson: string | null = null
+  /** 解封结果共享给所有调用方，避免并发重复解密。 */
+  private unsealRun: Promise<void> | null = null
 
   constructor(userDataPath: string, private readonly onLocked: () => void) {
     mkdirSync(userDataPath, { recursive: true })
     this.shellPath = join(userDataPath, 'vault.json')
     this.backupPath = join(userDataPath, 'vault.json.bak')
     this.legacyPath = join(userDataPath, 'vault.enc')
+    this.identitiesSealPath = join(userDataPath, 'vault.identities.dpapi')
   }
 
   /** 备份/覆盖安装只认这一个路径：新格式是 vault.json，迁移前是 vault.enc。 */
@@ -218,7 +241,10 @@ export class VaultManager {
       unlocked: this.tabKeys.size > 0,
       autoLockMinutes: this.autoLockMinutes,
       legacyPasswordRequired: this.legacyPasswordRequired,
-      helloGates: Object.keys(this.shell?.helloGates ?? {}),
+      // 默认全部开启：这里返回的是「需要 Hello 的库」，界面按它显示徽标。
+      helloGates: (this.shell?.tabs ?? [])
+        .filter((tab) => tab.source !== 'bookmarks' && !this.shell?.helloOptOut?.[tab.id])
+        .map((tab) => tab.id),
       tabs: (this.shell?.tabs ?? []).map((tab) => ({
         id: tab.id,
         locked: this.isTabLocked(tab.id)
@@ -238,6 +264,9 @@ export class VaultManager {
       if (raw.schemaVersion !== 2 || !Array.isArray(raw.tabs) || !raw.settings) {
         return false
       }
+      // 统一账号可能已经改用 DPAPI 单独封存：这时外壳里的 identities 是空的，
+      // 真正的列表要等 loadSealedIdentities() 解出来再填回去。
+      this.identitiesSealed = raw.identitiesSealed === true
       this.shell = {
         schemaVersion: 2,
         tabs: raw.tabs,
@@ -249,9 +278,9 @@ export class VaultManager {
           raw.recoveredTabs && typeof raw.recoveredTabs === 'object'
             ? { ...raw.recoveredTabs }
             : {},
-        helloGates:
-          raw.helloGates && typeof raw.helloGates === 'object'
-            ? { ...raw.helloGates }
+        helloOptOut:
+          raw.helloOptOut && typeof raw.helloOptOut === 'object'
+            ? { ...raw.helloOptOut }
             : {},
         plain: {
           sites: Array.isArray(raw.plain?.sites) ? raw.plain.sites : [],
@@ -262,7 +291,12 @@ export class VaultManager {
           deletedAccounts: Array.isArray(raw.plain?.deletedAccounts)
             ? raw.plain.deletedAccounts
             : [],
-          identities: Array.isArray(raw.plain?.identities) ? raw.plain.identities : []
+          identities:
+            this.identitiesSealed && this.sealedIdentities
+              ? [...this.sealedIdentities]
+              : Array.isArray(raw.plain?.identities)
+                ? raw.plain.identities
+                : []
         }
       }
       this.assembleData()
@@ -289,7 +323,10 @@ export class VaultManager {
   /** 这个库解锁前是否要求先通过 Windows Hello。 */
   requiresHello(tabId: string): boolean {
     this.initShell()
-    return this.shell?.helloGates?.[tabId] === true
+    const tab = this.shell?.tabs.find((item) => item.id === tabId)
+    // 默认开启：只有用户明确关掉过的库才跳过 Windows Hello。
+    if (!tab || tab.source === 'bookmarks') return false
+    return this.shell?.helloOptOut?.[tabId] !== true
   }
 
   /** 打开/关闭某个库的 Windows Hello 解锁验证。返回开关后的状态。 */
@@ -299,11 +336,12 @@ export class VaultManager {
       throw new VaultError('数据库不存在', 'INVALID')
     }
     const next: Record<string, true> = {}
-    for (const [id, value] of Object.entries(shell.helloGates ?? {})) {
+    for (const [id, value] of Object.entries(shell.helloOptOut ?? {})) {
       if (value && id !== tabId) next[id] = true
     }
-    if (enabled) next[tabId] = true
-    shell.helloGates = next
+    // 默认开启，所以「关掉」才需要记录。
+    if (!enabled) next[tabId] = true
+    shell.helloOptOut = next
     this.shell = shell
     if (this.data) {
       this.persistShell()
@@ -325,7 +363,7 @@ export class VaultManager {
       favoriteGroups: [],
       tabBlobs: {},
       recoveredTabs: {},
-      helloGates: {},
+      helloOptOut: {},
       plain: {
         sites: [],
         accounts: [],
@@ -408,6 +446,9 @@ export class VaultManager {
     }
     this.autoLockMinutes = data.settings.autoLockMinutes
     this.scheduleLock()
+    // 旧库迁移过来的统一账号也改走 DPAPI 封存。
+    this.unsealRun = Promise.resolve()
+    this.queueIdentitySeal()
     return this.status()
   }
 
@@ -671,6 +712,7 @@ export class VaultManager {
     const data = this.requireData()
     this.beforeSaveListener?.(data)
     this.persistShell()
+    this.queueIdentitySeal()
     this.saveListener?.(data, options)
     this.touch()
   }
@@ -779,6 +821,148 @@ export class VaultManager {
     }
   }
 
+  /**
+   * 启动时把 DPAPI 封存的统一账号解出来。必须在任何统一账号接口之前调用一次：
+   * 外壳文件里已经不存明文，没解出来就等于这些账号不存在。
+   */
+  loadSealedIdentities(): Promise<void> {
+    if (!this.unsealRun) {
+      this.unsealRun = this.unsealIdentities().finally(() => {
+        // 没解出来就不要把失败缓存住：启动早期本地命令通道可能还没就绪，
+        // 后面的请求要能再试一次，否则统一账号在整个进程里都显示为空。
+        if (!this.identitiesHydrated) this.unsealRun = null
+      })
+    }
+    return this.unsealRun
+  }
+
+  private async unsealIdentities(): Promise<void> {
+    this.initShell()
+    if (!this.shell) return
+    if (existsSync(this.identitiesSealPath)) {
+      // 本地命令通道还没挂上 stdin 监听时发请求只会等到超时，先放过这一次。
+      if (!nativeChannelReadyNow()) return
+      try {
+        const opened = await dpapiUnprotectBytes(readFileSync(this.identitiesSealPath))
+        // 封存内容是统一账号数组；早期版本可能包了一层 { identities }，两种都认。
+        const parsed = JSON.parse(opened.toString('utf8')) as unknown
+        const listed = Array.isArray(parsed)
+          ? parsed
+          : (parsed as { identities?: unknown } | null)?.identities
+        const identities = (
+          Array.isArray(listed) ? listed : []
+        ) as VaultData['identities']
+        this.applySealedIdentities(identities)
+        this.sealedIdentityJson = JSON.stringify(identities)
+        this.identitiesSealed = true
+        this.identitiesHydrated = true
+        this.identitySealBroken = false
+        return
+      } catch (error) {
+        if (isNativeTimeout(error)) {
+          // 通道超时属于启动时序问题，不是密文坏了，留给下一次请求重试。
+          return
+        }
+        // 换 Windows 账号或换电脑后 DPAPI 解不开：保留封存文件，本次运行退回明文外壳。
+        this.identitySealBroken = true
+        console.error('统一账号解封失败', error)
+        return
+      }
+    }
+    if (this.data && this.data.identities.length > 0) {
+      // 第一次升级：把外壳里已有的明文统一账号封存起来，再把明文摘干净。
+      this.queueIdentitySeal()
+    }
+  }
+
+  /** 统一账号有变化就排队封存；失败时保留外壳明文，不会删掉用户的数据。 */
+  private queueIdentitySeal(): void {
+    if (this.identitySealBroken) return
+    const data = this.data
+    if (!data) return
+    if (!this.identitiesSealed && data.identities.length === 0) return
+    const json = JSON.stringify(data.identities)
+    if (this.identitiesSealed && json === this.sealedIdentityJson) return
+    // 还没解出封存内容时绝不能覆盖密文：那等于把已有统一账号洗成空。
+    if (this.identitiesSealed && !this.identitiesHydrated) return
+    this.pendingIdentityJson = json
+    if (this.sealRun) return
+    this.sealRun = this.runIdentitySeal().finally(() => {
+      this.sealRun = null
+    })
+  }
+
+  /** 等封存真正落盘：统一账号的写操作返回界面之前调它，保证立刻关机也不丢。 */
+  async flushIdentities(): Promise<void> {
+    this.queueIdentitySeal()
+    const running = this.sealRun
+    if (running) await running
+    if (this.pendingIdentityJson !== null) await this.flushIdentities()
+  }
+
+  private async runIdentitySeal(): Promise<void> {
+    while (this.pendingIdentityJson !== null) {
+      const json = this.pendingIdentityJson
+      this.pendingIdentityJson = null
+      try {
+        const sealed = await dpapiProtectBytes(Buffer.from(json, 'utf8'))
+        this.writeIdentitySealFile(sealed)
+        this.sealedIdentityJson = json
+        if (!this.identitiesSealed) {
+          this.identitiesSealed = true
+          // 外壳里那份明文现在没用了，按新格式重写一次（只剩一个标记）。
+          if (this.shell && this.data) {
+            this.persistShell()
+            this.scrubShellBackup()
+          }
+        }
+      } catch (error) {
+        // 封存失败就继续用明文外壳：宁可少一层保护，也不能让统一账号消失。
+        console.error('统一账号 DPAPI 封存失败', error)
+        return
+      }
+    }
+  }
+
+  /** 刚切换成封存时，vault.json.bak 里可能还留着上一版明文统一账号，洗掉。 */
+  private scrubShellBackup(): void {
+    try {
+      if (!existsSync(this.backupPath) || !this.shell) return
+      const parsed = JSON.parse(readFileSync(this.backupPath, 'utf8')) as Partial<VaultShell>
+      if (!Array.isArray(parsed.plain?.identities) || parsed.plain.identities.length === 0) {
+        return
+      }
+      const cleaned: VaultShell = {
+        ...this.shell,
+        identitiesSealed: true,
+        plain: { ...this.shell.plain, identities: [] }
+      }
+      writeFileSync(this.backupPath, JSON.stringify(cleaned, null, 2), { mode: 0o600 })
+    } catch (error) {
+      console.error('清理保险库备份失败', error)
+    }
+  }
+
+  private writeIdentitySealFile(sealed: Buffer): void {
+    const tempPath = this.identitiesSealPath + '.' + process.pid + '.tmp'
+    // 覆盖之前留一份上一版密文：万一哪次写入了错误内容，还能人工捞回来。
+    if (existsSync(this.identitiesSealPath)) {
+      try {
+        copyFileSync(this.identitiesSealPath, this.identitiesSealPath + '.prev')
+      } catch {
+        /* 备份失败不影响本次写入 */
+      }
+    }
+    writeFileSync(tempPath, sealed, { mode: 0o600 })
+    renameSync(tempPath, this.identitiesSealPath)
+  }
+
+  private applySealedIdentities(identities: VaultData['identities']): void {
+    this.sealedIdentities = identities.map((identity) => ({ ...identity }))
+    if (this.data) this.data.identities = [...this.sealedIdentities]
+    if (this.shell) this.shell.plain.identities = [...this.sealedIdentities]
+  }
+
   private persistShell(): void {
     const shell = this.requireShell()
     const data = this.requireData()
@@ -811,7 +995,7 @@ export class VaultManager {
       favoriteGroups: data.favoriteGroups,
       tabBlobs,
       recoveredTabs: shell.recoveredTabs,
-      helloGates: this.helloGateSet(shell, data.tabs),
+      helloOptOut: this.helloOptOutSet(shell, data.tabs),
       plain: this.plainSlice(data)
     }
     this.writeShellFile(next, true)
@@ -819,17 +1003,28 @@ export class VaultManager {
   }
 
   /** 已经删掉的库不该继续占着开关，写盘时按当前标签页列表收割一次。 */
-  private helloGateSet(shell: VaultShell, tabs: AccountTab[]): Record<string, true> {
-    const tabIds = new Set(tabs.map((tab) => tab.id))
+  private helloOptOutSet(shell: VaultShell, tabs: AccountTab[]): Record<string, true> {
+    const passwordTabs = new Set(
+      tabs.filter((tab) => tab.source !== 'bookmarks').map((tab) => tab.id)
+    )
     const next: Record<string, true> = {}
-    for (const [tabId, value] of Object.entries(shell.helloGates ?? {})) {
-      if (value && tabIds.has(tabId)) next[tabId] = true
+    for (const [tabId, value] of Object.entries(shell.helloOptOut ?? {})) {
+      if (value && passwordTabs.has(tabId)) next[tabId] = true
     }
     return next
   }
 
   private writeShellFile(shell: VaultShell, keepBackup: boolean): void {
-    const serialized = JSON.stringify(shell, null, 2)
+    // 统一账号走 DPAPI 封存后，外壳里一律写成空数组，避免明文再落回 vault.json。
+    const persisted: VaultShell = {
+      ...shell,
+      ...(this.identitiesSealed ? { identitiesSealed: true as const } : {}),
+      plain: {
+        ...shell.plain,
+        identities: this.identitiesSealed ? [] : shell.plain.identities
+      }
+    }
+    const serialized = JSON.stringify(persisted, null, 2)
     if (keepBackup && existsSync(this.shellPath)) {
       try {
         copyFileSync(this.shellPath, this.backupPath)
@@ -940,6 +1135,12 @@ export class VaultManager {
       }
     }
     this.initShell()
+    // 统一账号是 DPAPI 封存的本机数据，不跟着 vault.json 走：
+    // 恢复备份之后仍然沿用当前这份，别让它们变成空列表。
+    if (this.sealedIdentities) {
+      this.identitiesSealed = true
+      this.applySealedIdentities(this.sealedIdentities)
+    }
   }
 
   clearAllFiles(): void {
@@ -947,12 +1148,19 @@ export class VaultManager {
     this.clearLockTimer()
     this.shell = null
     this.data = null
+    this.unsealRun = null
+    this.sealedIdentities = null
+    this.sealedIdentityJson = null
+    this.pendingIdentityJson = null
+    this.identitiesSealed = false
+    this.identitySealBroken = false
     for (const target of [
       this.shellPath,
       this.backupPath,
       this.legacyPath,
       this.legacyPath + '.bak',
-      this.legacyPath + '.migrated'
+      this.legacyPath + '.migrated',
+      this.identitiesSealPath
     ]) {
       try {
         rmSync(target, { force: true })
@@ -1302,4 +1510,30 @@ function isMissingLegacyLocalTab(
       !existsSync(join(dataDirectory, 'tabs', 'autologin', fileName)) &&
       !existsSync(join(dataDirectory, 'tabs', fileName))
   )
+}
+
+/** 本地命令通道超时：属于启动时序问题，不代表 DPAPI 密文坏了。 */
+function isNativeTimeout(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error)
+  return message.includes('超时')
+}
+
+const IDENTITY_SEAL_ENTROPY = 'AutoLogin.VaultShell.Identities.v1'
+
+async function dpapiProtectBytes(plain: Buffer): Promise<Buffer> {
+  const result = await requestNative<{ data: number[] }>(
+    'dpapi-protect',
+    { data: Array.from(plain), entropy: IDENTITY_SEAL_ENTROPY },
+    15_000
+  )
+  return Buffer.from(result.data)
+}
+
+async function dpapiUnprotectBytes(sealed: Buffer): Promise<Buffer> {
+  const result = await requestNative<{ data: number[] }>(
+    'dpapi-unprotect',
+    { data: Array.from(sealed), entropy: IDENTITY_SEAL_ENTROPY },
+    15_000
+  )
+  return Buffer.from(result.data)
 }

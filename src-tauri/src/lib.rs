@@ -58,6 +58,8 @@ fn is_private_network_url(value: &str) -> bool {
 mod browser_page;
 
 #[cfg(windows)]
+mod windows_dpapi;
+
 mod windows_hello;
 
 #[cfg(all(test, windows))]
@@ -483,6 +485,30 @@ fn write_backend_message(stdin: &Arc<Mutex<ChildStdin>>, message: &Value) {
     }
 }
 
+fn dpapi_protect(payload: &Value) -> BackendResult {
+    #[cfg(windows)]
+    {
+        windows_dpapi::protect_payload(payload)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = payload;
+        Err("当前系统不支持 Windows DPAPI".to_string())
+    }
+}
+
+fn dpapi_unprotect(payload: &Value) -> BackendResult {
+    #[cfg(windows)]
+    {
+        windows_dpapi::unprotect_payload(payload)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = payload;
+        Err("当前系统不支持 Windows DPAPI".to_string())
+    }
+}
+
 fn windows_hello_status() -> BackendResult {
     #[cfg(windows)]
     {
@@ -563,6 +589,10 @@ fn handle_backend_control(
                     .and_then(|path| reveal_path(path.to_string()))
                     .map(|_| Value::Null),
                 "install-update" => install_update(&app, Some(&payload)),
+                // 统一账号用 DPAPI 落盘：加密与解密都在 Rust 这边做，
+                // 渲染层与主进程都拿不到 DPAPI 的句柄。
+                "dpapi-protect" => dpapi_protect(&payload),
+                "dpapi-unprotect" => dpapi_unprotect(&payload),
                 "windows-hello-status" => windows_hello_status(),
                 "windows-hello-verify" => windows_hello_verify(&app, &payload),
                 _ => Err(format!("未知的本地窗口操作：{action}")),

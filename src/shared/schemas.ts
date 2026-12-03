@@ -394,6 +394,7 @@ export const appSettingsSchema = z.object({
   hudLogo: z.union([z.literal(''), hudLogoDataUrlSchema]).default(''),
   captchaOcrEnabled: z.boolean().default(true),
   autoAcceptAgreements: z.boolean().default(true),
+  defaultAutoSubmit: z.boolean().default(true),
   databaseCrypto: vaultCryptoProfileSchema.default(DEFAULT_VAULT_CRYPTO),
   groupOrder: groupOrderSchema.default([]),
   groupOrders: z.record(z.string(), groupOrderSchema).default({}),
@@ -435,6 +436,7 @@ export const appSettingsPatchSchema = z
     hudLogo: z.union([z.literal(''), hudLogoDataUrlSchema]).optional(),
     captchaOcrEnabled: z.boolean().optional(),
     autoAcceptAgreements: z.boolean().optional(),
+    defaultAutoSubmit: z.boolean().optional(),
     databaseCrypto: vaultCryptoProfileSchema.optional(),
     groupOrder: groupOrderSchema.optional(),
     groupOrders: z.record(z.string(), groupOrderSchema).optional()
@@ -614,6 +616,7 @@ export const accountBatchStrategyInputSchema = z
       .refine((ids) => new Set(ids).size === ids.length, '账号标识不能重复'),
     loginStrategy: z.enum(LOGIN_STRATEGIES),
     loginBrowser: z.enum(LOGIN_BROWSERS).optional(),
+    autoSubmit: z.boolean().optional(),
     manualSelectors: manualLoginSelectorsSchema.optional(),
     manualSteps: z.array(recipeStepSchema).max(30).optional()
   })

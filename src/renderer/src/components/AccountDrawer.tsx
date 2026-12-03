@@ -96,6 +96,8 @@ interface AccountDrawerProps {
   defaultLoginBrowser?: LoginBrowser
   /** 全局「纯净浏览器模式」默认值，账号没单独设置时用它。 */
   defaultPureBrowserMode?: boolean
+  /** 设置页里的「自动提交」默认值，只用于新建账号。 */
+  defaultAutoSubmit?: boolean
   focusField?: 'url' | 'username' | 'password'
   accounts?: AccountWithSite[]
   sites: Site[]
@@ -118,6 +120,7 @@ export function AccountDrawer({
   account,
   defaultLoginBrowser = 'builtin',
   defaultPureBrowserMode = true,
+  defaultAutoSubmit = true,
   focusField,
   accounts = [],
   sites,
@@ -151,7 +154,9 @@ export function AccountDrawer({
   const [siteIcon, setSiteIcon] = useState(
     account?.site.icon ?? defaultSite?.icon ?? ''
   )
-  const [autoSubmit, setAutoSubmit] = useState(defaultSite?.autoSubmit ?? true)
+  const [autoSubmit, setAutoSubmit] = useState(
+    defaultSite?.autoSubmit ?? defaultAutoSubmit
+  )
   const [siteGroup, setSiteGroup] = useState(defaultSite?.group ?? '')
   const [username, setUsername] = useState(
     account?.needsUsername ? '' : account?.username ?? ''
@@ -761,7 +766,7 @@ export function AccountDrawer({
     setSiteName('')
     setStartUrl('https://')
     setSiteIcon('')
-    setAutoSubmit(true)
+    setAutoSubmit(defaultAutoSubmit)
     setSiteGroup('')
   }
 

@@ -54,6 +54,7 @@ export type BrowserAgentCommand =
   | { type: 'detect-challenge' }
   | { type: 'captcha-probe' }
   | { type: 'captcha-fill'; value: string; submit: boolean; acceptAgreements?: boolean }
+  | { type: 'captcha-submit'; trusted?: boolean; acceptAgreements?: boolean }
   | { type: 'captcha-refresh' }
   | { type: 'detect-cert-warning' }
   | { type: 'accept-cert-warning' }
@@ -85,6 +86,15 @@ export interface CaptchaProbeResult {
 export interface CaptchaFillResult {
   filled: boolean
   submitted: boolean
+}
+
+/** 页内坐标（视口坐标系），配合 CDP 的 Input.dispatchMouseEvent 使用。 */
+export interface CaptchaSubmitResult {
+  filled: boolean
+  submitted: boolean
+  reason: string
+  rect?: CaptchaRect
+  pressEnterAfter?: boolean
 }
 
 export type BrowserAgentEvent =
@@ -647,11 +657,77 @@ export class ExternalBrowserPage {
       command.type === 'detect-challenge' ||
       command.type === 'captcha-probe' ||
       command.type === 'captcha-fill' ||
+      command.type === 'captcha-submit' ||
       command.type === 'captcha-refresh'
     ) {
       return this.runBestAgentCommand(command)
     }
     return this.runAgentCommandInContext(await this.waitForAgentContext(), command)
+  }
+
+  /**
+   * 用 CDP 发真实鼠标点击。页内 element.click() 的 isTrusted 是 false，
+   * 有些站点（框架级事件委托、div 做的按钮）只认真实事件。
+   */
+  async clickPoint(rect: CaptchaRect): Promise<boolean> {
+    if (this.closed) return false
+    const x = Math.round((rect.x + rect.width / 2) * 100) / 100
+    const y = Math.round((rect.y + rect.height / 2) * 100) / 100
+    try {
+      const client = this.requireClient()
+      await client.send(
+        'Input.dispatchMouseEvent',
+        { type: 'mouseMoved', x, y, button: 'none', buttons: 0, clickCount: 0 },
+        this.sessionId,
+        5_000
+      )
+      await client.send(
+        'Input.dispatchMouseEvent',
+        { type: 'mousePressed', x, y, button: 'left', buttons: 1, clickCount: 1 },
+        this.sessionId,
+        5_000
+      )
+      await delay(40)
+      await client.send(
+        'Input.dispatchMouseEvent',
+        { type: 'mouseReleased', x, y, button: 'left', buttons: 0, clickCount: 1 },
+        this.sessionId,
+        5_000
+      )
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /** 焦点所在元素上按一次真实的 Enter（用于没有按钮、只能回车提交的表单）。 */
+  async pressEnter(): Promise<boolean> {
+    if (this.closed) return false
+    try {
+      const client = this.requireClient()
+      const key = {
+        key: 'Enter',
+        code: 'Enter',
+        windowsVirtualKeyCode: 13,
+        nativeVirtualKeyCode: 13
+      }
+      await client.send(
+        'Input.dispatchKeyEvent',
+        { type: 'rawKeyDown', ...key, text: '' },
+        this.sessionId,
+        5_000
+      )
+      await client.send(
+        'Input.dispatchKeyEvent',
+        { type: 'char', ...key, text: '\r', unmodifiedText: '\r' },
+        this.sessionId,
+        5_000
+      )
+      await client.send('Input.dispatchKeyEvent', { type: 'keyUp', ...key }, this.sessionId, 5_000)
+      return true
+    } catch {
+      return false
+    }
   }
 
   private async runAgentCommandInContext(
@@ -841,6 +917,9 @@ export class ExternalBrowserPage {
         return value.formFound === true
       case 'detect-challenge':
         return value.detected === true
+      case 'captcha-submit':
+        // 只有真的找到了可点的目标（或已提交）才停止遍历，避免拿错 iframe 的坐标。
+        return typeof value.rect === 'object' && value.rect !== null
       default:
         return false
     }

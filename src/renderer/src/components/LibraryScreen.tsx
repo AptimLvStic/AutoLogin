@@ -773,6 +773,8 @@ export function LibraryScreen({
   const [batchStrategyOpen, setBatchStrategyOpen] = useState(false)
   const [batchStrategy, setBatchStrategy] = useState<LoginStrategy>('auto')
   const [batchBrowser, setBatchBrowser] = useState<LoginBrowser>('standalone')
+  /** 批量改「自动提交」：keep = 不动，on/off = 统一改成开/关。 */
+  const [batchAutoSubmit, setBatchAutoSubmit] = useState<'keep' | 'on' | 'off'>('keep')
   const [batchSteps, setBatchSteps] = useState<RecipeStep[]>([])
   const [batchStepTests, setBatchStepTests] = useState<
     Record<string, SelectorTestResult>
@@ -3635,6 +3637,10 @@ export function LibraryScreen({
     const sharedBrowser =
       browsers.size === 1 ? selectedAccounts[0]?.loginBrowser ?? 'standalone' : 'standalone'
     const firstAccount = selectedAccounts[0]
+    const autoSubmits = new Set(selectedAccounts.map((account) => account.site.autoSubmit))
+    setBatchAutoSubmit(
+      autoSubmits.size === 1 ? (selectedAccounts[0]?.site.autoSubmit ? 'on' : 'off') : 'keep'
+    )
     const candidateSteps = firstAccount?.manualSteps?.length
       ? structuredClone(firstAccount.manualSteps)
       : manualSelectorsToSteps(firstAccount?.manualSelectors)
@@ -3739,6 +3745,7 @@ export function LibraryScreen({
         accountIds: [...selectedIds],
         loginStrategy: batchStrategy,
         loginBrowser: batchBrowser,
+        ...(batchAutoSubmit === 'keep' ? {} : { autoSubmit: batchAutoSubmit === 'on' }),
         ...(batchStrategy === 'manual' && stepsProvided
           ? { manualSteps: normalizedSteps }
           : {})
@@ -3751,11 +3758,17 @@ export function LibraryScreen({
       setSelectedIds(new Set())
       notify(
         'success',
-        tr(
-          `已更新 ${selectedAccountCount} 个账号的登录配置和登录方式`,
-          `Updated login configuration and method for ${selectedAccountCount} accounts.`,
-          `已更新 ${selectedAccountCount} 個帳號的登入設定和登入方式`
-        )
+        batchAutoSubmit === 'keep'
+          ? tr(
+              `已更新 ${selectedAccountCount} 个账号的登录配置和登录方式`,
+              `Updated login configuration and method for ${selectedAccountCount} accounts.`,
+              `已更新 ${selectedAccountCount} 個帳號的登入設定和登入方式`
+            )
+          : tr(
+              `已更新 ${selectedAccountCount} 个账号的登录配置、登录方式和自动提交`,
+              `Updated login configuration, method and auto-submit for ${selectedAccountCount} accounts.`,
+              `已更新 ${selectedAccountCount} 個帳號的登入設定、登入方式和自動提交`
+            )
       )
     } catch (error) {
       setBatchStrategyError(
@@ -5305,6 +5318,69 @@ export function LibraryScreen({
                           }}
                         >
                           {tr('独立浏览器', 'Standalone', '獨立瀏覽器')}
+                        </button>
+                      </div>
+                    </div>
+                    <div className="drawer-setting-row">
+                      <span className="drawer-setting-row__label">
+                        {tr('自动提交', 'Auto submit', '自動提交')}
+                        <small>
+                          {batchAutoSubmit === 'keep'
+                            ? tr(
+                                '保持各账号现有的自动提交设置',
+                                'Keep each account’s current auto-submit setting',
+                                '保持各帳號現有的自動提交設定'
+                              )
+                            : batchAutoSubmit === 'on'
+                              ? tr(
+                                  '填好账号密码/验证码后自动点提交',
+                                  'Click submit automatically after filling credentials or captcha',
+                                  '填好帳號密碼/驗證碼後自動按提交'
+                                )
+                              : tr(
+                                  '只自动填写，不替你提交',
+                                  'Only fill, never submit for you',
+                                  '只自動填寫，不替你提交'
+                                )}
+                        </small>
+                      </span>
+                      <div
+                        className="segmented-control drawer-setting-row__control"
+                        role="group"
+                        aria-label={tr('自动提交', 'Auto submit', '自動提交')}
+                      >
+                        <button
+                          type="button"
+                          className={batchAutoSubmit === 'keep' ? 'is-active' : undefined}
+                          aria-pressed={batchAutoSubmit === 'keep'}
+                          onClick={() => {
+                            setBatchAutoSubmit('keep')
+                            setBatchStrategyError('')
+                          }}
+                        >
+                          {tr('保持不动', 'Keep', '保持不動')}
+                        </button>
+                        <button
+                          type="button"
+                          className={batchAutoSubmit === 'on' ? 'is-active' : undefined}
+                          aria-pressed={batchAutoSubmit === 'on'}
+                          onClick={() => {
+                            setBatchAutoSubmit('on')
+                            setBatchStrategyError('')
+                          }}
+                        >
+                          {tr('开启', 'On', '開啟')}
+                        </button>
+                        <button
+                          type="button"
+                          className={batchAutoSubmit === 'off' ? 'is-active' : undefined}
+                          aria-pressed={batchAutoSubmit === 'off'}
+                          onClick={() => {
+                            setBatchAutoSubmit('off')
+                            setBatchStrategyError('')
+                          }}
+                        >
+                          {tr('关闭', 'Off', '關閉')}
                         </button>
                       </div>
                     </div>
@@ -7449,6 +7525,7 @@ export function LibraryScreen({
             account={drawer.mode === 'edit' ? drawerAccount ?? undefined : undefined}
             defaultLoginBrowser={settings.defaultLoginBrowser}
             defaultPureBrowserMode={settings.pureBrowserMode}
+            defaultAutoSubmit={settings.defaultAutoSubmit}
             focusField={drawer.mode === 'edit' ? drawer.focusField : undefined}
             accounts={accounts}
             sites={sites}

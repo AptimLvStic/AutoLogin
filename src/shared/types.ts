@@ -215,6 +215,8 @@ export interface AppSettings {
   captchaOcrEnabled: boolean
   /** 点击登录提交前，自动勾选页面上与用户协议/隐私协议相关的复选框。 */
   autoAcceptAgreements: boolean
+  /** 新建账号时「自动提交」开关的默认值；只影响新账号，不改动已有账号。 */
+  defaultAutoSubmit: boolean
   /** 新建数据库时使用的加密方式；已有数据库可在「数据库」页单独切换。 */
   databaseCrypto: VaultCryptoProfile
   /** 关闭标签后仍保留在库列表中（关闭 = 从标签条移除，记录保留）。 */
@@ -729,6 +731,8 @@ export interface AccountBatchStrategyInput {
   accountIds: string[]
   loginStrategy: LoginStrategy
   loginBrowser?: LoginBrowser
+  /** 不传表示不改动各账号的自动提交状态。 */
+  autoSubmit?: boolean
   manualSelectors?: ManualLoginSelectors
   manualSteps?: RecipeStep[]
 }

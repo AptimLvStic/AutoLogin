@@ -54,6 +54,7 @@ type AgentCommand =
   | { type: 'detect-challenge' }
   | { type: 'captcha-probe' }
   | { type: 'captcha-fill'; value: string; submit: boolean; acceptAgreements?: boolean }
+  | { type: 'captcha-submit'; trusted?: boolean; acceptAgreements?: boolean }
   | { type: 'captcha-refresh' }
   | {
       type: 'run-step'
@@ -213,6 +214,56 @@ if (!window.__autologinAgent) {
         new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', bubbles: true })
       )
       return { filled: true, submitted: false }
+    }
+
+    if (command.type === 'captcha-submit') {
+      const challenge = findChallengeField()
+      if (!challenge) {
+        return { filled: false, submitted: false, reason: 'no-challenge' }
+      }
+      if (command.acceptAgreements) {
+        acceptAgreementCheckboxes()
+      }
+      await delay(command.trusted ? 60 : 120)
+      const submit = findSubmitElementForInput(challenge)
+      if (submit) {
+        submit.scrollIntoView({ block: 'center', inline: 'center' })
+        await delay(40)
+        const rect = viewportRect(submit)
+        if (command.trusted) {
+          // 交给主进程用 CDP 发真实鼠标事件：isTrusted 为真，且不依赖元素是否监听 click。
+          return { filled: true, submitted: false, reason: 'click-target', rect }
+        }
+        submit.click()
+        return { filled: true, submitted: true, reason: 'click', rect }
+      }
+      const challengeRect = viewportRect(challenge)
+      if (command.trusted) {
+        // 没有可点的按钮：点中验证码输入框后发真实 Enter，交给页面的表单隐式提交。
+        return {
+          filled: true,
+          submitted: false,
+          reason: challenge.closest('form') ? 'form-enter' : 'enter',
+          rect: challengeRect,
+          pressEnterAfter: true
+        }
+      }
+      const form = challenge.closest('form')
+      if (form) {
+        if (typeof form.requestSubmit === 'function') {
+          form.requestSubmit()
+        } else {
+          form.submit()
+        }
+        return { filled: true, submitted: true, reason: 'form' }
+      }
+      challenge.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true })
+      )
+      challenge.dispatchEvent(
+        new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', bubbles: true })
+      )
+      return { filled: true, submitted: false, reason: 'enter' }
     }
 
     if (command.type === 'captcha-refresh') {
@@ -564,26 +615,64 @@ if (!window.__autologinAgent) {
     }
   }
 
+  const SUBMIT_BUTTON_SELECTOR =
+    'button, input[type="submit"], button[type="button"], input[type="button"], [role="button"], button[type="submit"]'
+  // 有些后台系统的「登录」是 div/span/a 做出来的，没有 form 也没有 button。
+  const SUBMIT_HINT_SELECTOR =
+    'a[href], [onclick], [class*="btn"], [class*="button"], [class*="login"], [class*="submit"], [class*="enter"]'
+
+  function submitText(element: Element): string {
+    return [
+      element.textContent ?? '',
+      element.getAttribute('aria-label') ?? '',
+      element.getAttribute('value') ?? '',
+      element.getAttribute('title') ?? ''
+    ]
+      .join(' ')
+      .replace(/\s+/g, '')
+      .toLowerCase()
+  }
+
+  /** 宽松匹配：按钮类元素只要带提交语义就算。 */
+  function looksLikeSubmitButton(element: Element): boolean {
+    return /(登录|登入|登陆|提交|继续|下一步|sign\sin|log\sin|login|continue|next|submit)/.test(
+      submitText(element)
+    )
+  }
+
+  /** 严格匹配：给 div/span/a 用，避免把整块「登录页面」容器当成按钮。 */
+  function looksLikeSubmitControl(element: Element): boolean {
+    const text = submitText(element)
+    if (!text || text.length > 12) return false
+    return /^(登录|登入|登陆|提交|确定|继续|下一步|立即登录|登录\/?注册|sign\sin|log\sin|login|continue|next|submit)$/.test(
+      text
+    )
+  }
+
   function findSubmitElementForInput(target: Element): HTMLElement | null {
     const form = target.closest('form')
-    const scope: ParentNode = form ?? document
-    const candidates = Array.from(
-      scope.querySelectorAll(
-        'button, input[type="submit"], [role="button"], button[type="button"]'
-      )
-    ).filter((element): element is HTMLElement => {
-      if (!(element instanceof HTMLElement)) return false
-      const text = `${element.textContent ?? ''} ${element.getAttribute('aria-label') ?? ''} ${element.getAttribute('value') ?? ''}`
-      return (
-        isVisibleElement(element) &&
-        /(登录|登入|登陆|提交|继续|下一步|sign\s*in|log\s*in|login|continue|next|submit)/i.test(
-          text
-        )
-      )
-    })
-    if (candidates[0]) return candidates[0]
-    const submit = scope.querySelector('button[type="submit"], input[type="submit"]')
-    return submit instanceof HTMLElement && isVisibleElement(submit) ? submit : null
+    const scopes: ParentNode[] = form ? [form, document] : [document]
+    const visible = (element: Element): element is HTMLElement =>
+      element instanceof HTMLElement && isVisibleElement(element)
+    const isButton = (element: Element): element is HTMLElement =>
+      visible(element) && looksLikeSubmitButton(element)
+    const maxArea = (window.innerWidth || 1) * (window.innerHeight || 1) * 0.3
+    const isControl = (element: Element): element is HTMLElement => {
+      if (!visible(element)) return false
+      if (!looksLikeSubmitControl(element)) return false
+      const rect = element.getBoundingClientRect()
+      // 太小的（图标）或太大（整页容器）都不算按钮。
+      return rect.width >= 24 && rect.height >= 14 && rect.width * rect.height <= maxArea
+    }
+    for (const scope of scopes) {
+      const button = Array.from(scope.querySelectorAll(SUBMIT_BUTTON_SELECTOR)).find(isButton)
+      if (button) return button
+      const implicit = scope.querySelector('button[type="submit"], input[type="submit"]')
+      if (implicit && visible(implicit)) return implicit
+      const control = Array.from(scope.querySelectorAll(SUBMIT_HINT_SELECTOR)).find(isControl)
+      if (control) return control
+    }
+    return null
   }
 
   interface AgentRect {
@@ -598,6 +687,17 @@ if (!window.__autologinAgent) {
     return {
       x: Math.round((rect.left + window.scrollX) * 100) / 100,
       y: Math.round((rect.top + window.scrollY) * 100) / 100,
+      width: Math.round(rect.width * 100) / 100,
+      height: Math.round(rect.height * 100) / 100
+    }
+  }
+
+  /** 视口坐标：CDP 的 Input.dispatchMouseEvent 用的是这一套。 */
+  function viewportRect(element: Element): AgentRect {
+    const rect = element.getBoundingClientRect()
+    return {
+      x: Math.round(rect.left * 100) / 100,
+      y: Math.round(rect.top * 100) / 100,
       width: Math.round(rect.width * 100) / 100,
       height: Math.round(rect.height * 100) / 100
     }

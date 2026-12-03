@@ -35,6 +35,7 @@ import {
   ExternalBrowserHost,
   type CaptchaFillResult,
   type CaptchaProbeResult,
+  type CaptchaSubmitResult,
   type ExternalBrowserPage,
   type BrowserAgentCommand,
   type ExternalBrowserEvent
@@ -120,6 +121,7 @@ export class LoginSessionManager {
   private challengeSeen = false
   private captchaAttempt = 0
   private captchaInFlight: Promise<boolean> | null = null
+  private captchaSubmitFailed = false
   private genericFallbackTried = false
   private autoFillRetries = 0
   private recordingSteps: RecipeStep[] = []
@@ -271,6 +273,7 @@ export class LoginSessionManager {
     this.manualStepIndex = 0
     this.hadSubmission = false
     this.challengeSeen = false
+    this.captchaSubmitFailed = false
     this.genericFallbackTried = false
     this.autoFillRetries = 0
     this.recordingSteps = []
@@ -1778,6 +1781,7 @@ export class LoginSessionManager {
   private async resolveChallenge(message: string): Promise<boolean> {
     this.challengeSeen = true
     this.recordingChallengeDetected = true
+    this.captchaSubmitFailed = false
     const autoSubmit = this.shouldAutoSubmitChallenge()
     if (!this.captchaInFlight) {
       this.captchaInFlight = this.tryAutoCaptcha(autoSubmit)
@@ -1792,6 +1796,14 @@ export class LoginSessionManager {
         this.emit({
           status: 'needs_action',
           message: '验证码已本地识别并填好，确认后请手动提交'
+        })
+        return true
+      }
+      if (this.captchaSubmitFailed) {
+        // 识别并填好了，但没能点中提交按钮：别谎报「已提交」，交给人工确认。
+        this.emit({
+          status: 'needs_action',
+          message: '验证码已自动填好，但没能点到提交按钮，请手动提交'
         })
         return true
       }
@@ -1842,9 +1854,13 @@ export class LoginSessionManager {
         status: 'filling',
         message: `已识别验证码，正在自动填写（第 ${this.captchaAttempt} 次）`
       })
-      const filled = await this.fillCaptcha(text, autoSubmit)
-      if (!filled) return false
+      const fillOutcome = await this.fillCaptcha(text, autoSubmit)
+      if (!fillOutcome.filled) return false
       if (!autoSubmit) return true
+      if (!fillOutcome.submitted) {
+        this.captchaSubmitFailed = true
+        return true
+      }
       const outcome = await this.waitChallengeOutcome(imageKey)
       if (outcome === 'cleared') return true
       if (outcome === 'stuck') {
@@ -1896,15 +1912,63 @@ export class LoginSessionManager {
     }
   }
 
-  private async fillCaptcha(text: string, submit: boolean): Promise<boolean> {
+  private async fillCaptcha(
+    text: string,
+    submit: boolean
+  ): Promise<{ filled: boolean; submitted: boolean }> {
     try {
       const result = (await this.runAgentCommand({
         type: 'captcha-fill',
         value: text,
-        submit,
-        acceptAgreements: submit && this.shouldAcceptAgreements()
+        // 提交交给 submitCaptchaChallenge：它先用真实鼠标点击，失败再退回页内点击。
+        submit: false
       })) as CaptchaFillResult | null
-      return Boolean(result?.filled)
+      if (!result?.filled) return { filled: false, submitted: false }
+      if (!submit) return { filled: true, submitted: false }
+      const submitted = await this.submitCaptchaChallenge()
+      return { filled: true, submitted }
+    } catch {
+      return { filled: false, submitted: false }
+    }
+  }
+
+  /**
+   * 验证码填好后触发提交。
+   * 优先让页面给出按钮位置，再由主进程发 CDP 真实鼠标事件（isTrusted 为真，
+   * 也能覆盖 div/span 做的按钮）；拿不到位置才退回页内 JS 点击。
+   */
+  private async submitCaptchaChallenge(): Promise<boolean> {
+    const browser = this.browser
+    if (!browser) return false
+    const acceptAgreements = this.shouldAcceptAgreements()
+    let target: CaptchaSubmitResult | null = null
+    try {
+      target = (await this.runAgentCommand({
+        type: 'captcha-submit',
+        trusted: true,
+        acceptAgreements
+      })) as CaptchaSubmitResult | null
+    } catch {
+      target = null
+    }
+    if (target?.rect) {
+      const clicked = await browser.clickPoint(target.rect)
+      if (clicked) {
+        if (target.pressEnterAfter) {
+          await delay(120)
+          await browser.pressEnter().catch(() => false)
+        } else {
+          await delay(60)
+        }
+        return true
+      }
+    }
+    try {
+      const fallback = (await this.runAgentCommand({
+        type: 'captcha-submit',
+        acceptAgreements
+      })) as CaptchaSubmitResult | null
+      return Boolean(fallback?.submitted)
     } catch {
       return false
     }

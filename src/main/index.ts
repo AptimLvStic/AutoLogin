@@ -1620,7 +1620,10 @@ function registerIpc(): void {
     appendAppLog(dataDirectory, {
       level: 'success',
       category: 'data',
-      message: `批量更新 ${accounts.length} 个账号的登录配置`
+      message:
+        parsed.data.autoSubmit === undefined
+          ? `批量更新 ${accounts.length} 个账号的登录配置`
+          : `批量更新 ${accounts.length} 个账号的登录配置和自动提交`
     })
     return accounts
   })
@@ -4770,6 +4773,14 @@ function setAccountStrategyBatch(
       account.manualSteps = undefined
     }
     account.updatedAt = now
+  }
+  if (input.autoSubmit !== undefined) {
+    for (const siteId of new Set(accounts.map((account) => account.siteId))) {
+      const site = siteMap.get(siteId)
+      if (!site) continue
+      site.autoSubmit = input.autoSubmit
+      site.updatedAt = now
+    }
   }
   vault.save()
   return accounts.map((account) =>

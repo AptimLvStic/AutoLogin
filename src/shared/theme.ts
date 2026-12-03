@@ -62,6 +62,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   hudLogo: '',
   captchaOcrEnabled: true,
   autoAcceptAgreements: true,
+  defaultAutoSubmit: true,
   databaseCrypto: DEFAULT_VAULT_CRYPTO,
   groupOrder: [],
   groupOrders: {},

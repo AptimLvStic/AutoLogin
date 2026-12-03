@@ -443,6 +443,11 @@ export function SettingsPage({
     await saveInstant({ autoAcceptAgreements: enabled })
   }
 
+  /** 新建账号时「自动提交」开关的默认值。 */
+  async function changeDefaultAutoSubmit(enabled: boolean): Promise<void> {
+    await saveInstant({ defaultAutoSubmit: enabled })
+  }
+
   async function captureCopyShortcut(
     event: React.KeyboardEvent<HTMLInputElement>
   ): Promise<void> {
@@ -1126,6 +1131,26 @@ export function SettingsPage({
                       void changeAutoAcceptAgreements(event.target.checked)
                     }
                     aria-label={tr('自动勾选协议', 'Auto-accept agreements', '自動勾選協議')}
+                  />
+                  <span className="switch" aria-hidden="true" />
+                </label>
+              </SettingsRow>
+              <SettingsRow
+                label={tr('自动提交', 'Auto submit', '自動提交')}
+                hint={tr(
+                  '新建账号时「自动提交」开关的默认值：开启后填完账号密码/验证码会自动点提交。只影响新账号，已有账号请在账号里单独设置。',
+                  'Default for the auto-submit switch when creating an account: with it on, the app clicks submit after filling credentials or the captcha. Only affects new accounts; existing accounts keep their own setting.',
+                  '新建帳號時「自動提交」開關的預設值：開啟後填完帳號密碼/驗證碼會自動按提交。只影響新帳號，已有帳號請在帳號裡單獨設定。'
+                )}
+              >
+                <label className="switch-row__hit">
+                  <input
+                    type="checkbox"
+                    checked={settings.defaultAutoSubmit}
+                    onChange={(event) =>
+                      void changeDefaultAutoSubmit(event.target.checked)
+                    }
+                    aria-label={tr('自动提交', 'Auto submit', '自動提交')}
                   />
                   <span className="switch" aria-hidden="true" />
                 </label>

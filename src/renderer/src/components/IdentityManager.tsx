@@ -990,7 +990,7 @@ export function IdentityManager({
         <Modal
           title={editor.identityId ? tr('编辑统一账号', 'Edit unified account', '編輯統一帳號') : tr('新建统一账号', 'New unified account', '建立統一帳號')}
           onClose={() => setEditor(null)}
-          width="800px"
+          width="880px"
           className="identity-form-dialog"
         >
           <form className="identity-form" onSubmit={(event) => void submitEditor(event)}>
@@ -1004,7 +1004,6 @@ export function IdentityManager({
                   <PlatformMark platform={editor.platform} label={editorPlatformName} />
                 </span>
                 <span className="identity-form__banner-text">
-                  <strong>{editorPlatformName}</strong>
                   <small>
                     {editor.identityId
                       ? editingReferences > 0
@@ -1146,8 +1145,8 @@ export function IdentityManager({
                   editor.otpEditing && editorHasSavedOtp
                     ? tr('正在编辑：粘贴新密钥会覆盖已保存的', 'Editing — a new secret replaces the saved one', '正在編輯：貼上新密鑰會覆蓋已儲存的')
                     : editorHasSavedOtp
-                      ? tr('每 30 秒刷新，来自已保存的密钥', 'Refreshes every 30 seconds from the saved secret', '每 30 秒重新整理，來自已儲存的密鑰')
-                      : tr('支持 SHA-1 / SHA-256 / SHA-512 的 TOTP', 'Supports SHA-1 / SHA-256 / SHA-512 TOTP', '支援 SHA-1 / SHA-256 / SHA-512 的 TOTP')
+                      ? tr('每 30 秒刷新', 'Refreshes every 30 seconds', '每 30 秒重新整理')
+                      : tr('未设置 · 可选', 'Not set · optional', '未設定 · 可選')
                 }
                 config={editor.otpConfig}
                 configTouched={editor.otpConfigTouched}

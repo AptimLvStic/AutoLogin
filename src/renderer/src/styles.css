@@ -34041,10 +34041,6 @@ html[data-color-mode='dark'] .otp-param__menu {
   line-height: 1.4;
 }
 
-/* 弹框右栏比抽屉窄，提示语会折成三行，这里只保留验证码本身 */
-.identity-form-dialog .identity-form__aside .otp-panel__code-hint {
-  display: none;
-}
 
 .identity-form-dialog .identity-form__aside .otp-card__code-row {
   gap: 8px;
@@ -34071,4 +34067,121 @@ html[data-color-mode='dark'] .otp-param__menu {
   .identity-form-dialog .identity-form__layout {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+
+/* 2026-12-03 · 统一账号弹窗两列优化（A+B）：右栏加宽、收起态压成一行、头部只留四项 */
+.otp-card__toggle {
+  grid-template-columns: 26px minmax(0, 1fr) auto 14px;
+}
+
+/* 副标题：收起时挂在标题下，展开后移到正文首行（头部不再放 ⓘ 和复制） */
+.otp-card__subtitle {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: var(--muted-light);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: var(--leading-snug);
+}
+
+.otp-card__subtitle > span:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.otp-card__subtitle .otp-card__info {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+/* 复制动态码挪到码块右上，不占头部 */
+.otp-card__copy {
+  margin-left: auto;
+}
+
+/* 密钥行拆两行：第一行标签 + 掩码 + 查看/复制，第二行单独一条说明 */
+.otp-card__secret {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 2px 8px;
+}
+
+.otp-card__secret-label {
+  color: var(--muted);
+}
+
+.otp-card__secret-hint {
+  grid-column: 1 / -1;
+  color: var(--muted-light);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  line-height: var(--leading-snug);
+}
+
+/* 编辑器里的「与验证器一致」提示另起一行，没有动态码时不占位 */
+.otp-panel__code {
+  flex-wrap: wrap;
+}
+
+.otp-panel__code > p {
+  flex: 1 0 100%;
+  margin: 0;
+}
+
+.otp-panel__code > p:empty {
+  display: none;
+}
+
+/* 弹窗：宽 880、右栏 390、栏距 20；窗口 900 以下才堆叠 */
+.identity-form-dialog .identity-form__layout {
+  grid-template-columns: minmax(0, 1fr) 390px;
+  gap: 16px 20px;
+}
+
+@media (max-width: 900px) {
+  .identity-form-dialog .identity-form__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 收起态：一条与字段同高的行（约 48px），两侧不再留大片空白 */
+.identity-form-dialog .identity-form__aside .otp-card:not(.is-open) .otp-card__toggle {
+  padding: 4px 0 4px 12px;
+}
+
+.identity-form-dialog .identity-form__aside .otp-card:not(.is-open) .otp-card__titles small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  line-height: var(--leading-snug);
+}
+
+/* 码位 26×36：390 栏里六位数字仍能一行放下 */
+.identity-form-dialog .identity-form__aside .otp-card__digits > span {
+  min-width: 26px;
+  height: 36px;
+}
+
+/* 显示名称竖排：label 在上，输入框满宽 */
+.identity-form-dialog .otp-panel__name {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.identity-form-dialog .otp-panel__name .field__label {
+  text-align: left;
+}
+
+/* 已配置态的动作行：危险动作降级为描边，主次更清楚 */
+.otp-card__actions .button--danger-ghost {
+  border-color: color-mix(in srgb, var(--danger) 26%, transparent);
+  background: transparent;
+}
+
+.otp-card__actions .button--danger-ghost:hover:not(:disabled) {
+  background: var(--danger-soft);
 }

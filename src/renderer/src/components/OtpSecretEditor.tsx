@@ -349,14 +349,12 @@ export const OtpSecretEditor = forwardRef<
     }
   }
 
-  const digits = liveCode ? liveCode.code : ''
   const periods = liveCode ? liveCode.period : value.config.period
-  const shownConfig = value.config
   const summary = [
     value.issuer.trim() || null,
-    shownConfig.algorithm.replace('SHA', 'SHA-'),
-    String(shownConfig.digits) + tr(' 位', ' digits', ' 位'),
-    shownConfig.period + tr(' 秒', ' seconds', ' 秒')
+    value.configTouched
+      ? tr('参数已手动指定', 'Parameters set manually', '參數已手動指定')
+      : tr('参数已自动识别', 'Parameters detected', '參數已自動辨識')
   ]
     .filter(Boolean)
     .join(' · ')
@@ -455,15 +453,6 @@ export const OtpSecretEditor = forwardRef<
               ? tr('已识别 {name}', 'Detected {name}', '已辨識 {name}', { name: value.issuer })
               : tr('已识别密钥', 'Secret recognised', '已辨識密鑰')}
           </span>
-          <span className="otp-panel__detected-meta">
-            {shownConfig.algorithm.replace('SHA', 'SHA-')}
-            {' · '}
-            {shownConfig.digits}
-            {tr(' 位', ' digits', ' 位')}
-            {' · '}
-            {shownConfig.period}
-            {tr(' 秒', ' seconds', ' 秒')}
-          </span>
         </div>
       )}
 
@@ -488,19 +477,13 @@ export const OtpSecretEditor = forwardRef<
           <OtpRing remaining={liveCode.remaining} period={periods} size={28} />
         ) : null}
         <p className="otp-panel__code-hint">
-          {detected
+          {liveCode
             ? tr(
-                '和验证器上的码一致就说明密钥正确，保存后每 {period} 秒自动刷新',
-                'If it matches your authenticator the secret is right; it refreshes every {period}s once saved',
-                '和驗證器上的碼一致就說明密鑰正確，儲存後每 {period} 秒自動重新整理',
-                { period: shownConfig.period }
+                '与验证器上的码一致，就说明密钥正确',
+                'If it matches your authenticator, the secret is correct',
+                '與驗證器上的碼一致，就說明密鑰正確'
               )
-            : tr(
-                '保存后每 {period} 秒自动刷新',
-                'Refreshes every {period} seconds once saved',
-                '儲存後每 {period} 秒自動重新整理',
-                { period: periods }
-              )}
+            : null}
         </p>
       </div>
 
@@ -590,7 +573,7 @@ export const OtpSecretEditor = forwardRef<
           onClick={() => imageInputRef.current?.click()}
         >
           <QrCode size={14} />
-          {tr('二维码截图', 'QR screenshot', 'QR code 截圖')}
+          {tr('截图', 'Screenshot', '截圖')}
         </button>
         <button
           type="button"
@@ -598,7 +581,7 @@ export const OtpSecretEditor = forwardRef<
           onClick={() => exportInputRef.current?.click()}
         >
           <FileUp size={14} />
-          {tr('备份文件', 'Backup file', '備份檔案')}
+          {tr('文件', 'File', '檔案')}
         </button>
         {/* 验证器导出的文件常常没有扩展名（阿里云 MFA 就是），这里不放 accept，交给内容判断 */}
         <input
@@ -619,7 +602,7 @@ export const OtpSecretEditor = forwardRef<
         <input
           ref={imageInputRef}
           type="file"
-          accept="image/*,.json,.txt,application/json,text/plain"
+          accept="image/*"
           hidden
           onChange={(event) => {
             const file = event.target.files?.[0]

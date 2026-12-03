@@ -438,6 +438,11 @@ export function SettingsPage({
     await saveInstant({ captchaOcrEnabled: enabled })
   }
 
+  /** 需求 5：登录提交前自动勾选用户协议/隐私协议。 */
+  async function changeAutoAcceptAgreements(enabled: boolean): Promise<void> {
+    await saveInstant({ autoAcceptAgreements: enabled })
+  }
+
   async function captureCopyShortcut(
     event: React.KeyboardEvent<HTMLInputElement>
   ): Promise<void> {
@@ -490,6 +495,7 @@ export function SettingsPage({
           recordingDraftDirectory: DEFAULT_APP_SETTINGS.recordingDraftDirectory,
           defaultLoginBrowser: DEFAULT_APP_SETTINGS.defaultLoginBrowser,
           pureBrowserMode: DEFAULT_APP_SETTINGS.pureBrowserMode,
+          autoAcceptAgreements: DEFAULT_APP_SETTINGS.autoAcceptAgreements,
           groupOrder: []
         },
         translate(
@@ -1100,6 +1106,26 @@ export function SettingsPage({
                       void changePureBrowserMode(event.target.checked)
                     }
                     aria-label={tr('纯净浏览器模式', 'Pure browser mode', '純淨瀏覽器模式')}
+                  />
+                  <span className="switch" aria-hidden="true" />
+                </label>
+              </SettingsRow>
+              <SettingsRow
+                label={tr('自动勾选协议', 'Auto-accept agreements', '自動勾選協議')}
+                hint={tr(
+                  '点击登录提交前，自动勾选页面上的用户协议、隐私协议等复选框。',
+                  'Before submitting, tick user-agreement and privacy-policy checkboxes on the page automatically.',
+                  '點擊登入提交前，自動勾選頁面上的使用者協議、隱私協議等核取方塊。'
+                )}
+              >
+                <label className="switch-row__hit">
+                  <input
+                    type="checkbox"
+                    checked={settings.autoAcceptAgreements}
+                    onChange={(event) =>
+                      void changeAutoAcceptAgreements(event.target.checked)
+                    }
+                    aria-label={tr('自动勾选协议', 'Auto-accept agreements', '自動勾選協議')}
                   />
                   <span className="switch" aria-hidden="true" />
                 </label>

@@ -32,7 +32,22 @@ interface FillOptions {
   username: string
   password: string
   autoSubmit: boolean
+  /** 提交前先自动勾选用户协议/隐私协议。 */
+  acceptAgreements?: boolean
 }
+
+export interface AgreementResult {
+  /** 本次实际勾选成功的复选框数量。 */
+  checked: number
+  /** 已勾选的复选框文案，用于日志排查。 */
+  labels: string[]
+}
+
+const AGREEMENT_TEXT_PATTERN =
+  /(同意|协议|協議|隐私|隱私|条款|條款|使用条款|使用條款|已阅读|已閱讀|已詳閱|接受|agree|agreement|terms|privacy|policy|consent|eula)/i
+
+const AGREEMENT_EXCLUDE_PATTERN =
+  /(记住|記住|保持登录|保持登入|自动登录|自動登入|下次自动|remember|keep\s+me|stay\s+signed|营销|營銷|推广|推廣|订阅|訂閱|优惠|優惠|newsletter|marketing|promotion|cookie)/i
 
 interface FillHooks {
   recording: boolean
@@ -115,7 +130,16 @@ export async function fillGeneric(
         confidence: latest.confidence
       }
     }
-    clickElement(latest.submit ?? detection.submit)
+    let submitTarget = latest.submit ?? detection.submit
+    if (options.acceptAgreements) {
+      const agreement = acceptAgreementCheckboxes()
+      if (agreement.checked > 0) {
+        await delay(120)
+        submitTarget = inspectPage().submit ?? submitTarget
+        await waitForEnabledControl(submitTarget)
+      }
+    }
+    clickElement(submitTarget)
   }
 
   return {
@@ -145,7 +169,8 @@ export function shouldAutoSubmit(input: {
 export function executeStep(
   step: RecipeStep,
   username: string,
-  password: string
+  password: string,
+  options: { acceptAgreements?: boolean } = {}
 ): StepResult {
   if (step.type === 'acceptCertWarning') {
     return { stepId: step.id, found: false, challengeDetected: false, clicked: false }
@@ -209,11 +234,21 @@ export function executeStep(
   }
 
   if (step.type === 'click') {
+    if (options.acceptAgreements && scoreSubmit(element) >= 4) {
+      acceptAgreementCheckboxes()
+    }
     clickElement(element)
     return { stepId: step.id, found: true, challengeDetected: false, clicked: true }
   }
 
   if (step.type === 'press') {
+    if (
+      options.acceptAgreements &&
+      element instanceof HTMLInputElement &&
+      element.type === 'password'
+    ) {
+      acceptAgreementCheckboxes()
+    }
     window.setTimeout(() => pressElement(element, step.key), DEFERRED_ACTION_DELAY_MS)
     return { stepId: step.id, found: true, challengeDetected: false, clicked: true }
   }
@@ -391,6 +426,178 @@ export function scoreSubmit(element: HTMLElement): number {
   }
   if (element.getAttribute('form') === 'login') score += 1
   return score
+}
+
+/**
+ * 扫描页面上与「用户协议 / 隐私协议」相关的复选框，把没勾的勾上。
+ * 登录提交前调用：站点把协议勾选作为提交前置条件时，不勾就无法登录。
+ */
+export function acceptAgreementCheckboxes(): AgreementResult {
+  if (typeof document === 'undefined') {
+    return { checked: 0, labels: [] }
+  }
+  const candidates = Array.from(
+    document.querySelectorAll<HTMLElement>('input[type="checkbox"], [role="checkbox"]')
+  )
+  const labels: string[] = []
+  for (const element of candidates) {
+    if (isCheckboxChecked(element) || !isCheckboxAvailable(element)) {
+      continue
+    }
+    const text = checkboxLabelText(element)
+    if (!isAgreementText(text)) {
+      continue
+    }
+    tickCheckbox(element)
+    if (isCheckboxChecked(element)) {
+      labels.push(text.slice(0, 120))
+    }
+  }
+  return { checked: labels.length, labels }
+}
+
+function isAgreementText(text: string): boolean {
+  if (!text) {
+    return false
+  }
+  return AGREEMENT_TEXT_PATTERN.test(text) && !AGREEMENT_EXCLUDE_PATTERN.test(text)
+}
+
+/** 复选框自身或它的文字 label 至少有一个可见，才认为用户能勾选。 */
+function isCheckboxAvailable(element: HTMLElement): boolean {
+  if (element.getAttribute('aria-disabled') === 'true') {
+    return false
+  }
+  if (element instanceof HTMLInputElement && element.disabled) {
+    return false
+  }
+  if (isVisible(element)) {
+    return true
+  }
+  if (element instanceof HTMLInputElement) {
+    const label = element.labels?.[0] ?? element.closest('label')
+    return Boolean(label && isVisible(label))
+  }
+  return false
+}
+
+function isCheckboxChecked(element: HTMLElement): boolean {
+  if (element instanceof HTMLInputElement) {
+    return element.checked || element.getAttribute('aria-checked') === 'true'
+  }
+  return (
+    element.getAttribute('aria-checked') === 'true' ||
+    element.getAttribute('data-state') === 'checked'
+  )
+}
+
+/** 复选框关联的文字：label、aria 属性，以及最近的几层祖先节点。 */
+function checkboxLabelText(element: HTMLElement): string {
+  const parts: string[] = []
+  const ariaLabel = element.getAttribute('aria-label')
+  if (ariaLabel) {
+    parts.push(ariaLabel)
+  }
+  const labelledBy = element.getAttribute('aria-labelledby')
+  if (labelledBy) {
+    for (const id of labelledBy.split(/\s+/)) {
+      const node = document.getElementById(id)
+      if (node?.textContent) {
+        parts.push(node.textContent)
+      }
+    }
+  }
+  if (element instanceof HTMLInputElement) {
+    parts.push(element.getAttribute('title') ?? '')
+    for (const label of Array.from(element.labels ?? [])) {
+      parts.push(label.textContent ?? '')
+    }
+  } else {
+    parts.push(element.getAttribute('title') ?? '')
+    parts.push(element.textContent ?? '')
+  }
+  const closestLabel = element.closest('label')
+  if (closestLabel?.textContent) {
+    parts.push(closestLabel.textContent)
+  }
+  const next = element.nextElementSibling?.textContent
+  if (next) {
+    parts.push(next)
+  }
+  const previous = element.previousElementSibling?.textContent
+  if (previous) {
+    parts.push(previous)
+  }
+  // 只有「这块文字只属于这一个复选框」时才算它的标签；一旦祖先容器里还有别的复选框，
+  // 继续往上取文字会把整张表单的「同意协议」误当成「记住我」的文案。
+  let ancestor = element.parentElement
+  for (let depth = 0; ancestor && depth < 3; depth += 1) {
+    const checkboxCount = ancestor.querySelectorAll(
+      'input[type="checkbox"], [role="checkbox"]'
+    ).length
+    if (checkboxCount > 1) {
+      break
+    }
+    const text = (ancestor.textContent ?? '').trim()
+    if (text) {
+      parts.push(text.slice(0, 240))
+    }
+    ancestor = ancestor.parentElement
+  }
+  return parts.join(' ').replace(/\s+/g, ' ').trim()
+}
+
+function tickCheckbox(element: HTMLElement): void {
+  try {
+    element.scrollIntoView?.({ block: 'center' })
+  } catch {
+    // Scrolling is a nicety; some test DOMs do not implement it.
+  }
+  element.click()
+  if (isCheckboxChecked(element)) {
+    return
+  }
+  dispatchMouseFallback(element)
+  if (isCheckboxChecked(element)) {
+    return
+  }
+  if (element instanceof HTMLInputElement) {
+    element.checked = true
+    element.dispatchEvent(new Event('input', { bubbles: true }))
+    element.dispatchEvent(new Event('change', { bubbles: true }))
+  }
+}
+
+function dispatchMouseFallback(element: HTMLElement): void {
+  const pointer = (type: string): void => {
+    if (typeof PointerEvent !== 'function') {
+      return
+    }
+    element.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        pointerType: 'mouse',
+        isPrimary: true
+      })
+    )
+  }
+  pointer('pointerdown')
+  element.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+  pointer('pointerup')
+  element.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }))
+  element.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+}
+
+/** 勾上协议后，等站点把提交按钮从 disabled 放开。 */
+async function waitForEnabledControl(element: HTMLElement, timeoutMs = 900): Promise<void> {
+  const disabled = (): boolean =>
+    (element instanceof HTMLButtonElement || element instanceof HTMLInputElement) &&
+    element.disabled
+  const startedAt = Date.now()
+  while (disabled() && Date.now() - startedAt < timeoutMs) {
+    await delay(80)
+  }
 }
 
 function fieldMetadata(input: HTMLInputElement): string {

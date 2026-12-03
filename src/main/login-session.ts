@@ -1407,7 +1407,8 @@ export class LoginSessionManager {
         username: this.loginUsername(),
         password: this.account.password,
         autoSubmit,
-        recording
+        recording,
+        acceptAgreements: this.shouldAcceptAgreements()
       })
       const outcome = await Promise.race([
         commandPromise.then((result) => ({ kind: 'result' as const, result })),
@@ -1440,6 +1441,11 @@ export class LoginSessionManager {
 
   private loginUsername(): string {
     return this.account?.needsUsername ? '' : this.account?.username ?? ''
+  }
+
+  /** 需求 5：提交前自动勾选用户协议/隐私协议（设置项，默认开启）。 */
+  private shouldAcceptAgreements(): boolean {
+    return this.vault.getSettings().autoAcceptAgreements
   }
 
   private async fillManual(): Promise<void> {
@@ -1480,6 +1486,7 @@ export class LoginSessionManager {
         username: this.loginUsername(),
         password: this.account.password,
         autoSubmit: this.site?.autoSubmit ?? false,
+        acceptAgreements: this.shouldAcceptAgreements(),
         selectors
       })
       const outcome = await Promise.race([
@@ -1541,7 +1548,8 @@ export class LoginSessionManager {
           type: 'run-step',
           step,
           username: this.loginUsername(),
-          password: this.account.password
+          password: this.account.password,
+          acceptAgreements: this.shouldAcceptAgreements()
         })
       )
       if (!result.found) {
@@ -1645,7 +1653,8 @@ export class LoginSessionManager {
             type: 'run-step',
             step,
             username: this.loginUsername(),
-            password: this.account.password
+            password: this.account.password,
+            acceptAgreements: this.shouldAcceptAgreements()
           })
         )
         if (!result.found) {
@@ -1882,7 +1891,8 @@ export class LoginSessionManager {
       const result = (await this.runAgentCommand({
         type: 'captcha-fill',
         value: text,
-        submit
+        submit,
+        acceptAgreements: submit && this.shouldAcceptAgreements()
       })) as CaptchaFillResult | null
       return Boolean(result?.filled)
     } catch {

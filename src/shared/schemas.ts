@@ -392,6 +392,7 @@ export const appSettingsSchema = z.object({
   hudEnabled: z.boolean().default(true),
   hudLogo: z.union([z.literal(''), hudLogoDataUrlSchema]).default(''),
   captchaOcrEnabled: z.boolean().default(true),
+  autoAcceptAgreements: z.boolean().default(true),
   databaseCrypto: vaultCryptoProfileSchema.default(DEFAULT_VAULT_CRYPTO),
   groupOrder: groupOrderSchema.default([]),
   groupOrders: z.record(z.string(), groupOrderSchema).default({}),
@@ -432,6 +433,7 @@ export const appSettingsPatchSchema = z
     hudEnabled: z.boolean().optional(),
     hudLogo: z.union([z.literal(''), hudLogoDataUrlSchema]).optional(),
     captchaOcrEnabled: z.boolean().optional(),
+    autoAcceptAgreements: z.boolean().optional(),
     databaseCrypto: vaultCryptoProfileSchema.optional(),
     groupOrder: groupOrderSchema.optional(),
     groupOrders: z.record(z.string(), groupOrderSchema).optional()

@@ -1,5 +1,6 @@
 import type { RecipeStep } from '../shared/types'
 import {
+  acceptAgreementCheckboxes,
   delay,
   executeStep,
   fillGeneric,
@@ -19,12 +20,14 @@ type AgentCommand =
       password: string
       autoSubmit: boolean
       recording: boolean
+      acceptAgreements?: boolean
     }
   | {
       type: 'fill-manual'
       username: string
       password: string
       autoSubmit: boolean
+      acceptAgreements?: boolean
       selectors: {
         username?: string
         password?: string
@@ -50,9 +53,15 @@ type AgentCommand =
   | { type: 'capture-login-form' }
   | { type: 'detect-challenge' }
   | { type: 'captcha-probe' }
-  | { type: 'captcha-fill'; value: string; submit: boolean }
+  | { type: 'captcha-fill'; value: string; submit: boolean; acceptAgreements?: boolean }
   | { type: 'captcha-refresh' }
-  | { type: 'run-step'; step: RecipeStep; username: string; password: string }
+  | {
+      type: 'run-step'
+      step: RecipeStep
+      username: string
+      password: string
+      acceptAgreements?: boolean
+    }
 
 interface AgentBridge {
   handleCommand: (command: AgentCommand) => Promise<unknown>
@@ -179,6 +188,9 @@ if (!window.__autologinAgent) {
       if (!command.submit) {
         return { filled: true, submitted: false }
       }
+      if (command.acceptAgreements) {
+        acceptAgreementCheckboxes()
+      }
       await delay(90)
       const submit = findSubmitElementForInput(challenge)
       if (submit) {
@@ -227,7 +239,8 @@ if (!window.__autologinAgent) {
         {
           username: command.username,
           password: command.password,
-          autoSubmit: command.autoSubmit
+          autoSubmit: command.autoSubmit,
+          acceptAgreements: command.acceptAgreements
         },
         {
           recording,
@@ -273,9 +286,16 @@ if (!window.__autologinAgent) {
         passwordFilled &&
         submitElement instanceof HTMLElement
       if (submitted && submitElement) {
+        if (command.acceptAgreements) {
+          acceptAgreementCheckboxes()
+        }
         await delay(120)
-        submitElement.focus()
-        submitElement.click()
+        const clickTarget =
+          command.acceptAgreements && command.selectors.submit
+            ? (findElementBySelector(command.selectors.submit) ?? submitElement)
+            : submitElement
+        clickTarget.focus()
+        clickTarget.click()
       }
 
       return {
@@ -329,7 +349,9 @@ if (!window.__autologinAgent) {
     }
 
     if (command.type === 'run-step') {
-      return executeStep(command.step, command.username, command.password)
+      return executeStep(command.step, command.username, command.password, {
+        acceptAgreements: command.acceptAgreements
+      })
     }
 
     return null

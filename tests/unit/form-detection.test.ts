@@ -4,7 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RecipeStep } from '../../src/shared/types'
 
 import {
+  acceptAgreementCheckboxes,
   executeStep,
+  fillGeneric,
   findChallengeField,
   inspectPage,
   shouldAutoSubmit
@@ -134,6 +136,125 @@ describe('recipe step safety', () => {
     expect(result.challengeDetected).toBe(true)
     expect(result.clicked).toBe(false)
     expect(document.activeElement?.id).toBe('otp')
+  })
+})
+
+describe('agreement checkboxes', () => {
+  it('ticks agreement and privacy boxes but leaves unrelated ones alone', () => {
+    document.body.innerHTML = `
+      <form>
+        <label><input id="agree" type="checkbox" /> 我已阅读并同意《用户协议》和《隐私政策》</label>
+        <label><input id="remember" type="checkbox" /> 记住我</label>
+        <label><input id="promo" type="checkbox" /> 接收营销推广订阅</label>
+        <label><input id="cookie" type="checkbox" /> 接受 Cookie 协议</label>
+      </form>
+    `
+
+    const checked = (id: string): boolean =>
+      (document.querySelector(id) as HTMLInputElement).checked
+
+    const result = acceptAgreementCheckboxes()
+    expect(result.checked).toBe(1)
+    expect(checked('#agree')).toBe(true)
+    expect(checked('#remember')).toBe(false)
+    expect(checked('#promo')).toBe(false)
+    expect(checked('#cookie')).toBe(false)
+  })
+
+  it('ticks a custom role=checkbox control once the page marks it checked', () => {
+    document.body.innerHTML = `
+      <div id="custom" role="checkbox" aria-checked="false" aria-label="我已同意隐私政策"></div>
+    `
+    const control = document.querySelector('#custom')!
+    control.addEventListener('click', () => control.setAttribute('aria-checked', 'true'))
+
+    const result = acceptAgreementCheckboxes()
+    expect(result.checked).toBe(1)
+    expect(control.getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('ticks a visually hidden native checkbox whose label is visible', () => {
+    document.body.innerHTML = `
+      <label>
+        <input id="hidden-agree" type="checkbox" style="display: none" />
+        同意用户协议
+      </label>
+    `
+
+    const result = acceptAgreementCheckboxes()
+    expect(result.checked).toBe(1)
+    expect((document.querySelector('#hidden-agree') as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('ticks the agreement before the submit click in the generic flow', async () => {
+    vi.useFakeTimers()
+    try {
+      const order: string[] = []
+      document.body.innerHTML = `
+        <form>
+          <input id="username" name="username" autocomplete="username" />
+          <input id="password" name="password" type="password" autocomplete="current-password" />
+          <label><input id="agree" type="checkbox" /> 我已同意用户协议</label>
+          <button id="login" type="submit">登录</button>
+        </form>
+      `
+      document.querySelector('#agree')!.addEventListener('change', () => order.push('agree'))
+      document
+        .querySelector('#login')!
+        .addEventListener('click', (event) => {
+          event.preventDefault()
+          order.push('submit')
+        })
+
+      const pending = fillGeneric(
+        { username: 'user', password: 'secret', autoSubmit: true, acceptAgreements: true },
+        {
+          recording: false,
+          onRecordStep: () => undefined,
+          onChallengeDetected: () => undefined
+        }
+      )
+      await vi.advanceTimersByTimeAsync(2_000)
+      const result = await pending
+
+      expect(result.submitted).toBe(true)
+      expect((document.querySelector('#agree') as HTMLInputElement).checked).toBe(true)
+      expect(order).toEqual(['agree', 'submit'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not tick agreements when the setting is off', async () => {
+    vi.useFakeTimers()
+    try {
+      document.body.innerHTML = `
+        <form>
+          <input id="username" name="username" autocomplete="username" />
+          <input id="password" name="password" type="password" autocomplete="current-password" />
+          <label><input id="agree" type="checkbox" /> 我已同意用户协议</label>
+          <button id="login" type="submit">登录</button>
+        </form>
+      `
+      document
+        .querySelector('#login')!
+        .addEventListener('click', (event) => event.preventDefault())
+
+      const pending = fillGeneric(
+        { username: 'user', password: 'secret', autoSubmit: true, acceptAgreements: false },
+        {
+          recording: false,
+          onRecordStep: () => undefined,
+          onChallengeDetected: () => undefined
+        }
+      )
+      await vi.advanceTimersByTimeAsync(2_000)
+      await pending
+
+      expect((document.querySelector('#agree') as HTMLInputElement).checked).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
 

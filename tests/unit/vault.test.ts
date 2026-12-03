@@ -386,6 +386,7 @@ describe('VaultManager', () => {
       hudEnabled: true,
       hudLogo: '',
       captchaOcrEnabled: true,
+      autoAcceptAgreements: true,
       databaseCrypto: { cipher: 'aes-256-gcm', kdf: 'standard' },
       customTheme: {
         background: '#EEF2F3',

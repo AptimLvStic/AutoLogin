@@ -20,12 +20,14 @@ export type BrowserAgentCommand =
       password: string
       autoSubmit: boolean
       recording: boolean
+      acceptAgreements?: boolean
     }
   | {
       type: 'fill-manual'
       username: string
       password: string
       autoSubmit: boolean
+      acceptAgreements?: boolean
       selectors: {
         username?: string
         password?: string
@@ -51,11 +53,17 @@ export type BrowserAgentCommand =
   | { type: 'capture-login-form' }
   | { type: 'detect-challenge' }
   | { type: 'captcha-probe' }
-  | { type: 'captcha-fill'; value: string; submit: boolean }
+  | { type: 'captcha-fill'; value: string; submit: boolean; acceptAgreements?: boolean }
   | { type: 'captcha-refresh' }
   | { type: 'detect-cert-warning' }
   | { type: 'accept-cert-warning' }
-  | { type: 'run-step'; step: RecipeStep; username: string; password: string }
+  | {
+      type: 'run-step'
+      step: RecipeStep
+      username: string
+      password: string
+      acceptAgreements?: boolean
+    }
 
 export interface CaptchaRect {
   x: number

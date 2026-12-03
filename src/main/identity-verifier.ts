@@ -192,7 +192,8 @@ export class IdentityVerifier {
           username: identity.username,
           password: identity.password,
           autoSubmit: true,
-          recording: false
+          recording: false,
+          acceptAgreements: this.vault.getSettings().autoAcceptAgreements
         })
         return
       } catch {
@@ -266,7 +267,8 @@ export class IdentityVerifier {
       const filled = (await page.runAgentCommand({
         type: 'captcha-fill',
         value: code,
-        submit: true
+        submit: true,
+        acceptAgreements: this.vault.getSettings().autoAcceptAgreements
       })) as { filled?: boolean; submitted?: boolean } | undefined
       if (token !== this.token) return
       this.set({

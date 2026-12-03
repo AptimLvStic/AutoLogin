@@ -149,6 +149,7 @@ describe('shared input schemas', () => {
       hudEnabled: true,
       hudLogo: '',
       captchaOcrEnabled: true,
+      autoAcceptAgreements: true,
       databaseCrypto: { cipher: 'aes-256-gcm', kdf: 'standard' },
       groupOrder: [],
       groupOrders: {},
@@ -199,6 +200,9 @@ describe('shared input schemas', () => {
     ).toBe(true)
     expect(
       appSettingsPatchSchema.safeParse({ pureBrowserMode: false }).success
+    ).toBe(true)
+    expect(
+      appSettingsPatchSchema.safeParse({ autoAcceptAgreements: false }).success
     ).toBe(true)
     expect(appSettingsPatchSchema.safeParse({ trashRetentionDays: 14 }).success).toBe(false)
     expect(

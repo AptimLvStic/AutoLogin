@@ -213,6 +213,8 @@ export interface AppSettings {
   hudLogo: string
   /** 登录时用本地模型离线识别图形验证码并自动填写，识别不出仍然停下来等人工。 */
   captchaOcrEnabled: boolean
+  /** 点击登录提交前，自动勾选页面上与用户协议/隐私协议相关的复选框。 */
+  autoAcceptAgreements: boolean
   /** 新建数据库时使用的加密方式；已有数据库可在「数据库」页单独切换。 */
   databaseCrypto: VaultCryptoProfile
   /** 关闭标签后仍保留在库列表中（关闭 = 从标签条移除，记录保留）。 */

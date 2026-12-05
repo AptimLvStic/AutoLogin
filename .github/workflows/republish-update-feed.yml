@@ -1,0 +1,96 @@
+name: Republish update feed
+
+# 手动把某个「已发布版本」的更新 feed 重新部署到 GitHub Pages。
+#
+# 背景：release 工作流在发布时会把 updates/latest.yml 和安装包部署到 Pages，
+# 所以事后删除 tag / Release 并不会回滚线上 feed——旧的 latest.yml 会一直留在
+# Pages 上，应用于是继续提示那个已撤掉的版本。此工作流从对应的 GitHub Release
+# 取回 latest.yml 和安装包，校验版本号与 sha512 后重新部署 Pages，不需要重新构建。
+#
+# 用法：Actions → Republish update feed → Run workflow，填要恢复的版本号（不带 v）。
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '已发布的版本号（不带 v），例如 1.0.18'
+        required: true
+        default: '1.0.18'
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  republish:
+    if: github.repository == 'AptimLvStic/AutoLogin'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+(\.[0-9]+){1,3}$'; then
+            echo "::error::版本号格式不对：$VERSION"
+            exit 1
+          fi
+          echo "INSTALLER=AutoLogin_${VERSION}_x64-setup.exe" >> "$GITHUB_ENV"
+          mkdir -p downloads
+          gh release download "v${VERSION}" --dir downloads --pattern latest.yml
+          gh release download "v${VERSION}" --dir downloads --pattern "AutoLogin_${VERSION}_x64-setup.exe"
+
+      - name: Verify feed matches the installer
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          feed_version=$(sed -n 's/^version:[[:space:]]*//p' downloads/latest.yml | head -n1 | tr -d '\r')
+          expected_sha=$(sed -n 's/^sha512:[[:space:]]*//p' downloads/latest.yml | head -n1 | tr -d '\r')
+          actual_sha=$(openssl dgst -sha512 -binary "downloads/${INSTALLER}" | openssl base64 -A)
+          if [ "$feed_version" != "$VERSION" ]; then
+            echo "::error::latest.yml 里的版本是 $feed_version，不是 $VERSION"
+            exit 1
+          fi
+          if [ "$expected_sha" != "$actual_sha" ]; then
+            echo "::error::安装包的 sha512 与 latest.yml 不一致"
+            exit 1
+          fi
+
+      - name: Stage CDN update feed
+        run: |
+          set -euo pipefail
+          mkdir -p updates-site/updates
+          cp downloads/latest.yml "downloads/${INSTALLER}" updates-site/updates/
+          touch updates-site/.nojekyll
+          ls -lh updates-site/updates
+
+      - name: Upload CDN update feed
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: updates-site
+
+  deploy-pages:
+    needs: republish
+    if: github.repository == 'AptimLvStic/AutoLogin'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Deploy CDN update feed
+        id: deployment
+        uses: actions/deploy-pages@v4

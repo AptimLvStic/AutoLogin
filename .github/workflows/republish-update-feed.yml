@@ -35,6 +35,7 @@ jobs:
       - name: Download release assets
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
@@ -44,8 +45,8 @@ jobs:
           fi
           echo "INSTALLER=AutoLogin_${VERSION}_x64-setup.exe" >> "$GITHUB_ENV"
           mkdir -p downloads
-          gh release download "v${VERSION}" --dir downloads --pattern latest.yml
-          gh release download "v${VERSION}" --dir downloads --pattern "AutoLogin_${VERSION}_x64-setup.exe"
+          gh release download "v${VERSION}" --repo "$REPO" --dir downloads --pattern latest.yml
+          gh release download "v${VERSION}" --repo "$REPO" --dir downloads --pattern "AutoLogin_${VERSION}_x64-setup.exe"
 
       - name: Verify feed matches the installer
         env:

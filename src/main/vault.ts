@@ -1167,11 +1167,6 @@ export class VaultManager {
     writeSerializedEnvelope(destination, serialized)
   }
 
-  async copyEncryptedTo(destination: string): Promise<void> {
-    await this.flushShellWrite()
-    copyFileSync(this.path, destination)
-  }
-
   async readEncryptedSnapshot(sourcePath: string, password: string): Promise<VaultData> {
     const text = await fsPromises.readFile(sourcePath, 'utf8')
     const envelope = parseEnvelope(text, 'autologin-vault')
@@ -1199,14 +1194,6 @@ export class VaultManager {
       tabKey.kdf
     )
     writeSerializedEnvelope(destination, JSON.stringify(envelope))
-  }
-
-  writeEncryptedSnapshot(destination: string, snapshot: VaultData): void {
-    const tabId = snapshot.tabs[0]?.id
-    if (!tabId) {
-      throw new VaultError('快照缺少数据库标识', 'INVALID')
-    }
-    this.writeTabSnapshot(destination, tabId, snapshot)
   }
 
   async restoreEncryptedFrom(sourcePath: string): Promise<void> {

@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -575,7 +575,8 @@ describe('VaultManager', () => {
     await openDemoTab(manager)
     addDemoAccount(manager)
     const exported = join(directory, 'export.json')
-    await manager.copyEncryptedTo(exported)
+    await manager.flushShellWrite()
+    copyFileSync(manager.path, exported)
 
     const exportedRaw = readFileSync(exported, 'utf8')
     expect(exportedRaw).toContain('"tabBlobs"')

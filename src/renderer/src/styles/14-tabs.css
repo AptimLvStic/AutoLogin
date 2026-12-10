@@ -442,76 +442,11 @@ html[data-color-mode='dark'] .identity-filter.is-active {
   flex: 0 0 auto;
   color: var(--ink-muted);}
 
-.account-import-menu__db-main {
-  display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
-  flex-direction: column;
-  gap: 2px;}
-
-.account-import-menu__db-main strong {
-  overflow: hidden;
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
-  text-overflow: ellipsis;
-  white-space: nowrap;}
-
-.account-import-menu__db-main small {
-  overflow: hidden;
-  color: var(--ink-muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  letter-spacing: 0;
-  text-overflow: ellipsis;
-  white-space: nowrap;}
-
-.account-import-menu__db-badge {
-  flex: 0 0 auto;
-  padding: 1px 8px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--accent-strong);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);}
-
 .account-more-menu .account-import-menu__db.is-missing {
   color: var(--ink-muted);}
 
-.account-import-menu__db-badge.is-missing {
-  background: color-mix(in srgb, var(--danger, var(--danger)) 14%, transparent);
-  color: var(--danger, var(--danger));}
-
 .account-more-menu .account-import-menu__db.is-missing .account-import-menu__db-main strong {
   color: var(--ink-muted);}
-
-.account-import-menu__db-badge.is-closed {
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-  color: var(--ink-muted);}
-
-.account-import-menu__db-menu {
-  position: fixed;
-  z-index: 60;
-  display: flex;
-  flex-direction: column;
-  min-width: 168px;
-  padding: 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-raised);
-  box-shadow: var(--shadow-md);}
-
-.account-import-menu__db-menu > button {
-  height: 32px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: transparent;
-  color: var(--ink);
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  text-align: left;
-  cursor: pointer;}
-
-.account-import-menu__db-menu > button:hover {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);}
 
 .account-insights .insights-kpi,
 .account-insights .insights-bucket,
@@ -667,7 +602,6 @@ html[data-color-mode='dark'] .themed-select__menu {
   justify-content: center;
   padding: 0;
   border: 1px solid var(--accent);
-  border-radius: var(--radius-md);
   background: var(--accent);
   color: var(--accent-contrast);
   box-shadow: 0 4px 10px color-mix(in srgb, var(--accent) 20%, transparent);
@@ -1242,26 +1176,6 @@ html[data-color-mode='dark'] .db-shelf__badge.is-missing {
   background: color-mix(in srgb, var(--accent) 6%, transparent);
   color: var(--accent-strong);}
 
-.db-shelf__foot {
-  margin: 0;
-  padding: 0 2px;
-  color: var(--muted-light);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  text-align: center;}
-
-.db-shelf__hint {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin: 0;
-  padding: 16px 16px;
-  border: 1px dashed color-mix(in srgb, var(--ink) 14%, transparent);
-  border-radius: var(--radius-md);
-  color: var(--muted);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  text-align: center;}
-
 .settings-db-settings__head {
   display: flex;
   align-items: flex-start;
@@ -1420,33 +1334,12 @@ html[data-color-mode='dark'] .settings-db-settings__badge.is-missing {
 
 /* Account search now lives in the page header row (was inside the tab strip) */
 .library-header .library-header__search {
-  flex: 0 0 auto;
-  align-self: center;
-  margin: 0;
   height: 38px;
   min-height: 38px;
-  max-width: min(330px, 46%);
-  border-radius: var(--radius-md);}
-
-.library-header .library-header__search .search-field__toggle {
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;}
-
-.library-header .library-header__search input {
-  height: 34px;
-  font-size: calc(var(--text-body) * var(--font-scale, 1));}
+  max-width: min(330px, 46%);}
 
 .library-header .library-header__search.is-expanded {
-  width: clamp(220px, 26vw, 330px);
-  padding: 0 12px;
-  border-color: color-mix(in srgb, var(--line-strong) 48%, var(--line));
-  border-radius: var(--radius-md);
-  background: var(--card);}
-
-.library-header .library-header__search:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 10%, transparent);}
+  border-color: color-mix(in srgb, var(--line-strong) 48%, var(--line));}
 
 @media (max-width: 1100px) {
   .library-header .library-header__search.is-expanded {
@@ -1459,34 +1352,17 @@ html[data-color-mode='dark'] .settings-db-settings__badge.is-missing {
 
 /* 路 visible new-database action in the tab strip */
 .account-tabs__tool.account-tabs__create {
-  width: auto;
-  height: 34px;
   flex: 0 0 auto;
   align-self: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 0 12px 0 12px;
   border-radius: var(--radius-md);
-  border-color: color-mix(in srgb, var(--accent) 30%, var(--card-border));
-  background: color-mix(in srgb, var(--accent) 8%, var(--card));
-  color: var(--accent-strong);
   font-size: calc(var(--text-body) * var(--font-scale, 1));
   font-weight: var(--weight-semi);
   white-space: nowrap;}
-
-.account-tabs__tool.account-tabs__create:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--accent) 46%, var(--card-border));
-  background: color-mix(in srgb, var(--accent) 14%, var(--card));
-  color: var(--accent-strong);}
 
 .account-tabs__create-label {
   line-height: 1;}
 
 @media (max-width: 1180px) {
-  .account-tabs__tool.account-tabs__create {
-    width: 34px;
-    flex-basis: 34px;
-    padding: 0}
     .app-shell {
       grid-template-columns:232px minmax(0,1fr);}
     .library-content-scroll {
@@ -1573,11 +1449,6 @@ html[data-color-mode='dark'] .library-header .library-header__search:not(.is-exp
   background: rgba(255, 255, 255, 0.07);
   color: var(--ink);}
 
-.library-header .library-header__search:not(.is-expanded):hover {
-  border-color: var(--line);
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
-  color: var(--ink);}
-
 html[data-color-mode='dark'] .library-header__search:not(.is-expanded):hover,
 html[data-color-mode='dark'] .library-header__actions .account-status-filter__button:hover,
 html[data-color-mode='dark'] .library-header__refresh:hover:not(:disabled),
@@ -1600,8 +1471,7 @@ html[data-color-mode='dark'] .account-tabs__tool:hover:not(:disabled) {
   color: var(--ink);}
 
 .account-tabs__tool.account-tabs__create {
-  border-color: transparent;
-  background: transparent;}
+  border-color: transparent;}
 .account-tabs__tool:hover:not(:disabled),
 .account-tabs__add:hover:not(:disabled) {
   border-color: var(--line);
@@ -1663,31 +1533,18 @@ html[data-color-mode='dark'] .library-header .library-header__search:not(.is-exp
   color: var(--accent-strong);}
 
 .library-header .library-header__search:not(.is-expanded) .search-field__toggle {
-  width: 30px;
-  height: 30px;
   flex-basis: 30px;
   border-radius: var(--radius-sm);
   color: inherit;}
 
 .library-header .library-header__search:not(.is-expanded) {
-  width: 32px;
-  min-width: 32px;
-  height: 32px;
-  min-height: 32px;
-  flex-basis: 32px;
   border: 1px solid var(--line);
   border-radius: var(--radius-md);
-  background: var(--card);
   color: var(--muted);}
 .library-header__actions {
   gap: 8px;}
 
 /* 路 one row of identical 32脳32 header controls: search 路 filter 路 refresh 路 add */
-
-@media (max-width: 1180px) {
-  .account-tabs__tool.account-tabs__create {
-    width: 32px;
-    min-width: 32px;}}
 
 .account-tabs__tool.account-tabs__create .account-tabs__create-label {
   display: none;}
@@ -1725,9 +1582,6 @@ html[data-color-mode='dark'] .library-header .library-header__search:focus-withi
 .library-header .library-header__search input:focus,
 .library-header .library-header__search input:focus-visible {
   outline: none;
-  box-shadow: none;}
-.library-header .library-header__search:focus-within {
-  border-color: var(--line);
   box-shadow: none;}
 
 /* 路 header search keeps a flat surface on focus (no tinted border, no halo) */
@@ -1786,14 +1640,11 @@ html[data-color-mode='dark'] .library-header .library-header__search {
   flex: 0 0 36px;}
 
 .library-header .library-header__search:not(.is-expanded) {
-  width: 38px;
-  min-width: 38px;
   max-width: none;
   height: 36px;
   min-height: 36px;
   flex-basis: 38px;
   overflow: hidden;
-  padding: 0;
   border-color: transparent;
   background: transparent;}
 
@@ -1993,8 +1844,7 @@ html[data-color-mode='dark'] .insights-filters__menu {
 .account-tabs__leading {
   display: flex;
   align-items: center;
-  flex: 0 0 auto;
-  padding: 0 2px 0 8px;}
+  flex: 0 0 auto;}
 
 .account-tabs__library {
   display: inline-flex;

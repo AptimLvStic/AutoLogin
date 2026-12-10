@@ -1,9 +1,4 @@
 /* 10-aurora: split from the former styles.css (cascade order preserved). */
-.button.is-loading:disabled,
-.button[aria-busy='true']:disabled {
-  cursor: progress;
-  opacity: var(--state-disabled-opacity);
-  transform: none;}
 
 .button:disabled {
   cursor: not-allowed;}

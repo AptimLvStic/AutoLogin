@@ -208,9 +208,7 @@
   min-height: var(--collection-filter-height, 38px);
   padding: 0 12px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
   outline: 0;
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
   color: var(--ink-soft);
   font: inherit;
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
@@ -218,12 +216,6 @@
     border-color 150ms ease,
     box-shadow 150ms ease,
     background 150ms ease;}
-
-.collection-filter-control:focus,
-.collection-filter-control:focus-within {
-  border-color: color-mix(in srgb, var(--accent) 48%, var(--line));
-  background: var(--surface-raised);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 8%, transparent);}
 
 .collection-filter-control--search {
   display: flex;
@@ -265,8 +257,6 @@
   gap: 8px;
   padding: 0 12px;
   border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--surface) 82%, transparent);
   color: var(--muted);
   font: inherit;
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
@@ -278,7 +268,6 @@
     color 150ms ease;}
 
 .collection-filter-reset:hover {
-  border-color: var(--line-strong);
   background: var(--surface-raised);
   color: var(--ink-soft);}
 
@@ -1492,12 +1481,6 @@ html[data-color-mode='dark'] .account-row.is-selected:hover {
   .account-subnav__search-toggle[aria-expanded='true'] {
   background: color-mix(in srgb, var(--accent) 10%, transparent);
   color: var(--accent-strong);}
-
-.account-subnav__search-bar {
-  margin: 0 0 8px;}
-
-.account-subnav__search-bar + .account-subnav__groups-accordion {
-  margin-top: 0;}
 
 .account-workspace .account-subnav__item--group {
   padding-left: calc(16px + var(--group-depth, 0) * 16px);}

@@ -9,17 +9,6 @@
   background: transparent;
 }
 
-.account-drawer.account-editor-page .account-form__section-head--plain,
-.account-drawer.account-editor-page .account-form__section-head--plain .account-form__section-title {
-  padding: 0 0 8px;
-}
-
-.account-drawer.account-editor-page .account-form__section-body {
-  padding: 0 0 18px;
-  border-top: 0;
-  gap: 12px;
-}
-
 .account-drawer.account-editor-page .account-drawer__body .account-form__section--required .account-form__grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 16px;
@@ -47,8 +36,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 2px 0 12px;}
+  gap: 12px;}
 
 .account-drawer.account-editor-page .account-form__section-head--plain .account-form__section-title {
   padding: 0;
@@ -81,7 +69,6 @@
 
 .account-drawer.account-editor-page .account-form__section-body {
   gap: 0;
-  padding: 0;
   border-top: 0;}
 
 .account-drawer.account-editor-page .account-form__section--required .account-form__section-body {
@@ -145,9 +132,6 @@
 
 /* 备注：虚线按钮 ↔ 编辑器 */
 
-.account-note-block {
-  margin-top: 2px;}
-
 /* 备注：始终展示输入框，不再用「+ 添加备注」按钮折叠 */
 .account-note-block {
   display: flex;
@@ -157,12 +141,6 @@
 
 .account-note-block .field__label {
   margin-bottom: 0;}
-
-.account-note-editor__hint {
-  margin-left: 6px;
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-regular);}
 
 .account-note-input {
   width: 100%;
@@ -285,9 +263,6 @@
 
 /* ===== 抽屉第二轮微调（2026-12-09）：分区留白 / 2×2 设置网格 / 备注预览 / 卡片底色统一 ===== */
 
-.account-drawer.account-editor-page .account-form__section-head--plain {
-  padding: 10px 0 14px;}
-
 /* 2×2 设置网格；说明文字改为标签右侧 InfoTip，不再用整格 hover 气泡 */
 .drawer-setting-grid {
   display: grid;
@@ -380,8 +355,6 @@
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));}
 
 /* 两步验证卡片：标题行与信息图标需要内边距，避免贴边。 */
-.account-drawer.account-editor-page .otp-card {
-  padding: 14px 16px 16px;}
 
 /* 等宽两列：网格子项默认 min-width:auto 会被内容（URL 前缀、复制按钮）撑出不同宽度。 */
 .account-drawer.account-editor-page .account-drawer__body .account-form__grid > * {
@@ -389,11 +362,9 @@
 
 /* 未设置态：去掉内层灰底、重复副标题与多余留白，只留一条干净的粘贴/导入流程。 */
 .account-drawer.account-editor-page .otp-card__body {
-  padding: 12px 0 0;
   border: 0;
   background: transparent;}
 .account-drawer.account-editor-page .otp-panel {
-  gap: 10px;
   padding: 0;
   border: 0;
   background: transparent;}
@@ -401,7 +372,6 @@
   min-height: 0;}
 .account-drawer.account-editor-page .otp-panel__import {
   margin-top: 2px;
-  padding-top: 12px;
   border-top: 1px dashed var(--line);}
 
 /* 一页内显示：压缩纵向节奏（不改字号，只收紧间距与卡片留白）。 */
@@ -417,8 +387,6 @@
   gap: 4px;}
 .account-drawer.account-editor-page .account-note-input {
   min-height: 84px;}
-.account-drawer.account-editor-page .drawer-setting-grid {
-  gap: 12px 24px;}
 .account-drawer.account-editor-page .drawer-setting-cell__row {
   min-height: 42px;}
 .account-drawer.account-editor-page .otp-card {
@@ -445,70 +413,27 @@
 
 /* 录制操作行：左侧工具组 + 右侧「取消 / 完成」操作组，保持单行。 */
 .account-drawer.account-editor-page .drawer-recording__actions {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 6px;}
+  display: flex;}
 .account-drawer.account-editor-page .drawer-recording__actions-main {
-  display: flex;
-  flex: 1 1 auto;
-  min-width: 0;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 6px;}
+  align-items: center;}
 .account-drawer.account-editor-page .drawer-recording__actions-end {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;}
+  align-items: center;}
 .account-drawer.account-editor-page .drawer-recording-action {
-  gap: 6px;
-  padding: 0 8px;
   white-space: nowrap;}
 .account-drawer.account-editor-page .drawer-recording-action--finish {
   margin-left: 0;}
 
 /* 录制操作行：按钮不参与收缩（收缩会让文字互相压住），空间不够时整组换行。 */
-.account-drawer.account-editor-page .drawer-recording__actions {
-  flex-wrap: wrap;
-  row-gap: 8px;}
-.account-drawer.account-editor-page .drawer-recording__actions-main {
-  flex-wrap: wrap;}
-.account-drawer.account-editor-page .drawer-recording__actions-end {
-  flex-wrap: nowrap;}
 .account-drawer.account-editor-page .drawer-recording-action {
   flex: 0 0 auto;}
 
 /* 登录与验证四格不再铺满整行：两列收在左侧，整体收窄。 */
-.account-drawer.account-editor-page .drawer-setting-grid {
-  max-width: 440px;
-  gap: 14px 20px;}
 
 /* 保持收窄，但整块在内容区水平居中。 */
-.account-drawer.account-editor-page .drawer-setting-grid {
-  margin-inline: auto;}
 
 /* 录制操作：固定两行结构 —— 第一行工具按钮靠左，第二行取消/完成靠右。 */
 .account-drawer.account-editor-page .drawer-recording__actions {
-  flex-direction: column;
-  align-items: stretch;
-  flex-wrap: nowrap;
   gap: 8px;}
-.account-drawer.account-editor-page .drawer-recording__actions-main {
-  display: flex;
-  flex: 0 0 auto;
-  flex-wrap: wrap;
-  justify-content: flex-start;
-  gap: 6px;
-  min-width: 0;}
-.account-drawer.account-editor-page .drawer-recording__actions-end {
-  display: flex;
-  flex: 0 0 auto;
-  flex-wrap: nowrap;
-  justify-content: flex-end;
-  gap: 8px;
-  margin-left: 0;}
 
 /* 录制操作按钮：只保留图标，文字转为读屏可读的隐藏文本；单行紧凑排列。 */
 .account-drawer.account-editor-page .drawer-recording__actions {

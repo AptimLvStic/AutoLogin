@@ -123,25 +123,6 @@ html[lang='en'] .eyebrow {
   border-radius: 50%;
   content: '';}
 
-.brand-mark__door {
-  position: absolute;
-  top: 9px;
-  left: 9px;
-  width: 11px;
-  height: 18px;
-  border: 1.7px solid var(--cream);
-  border-right: 0;
-  border-radius: var(--radius-sm) 0 0 var(--radius-sm);}
-
-.brand-mark__path {
-  position: absolute;
-  top: 17px;
-  left: 19px;
-  width: 9px;
-  height: 1.7px;
-  border-radius: var(--radius-sm);
-  background: var(--cream);}
-
 .brand-copy {
   display: flex;
   flex-direction: column;
@@ -644,13 +625,6 @@ html[lang='en'] .eyebrow {
     line-height: 1.25;
   font-weight: var(--weight-semi);
   letter-spacing: -0.035em;}
-
-.settings-modal .modal-header {
-  position: sticky;
-  z-index: 3;
-  top: 0;
-  border-bottom: 1px solid transparent;
-  background: var(--surface);}
 
 .modal-description {
   padding: 0 32px;

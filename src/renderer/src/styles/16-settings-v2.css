@@ -526,13 +526,6 @@ html[data-color-mode='dark'] .db-shelf__search:focus-within {
   color: var(--ink);
   font-weight: var(--weight-semi);}
 
-.account-drawer.account-editor-page .drawer-recipes {
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid var(--drawer-border-card);
-  border-radius: var(--drawer-radius-inner);
-  background: var(--surface);}
-
 .account-drawer.account-editor-page .drawer-recipe-row {
   border-radius: var(--drawer-radius-control);}
 
@@ -697,14 +690,6 @@ html[data-color-mode='dark'] .db-shelf__search:focus-within {
 .account-drawer.account-editor-page .account-otp__code-row {
   flex-wrap: wrap;
   gap: 12px 12px;}
-
-.account-otp__params {
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-variant-numeric: tabular-nums;}
-
-.account-otp__params.is-manual {
-  color: var(--ink-soft);}
 
 .account-drawer.account-editor-page .account-otp__secret {
   display: flex;

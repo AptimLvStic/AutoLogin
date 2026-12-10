@@ -102,7 +102,6 @@ html[data-color-mode='dark'] .library-content-scroll--accounts {
   margin: 0;
   padding: 0 6px 0 10px;
   border: 0;
-  border-radius: var(--radius-control);
   background: transparent;
   box-shadow: none;
   transition:
@@ -110,11 +109,7 @@ html[data-color-mode='dark'] .library-content-scroll--accounts {
     box-shadow 140ms ease,
     color 140ms ease;}
 
-.account-workspace .account-tab:not(.is-active) {
-  border-radius: var(--radius-control);}
-
 .account-workspace .account-tab:not(.is-active):hover {
-  border-radius: var(--radius-control);
   background: color-mix(in srgb, var(--card) 78%, transparent);
   color: var(--ink);}
 
@@ -122,10 +117,8 @@ html[data-color-mode='dark'] .library-content-scroll--accounts {
 html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   margin: 0;
   border: 0;
-  border-radius: var(--radius-control);
   background: var(--card);
-  color: var(--ink);
-  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.5);}
+  color: var(--ink);}
 
 .account-workspace .account-tab.is-active::before,
 .account-workspace .account-tab.is-active::after {
@@ -157,7 +150,6 @@ html[data-color-mode='dark'] .library-content-scroll--settings {
 
 .settings-page--controlled.settings-page--sidebar {
   display: grid;
-  grid-template-columns: 184px minmax(0, 1fr);
   align-items: stretch;
   gap: 16px;
   width: 100%;
@@ -171,21 +163,16 @@ html[data-color-mode='dark'] .library-content-scroll--settings {
   display: flex;
   min-height: 0;
   flex-direction: column;
-  padding: 16px 0 16px 16px;
   background: transparent;}
 
 .settings-page--sidebar .settings-nav {
   display: flex;
-  flex-direction: column;
-  gap: 2px;}
+  flex-direction: column;}
 
 .settings-page--sidebar .settings-nav button {
   display: flex;
-  min-height: 36px;
   align-items: center;
-  padding: 0 12px;
   border: 0;
-  border-radius: var(--radius-md);
   background: transparent;
   color: var(--muted);
   font-family: var(--font-ui);
@@ -200,31 +187,18 @@ html[data-color-mode='dark'] .library-content-scroll--settings {
   background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);}
 
-.settings-page--sidebar .settings-nav button.is-active {
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-  color: var(--ink);
-  font-weight: var(--weight-semi);}
-
 .settings-page--sidebar .settings-workspace {
   display: flex;
   min-width: 0;
   min-height: 0;
   flex-direction: column;
-  margin: 0 16px 16px 0;
-  border-radius: var(--radius-card);
-  background: var(--card);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
   overflow: hidden;}
-
-html[data-color-mode='dark'] .settings-page--sidebar .settings-workspace {
-  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.42);}
 
 .settings-page--sidebar .settings-page__body {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 28px 32px 96px;
   scrollbar-gutter: stable;
 
   background: var(--card);}
@@ -234,8 +208,7 @@ html[data-color-mode='dark'] .settings-page--sidebar .settings-workspace {
   background: var(--card);}
 
 .settings-page--sidebar .settings-panel {
-  width: 100%;
-  max-width: 1000px;}
+  width: 100%;}
 
 .account-subnav__new-group {
   margin-top: 12px;}
@@ -249,15 +222,6 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   box-shadow:
     0 2px 10px rgba(0, 0, 0, 0.4),
     0 1px 2px rgba(0, 0, 0, 0.3);}
-
-.account-row .row-login-button {
-  width: 30px;
-  min-width: 30px;
-  height: 30px;
-  min-height: 30px;
-  gap: 0;
-  padding: 0;
-  border-radius: var(--radius-control);}
 
 .account-pagination__pages {
   display: flex;
@@ -322,9 +286,6 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   padding: 0 10px;
   border-radius: var(--radius-control);}
 
-.account-pagination__pages {
-  margin-left: auto;}
-
 .account-table-scroll .account-list__header {
   position: sticky;
   top: 0;
@@ -353,7 +314,6 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
 
 .library-content-scroll--locked {
   display: flex;
-  align-items: stretch;
   justify-content: center;
   padding: 0;
   background: #f7f8fa;}
@@ -363,14 +323,10 @@ html[data-color-mode='dark'] .library-content-scroll--locked {
 
 .library-content-scroll--locked .account-workspace {
   width: 100%;
-  min-height: 0;
   overflow: visible;
   background: transparent;}
 
 .library-content-scroll--locked .library-database-locked-state {
-  width: min(430px, calc(100% - 48px));
-  margin: auto;
-  padding: 30px 30px 26px;
   border-radius: var(--radius-card);
   background: var(--card);
   box-shadow:
@@ -458,15 +414,7 @@ html[data-color-mode='dark'] .library-content-scroll--tools {
   flex: 0 0 208px;
   width: 208px;
   flex-direction: column;
-  gap: 4px;
-  padding: 16px 8px 16px 16px;}
-
-.tools-page__nav-heading {
-  padding: 0 10px 8px;
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  letter-spacing: 0.08em;
-  text-transform: uppercase;}
+  gap: 4px;}
 
 .tools-page__nav-item {
   display: flex;
@@ -495,15 +443,7 @@ html[data-color-mode='dark'] .library-content-scroll--tools {
 .tools-page__workspace {
   flex: 1 1 auto;
   min-width: 0;
-  margin: 0 16px 16px 0;
-  padding: 24px 28px 28px;
-  border-radius: var(--radius-card);
-  background: var(--card);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
   overflow: auto;}
-
-html[data-color-mode='dark'] .tools-page__workspace {
-  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.42);}
 
 .tools-page__workspace-header h2 {
   margin: 0 0 6px;
@@ -589,9 +529,7 @@ html[data-color-mode='dark'] .tools-page__workspace {
   outline-offset: -2px;}
 
 .library-content-scroll--locked .library-database-locked-state {
-  flex: 0 0 auto;
-  width: min(480px, 100%);
-  padding: 32px 36px 30px;}
+  flex: 0 0 auto;}
 
 .library-content-scroll--locked .library-database-locked-state > h2,
 .library-content-scroll--locked .library-database-locked-state > p,
@@ -604,8 +542,7 @@ html[data-color-mode='dark'] .tools-page__workspace {
   gap: 8px;
   width: 100%;
   margin: 14px 0 0;
-  padding: 10px 12px;
-  text-align: left;}
+  padding: 10px 12px;}
 
 .library-database-locked-state__hello > span {
   flex: 1 1 auto;
@@ -633,9 +570,6 @@ html[data-color-mode='dark'] .tools-page__workspace {
 
 .library-content-scroll--locked .account-workspace {
   flex: 1 1 auto;}
-
-.library-content-scroll--locked .library-database-locked-state {
-  margin: auto;}
 
 .library-content-scroll--locked .library-database-locked-state > p.library-database-locked-state__hello {
   justify-content: center;
@@ -734,35 +668,24 @@ html[data-color-mode='dark'] .library-content-scroll--trash {
   flex: 0 0 208px;
   width: 208px;
   flex-direction: column;
-  gap: 4px;
-  padding: 16px 8px 16px 16px;}
-
-.page-split__nav-heading {
-  padding: 0 10px 8px;
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  letter-spacing: 0.08em;
-  text-transform: uppercase;}
+  gap: 4px;}
 
 .page-split__nav-item {
   display: flex;
   width: 100%;
   min-height: 38px;
   align-items: center;
-  gap: 10px;
   padding: 0 12px;
   border: 0;
   border-radius: var(--radius-md);
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: calc(var(--text-body-m) * var(--font-scale, 1));
   text-align: left;
   cursor: pointer;
   transition: background 160ms ease, color 160ms ease;}
 
 .page-split__nav-item:hover {
-  background: rgba(0, 0, 0, 0.04);
   color: var(--ink);}
 
 .page-split__nav-item.is-active {
@@ -778,14 +701,7 @@ html[data-color-mode='dark'] .page-split__nav-item:hover {
   flex: 1 1 auto;
   min-width: 0;
   flex-direction: column;
-  margin: 0 16px 16px 0;
-  border-radius: var(--radius-card);
-  background: var(--card);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
   overflow: hidden;}
-
-html[data-color-mode='dark'] .page-split__workspace {
-  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.42);}
 
 .page-split__workspace > .logs-page,
 .page-split__workspace > .trash-page {
@@ -872,8 +788,6 @@ html[data-color-mode='dark'] .page-split__workspace {
   gap: 6px;}
 
 /* 工具页：去掉与页面标题重复的面板头；生成器不再嵌套第二层卡片，白卡内边距统一。 */
-.tools-page__workspace {
-  padding: 24px;}
 .tools-page .password-generator {
   gap: 20px;
   padding: 0;
@@ -885,8 +799,6 @@ html[data-color-mode='dark'] .page-split__workspace {
   display: none;}
 
 /* 工具页白卡与其余三边一致：顶部也留 16px，与右侧/底部对齐。 */
-.tools-page__workspace {
-  margin: 16px 16px 16px 0;}
 
 /* ===== 左右布局页面统一（工具 / 统计 / 日志 / 回收站 / 设置） ===== */
 /* 侧栏：统一 208px 宽、同内边距、38px 项高、同选中态 */

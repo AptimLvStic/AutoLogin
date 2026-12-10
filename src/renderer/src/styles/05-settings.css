@@ -1,20 +1,6 @@
 /* 05-settings: split from the former styles.css (cascade order preserved). */
 /* Settings */
 
-.settings-section .segmented-control {
-  margin-top: 16px;}
-
-.settings-card--font-size .settings-card__heading {
-  min-width: 0;
-  flex: 1 1 320px;}
-
-.font-size-selector button.is-active {
-  background: var(--card);
-  color: var(--ink);
-  box-shadow:
-    0 1px 2px color-mix(in srgb, var(--ink) 8%, transparent),
-    0 3px 10px color-mix(in srgb, var(--ink) 6%, transparent);}
-
 .settings-hint {
   color: var(--muted-light);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));}
@@ -87,18 +73,4 @@
 
 /* Failure log */
 
-.failure-log-status.is-manual {
-  background: var(--warning-soft);
-  color: var(--warning);}
-
 /* Login workspace */
-
-.recording-bar .button--ghost {
-  border-color: rgba(111, 76, 34, 0.18);
-  background: rgba(255, 255, 255, 0.3);
-  color: var(--warning);}
-
-.login-notice .button--ghost {
-  min-height: 28px;
-  background: rgba(255, 255, 255, 0.35);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));}

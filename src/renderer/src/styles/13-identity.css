@@ -56,7 +56,6 @@
   font-size: calc(var(--text-caption) * var(--font-scale, 1));
   color: var(--ink-faint);
   font-weight: var(--weight-regular);}
-.export-dialog__field--wide { margin-top: 12px;}
 .export-dialog__warning {
   margin: 8px 0 0;
   padding: 8px 12px;
@@ -77,10 +76,6 @@
   background: var(--surface);}
 
 /* Insights datasets, filters and rows */
-.insights-kpi.is-active {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 6%, transparent);}
-.insights-kpi.is-active svg { color: var(--accent-strong);}
 .insights-toolbar {
   display: flex;
   align-items: center;
@@ -113,15 +108,10 @@
   color: var(--ink-faint);
   white-space: nowrap;}
 .insights-filters { display: flex; align-items: center; gap: 8px; flex-wrap: wrap;}
-.insights-filter.is-active {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-  color: var(--accent-strong);}
 .insights-row {
   display: grid;
   grid-template-columns: 30px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
   width: 100%;
   padding: 8px 12px;
   border: 0;
@@ -151,15 +141,12 @@
 .insights-bucket__head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
   padding: 12px 12px;
   border-bottom: 1px solid var(--line);
   background: color-mix(in srgb, var(--ink) 2.5%, transparent);}
 .insights-bucket__head strong { font-size: calc(var(--text-body) * var(--font-scale, 1)); font-weight: var(--weight-semi);}
-.insights-bucket__head small { display: block; margin-top: 1px; font-size: calc(var(--text-caption) * var(--font-scale, 1)); color: var(--ink-faint);}
+.insights-bucket__head small { display: block;}
 .insights-bucket__rows { padding: 4px;}
-.insights-identity__sites .insights-row + .insights-row { border-top: 0; border-radius: var(--radius-md);}
 /* Search highlight + search count */
 .row-highlight { background: color-mix(in srgb, var(--accent) 22%, transparent); color: inherit; border-radius: var(--radius-sm); padding: 0 1px;}
 .search-field__count { font-size: calc(var(--text-caption) * var(--font-scale, 1)); color: var(--ink-soft); white-space: nowrap; font-variant-numeric: tabular-nums;}
@@ -170,24 +157,6 @@
   height: 30px;
   border-radius: var(--radius-md);
   font-size: calc(var(--text-body) * var(--font-scale, 1));}
-
-.account-otp__info {
-  display: grid;
-  width: 24px;
-  height: 24px;
-  flex: 0 0 auto;
-  place-items: center;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--ink-faint);
-  cursor: help;}
-.account-otp__info:hover {
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-  color: var(--accent-strong);}
-.account-otp__info:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;}
 
 .database-password-dialog {
   scrollbar-gutter: auto;}
@@ -312,27 +281,6 @@ html[data-color-mode='dark'] .library-database-locked-state__mark {
 
 /* OTP 头部：整条栏都是可点击区域，ⓘ 收在同一行内，
    不再让标题簇缩在左侧、右边留下半个空条。 */
-.account-otp__head {
-  position: relative;
-  gap: 0;
-  padding-right: 0;}
-
-.account-otp__head .account-otp__toggle {
-  flex: 1 1 auto;
-  width: auto;
-  min-width: 0;
-  padding-right: 48px;
-  border-radius: var(--radius-md);}
-
-.account-otp__head .account-otp__badge {
-  margin-left: 0;}
-
-.account-otp__head .account-otp__info {
-  position: absolute;
-  top: 50%;
-  right: 10px;
-  margin-left: 0;
-  transform: translateY(-50%);}
 
 .backup-export-dialog {
   scrollbar-gutter: auto;}
@@ -481,17 +429,6 @@ html[data-color-mode='dark'] .library-database-locked-state__mark {
   cursor: pointer;}
 .insights-bucket__more:hover {
   background: color-mix(in srgb, var(--accent) 6%, transparent);}
-.insights-locked__field .input-shell {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  color: var(--ink-faint);}
-.insights-locked .form-error {
-  margin: 0;}
 
 .insights-empty {
   display: flex;

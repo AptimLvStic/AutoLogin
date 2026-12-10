@@ -179,15 +179,6 @@
   margin: auto;
   animation: fade-up 500ms 180ms ease both;}
 
-.auth-panel__footnote {
-  margin-top: 32px;
-  color: var(--muted-light);
-  font-family: var(--font-ui);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  letter-spacing: 0.08em;
-  text-align: center;
-  text-transform: uppercase;}
-
 .auth-form-heading {
   margin-bottom: 32px;}
 

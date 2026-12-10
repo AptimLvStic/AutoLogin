@@ -34,22 +34,6 @@
 
 /* Account form */
 
-.account-form-modal .modal-header {
-  padding: 16px 24px 12px;
-  border-bottom: 1px solid var(--line);}
-
-.account-form-modal .modal-header h2 {
-  margin-top: 3px;
-  color: var(--ink);
-  font-family: var(--font-ui);
-  font-size: calc(var(--text-title-m) * var(--font-scale, 1));
-    line-height: 1.25;
-  font-weight: var(--weight-semi);
-  letter-spacing: -0.035em;}
-
-.account-form-modal .eyebrow {
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
-
 .account-form {
   display: flex;
   flex-direction: column;
@@ -220,16 +204,3 @@
   padding-top: 0;}
 
 /* Batch login */
-.batch-login-modal .modal-header {
-  border-bottom: 1px solid var(--line);}
-
-.batch-site-row.is-selected {
-  border-color: rgba(14, 117, 103, 0.18);
-  background: var(--accent-pale);}
-
-.batch-site-row.is-selected .batch-site-row__check {
-  border-color: var(--accent);
-  background: var(--accent);}
-
-.batch-picker__footer .modal-actions {
-  padding-top: 0;}

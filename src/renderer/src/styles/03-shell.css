@@ -218,11 +218,6 @@
   justify-content: flex-end;
   gap: 8px;}
 
-.batch-status.is-active {
-  border-color: rgba(14, 117, 103, 0.16);
-  background: var(--accent-pale);
-  color: var(--accent-strong);}
-
 .search-field {
   display: flex;
   align-items: center;
@@ -377,14 +372,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;}
-
-.recipe-badge.is-recorded {
-  border-color: rgba(14, 117, 103, 0.16);
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
-  color: var(--accent);}
-
-.recipe-badge.is-recorded > span {
-  background: var(--accent);}
 
 .account-actions {
   display: flex;

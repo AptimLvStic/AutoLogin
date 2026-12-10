@@ -340,8 +340,6 @@ html[data-color-mode='dark'] .browser-workspace__tab.is-active {
 .browser-workspace__tab-menu {
   position: absolute;
   z-index: 40;
-  min-width: 188px;
-  padding: 8px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-md);
   background: var(--card);
@@ -892,34 +890,18 @@ html[data-color-mode='dark'] .browser-workspace__tab.is-active {
 
 /* 2026 authentication split: narrative and focused vault form. */
 .auth-shell {
-  grid-template-columns: minmax(320px, 40%) minmax(0, 60%);
-  gap: 0;
-  padding: 24px;
-  background: var(--workspace-bg);}
+  grid-template-columns: minmax(320px, 40%) minmax(0, 60%);}
 
 .auth-story {
   min-width: 0;
   padding: clamp(32px, 4vw, 58px);
-  border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
   border-right: 0;
-  border-radius: var(--radius-lg) 0 0 var(--radius-lg);
   background: #f7f8fa;
   color: var(--ink);}
 
 .auth-story::before,
 .auth-story::after {
   display: none;}
-
-.auth-story__brand {
-  position: relative;
-  z-index: 3;}
-
-.auth-story__wordmark {
-  color: var(--ink);
-  font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-    line-height: var(--leading-label);
-  font-weight: var(--weight-bold);
-  letter-spacing: -0.02em;}
 
 .auth-story__content {
   max-width: 650px;
@@ -1087,8 +1069,6 @@ html[data-color-mode='light'] .auth-story {
 .auth-panel {
   min-width: 0;
   padding: clamp(32px, 5vw, 72px);
-  border: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
-  border-radius: 0 var(--radius-lg) var(--radius-lg) 0;
   background: var(--card);}
 
 .auth-panel::before,
@@ -1209,26 +1189,6 @@ html[data-color-mode='light'] .auth-story {
   border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--warning-soft) 52%, var(--card));}
 
-.auth-assurance {
-  gap: 12px 16px;
-  border-top-color: var(--line);}
-
-.auth-assurance span {
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));}
-
-html[data-color-mode='dark'] .account-workspace {
-  border: 0;
-  background: var(--card);
-  box-shadow: none;}
-
-html[data-color-mode='dark'] .account-workspace > .account-tabs {
-  background: #17191e;}
-
-html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
-  border-color: color-mix(in srgb, var(--accent) 22%, transparent);
-  background: color-mix(in srgb, var(--accent) 13%, var(--card));
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);}
-
 html[data-color-mode='dark']
   .account-workspace
   .account-tab:not(.is-active) {
@@ -1274,18 +1234,6 @@ html[data-color-mode='dark'] .auth-orbit__core {
 html[data-color-mode='dark'] .auth-trust-row > span {
   border-color: rgba(255, 255, 255, 0.09);
   background: rgba(255, 255, 255, 0.035);}
-
-html[data-color-mode='dark'] .batch-status-item.is-success .batch-status-item__state {
-  background: rgba(40, 130, 82, 0.18);
-  color: var(--success);}
-
-html[data-color-mode='dark'] .batch-status-item.is-failed .batch-status-item__state {
-  background: rgba(186, 73, 62, 0.2);
-  color: var(--danger);}
-
-html[data-color-mode='dark'] .batch-status-item.is-manual .batch-status-item__state {
-  background: rgba(182, 126, 42, 0.2);
-  color: #e8bf7d;}
 
 @media (max-width: 1280px) {
   .app-shell {
@@ -1425,48 +1373,27 @@ html[data-color-mode='dark'] .account-workspace {
 
 .account-workspace > .account-tabs,
 .account-workspace > .account-tabs:not(:has(.account-tab:first-child.is-active)) {
-  --sidebar-bg: #f5f6f8;
   width: 100%;
-  height: 52px;
-  flex: 0 0 52px;
   margin: 0;
-  padding: 8px 12px 2px 0;
   overflow: visible;
   border: 0;
   border-radius: 0;
-  background: var(--card);
   box-shadow: none;}
 
 .account-workspace .account-tabs__scroll {
-  height: auto;
   min-width: 120px;
   flex: 1 1 auto;
-  align-items: flex-end;
-  gap: 3px;
   margin: 0;
-  padding: 0 24px 0 0;
   overflow-x: auto;
   overflow-y: hidden;}
 
 .account-workspace .account-tab {
-  height: 38px;
-  min-height: 38px;
-  margin-top: auto;
-  border: 0;
-  border-radius: var(--radius-md) var(--radius-md) 0 0;
-  background: transparent;
-  color: var(--muted);
-  box-shadow: none;}
+  margin-top: auto;}
 
 .account-workspace .account-tab.is-active,
 html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   overflow: visible;
-  margin-bottom: -1px;
-  border: 0;
-  border-radius: var(--radius-md) var(--radius-md) 0 0;
-  background: var(--card);
-  color: var(--ink);
-  box-shadow: none;}
+  margin-bottom: -1px;}
 
 .account-workspace .account-tab:not(.is-active),
 html[data-color-mode='dark'] .account-workspace .account-tab:not(.is-active) {
@@ -1476,7 +1403,6 @@ html[data-color-mode='dark'] .account-workspace .account-tab:not(.is-active) {
 
 .account-workspace .account-tab.is-active::before,
 .account-workspace .account-tab.is-active::after {
-  display: block;
   width: 20px;
   height: 20px;
   border: 0;
@@ -1496,13 +1422,6 @@ html[data-color-mode='dark'] .account-workspace .account-tab:not(.is-active) {
 .account-workspace .account-tab:first-child.is-active::before {
   display: none;}
 
-.account-workspace .account-tabs .account-tabs__tool-group,
-.account-workspace > .account-tabs > .account-tabs__add,
-.account-workspace > .account-tabs > .account-tabs__tool {
-  align-self: center;
-  margin-bottom: 4px;
-  transform: translateY(5px);}
-
 .account-workspace .account-tabs > .account-tabs__search {
   width: 38px;
   min-width: 38px;
@@ -1510,9 +1429,6 @@ html[data-color-mode='dark'] .account-workspace .account-tab:not(.is-active) {
   height: 36px;
   min-height: 36px;
   flex-basis: 38px;
-  align-self: center;
-  margin-bottom: 4px;
-  transform: translateY(5px);
   overflow: hidden;
   padding: 0;
   border-color: transparent;
@@ -1529,9 +1445,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab:not(.is-active) {
   width: clamp(210px, 25vw, 310px);
   min-width: 210px;
   flex-basis: clamp(210px, 25vw, 310px);
-  padding: 0 12px;
-  border-color: var(--line);
-  background: var(--card);}
+  padding: 0 12px;}
 
 .account-workspace .account-tabs > .account-tabs__search:focus-within {
   border-color: color-mix(in srgb, var(--accent) 52%, var(--line));
@@ -1759,41 +1673,19 @@ html[data-color-mode='dark'] .account-workspace .account-tab:not(.is-active) {
   text-align: center;}
 
 .library-content-scroll--settings {
-  display: block;
-  height: 100%;
-  min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
-  padding: 24px 24px 32px 32px;
   scrollbar-gutter: auto;}
 
 .settings-page--controlled {
-  display: flex;
   width: 100%;
-  height: auto;
-  min-height: 100%;
-  flex-direction: column;
-  gap: 0;
-  overflow: visible;}
-
-.settings-page--controlled .settings-page__sticky {
-  position: sticky;
-  z-index: 30;
-  top: 0;
-  flex: 0 0 auto;
-  margin: -20px -22px 0 -30px;
-  padding: 24px 24px 12px 32px;
-  background: var(--workspace-bg, var(--canvas));}
+  gap: 0;}
 
 .settings-page--controlled .settings-page__header {
   min-height: 36px;}
 
 .settings-page__body {
-  min-height: auto;
-  flex: 0 0 auto;
-  overflow: visible;
-  padding: 16px 4px 24px 0;
-  scrollbar-gutter: auto;}
+  overflow: visible;}
 
 .settings-page--controlled .settings-panel,
 .settings-page--controlled .settings-panel__body,
@@ -2030,10 +1922,6 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   align-items: center;
   justify-content: flex-end;
   text-align: right;}
-
-.settings-page--controlled .settings-page__sticky {
-  z-index: 100;
-  background: var(--card);}
 
 .settings-page--controlled .settings-page__sticky .settings-tabs {
   background: var(--card);}

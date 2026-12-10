@@ -41,7 +41,7 @@ fn base64_decode(text: &str) -> Result<Vec<u8>, String> {
     if cleaned.is_empty() {
         return Ok(Vec::new());
     }
-    if cleaned.len() % 4 != 0 {
+    if !cleaned.len().is_multiple_of(4) {
         return Err("本地加密数据格式不正确".to_string());
     }
     let chunk_count = cleaned.len() / 4;

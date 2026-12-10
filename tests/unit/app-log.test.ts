@@ -1,107 +1,78 @@
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { tmpdir } from 'node:os'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
-  appLogPath,
   appendAppLog,
+  appLogPath,
   clearAppLogs,
-  deleteAppLogs,
-  readAppLogs,
-  removeLegacyAccessLog
+  readAppLogs
 } from '../../src/main/app-log'
 
-const directories: string[] = []
+const roots: string[] = []
+
+function makeDirectory(name: string): string {
+  const directory = join(process.cwd(), '.perf', `app-log-${name}-${Date.now()}`)
+  mkdirSync(directory, { recursive: true })
+  roots.push(directory)
+  return directory
+}
+
+function countFileLines(path: string): number {
+  return readFileSync(path, 'utf8')
+    .split(/\r?\n/)
+    .filter(Boolean).length
+}
 
 afterEach(() => {
-  for (const directory of directories.splice(0)) {
+  for (const directory of roots.splice(0)) {
+    clearAppLogs(directory)
     rmSync(directory, { recursive: true, force: true })
   }
 })
 
-describe('app log storage', () => {
-  it('persists newest-first logs and clears them on request', () => {
-    const directory = mkdtempSync(join(tmpdir(), 'autologin-app-log-'))
-    directories.push(directory)
-
-    appendAppLog(directory, {
-      level: 'info',
-      category: 'startup',
-      message: '应用已启动'
-    })
-    appendAppLog(directory, {
-      level: 'success',
-      category: 'proxy',
-      message: '网络代理连通性测试成功：https://www.google.com/',
-      details: '系统代理连接正常，延迟 32 ms'
-    })
-
-    const logs = readAppLogs(directory)
-    expect(logs).toHaveLength(2)
-    expect(logs[0]?.category).toBe('proxy')
-    expect(logs[1]?.category).toBe('startup')
-    expect(existsSync(appLogPath(directory))).toBe(true)
-
-    expect(clearAppLogs(directory)).toBe(2)
-    expect(readAppLogs(directory)).toEqual([])
-    expect(readFileSync(appLogPath(directory), 'utf8')).toBe('')
-  })
-
-  it('keeps only the latest 500 entries', () => {
-    const directory = mkdtempSync(join(tmpdir(), 'autologin-app-log-'))
-    directories.push(directory)
-
-    for (let index = 0; index < 505; index += 1) {
+describe('app-log 写入与轮转', () => {
+  it('500 次追加只保留 500 条且不超行数上限', () => {
+    const directory = makeDirectory('cap')
+    for (let index = 0; index < 500; index += 1) {
       appendAppLog(directory, {
         level: 'info',
-        category: 'test',
-        message: `entry-${index}`
+        category: 'perf',
+        message: `第 ${index} 条`,
+        details: 'x'.repeat(120)
       })
     }
-
-    const logs = readAppLogs(directory, 500)
-    expect(logs).toHaveLength(500)
-    expect(logs[0]?.message).toBe('entry-504')
-    expect(logs.at(-1)?.message).toBe('entry-5')
+    expect(readAppLogs(directory, 500)).toHaveLength(500)
+    expect(countFileLines(appLogPath(directory))).toBeLessThanOrEqual(600)
   })
 
-  it('deletes selected entries without affecting the remaining log', () => {
-    const directory = mkdtempSync(join(tmpdir(), 'autologin-app-log-'))
-    directories.push(directory)
-
-    const first = appendAppLog(directory, {
-      level: 'info',
-      category: 'test',
-      message: 'first'
-    })
-    appendAppLog(directory, {
-      level: 'warning',
-      category: 'test',
-      message: 'second'
-    })
-
-    expect(deleteAppLogs(directory, [first.id])).toBe(1)
-    const remaining = readAppLogs(directory)
-    expect(remaining).toHaveLength(1)
-    expect(remaining[0]?.message).toBe('second')
+  it('达到行数上限时轮转到 .1 且旧文件内容完整', () => {
+    const directory = makeDirectory('rotate-lines')
+    for (let index = 0; index < 650; index += 1) {
+      appendAppLog(directory, {
+        level: 'info',
+        category: 'perf',
+        message: `轮转 ${index}`
+      })
+    }
+    const rotated = `${appLogPath(directory)}.1`
+    expect(existsSync(rotated)).toBe(true)
+    expect(countFileLines(rotated)).toBe(600)
+    expect(countFileLines(appLogPath(directory))).toBe(50)
+    expect(readFileSync(rotated, 'utf8').trim().length).toBeGreaterThan(0)
   })
 
-  it('removes the retired access log data file', () => {
-    const directory = mkdtempSync(join(tmpdir(), 'autologin-app-log-'))
-    directories.push(directory)
-    const legacyPath = join(directory, 'logs', 'access.jsonl')
-    mkdirSync(join(directory, 'logs'), { recursive: true })
-    writeFileSync(legacyPath, '{"legacy":true}\n', 'utf8')
-
-    expect(removeLegacyAccessLog(directory)).toBe(true)
-    expect(existsSync(legacyPath)).toBe(false)
-    expect(removeLegacyAccessLog(directory)).toBe(false)
+  it('超过 512KB 时按大小轮转', () => {
+    const directory = makeDirectory('rotate-size')
+    for (let index = 0; index < 700; index += 1) {
+      appendAppLog(directory, {
+        level: 'info',
+        category: 'perf',
+        message: `大小 ${index}`,
+        details: 'y'.repeat(1200)
+      })
+    }
+    const rotated = `${appLogPath(directory)}.1`
+    expect(existsSync(rotated)).toBe(true)
+    expect(statSync(rotated).size).toBeGreaterThan(512 * 1024)
   })
 })

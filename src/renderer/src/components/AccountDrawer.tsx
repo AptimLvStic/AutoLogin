@@ -96,6 +96,17 @@ import { frontendTimeoutMs } from '@shared/timeouts'
 const RECORDING_FINISH_UI_TIMEOUT_MS =
   frontendTimeoutMs('login:finish-recording') - 5_000
 const RECORDING_RETRY_COOLDOWN_MS = 30_000
+// 站点/账号的写入等待统一取 Rust 超时 + margin，避免与本地服务各自手写数字。
+const SITE_SAVE_UI_TIMEOUT_MS = frontendTimeoutMs('sites:save')
+const ACCOUNT_SAVE_UI_TIMEOUT_MS = frontendTimeoutMs('accounts:update')
+const ACCOUNT_CREATE_UI_TIMEOUT_MS = frontendTimeoutMs('accounts:create')
+const SITE_SAVE_UI_TIMEOUT_SECONDS = Math.round(SITE_SAVE_UI_TIMEOUT_MS / 1000)
+const ACCOUNT_SAVE_UI_TIMEOUT_SECONDS = Math.round(
+  ACCOUNT_SAVE_UI_TIMEOUT_MS / 1000
+)
+const ACCOUNT_CREATE_UI_TIMEOUT_SECONDS = Math.round(
+  ACCOUNT_CREATE_UI_TIMEOUT_MS / 1000
+)
 
 interface AccountDrawerProps {
   tabId: string
@@ -951,11 +962,11 @@ export function AccountDrawer({
             group: siteGroup.trim() || undefined,
             ...(siteIcon ? { icon: siteIcon } : {})
           }),
-          20_000,
+          SITE_SAVE_UI_TIMEOUT_MS,
           tr(
-            '保存站点信息未完成（已等待 20 秒）',
-            'Saving site details did not finish within 20 seconds.',
-            '儲存站點資訊未完成（已等待 20 秒）'
+            `保存站点信息未完成（已等待 ${SITE_SAVE_UI_TIMEOUT_SECONDS} 秒）`,
+            `Saving site details did not finish within ${SITE_SAVE_UI_TIMEOUT_SECONDS} seconds.`,
+            `儲存站點資訊未完成（已等待 ${SITE_SAVE_UI_TIMEOUT_SECONDS} 秒）`
           )
         )
       } else {
@@ -983,11 +994,11 @@ export function AccountDrawer({
                     group: siteGroup.trim() || undefined,
                     ...(siteIcon ? { icon: siteIcon } : {})
                   }),
-                  20_000,
+                  SITE_SAVE_UI_TIMEOUT_MS,
                   tr(
-                    '保存站点信息未完成（已等待 20 秒）',
-                    'Saving site details did not finish within 20 seconds.',
-                    '儲存站點資訊未完成（已等待 20 秒）'
+                    `保存站点信息未完成（已等待 ${SITE_SAVE_UI_TIMEOUT_SECONDS} 秒）`,
+                    `Saving site details did not finish within ${SITE_SAVE_UI_TIMEOUT_SECONDS} seconds.`,
+                    `儲存站點資訊未完成（已等待 ${SITE_SAVE_UI_TIMEOUT_SECONDS} 秒）`
                   )
                 )
               })()
@@ -1032,11 +1043,11 @@ export function AccountDrawer({
                 }),
             ...otpPatch
           }),
-          20_000,
+          ACCOUNT_SAVE_UI_TIMEOUT_MS,
           tr(
-            '保存账号信息未完成（已等待 20 秒）',
-            'Saving account details did not finish within 20 seconds.',
-            '儲存帳號資訊未完成（已等待 20 秒）'
+            `保存账号信息未完成（已等待 ${ACCOUNT_SAVE_UI_TIMEOUT_SECONDS} 秒）`,
+            `Saving account details did not finish within ${ACCOUNT_SAVE_UI_TIMEOUT_SECONDS} seconds.`,
+            `儲存帳號資訊未完成（已等待 ${ACCOUNT_SAVE_UI_TIMEOUT_SECONDS} 秒）`
           )
         )
         if (closedRef.current) return
@@ -1075,11 +1086,11 @@ export function AccountDrawer({
                   }
                 : {})
           }),
-          20_000,
+          ACCOUNT_CREATE_UI_TIMEOUT_MS,
           tr(
-            '保存账号信息未完成（已等待 20 秒）',
-            'Saving account details did not finish within 20 seconds.',
-            '儲存帳號資訊未完成（已等待 20 秒）'
+            `保存账号信息未完成（已等待 ${ACCOUNT_CREATE_UI_TIMEOUT_SECONDS} 秒）`,
+            `Saving account details did not finish within ${ACCOUNT_CREATE_UI_TIMEOUT_SECONDS} seconds.`,
+            `儲存帳號資訊未完成（已等待 ${ACCOUNT_CREATE_UI_TIMEOUT_SECONDS} 秒）`
           )
         )
         if (closedRef.current) return

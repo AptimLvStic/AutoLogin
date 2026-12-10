@@ -85,6 +85,7 @@ import {
   type VaultTabState
 } from '@shared/types'
 import { matchesKeyboardShortcut } from '@shared/shortcuts'
+import { frontendTimeoutMs } from '@shared/timeouts'
 import {
   collapseGroupSubtree,
   flattenGroupTree,
@@ -209,7 +210,7 @@ const ACCOUNT_COLUMN_SIZING_STORAGE_KEY = 'autologin.account.columnSizing'
 const ACCOUNT_COLUMN_WIDTH_STORAGE_KEY = 'autologin.account.columnWidths'
 const ACCOUNT_ACTIVE_TAB_STORAGE_KEY = 'autologin.account.activeTab'
 const BOOKMARK_ACTIVE_TAB_STORAGE_KEY = 'autologin.bookmark.activeTab'
-const SESSION_CLEAR_TIMEOUT_MS = 15_000
+const SESSION_CLEAR_UI_TIMEOUT_MS = frontendTimeoutMs('login:clear-session')
 const ACCOUNT_COLUMN_DEFAULT_WIDTHS: Record<AccountColumnResizeKey, number> = {
   site: 250,
   username: 150,
@@ -229,9 +230,17 @@ const ACCOUNT_COLUMN_MIN_WIDTHS: Record<AccountColumnResizeKey, number> = {
 
 function withSessionClearTimeout<T>(promise: Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
+    const timeoutMs = SESSION_CLEAR_UI_TIMEOUT_MS
     const timer = window.setTimeout(
-      () => reject(new Error('清除网站会话超时，请关闭对应浏览器窗口后重试')),
-      SESSION_CLEAR_TIMEOUT_MS
+      () =>
+        reject(
+          new Error(
+            `清除网站会话超时（已等待 ${Math.round(
+              timeoutMs / 1000
+            )} 秒），请关闭对应浏览器窗口后重试`
+          )
+        ),
+      timeoutMs
     )
     promise.then(
       (value) => {

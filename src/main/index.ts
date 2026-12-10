@@ -570,19 +570,6 @@ function createWindow(): void {
   window.webContents.on('will-navigate', (event) => {
     event.preventDefault()
   })
-  window.webContents.on('before-input-event', (event, input) => {
-    vault?.touch()
-    if (
-      input.type === 'keyDown' &&
-      !input.control &&
-      !input.alt &&
-      !input.meta &&
-      input.key === 'F12'
-    ) {
-      event.preventDefault()
-      window.webContents.toggleDevTools()
-    }
-  })
   window.webContents.on('render-process-gone', (_event, details) => {
     appendAppLog(dataDirectory, {
       level: 'error',

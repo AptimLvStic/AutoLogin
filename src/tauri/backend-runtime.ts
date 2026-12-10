@@ -285,7 +285,6 @@ export class BrowserWindow {
     setWindowOpenHandler: (_handler: (details: { url: string }) => unknown): void => {
       // Tauri denies unexpected window creation; links are opened explicitly by the app.
     },
-    toggleDevTools: (): void => emitControl('toggle-devtools'),
     setZoomFactor: (_factor: number): void => undefined
   }
 

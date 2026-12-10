@@ -142,7 +142,9 @@ export default function App(): React.JSX.Element {
   }, [])
 
   useEffect(() => {
-    if (!isTauri()) return
+    // 生产包不注册 F12：release 构建里 open_devtools 命令本身不存在，
+    // 监听保留只会暴露开发期入口，随 DEV 常量一起被 tree-shake 掉。
+    if (!import.meta.env.DEV || !isTauri()) return
     const openDevTools = (event: KeyboardEvent): void => {
       if (event.key !== 'F12') return
       event.preventDefault()

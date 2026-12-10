@@ -700,11 +700,6 @@ fn handle_backend_control(
             }
             exit_app(app);
         }
-        "toggle-devtools" => {
-            if let Some(window) = app.get_webview_window("main") {
-                window.open_devtools();
-            }
-        }
         "focus-window" | "restore-window" => {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
@@ -1083,6 +1078,7 @@ fn window_action(window: WebviewWindow, action: String) -> Result<(), String> {
     }
 }
 
+#[cfg(feature = "devtools")]
 #[tauri::command]
 fn open_devtools(window: WebviewWindow) -> Result<(), String> {
     window.open_devtools();
@@ -1628,7 +1624,7 @@ fn install_recording_hotkeys(app: tauri::AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             if let Some(window) = app.get_webview_window("main") {
                 let _ = window.unminimize();
@@ -1658,20 +1654,37 @@ pub fn run() {
                 }
                 _ => {}
             }
-        })
-        .invoke_handler(tauri::generate_handler![
-            backend_call,
-            open_path,
-            window_action,
-            open_devtools,
-            set_recording_hud_visible,
-            open_hud_menu,
-            close_hud_menu,
-            set_hud_size,
-            start_hud_drag,
-            take_hud_drag_moved,
-            request_recording_finish
-        ])
+        });
+
+    #[cfg(feature = "devtools")]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        backend_call,
+        open_path,
+        window_action,
+        open_devtools,
+        set_recording_hud_visible,
+        open_hud_menu,
+        close_hud_menu,
+        set_hud_size,
+        start_hud_drag,
+        take_hud_drag_moved,
+        request_recording_finish
+    ]);
+    #[cfg(not(feature = "devtools"))]
+    let builder = builder.invoke_handler(tauri::generate_handler![
+        backend_call,
+        open_path,
+        window_action,
+        set_recording_hud_visible,
+        open_hud_menu,
+        close_hud_menu,
+        set_hud_size,
+        start_hud_drag,
+        take_hud_drag_moved,
+        request_recording_finish
+    ]);
+
+    let app = builder
         .setup(|app| {
             let backend = BackendClient::start(app.handle().clone())
                 .map_err(|error| -> Box<dyn std::error::Error> { error.into() })?;

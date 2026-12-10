@@ -1,5 +1,9 @@
 import {
   forwardRef,
+  lazy,
+  memo,
+  Suspense,
+  useCallback,
   useEffect,
   useId,
   useLayoutEffect,
@@ -95,17 +99,14 @@ import {
 } from '@shared/tags'
 import { useI18n } from '../i18n'
 import databaseMarkUrl from '../assets/database-mark.png'
-import { AccountDrawer } from './AccountDrawer'
-import { AccountInsights, type InsightLibrary } from './AccountInsights'
+import type { InsightLibrary } from './AccountInsights'
 import { AccountTabs } from './AccountTabs'
 import { AccountTransferControls } from './AccountTransferControls'
 import { DatabaseLibraryMenu } from './DatabaseLibraryMenu'
 import { BookmarkLibraryMenu } from './BookmarkLibraryMenu'
 import { OtpLiveCode } from './OtpLiveCode'
 import { DatabaseShelf } from './DatabaseShelf'
-import { AppLogsPage } from './AppLogsPage'
-import { ExportDialog } from './ExportDialog'
-import { BrowserWorkspace } from './BrowserWorkspace'
+import type { SettingsModule } from './SettingsPage'
 import {
   BookmarkImportButton,
   BookmarkTransferControls
@@ -123,7 +124,6 @@ import {
   LogDateFilter,
   matchesLogDateRange
 } from './LogDateFilter'
-import { LoginLogsPage } from './LoginLogsPage'
 import { LoginStatusRail } from './LoginStatusRail'
 import {
   ManualStepEditor,
@@ -133,13 +133,40 @@ import {
   normalizeManualSteps,
   selectorTestFieldForAction
 } from './ManualStepEditor'
-import { DatabasePasswordDialog } from './DatabasePasswordDialog'
 import { ConfirmDialog, Modal } from './Modal'
 import { TrashConfirmDialog, TrashUndoToast } from './TrashConfirmDialog'
 import { PageSizePicker } from './PageSizePicker'
-import { PasswordGenerator } from './PasswordGenerator'
-import { SettingsPage, type SettingsModule } from './SettingsPage'
 import { SiteMark } from './SiteMark'
+
+// PERF-09：页面级组件改为异步 chunk。账号列表首屏只保留列表骨架，
+// 设置页 / 抽屉 / 日志 / 浏览器 / 洞察 / 导出等模块在真正打开时才下载。
+const AccountDrawer = lazy(() =>
+  import('./AccountDrawer').then((module) => ({ default: module.AccountDrawer }))
+)
+const AccountInsights = lazy(() =>
+  import('./AccountInsights').then((module) => ({ default: module.AccountInsights }))
+)
+const AppLogsPage = lazy(() =>
+  import('./AppLogsPage').then((module) => ({ default: module.AppLogsPage }))
+)
+const BrowserWorkspace = lazy(() =>
+  import('./BrowserWorkspace').then((module) => ({ default: module.BrowserWorkspace }))
+)
+const DatabasePasswordDialog = lazy(() =>
+  import('./DatabasePasswordDialog').then((module) => ({ default: module.DatabasePasswordDialog }))
+)
+const ExportDialog = lazy(() =>
+  import('./ExportDialog').then((module) => ({ default: module.ExportDialog }))
+)
+const LoginLogsPage = lazy(() =>
+  import('./LoginLogsPage').then((module) => ({ default: module.LoginLogsPage }))
+)
+const PasswordGenerator = lazy(() =>
+  import('./PasswordGenerator').then((module) => ({ default: module.PasswordGenerator }))
+)
+const SettingsPage = lazy(() =>
+  import('./SettingsPage').then((module) => ({ default: module.SettingsPage }))
+)
 
 type LibraryView =
   | 'accounts'
@@ -489,6 +516,12 @@ export function LibraryScreen({
   onClearAccountManualHold: (accountId: string) => Promise<void>
 }): React.JSX.Element {
   const { tr, language, formatDate } = useI18n()
+  // PERF-09：行内「最后更新」格式化回调保持引用稳定，配合 AccountListRow 的 memo
+  // 避免翻页/勾选时每一行都因为新函数引用而重渲染。
+  const rowFormatLastUsed = useCallback(
+    (value?: string) => formatLastUsed(value, tr, formatDate),
+    [formatDate, tr]
+  )
   const [tabs, setTabs] = useState<AccountTab[]>([])
   const [accountTabId, setAccountTabId] = useState(() => {
     // 「启动时恢复上次打开的数据库」关掉时不采用上次的标签页，回落到默认库。
@@ -7007,7 +7040,7 @@ export function LibraryScreen({
                       query={search}
                       visibleColumns={effectiveVisibleAccountColumns}
                       columnOrder={accountColumnOrder}
-                      formatLastUsed={(value) => formatLastUsed(value, tr, formatDate)}
+                      formatLastUsed={rowFormatLastUsed}
                       onToggleSelection={(shiftKey) =>
                         toggleAccountSelection(account.id, shiftKey)
                       }
@@ -7292,7 +7325,9 @@ export function LibraryScreen({
                     </p>
                   </header>
                   <div className="tools-page__workspace-body">
-                    <PasswordGenerator notify={notify} />
+                    <Suspense fallback={null}>
+                      <PasswordGenerator notify={notify} />
+                    </Suspense>
                   </div>
                 </div>
               </div>
@@ -7310,16 +7345,20 @@ export function LibraryScreen({
                   <ChevronLeft size={15} aria-hidden="true" />
                   <span>{tr('返回工具', 'Back to tools', '返回工具')}</span>
                 </button>
-                <PasswordGenerator notify={notify} />
+                <Suspense fallback={null}>
+                  <PasswordGenerator notify={notify} />
+                </Suspense>
               </div>
             </section>
           )}
 
           {view === 'browser' && (
-            <BrowserWorkspace
-              notify={notify}
-              onOpenAccounts={openAccountsFromBrowser}
-            />
+            <Suspense fallback={null}>
+              <BrowserWorkspace
+                notify={notify}
+                onOpenAccounts={openAccountsFromBrowser}
+              />
+            </Suspense>
           )}
 
           {isLogView && (
@@ -7345,13 +7384,17 @@ export function LibraryScreen({
               </aside>
               <div className="page-split__workspace">
                 {view === 'loginLogs' ? (
-                  <LoginLogsPage
-                    sites={allSites}
-                    notify={notify}
-                    onNavigate={chooseLogView}
-                  />
+                  <Suspense fallback={null}>
+                    <LoginLogsPage
+                      sites={allSites}
+                      notify={notify}
+                      onNavigate={chooseLogView}
+                    />
+                  </Suspense>
                 ) : (
-                  <AppLogsPage notify={notify} onNavigate={chooseLogView} />
+                  <Suspense fallback={null}>
+                    <AppLogsPage notify={notify} onNavigate={chooseLogView} />
+                  </Suspense>
                 )}
               </div>
             </div>
@@ -7847,92 +7890,100 @@ export function LibraryScreen({
           )}
 
           {view === 'settings' && (
-            <SettingsPage
-              module={settingsModule}
-              settings={settings}
-              appVersion={appVersion}
-              updateState={updateState}
-              onModuleChange={chooseSettingsModule}
-              onSettingsChange={async (patch) => {
-                await window.autologin.settings.update(patch)
-                await onRefresh()
-              }}
-              onRefresh={onRefresh}
-              activeTabId={activeTabId}
-              activeTabName={activeTab?.name ?? ''}
-              onDownloadUpdate={onDownloadUpdate}
-              onCancelUpdate={onCancelUpdate}
-              onInstallUpdate={onInstallUpdate}
-              onVaultStatusChange={onVaultStatusChange}
-              onDatabasesChanged={refreshAll}
-              onUnlockDatabase={onUnlockTab}
-              notify={notify}
+            <Suspense fallback={null}>
+              <SettingsPage
+                module={settingsModule}
+                settings={settings}
+                appVersion={appVersion}
+                updateState={updateState}
+                onModuleChange={chooseSettingsModule}
+                onSettingsChange={async (patch) => {
+                  await window.autologin.settings.update(patch)
+                  await onRefresh()
+                }}
+                onRefresh={onRefresh}
+                activeTabId={activeTabId}
+                activeTabName={activeTab?.name ?? ''}
+                onDownloadUpdate={onDownloadUpdate}
+                onCancelUpdate={onCancelUpdate}
+                onInstallUpdate={onInstallUpdate}
+                onVaultStatusChange={onVaultStatusChange}
+                onDatabasesChanged={refreshAll}
+                onUnlockDatabase={onUnlockTab}
+                notify={notify}
             />
+            </Suspense>
           )}
         </div>
         {accountEditorOpen && drawer && (
-          <AccountDrawer
-            tabId={activeTabId}
-            mode={drawer.mode}
-            bookmarkMode={view === 'bookmarks'}
-            account={drawer.mode === 'edit' ? drawerAccount ?? undefined : undefined}
-            defaultLoginBrowser={settings.defaultLoginBrowser}
-            defaultPureBrowserMode={settings.pureBrowserMode}
-            defaultAutoSubmit={settings.defaultAutoSubmit}
-            focusField={drawer.mode === 'edit' ? drawer.focusField : undefined}
-            accounts={accounts}
-            sites={sites}
-            groups={groupDefinitions}
-            initialSiteId={drawer.mode === 'create' ? drawer.siteId : undefined}
-            onClose={closeAccountDrawer}
-            onSaved={handleSaved}
-            onRecord={drawerAccount ? () => onRecord(drawerAccount) : undefined}
-            onChanged={refreshAll}
-            loginState={loginState}
-            recordingFinishRequest={recordingFinishRequest}
-            onRecordingFinishHandled={onRecordingFinishHandled}
-            notify={notify}
-          />
+          <Suspense fallback={null}>
+            <AccountDrawer
+              tabId={activeTabId}
+              mode={drawer.mode}
+              bookmarkMode={view === 'bookmarks'}
+              account={drawer.mode === 'edit' ? drawerAccount ?? undefined : undefined}
+              defaultLoginBrowser={settings.defaultLoginBrowser}
+              defaultPureBrowserMode={settings.pureBrowserMode}
+              defaultAutoSubmit={settings.defaultAutoSubmit}
+              focusField={drawer.mode === 'edit' ? drawer.focusField : undefined}
+              accounts={accounts}
+              sites={sites}
+              groups={groupDefinitions}
+              initialSiteId={drawer.mode === 'create' ? drawer.siteId : undefined}
+              onClose={closeAccountDrawer}
+              onSaved={handleSaved}
+              onRecord={drawerAccount ? () => onRecord(drawerAccount) : undefined}
+              onChanged={refreshAll}
+              loginState={loginState}
+              recordingFinishRequest={recordingFinishRequest}
+              onRecordingFinishHandled={onRecordingFinishHandled}
+              notify={notify}
+            />
+          </Suspense>
         )}
       </main>
       {exportOpen && (
-        <ExportDialog
-          accounts={exportTargets ? accounts.filter((item) => exportTargets.includes(item.id)) : filteredAccounts}
-          scopeLabel={
-            exportTargets
-              ? tr(`已选择的 ${exportTargets.length} 个账号`, `${exportTargets.length} selected accounts`, `已選擇的 ${exportTargets.length} 個帳號`)
-              : tr('当前筛选结果', 'Current results', '目前篩選結果')
-          }
-          tabId={exportTargets ? undefined : activeTabId}
-          vaultTabId={activeTabId}
-          accountIds={exportTargets ?? undefined}
-          defaultName={`${activeTab?.name ?? 'AutoLogin 导出'}-${new Date().toISOString().slice(0, 10)}`}
-          otpCount={(exportTargets ? accounts.filter((item) => exportTargets.includes(item.id)) : filteredAccounts).filter((item) => item.hasOtp).length}
-          onClose={() => {
-            setExportOpen(false)
-            setExportTargets(null)
-          }}
-          notify={notify}
-        />
+        <Suspense fallback={null}>
+          <ExportDialog
+            accounts={exportTargets ? accounts.filter((item) => exportTargets.includes(item.id)) : filteredAccounts}
+            scopeLabel={
+              exportTargets
+                ? tr(`已选择的 ${exportTargets.length} 个账号`, `${exportTargets.length} selected accounts`, `已選擇的 ${exportTargets.length} 個帳號`)
+                : tr('当前筛选结果', 'Current results', '目前篩選結果')
+            }
+            tabId={exportTargets ? undefined : activeTabId}
+            vaultTabId={activeTabId}
+            accountIds={exportTargets ?? undefined}
+            defaultName={`${activeTab?.name ?? 'AutoLogin 导出'}-${new Date().toISOString().slice(0, 10)}`}
+            otpCount={(exportTargets ? accounts.filter((item) => exportTargets.includes(item.id)) : filteredAccounts).filter((item) => item.hasOtp).length}
+            onClose={() => {
+              setExportOpen(false)
+              setExportTargets(null)
+            }}
+            notify={notify}
+          />
+        </Suspense>
       )}
       {createDatabaseOpen && (
-        <DatabasePasswordDialog
-          mode="create"
-          suggestedName={suggestDatabaseName()}
-          takenNames={tabs
-            .filter((tab) => tab.source !== 'bookmarks')
-            .map((tab) => tab.name)}
-          onClose={() => {
-            if (!tabBusy) setCreateDatabaseOpen(false)
-          }}
-          onSubmit={async ({ nextPassword, name, helloGate }) => {
-            // helloGate：默认勾选（= 解锁要过 Windows Hello）；取消勾选则显式传 false 记成例外。
-            const tab = await createTab('local', nextPassword, name, helloGate)
-            // 创建成功才关对话框；失败时 createTab 已经用 toast 说明原因，
-            // 保留对话框让用户直接改密码重试。
-            if (tab) setCreateDatabaseOpen(false)
-          }}
-        />
+        <Suspense fallback={null}>
+          <DatabasePasswordDialog
+            mode="create"
+            suggestedName={suggestDatabaseName()}
+            takenNames={tabs
+              .filter((tab) => tab.source !== 'bookmarks')
+              .map((tab) => tab.name)}
+            onClose={() => {
+              if (!tabBusy) setCreateDatabaseOpen(false)
+            }}
+            onSubmit={async ({ nextPassword, name, helloGate }) => {
+              // helloGate：默认勾选（= 解锁要过 Windows Hello）；取消勾选则显式传 false 记成例外。
+              const tab = await createTab('local', nextPassword, name, helloGate)
+              // 创建成功才关对话框；失败时 createTab 已经用 toast 说明原因，
+              // 保留对话框让用户直接改密码重试。
+              if (tab) setCreateDatabaseOpen(false)
+            }}
+          />
+        </Suspense>
       )}
       <AccountTransferControls
         tabId={activeTabId}
@@ -8285,7 +8336,9 @@ function RowHighlight({ text, query }: { text: string; query: string }): React.J
   )
 }
 
-function AccountListRow({
+// PERF-09：账号行是列表里最热的组件，导出成 memo 组件；配合下面 useCallback 化的
+// tr / formatLastUsed，翻页与勾选时未变化的行不再重新渲染。
+const AccountListRow = memo(function AccountListRowInner({
   account,
   bookmark,
   checked,
@@ -8573,7 +8626,7 @@ function AccountListRow({
       </div>
     </article>
   )
-}
+})
 
 /** 分页条页码：页数不多时全展示，多了就首尾 + 当前页附近，中间用省略号。 */
 function accountPageItems(page: number, totalPages: number): Array<number | 'gap'> {

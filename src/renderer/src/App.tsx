@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
@@ -22,13 +22,20 @@ import {
 import logoUrl from './assets/app-logo.png'
 import { UnlockScreen } from './components/AuthScreens'
 import { BrandMark } from './components/Brand'
-import { LibraryScreen } from './components/LibraryScreen'
 import { ConfirmDialog } from './components/Modal'
-import { RecordingHud } from './components/RecordingHud'
 import { Toast, type Notify, type ToastKind, type ToastState } from './components/Toast'
 import { TooltipLayer } from './components/TooltipLayer'
 import { UpdateDialog } from './components/UpdateDialog'
 import { I18nProvider, translate } from './i18n'
+
+// PERF-09：账号库与录制浮层拆成异步 chunk，首屏（启动 / 解锁）只加载壳层。
+// 保险库解锁后才会挂载 LibraryScreen，因此这里按需加载不会拖慢解锁交互。
+const LibraryScreen = lazy(() =>
+  import('./components/LibraryScreen').then((module) => ({ default: module.LibraryScreen }))
+)
+const RecordingHud = lazy(() =>
+  import('./components/RecordingHud').then((module) => ({ default: module.RecordingHud }))
+)
 
 type AuthState = 'boot' | 'setup' | 'unlock' | 'ready'
 
@@ -82,7 +89,11 @@ export default function App(): React.JSX.Element {
     (getCurrentWebviewWindow().label === 'recording-hud' ||
       new URLSearchParams(window.location.search).has('recordingHud'))
   if (recordingHudWindow) {
-    return <RecordingHud />
+    return (
+      <Suspense fallback={null}>
+        <RecordingHud />
+      </Suspense>
+    )
   }
 
   const [authState, setAuthState] = useState<AuthState>('boot')
@@ -879,44 +890,58 @@ export default function App(): React.JSX.Element {
       )}
 
       {authState === 'ready' && (
-        <LibraryScreen
-          accounts={accounts}
-          sites={sites}
-          settings={settings}
-          appVersion={appVersion}
-          updateState={updateState}
-          batchState={batchState}
-          accountStatuses={accountStatuses}
-          onRetryAccountLogin={retryAccountLogin}
-          onClearAccountManualHold={clearAccountManualHold}
-          loginState={loginState}
-          recordingFinishRequest={recordingFinishRequest}
-          onRecordingFinishHandled={() => setRecordingFinishRequest(0)}
-          onRefresh={loadData}
-          onLock={lockVault}
-          vaultTabs={vaultStatus?.tabs ?? []}
-          onUnlockTab={unlockTabPassword}
-          onLockTab={lockTab}
-          onVaultStatusChange={refreshVaultStatus}
-          onStartBatch={startBatch}
-          onRecord={openRecording}
-          onDownloadUpdate={downloadUpdate}
-          onCancelUpdate={cancelUpdate}
-          onInstallUpdate={installUpdate}
-          onCleared={() => {
-            setAccounts([])
-            setSites([])
-            void recreateVault().catch((error: unknown) => {
-              notify(
-                'error',
-                error instanceof Error && error.message
-                  ? error.message
-                  : translate('zh-CN', '重新建立数据库失败', 'Could not recreate the vault', '重新建立資料庫失敗')
-              )
-            })
-          }}
-          notify={notify}
-        />
+        <Suspense
+          fallback={
+            <main className="boot-screen">
+              <BrandMark />
+              <div className="boot-screen__loader">
+                <LoaderCircle size={20} className="spin" />
+                <span>
+                  {tr('正在载入账号库', 'Loading your library', '正在載入帳號庫')}
+                </span>
+              </div>
+            </main>
+          }
+        >
+          <LibraryScreen
+            accounts={accounts}
+            sites={sites}
+            settings={settings}
+            appVersion={appVersion}
+            updateState={updateState}
+            batchState={batchState}
+            accountStatuses={accountStatuses}
+            onRetryAccountLogin={retryAccountLogin}
+            onClearAccountManualHold={clearAccountManualHold}
+            loginState={loginState}
+            recordingFinishRequest={recordingFinishRequest}
+            onRecordingFinishHandled={() => setRecordingFinishRequest(0)}
+            onRefresh={loadData}
+            onLock={lockVault}
+            vaultTabs={vaultStatus?.tabs ?? []}
+            onUnlockTab={unlockTabPassword}
+            onLockTab={lockTab}
+            onVaultStatusChange={refreshVaultStatus}
+            onStartBatch={startBatch}
+            onRecord={openRecording}
+            onDownloadUpdate={downloadUpdate}
+            onCancelUpdate={cancelUpdate}
+            onInstallUpdate={installUpdate}
+            onCleared={() => {
+              setAccounts([])
+              setSites([])
+              void recreateVault().catch((error: unknown) => {
+                notify(
+                  'error',
+                  error instanceof Error && error.message
+                    ? error.message
+                    : translate('zh-CN', '重新建立数据库失败', 'Could not recreate the vault', '重新建立資料庫失敗')
+                )
+              })
+            }}
+            notify={notify}
+          />
+        </Suspense>
       )}
 
       {toast && <Toast toast={toast} onClose={() => setToast(null)} />}

@@ -1627,7 +1627,11 @@ html[data-color-mode='dark'] .identity-chip--otp {
 .account-workspace .account-row {
   grid-auto-rows: minmax(0, 1fr);
   min-height: var(--density-regular);
-  padding: 4px 16px;}
+  padding: 4px 16px;
+  /* PERF-09：离屏行跳过布局与绘制（最多 200 行/页时最明显），
+     行高变化由 auto 关键字按上次渲染结果保留，滚动条不会跳。 */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 74px;}
 .account-workspace .account-row .monogram {
   width: 28px;
   height: 28px;

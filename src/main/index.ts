@@ -6,7 +6,6 @@ import {
   clipboard,
   dialog,
   ipcMain,
-  Menu,
   net,
   session,
   shell,
@@ -283,8 +282,6 @@ import {
 } from './session-index'
 import { encryptBufferWithPassword, VaultManager } from './vault'
 
-app.setName('AutoLogin')
-app.setAppUserModelId('com.autologin.desktop')
 /** 每次发布前更新，用于在日志里识别 Tauri 后台构建版本。 */
 const BUILD_TAG = '2026-12-03.v1.0.18'
 const backendEntryPath = process.argv[1]
@@ -425,7 +422,6 @@ if (!gotLock) {
 }
 
 app.whenReady().then(() => {
-  Menu.setApplicationMenu(null)
   configDirectory = app.getPath('userData')
   databaseIndex = new DatabaseIndex(configDirectory)
   dataLocationPointerDirectory =
@@ -496,12 +492,7 @@ app.whenReady().then(() => {
 })
 
 app.on('second-instance', () => {
-  if (mainWindow) {
-    if (mainWindow.isMinimized()) {
-      mainWindow.restore()
-    }
-    mainWindow.focus()
-  }
+  mainWindow?.focus()
 })
 
 app.on('window-all-closed', () => {
@@ -558,10 +549,8 @@ function createWindow(): void {
   })
   mainWindow = window
 
-  window.once('ready-to-show', () => {
-    window.show()
-    scheduleStartupUpdateCheck()
-  })
+  // Tauri 主窗口创建后立即可见；直接启动更新检查，不再伪造 ready-to-show 事件。
+  scheduleStartupUpdateCheck()
 
   if (vault) {
     applyInterfaceScale(vault.getSettings().interfaceScale)
@@ -7411,13 +7400,13 @@ function isManagedAccountId(value: string): boolean {
 }
 
 function sendToRenderer(channel: string, payload?: unknown): void {
-  if (mainWindow && !mainWindow.isDestroyed()) {
+  if (mainWindow) {
     mainWindow.webContents.send(channel, payload)
   }
 }
 
 function applyInterfaceScale(interfaceScale: number): void {
-  if (!mainWindow || mainWindow.isDestroyed()) {
+  if (!mainWindow) {
     return
   }
   mainWindow.webContents.setZoomFactor(interfaceScaleToZoom(interfaceScale))

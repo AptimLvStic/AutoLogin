@@ -211,8 +211,6 @@ export function backendHandlerCount(): number {
 
 interface AppRuntime {
   isPackaged: boolean
-  setName: (name: string) => void
-  setAppUserModelId: (id: string) => void
   requestSingleInstanceLock: () => boolean
   whenReady: () => Promise<void>
   getVersion: () => string
@@ -227,8 +225,6 @@ interface AppRuntime {
 
 export const app: AppRuntime = {
   isPackaged,
-  setName: (_name: string): void => undefined,
-  setAppUserModelId: (_id: string): void => undefined,
   requestSingleInstanceLock: (): boolean => true,
   whenReady: (): Promise<void> => Promise.resolve(),
   getVersion: (): string => appVersion,
@@ -282,7 +278,6 @@ function runAppExitListeners(): void {
 export class BrowserWindow {
   private static activeWindow: BrowserWindow | null = null
   private readonly listeners = new Map<string, Set<WindowEventListener>>()
-  private readonly onceListeners = new Map<string, Set<WindowEventListener>>()
   readonly webContents = {
     id: 1,
     send: (channel: string, payload?: unknown): void => emitBackendEvent(channel, payload),
@@ -310,36 +305,7 @@ export class BrowserWindow {
     return this
   }
 
-  once(event: string, listener: WindowEventListener): this {
-    this.addListener(this.onceListeners, event, listener)
-    queueMicrotask(() => this.emit(event))
-    return this
-  }
-
-  show(): void {
-    // The Tauri window is already visible.
-  }
-
-  loadFile(_path: string): Promise<void> {
-    return Promise.resolve()
-  }
-
-  loadURL(_url: string): Promise<void> {
-    return Promise.resolve()
-  }
-
-  isDestroyed(): boolean {
-    return false
-  }
-
-  isMinimized(): boolean {
-    return false
-  }
-
-  restore(): void {
-    emitControl('restore-window')
-  }
-
+  /** 真正把焦点交给主 WebView2；由 Rust 侧 `focus-window` 同时解除最小化。 */
   focus(): void {
     emitControl('focus-window')
   }
@@ -356,19 +322,6 @@ export class BrowserWindow {
     const listeners = target.get(event) ?? new Set<WindowEventListener>()
     listeners.add(listener)
     target.set(event, listeners)
-  }
-
-  private emit(event: string): void {
-    for (const listener of this.listeners.get(event) ?? []) {
-      listener()
-    }
-    const onceListeners = this.onceListeners.get(event)
-    if (onceListeners) {
-      this.onceListeners.delete(event)
-      for (const listener of onceListeners) {
-        listener()
-      }
-    }
   }
 }
 
@@ -394,10 +347,6 @@ export const ipcMain = {
     }
     ipcEventListeners.clear()
   }
-}
-
-export const Menu = {
-  setApplicationMenu: (_menu: unknown): void => undefined
 }
 
 interface DialogOptions {

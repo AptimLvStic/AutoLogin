@@ -694,7 +694,8 @@ function syncTabSnapshotFiles(data: VaultData, tabIds?: string[]): void {
   }
 
   const dataByTab = indexVaultDataByTab(data)
-  const requestedTabIds = tabIds?.length ? new Set(tabIds) : null
+  // 显式空数组表示「这次保存不动任何库文件」；只有 undefined 才写全部。
+  const requestedTabIds = tabIds === undefined ? null : new Set(tabIds)
   const tabs = requestedTabIds
     ? data.tabs.filter((tab) => requestedTabIds.has(tab.id))
     : data.tabs
@@ -2344,10 +2345,7 @@ function registerIpc(): void {
     if (typeof value !== 'string') {
       throw new Error('请输入有效的 http 或 https 地址')
     }
-    return embeddedBrowserController.openUrl(
-      normalizeUrl(value),
-      browserProfileDirectory(dataDirectory, 'manual')
-    )
+    return embeddedBrowserController.openUrl(normalizeUrl(value))
   })
   ipcMain.handle('browser:activate', (event, label: unknown) => {
     assertTrustedSender(event)
@@ -3612,7 +3610,7 @@ function renameGroup(input: GroupRenameInput): void {
       )
     )
   ])
-  vault.save()
+  vault.save({ tabIds: [tabId] })
 }
 
 function moveGroup(input: GroupMoveInput): GroupMoveResult {
@@ -3694,7 +3692,7 @@ function moveGroup(input: GroupMoveInput): GroupMoveResult {
       )
     )
   ])
-  vault.save()
+  vault.save({ tabIds: [tabId] })
   return { fromPath, toPath }
 }
 
@@ -3731,7 +3729,7 @@ function deleteGroup(groupName: string, requestedTabId?: string): number {
     tabId,
     getTabGroupOrder(data, tabId).filter((entry) => !removedPaths.has(entry))
   )
-  vault.save()
+  vault.save({ tabIds: [tabId] })
   return affected
 }
 
@@ -3788,7 +3786,7 @@ function createGroup(input: GroupCreateInput): GroupDefinition {
   data.groupDefinitions.push(group)
   const order = getTabGroupOrder(data, tabId)
   if (!order.includes(path)) setTabGroupOrder(data, tabId, [...order, path])
-  vault.save()
+  vault.save({ tabIds: [tabId] })
   return structuredClone(group)
 }
 
@@ -3924,6 +3922,7 @@ function moveAccountsToTrash(accountIds: string[]): void {
   const requested = new Set(accountIds)
   const now = new Date().toISOString()
   const removedSiteIds = new Set<string>()
+  const touchedTabIds = new Set<string>()
 
   for (const account of data.accounts) {
     if (!requested.has(account.id)) continue
@@ -3939,6 +3938,7 @@ function moveAccountsToTrash(accountIds: string[]): void {
       deletedAt: now
     })
     removedSiteIds.add(site.id)
+    touchedTabIds.add(account.tabId ?? site.tabId ?? DEFAULT_ACCOUNT_TAB_ID)
   }
 
   data.accounts = data.accounts.filter((account) => !requested.has(account.id))
@@ -3946,7 +3946,7 @@ function moveAccountsToTrash(accountIds: string[]): void {
   data.sites = data.sites.filter(
     (site) => !removedSiteIds.has(site.id) || activeSiteIds.has(site.id)
   )
-  vault.save()
+  vault.save({ tabIds: [...touchedTabIds] })
 }
 
 function restoreDeletedAccount(accountId: string): AccountWithSite {
@@ -3990,32 +3990,42 @@ function restoreDeletedAccount(accountId: string): AccountWithSite {
     (entry) => entry.account.id !== accountId
   )
   ensureGroupDefinitions(data, tabId)
-  vault.save()
+  vault.save({ tabIds: [tabId] })
   sessionIndex.add(account.id)
   return toPublicAccount(account, site)
 }
 
 function purgeDeletedAccount(accountId: string): void {
   const data = vault.requireData()
-  const before = data.deletedAccounts.length
-  data.deletedAccounts = data.deletedAccounts.filter(
-    (record) => record.account.id !== accountId
-  )
-  if (data.deletedAccounts.length === before) {
+  const record = data.deletedAccounts.find((entry) => entry.account.id === accountId)
+  if (!record) {
     throw new Error('回收站中不存在该账号')
   }
-  vault.save()
+  data.deletedAccounts = data.deletedAccounts.filter(
+    (entry) => entry.account.id !== accountId
+  )
+  vault.save({
+    tabIds: [record.tabId ?? record.account.tabId ?? DEFAULT_ACCOUNT_TAB_ID]
+  })
 }
 
 function purgeDeletedAccounts(accountIds: string[]): number {
   const data = vault.requireData()
   const requested = new Set(accountIds)
   const before = data.deletedAccounts.length
+  const touchedTabIds = new Set(
+    data.deletedAccounts
+      .filter((record) => requested.has(record.account.id))
+      .map(
+        (record) =>
+          record.tabId ?? record.account.tabId ?? DEFAULT_ACCOUNT_TAB_ID
+      )
+  )
   data.deletedAccounts = data.deletedAccounts.filter(
     (record) => !requested.has(record.account.id)
   )
   const removed = before - data.deletedAccounts.length
-  if (removed > 0) vault.save()
+  if (removed > 0) vault.save({ tabIds: [...touchedTabIds] })
   return removed
 }
 
@@ -4073,7 +4083,7 @@ function saveSite(input: SiteInput): Site {
         }
       }
     }
-    vault.save()
+    vault.save({ tabIds: [tabId] })
     return structuredClone(existing)
   }
 
@@ -4092,7 +4102,7 @@ function saveSite(input: SiteInput): Site {
     updatedAt: now
   }
   data.sites.push(site)
-  vault.save()
+  vault.save({ tabIds: [tabId] })
   return structuredClone(site)
 }
 
@@ -4535,7 +4545,7 @@ function createAccount(input: {
   }
   data.accounts.push(account)
   if (identity) identity.lastUsedAt = now
-  vault.save()
+  vault.save({ tabIds: [site.tabId ?? DEFAULT_ACCOUNT_TAB_ID] })
   sessionIndex.add(account.id)
   return toPublicAccount(account, site)
 }
@@ -4771,7 +4781,7 @@ function updateAccount(
     account.manualSteps
   )
   account.updatedAt = now
-  vault.save()
+  vault.save({ tabIds: [account.tabId] })
   return toPublicAccount(account, site)
 }
 
@@ -4844,7 +4854,7 @@ function setAccountStrategyBatch(
       site.updatedAt = now
     }
   }
-  vault.save()
+  vault.save({ tabIds: [...new Set(accounts.map((account) => account.tabId))] })
   return accounts.map((account) =>
     toPublicAccount(account, siteMap.get(account.siteId)!)
   )
@@ -4871,7 +4881,7 @@ function setAccountIconBatch(input: AccountBatchIconInput): AccountWithSite[] {
     account.updatedAt = now
   }
 
-  vault.save()
+  vault.save({ tabIds: [...new Set(accounts.map((account) => account.tabId))] })
   return accounts.map((account) =>
     toPublicAccount(account, siteMap.get(account.siteId)!)
   )
@@ -4967,7 +4977,14 @@ async function fetchAccountIconsFromSites(
     updatedAccountIds.add(account.id)
   }
 
-  if (updatedSiteIds.size > 0) vault.save()
+  if (updatedSiteIds.size > 0) {
+    const touchedTabIds = new Set(
+      latestData.sites
+        .filter((site) => updatedSiteIds.has(site.id))
+        .map((site) => site.tabId)
+    )
+    vault.save({ tabIds: [...touchedTabIds] })
+  }
   return {
     updatedAccounts: updatedAccountIds.size,
     updatedSites: updatedSiteIds.size,
@@ -5041,7 +5058,7 @@ function duplicateAccounts(accountIds: string[]): AccountWithSite[] {
     created.push({ account, site })
   }
 
-  vault.save()
+  vault.save({ tabIds: [...new Set(created.map((entry) => entry.site.tabId))] })
   for (const entry of created) {
     sessionIndex.add(entry.account.id)
   }
@@ -5078,7 +5095,7 @@ function reorderAccounts(input: AccountReorderInput): AccountWithSite[] {
   accounts.forEach((account, index) => {
     account.sortOrder = index
   })
-  vault.save()
+  vault.save({ tabIds: [tabId] })
   const sites = new Map(data.sites.map((site) => [site.id, site]))
   return accounts.map((account) => toPublicAccount(account, sites.get(account.siteId)!))
 }
@@ -5113,7 +5130,7 @@ function moveAccountsToGroup(input: AccountMoveInput): AccountWithSite[] {
     account.updatedAt = now
     nextSortOrder += 1
   }
-  vault.save()
+  vault.save({ tabIds: [tabId] })
   const sites = new Map(data.sites.map((site) => [site.id, site]))
   return accounts.map((account) => toPublicAccount(account, sites.get(account.siteId)!))
 }
@@ -7662,6 +7679,12 @@ async function syncOpenRoots(settings: AppSettings): Promise<void> {
   }
   const privacyFile = findPrivacyFile()
   await registerOpenRoots([...directories, privacyFile ? dirname(privacyFile) : null])
+  // 内置浏览器的 profile 由 Rust 侧在登记的根目录下按 tabId 拼接，禁止渲染层直接给路径。
+  try {
+    await requestNative('register-profile-root', { path: dataDirectory })
+  } catch {
+    // 未升级的本地服务没有该通道：内置浏览器会退回应用数据目录。
+  }
 }
 
 async function testProxy(settings: ProxySettings): Promise<ProxyTestResult> {

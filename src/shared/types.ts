@@ -808,11 +808,14 @@ export interface EmbeddedBrowserOpenRequest {
   requestId: string
   accountId: string
   initialUrl: string
-  profileDirectory: string
+  /** 页面配置标识：Rust 侧只在登记的根目录下按它拼接 profile 目录。 */
+  tabId: string
 }
 
 export interface EmbeddedBrowserOpenResult {
   label: string
+  /** Rust 按 tabId 拼出的真实 profile 目录，供后续 CDP 连接使用。 */
+  profileDirectory: string
 }
 
 /** 外部浏览器当前打开的页面，用于浮条自动挑站点。 */

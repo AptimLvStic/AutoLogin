@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { join } from 'node:path'
 import type {
   EmbeddedBrowserBounds,
   EmbeddedBrowserOpenResult,
@@ -17,7 +16,8 @@ export interface EmbeddedBrowserProvider {
   open(input: {
     accountId: string
     initialUrl: string
-    profileDirectory: string
+    /** 页面配置标识（账号 ID）；目录由 Rust 在登记根目录下按它拼接。 */
+    tabId: string
     siteId: string
     siteName: string
     accountLabel: string
@@ -48,7 +48,7 @@ export class EmbeddedBrowserController implements EmbeddedBrowserProvider {
   async open(input: {
     accountId: string
     initialUrl: string
-    profileDirectory: string
+    tabId: string
     siteId: string
     siteName: string
     accountLabel: string
@@ -84,7 +84,7 @@ export class EmbeddedBrowserController implements EmbeddedBrowserProvider {
   private async createTab(input: {
     accountId: string
     initialUrl: string
-    profileDirectory: string
+    tabId: string
   }): Promise<EmbeddedBrowserOpenResult> {
     let lastError: unknown = null
     for (let attempt = 0; attempt < 4; attempt += 1) {
@@ -96,7 +96,7 @@ export class EmbeddedBrowserController implements EmbeddedBrowserProvider {
         return await requestNative<EmbeddedBrowserOpenResult>('embedded-browser-open', {
           label,
           url: input.initialUrl,
-          profileDirectory: input.profileDirectory
+          tabId: input.tabId
         })
       } catch (error) {
         lastError = error
@@ -107,18 +107,14 @@ export class EmbeddedBrowserController implements EmbeddedBrowserProvider {
     throw lastError
   }
 
-  async openUrl(
-    url: string,
-    profileRoot: string
-  ): Promise<EmbeddedBrowserTab> {
+  async openUrl(url: string): Promise<EmbeddedBrowserTab> {
     const label = `embedded-manual-${randomUUID().slice(0, 8)}`
-    const profileDirectory = join(profileRoot, label)
     const result = await requestNative<EmbeddedBrowserOpenResult>(
       'embedded-browser-open',
       {
         label,
         url,
-        profileDirectory
+        tabId: label
       }
     )
     const siteName = displaySiteName(url)
@@ -140,7 +136,7 @@ export class EmbeddedBrowserController implements EmbeddedBrowserProvider {
 
     try {
       const host = await ExternalBrowserHost.attach({
-        profileDirectory
+        profileDirectory: result.profileDirectory
       })
       let page: ExternalBrowserPage | null = null
       page = await host.createPage({

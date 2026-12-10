@@ -344,14 +344,10 @@ export class LoginSessionManager {
         if (!this.embeddedProvider) {
           throw new Error('内置浏览器尚未准备好')
         }
-        const profileDirectory = join(
-          browserProfileDirectory(this.userDataPath, account.id),
-          'embedded'
-        )
         const embedded = await this.embeddedProvider.open({
           accountId: account.id,
           initialUrl: site.startUrl,
-          profileDirectory,
+          tabId: account.id,
           siteId: site.id,
           siteName: site.name,
           accountLabel: account.label,
@@ -359,7 +355,7 @@ export class LoginSessionManager {
         })
         this.embeddedLabel = embedded.label
         host = await ExternalBrowserHost.attach({
-          profileDirectory
+          profileDirectory: embedded.profileDirectory
         })
         this.emit({ browserName: '内置浏览器' })
       } else {

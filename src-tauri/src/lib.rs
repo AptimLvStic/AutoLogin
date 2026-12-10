@@ -76,7 +76,7 @@ mod tests {
         Path, PathBuf, REGISTERED_INSTALLERS, RegisteredInstaller, assert_open_allowed_in_roots,
         assert_within_root, canonical_open_path, installer_nonce_from_payload,
         is_allowed_open_extension, is_installer_nonce, is_private_network_url,
-        register_user_open_root, take_registered_installer, validate_installer_path,
+        is_valid_profile_tab_id, join_profile_directory, register_user_open_root, take_registered_installer, validate_installer_path,
         verify_authenticode_signature,
     };
     use serde_json::json;
@@ -322,6 +322,42 @@ mod tests {
 
         let _ = std::fs::remove_file(&file);
         let _ = std::fs::remove_dir(&root);
+    }
+
+    #[test]
+    fn profile_directory_only_accepts_safe_tab_ids() {
+        let root = writable_test_dir().join("autologin-profile-root");
+        std::fs::create_dir_all(&root).expect("create profile root");
+
+        for tab_id in ["demo", "acct-01", "a_b-C9", "0123456789abcdef0123456789abcdef"] {
+            let directory = join_profile_directory(&root, tab_id).expect("合法 tabId 必须放行");
+            assert!(directory.starts_with(&root));
+            assert_eq!(
+                directory.file_name().and_then(|name| name.to_str()),
+                Some("embedded")
+            );
+        }
+
+        // `..`、路径分隔符、盘符、UNC、点号与空白都不允许拼进目录名。
+        for tab_id in [
+            "",
+            "..",
+            "a/b",
+            r"a\b",
+            r"C:\Windows\Temp\x",
+            r"\\server\share",
+            "a.b",
+            "x y",
+        ] {
+            assert!(
+                join_profile_directory(&root, tab_id).is_err(),
+                "{tab_id} 必须被拒绝"
+            );
+        }
+        assert!(!is_valid_profile_tab_id(&"a".repeat(129)));
+        assert!(is_valid_profile_tab_id(&"a".repeat(128)));
+
+        let _ = std::fs::remove_dir_all(&root);
     }
 }
 
@@ -953,6 +989,13 @@ fn handle_backend_control(
                     .ok_or_else(|| "缺少目录路径".to_string())
                     .and_then(register_user_open_root)
                     .map(|count| json!({ "count": count })),
+                // BUG-02：页面配置根目录同样由主进程登记，渲染层只能传 tabId。
+                "register-profile-root" => payload
+                    .get("path")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| "缺少目录路径".to_string())
+                    .and_then(register_user_profile_root)
+                    .map(|count| json!({ "count": count })),
                 _ => Err(format!("未知的本地窗口操作：{action}")),
             };
             let response = match result {
@@ -1520,13 +1563,13 @@ fn open_embedded_browser(app: &tauri::AppHandle, payload: &Value) -> Result<Valu
         .ok_or_else(|| "缺少页面地址".to_string())?
         .parse::<tauri::Url>()
         .map_err(|error| format!("页面地址无效：{error}"))?;
-    let profile_directory = payload
-        .get("profileDirectory")
+    // BUG-02：渲染层只传 tabId，配置目录由 Rust 在已登记的根目录下拼接，
+    // 不再接受渲染层直接给出的任意路径。
+    let tab_id = payload
+        .get("tabId")
         .and_then(Value::as_str)
-        .ok_or_else(|| "缺少页面配置目录".to_string())?;
-    let profile_directory = PathBuf::from(profile_directory);
-    std::fs::create_dir_all(&profile_directory)
-        .map_err(|error| format!("无法创建页面配置目录：{error}"))?;
+        .ok_or_else(|| "缺少页面配置标识".to_string())?;
+    let profile_directory = ensure_profile_directory(app, tab_id)?;
     // 固定端口会留下「先占端口再交给浏览器」的 TOCTOU 抢占窗口，而且只能靠
     // --remote-allow-origins=* 放行任意来源。改成 0 让 Chromium 自己挑端口，
     // 实际端点由数据目录里的 DevToolsActivePort 交给主进程校验后再连接。
@@ -1551,7 +1594,7 @@ fn open_embedded_browser(app: &tauri::AppHandle, payload: &Value) -> Result<Valu
     let webview = window
         .add_child(
             WebviewBuilder::new(&label, WebviewUrl::External(initial_url))
-                .data_directory(profile_directory)
+                .data_directory(profile_directory.clone())
                 .additional_browser_args(&browser_args)
                 .on_new_window(move |url, _features| {
                     if matches!(url.scheme(), "http" | "https") {
@@ -1581,7 +1624,10 @@ fn open_embedded_browser(app: &tauri::AppHandle, payload: &Value) -> Result<Valu
             .navigate(url)
             .map_err(|error| format!("无法打开页面：{error}"))?;
     }
-    Ok(json!({ "label": label }))
+    Ok(json!({
+        "label": label,
+        "profileDirectory": simplified_path(profile_directory).to_string_lossy()
+    }))
 }
 
 fn control_embedded_browser(app: &tauri::AppHandle, payload: &Value) -> Result<Value, String> {
@@ -1711,6 +1757,78 @@ fn register_user_open_root(raw: &str) -> Result<usize, String> {
         roots.push(path);
     }
     Ok(roots.len())
+}
+
+/// BUG-02：内嵌浏览器（WebView2）的页面配置根目录。
+///
+/// 由主进程在解锁、切换数据目录后通过 `register-profile-root` 控制通道登记；
+/// 渲染层只传 `tabId`，目录由 Rust 在登记的根目录下自行拼接。未登记时回落到
+/// `app_data_dir()/AutoLogin`，保证没有主进程参与时也不会接受任意路径。
+static USER_PROFILE_ROOT: LazyLock<Mutex<Option<PathBuf>>> = LazyLock::new(|| Mutex::new(None));
+
+/// 页面配置目录名只允许字母、数字、下划线和连字符。
+///
+/// 这一条同时挡住 `..`、盘符（`C:`）、UNC（`\\server`）与路径分隔符；
+/// 字符集与账号 ID 保持一致，最长 128。
+fn is_valid_profile_tab_id(value: &str) -> bool {
+    !value.is_empty()
+        && value.len() <= 128
+        && value
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_'))
+}
+
+/// 拼接页面配置目录（不碰文件系统，便于单测）：`<root>/BrowserProfiles/<tabId>/embedded`。
+fn join_profile_directory(root: &Path, tab_id: &str) -> Result<PathBuf, String> {
+    if !is_valid_profile_tab_id(tab_id) {
+        return Err("无效的页面配置标识".to_string());
+    }
+    let directory = root.join("BrowserProfiles").join(tab_id).join("embedded");
+    if !directory.starts_with(root) || !directory.is_absolute() {
+        return Err("页面配置目录越界".to_string());
+    }
+    Ok(directory)
+}
+
+/// 登记页面配置根目录；只有主进程知道当前真正使用的数据目录。
+fn register_user_profile_root(raw: &str) -> Result<usize, String> {
+    let path = canonical_open_path(Path::new(raw.trim()))?;
+    if !path.is_dir() {
+        return Err("只能登记目录".to_string());
+    }
+    let mut root = USER_PROFILE_ROOT
+        .lock()
+        .map_err(|_| "页面配置根目录不可用".to_string())?;
+    *root = Some(path);
+    Ok(1)
+}
+
+/// 解析当前页面配置根目录：已登记优先，否则回落到 `app_data_dir()/AutoLogin`。
+fn profile_root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let registered = USER_PROFILE_ROOT
+        .lock()
+        .map_err(|_| "页面配置根目录不可用".to_string())?
+        .clone();
+    let root = match registered {
+        Some(root) => root,
+        None => app
+            .path()
+            .app_data_dir()
+            .map_err(|error| format!("无法定位应用数据目录：{error}"))?
+            .join("AutoLogin"),
+    };
+    std::fs::create_dir_all(&root).map_err(|error| format!("无法创建页面配置根目录：{error}"))?;
+    Ok(root)
+}
+
+/// 按 tabId 创建并校验页面配置目录，返回真实路径。
+fn ensure_profile_directory(app: &tauri::AppHandle, tab_id: &str) -> Result<PathBuf, String> {
+    let root = profile_root(app)?;
+    let directory = join_profile_directory(&root, tab_id)?;
+    std::fs::create_dir_all(&directory)
+        .map_err(|error| format!("无法创建页面配置目录：{error}"))?;
+    // 建好之后再按真实路径校验一次，挡住 BrowserProfiles 里被替换成符号链接/联接点。
+    assert_within_root(&directory, &root).map_err(|_| "页面配置目录越界".to_string())
 }
 
 /// 内置可打开根目录：应用数据目录（`app_data_dir()/AutoLogin`）与下载/桌面/文档。

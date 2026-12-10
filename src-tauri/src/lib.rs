@@ -32,7 +32,13 @@ fn is_private_network_url(value: &str) -> bool {
         return false;
     };
     let host = host.trim_end_matches('.').to_ascii_lowercase();
-    if let Ok(address) = host.parse::<IpAddr>() {
+    // `Url::host_str()` 对 IPv6 字面量返回带方括号的形式（如 `[fd00::10]`），
+    // 先剥掉方括号再解析，否则会误落到主机名后缀判断而判成公网。
+    let bare_host = host
+        .strip_prefix('[')
+        .and_then(|rest| rest.strip_suffix(']'))
+        .unwrap_or(host.as_str());
+    if let Ok(address) = bare_host.parse::<IpAddr>() {
         return match address {
             IpAddr::V4(address) => {
                 address.is_private() || address.is_loopback() || address.is_link_local()

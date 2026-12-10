@@ -211,9 +211,6 @@ export function backendHandlerCount(): number {
 
 interface AppRuntime {
   isPackaged: boolean
-  commandLine: {
-    appendSwitch: (name: string, value?: string) => void
-  }
   setName: (name: string) => void
   setAppUserModelId: (id: string) => void
   requestSingleInstanceLock: () => boolean
@@ -230,9 +227,6 @@ interface AppRuntime {
 
 export const app: AppRuntime = {
   isPackaged,
-  commandLine: {
-    appendSwitch: (_name: string, _value?: string): void => undefined
-  },
   setName: (_name: string): void => undefined,
   setAppUserModelId: (_id: string): void => undefined,
   requestSingleInstanceLock: (): boolean => true,
@@ -295,10 +289,11 @@ export class BrowserWindow {
     on: (event: string, listener: WindowEventListener): void => {
       this.addListener(this.listeners, event, listener)
     },
-    setWindowOpenHandler: (_handler: (details: { url: string }) => unknown): void => {
-      // Tauri denies unexpected window creation; links are opened explicitly by the app.
-    },
-    setZoomFactor: (_factor: number): void => undefined
+    /** 真正把缩放应用到主 WebView2；由 Rust 侧 `set_main_webview_zoom` 执行。 */
+    setZoomFactor: (factor: number): void => {
+      if (!Number.isFinite(factor)) return
+      void requestNative('set-main-webview-zoom', { factor }).catch(() => undefined)
+    }
   }
 
   constructor(_options: Record<string, unknown>) {
@@ -876,16 +871,6 @@ class BackendSession {
 
   closeAllConnections(): Promise<void> {
     return Promise.resolve()
-  }
-
-  setPermissionRequestHandler(
-    _handler: (
-      contents: unknown,
-      permission: string,
-      callback: (allowed: boolean) => void
-    ) => void
-  ): void {
-    // Tauri WebView permissions are controlled by Tauri capabilities.
   }
 
   async fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {

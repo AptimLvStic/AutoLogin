@@ -443,6 +443,129 @@ fn install_private_network_certificate_policy(webview: &tauri::Webview) -> tauri
     })
 }
 
+/// 用系统默认浏览器打开 http/https 链接（应用内的新窗口一律取消）。
+#[cfg(windows)]
+fn open_url_in_system_browser(url: &str) -> Result<(), String> {
+    use std::{ffi::c_void, ptr::null_mut};
+
+    if url.is_empty() {
+        return Ok(());
+    }
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err("只允许打开 http 或 https 链接".to_string());
+    }
+
+    #[link(name = "shell32")]
+    unsafe extern "system" {
+        fn ShellExecuteW(
+            hwnd: *mut c_void,
+            operation: *const u16,
+            file: *const u16,
+            parameters: *const u16,
+            directory: *const u16,
+            show_command: i32,
+        ) -> *mut c_void;
+    }
+
+    let operation: Vec<u16> = "open\0".encode_utf16().collect();
+    let file: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
+    let result = unsafe {
+        ShellExecuteW(
+            null_mut(),
+            operation.as_ptr(),
+            file.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            1,
+        )
+    };
+    let result_code = result as isize;
+    if result_code <= 32 {
+        return Err(format!("无法打开系统浏览器（错误码 {result_code}）"));
+    }
+    Ok(())
+}
+
+/// 主窗口兜底策略：`window.open`/`target=_blank` 不产生新窗口（外链交给系统浏览器），
+/// 摄像头、麦克风、定位、通知等权限请求默认拒绝。
+#[cfg(windows)]
+fn install_main_webview_policies(window: &tauri::WebviewWindow) -> tauri::Result<()> {
+    window.with_webview(|platform| {
+        use webview2_com::Microsoft::Web::WebView2::Win32::{
+            COREWEBVIEW2_PERMISSION_KIND, COREWEBVIEW2_PERMISSION_KIND_CAMERA,
+            COREWEBVIEW2_PERMISSION_KIND_GEOLOCATION, COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
+            COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS, COREWEBVIEW2_PERMISSION_STATE_DENY,
+        };
+        use webview2_com::{NewWindowRequestedEventHandler, PermissionRequestedEventHandler, take_pwstr};
+        use windows_core::PWSTR;
+
+        unsafe {
+            let Ok(core) = platform.controller().CoreWebView2() else {
+                return;
+            };
+
+            let permission_handler = PermissionRequestedEventHandler::create(Box::new(
+                |_sender, arguments| {
+                    let Some(arguments) = arguments else {
+                        return Ok(());
+                    };
+                    let mut kind = COREWEBVIEW2_PERMISSION_KIND(0);
+                    if arguments.PermissionKind(&mut kind).is_err() {
+                        return Ok(());
+                    }
+                    let denied = [
+                        COREWEBVIEW2_PERMISSION_KIND_CAMERA,
+                        COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
+                        COREWEBVIEW2_PERMISSION_KIND_GEOLOCATION,
+                        COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS,
+                    ]
+                    .contains(&kind);
+                    if denied {
+                        arguments.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY)?;
+                    }
+                    Ok(())
+                },
+            ));
+            let mut permission_token = 0;
+            let _ = core.add_PermissionRequested(&permission_handler, &mut permission_token);
+
+            let new_window_handler = NewWindowRequestedEventHandler::create(Box::new(
+                |_sender, arguments| {
+                    let Some(arguments) = arguments else {
+                        return Ok(());
+                    };
+                    let mut uri = PWSTR::null();
+                    let target = match arguments.Uri(&mut uri) {
+                        Ok(()) => take_pwstr(uri),
+                        Err(_) => String::new(),
+                    };
+                    // 先取消应用内新窗口，再把 http/https 外链交给系统浏览器。
+                    arguments.SetHandled(true)?;
+                    if let Err(error) = open_url_in_system_browser(&target) {
+                        eprintln!("打开外部链接失败：{error}");
+                    }
+                    Ok(())
+                },
+            ));
+            let mut new_window_token = 0;
+            let _ = core.add_NewWindowRequested(&new_window_handler, &mut new_window_token);
+        }
+    })
+}
+
+/// 把界面缩放真正应用到主 WebView2（渲染层的 `webContents.setZoomFactor` 走这里）。
+fn apply_main_webview_zoom(app: &tauri::AppHandle, factor: f64) -> Result<(), String> {
+    if !factor.is_finite() || !(0.3..=5.0).contains(&factor) {
+        return Err("缩放比例超出允许范围".to_string());
+    }
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| "主窗口不存在".to_string())?;
+    window
+        .set_zoom(factor)
+        .map_err(|error| format!("无法设置界面缩放：{error}"))
+}
+
 fn simplified_path(path: PathBuf) -> PathBuf {
     dunce::simplified(&path).to_path_buf()
 }
@@ -996,6 +1119,13 @@ fn handle_backend_control(
                     .ok_or_else(|| "缺少目录路径".to_string())
                     .and_then(register_user_profile_root)
                     .map(|count| json!({ "count": count })),
+                // SEC-09：界面缩放真正下发到主 WebView2，不再由渲染层假装生效。
+                "set-main-webview-zoom" => payload
+                    .get("factor")
+                    .and_then(Value::as_f64)
+                    .ok_or_else(|| "缺少缩放比例".to_string())
+                    .and_then(|factor| apply_main_webview_zoom(&app, factor))
+                    .map(|_| Value::Null),
                 _ => Err(format!("未知的本地窗口操作：{action}")),
             };
             let response = match result {
@@ -2623,6 +2753,11 @@ pub fn run() {
             install_recording_hotkeys(app.handle().clone());
             #[cfg(windows)]
             register_database_file_icon(app.handle());
+            #[cfg(windows)]
+            if let Some(main_window) = app.get_webview_window("main") {
+                install_main_webview_policies(&main_window)
+                    .map_err(|error| -> Box<dyn std::error::Error> { error.into() })?;
+            }
             Ok(())
         })
         .build(tauri::generate_context!())

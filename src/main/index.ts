@@ -295,10 +295,6 @@ const allowDevelopmentOverrides = !app.isPackaged
 const disableSandboxForE2E =
   allowDevelopmentOverrides && process.env.AUTOLOGIN_E2E_DISABLE_SANDBOX === '1'
 
-if (disableSandboxForE2E) {
-  app.commandLine.appendSwitch('no-sandbox')
-  app.commandLine.appendSwitch('disable-gpu')
-}
 if (allowDevelopmentOverrides && process.env.AUTOLOGIN_USER_DATA_DIR) {
   app.setPath('userData', resolve(process.env.AUTOLOGIN_USER_DATA_DIR))
 }
@@ -430,9 +426,6 @@ if (!gotLock) {
 
 app.whenReady().then(() => {
   Menu.setApplicationMenu(null)
-  session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => {
-    callback(false)
-  })
   configDirectory = app.getPath('userData')
   databaseIndex = new DatabaseIndex(configDirectory)
   dataLocationPointerDirectory =
@@ -517,9 +510,20 @@ app.on('window-all-closed', () => {
   app.quit()
 })
 
-app.on('before-quit', () => {
+let quitFlushStarted = false
+app.on('before-quit', (event) => {
+  if (quitFlushStarted) return
+  // 外壳写盘已改为异步队列：退出前必须等最后一次排队的写盘落盘，否则刚保存的数据会丢。
+  quitFlushStarted = true
+  event.preventDefault()
   void closeLoginManagers()
-  vault?.lock()
+    .catch(() => undefined)
+    .then(() => vault?.flushShellWrite())
+    .catch(() => undefined)
+    .then(() => {
+      vault?.lock()
+      app.quit()
+    })
 })
 
 function createWindow(): void {
@@ -578,12 +582,6 @@ function createWindow(): void {
       message: '渲染进程异常退出',
       details: `原因：${details.reason}，退出码：${details.exitCode}`
     })
-  })
-  window.webContents.setWindowOpenHandler(({ url }) => {
-    if (isHttpUrl(url)) {
-      void shell.openExternal(url)
-    }
-    return { action: 'deny' }
   })
 
   ensureLoginManagers()
@@ -3260,7 +3258,7 @@ function registerIpc(): void {
     const backupPath = backupManager.resolve(backupId)
     await closeLoginManagers()
     vault.lock()
-    vault.restoreEncryptedFrom(backupPath)
+    await vault.restoreEncryptedFrom(backupPath)
     sessionIndex.clear()
     ensureLoginManagers()
     appendAppLog(dataDirectory, {
@@ -5254,7 +5252,7 @@ function setActiveAccountRecipe(
   }
   account.activeRecipeId = recipeId
   account.updatedAt = new Date().toISOString()
-  vault.save()
+  vault.save({ tabIds: [account.tabId] })
   const site = data.sites.find((entry) => entry.id === account.siteId)
   if (!site) {
     throw new Error('站点不存在')
@@ -5277,7 +5275,7 @@ function deleteAccountRecipe(accountId: string, recipeId: string): AccountWithSi
     account.activeRecipeId = account.recipes[0]?.id
   }
   account.updatedAt = new Date().toISOString()
-  vault.save()
+  vault.save({ tabIds: [account.tabId] })
   const site = data.sites.find((entry) => entry.id === account.siteId)
   if (!site) {
     throw new Error('站点不存在')
@@ -5302,7 +5300,7 @@ function updateAccountRecipe(input: AccountRecipeUpdateInput): AccountWithSite {
   recipe.recipe.steps = structuredClone(input.steps)
   recipe.recipe.updatedAt = now
   account.updatedAt = now
-  vault.save()
+  vault.save({ tabIds: [account.tabId] })
   const site = data.sites.find((entry) => entry.id === account.siteId)
   if (!site) {
     throw new Error('站点不存在')
@@ -5335,7 +5333,7 @@ function createAccountTab(input?: {
   )
   data.tabs.push(tab)
   try {
-    vault.save()
+    vault.save({ tabIds: [tab.id] })
   } catch (error) {
     data.tabs = data.tabs.filter((entry) => entry.id !== tab.id)
     pendingNewDatabaseTabIds.delete(tab.id)
@@ -5401,7 +5399,7 @@ function updateAccountTab(tabId: string, input: AccountTabUpdateInput): AccountT
   if (input.color !== undefined) tab.color = input.color
   tab.updatedAt = new Date().toISOString()
   try {
-    vault.save()
+    vault.save({ tabIds: [tabId] })
   } catch (error) {
     tab.name = previousName
     if (previousDatabaseFileName === undefined) {
@@ -5432,7 +5430,7 @@ async function deleteAccountTab(tabId: string): Promise<void> {
   if (!tab) throw new Error('标签页不存在')
   tab.hidden = true
   tab.updatedAt = new Date().toISOString()
-  vault.save()
+  vault.save({ tabIds: [tabId] })
   appendAppLog(dataDirectory, {
     level: 'warning',
     category: 'data',
@@ -5499,7 +5497,7 @@ async function purgeAccountTab(
   if (tabId === DEFAULT_ACCOUNT_TAB_ID) {
     data.settings.groupOrder = []
   }
-  vault.save()
+  vault.save({ tabIds: [tabId] })
   pendingNewDatabaseTabIds.delete(tabId)
 
   for (const accountId of accountIds) {
@@ -5601,7 +5599,7 @@ async function reopenAccountTab(tabId: string): Promise<AccountTab> {
   if (tab.hidden) {
     tab.hidden = false
     tab.updatedAt = new Date().toISOString()
-    vault.save()
+    vault.save({ tabIds: [tabId] })
     appendAppLog(dataDirectory, {
       level: 'info',
       category: 'data',

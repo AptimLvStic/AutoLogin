@@ -210,7 +210,11 @@ export interface AppSettings {
    */
   browserExecutablePath: string
   pureBrowserMode: boolean
-  /** 启动时恢复上次打开的数据库，只恢复到解锁框，不跳过密码。 */
+  /**
+   * 放行内嵌/受控浏览器 TLS 证书错误的公钥指纹（证书 SPKI 的 SHA-256 base64）。
+   * 默认空数组：保持严格校验；只有明确登记的内网自签证书才会被放行。
+   */
+  trustedCertificateSpki: string[]
   restoreLastDatabase: boolean
   /** 浏览网页时，按当前地址自动挑出对应的站点账号。 */
   browserUrlMatching: boolean

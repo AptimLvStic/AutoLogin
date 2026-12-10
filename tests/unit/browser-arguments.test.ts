@@ -50,15 +50,21 @@ describe('buildBrowserArguments · TLS 校验默认严格', () => {
     expect(args.some((arg) => arg.includes('ignore-certificate-errors'))).toBe(false)
   })
 
-  it('环境变量可提供指纹，且被 options 覆盖', () => {
+  it('环境变量与显式列表合并去重', () => {
     const fromEnv = buildBrowserArguments(base, { [TRUSTED_SPKI_ENV]: fingerprintA })
     expect(fromEnv).toContain(`--ignore-certificate-errors-spki-list=${fingerprintA}`)
 
-    const overridden = buildBrowserArguments(
+    const merged = buildBrowserArguments(
       { ...base, trustedCertificateSpkiList: [fingerprintB] },
       { [TRUSTED_SPKI_ENV]: fingerprintA }
     )
-    expect(overridden).toContain(`--ignore-certificate-errors-spki-list=${fingerprintB}`)
+    expect(merged).toContain(`--ignore-certificate-errors-spki-list=${fingerprintA},${fingerprintB}`)
+
+    const deduped = buildBrowserArguments(
+      { ...base, trustedCertificateSpkiList: [fingerprintA] },
+      { [TRUSTED_SPKI_ENV]: fingerprintA }
+    )
+    expect(deduped).toContain(`--ignore-certificate-errors-spki-list=${fingerprintA}`)
   })
 })
 

@@ -819,6 +819,7 @@ export class LoginBatchManager {
         profileDirectory: profile.profileDirectory,
         headless: this.headlessBrowser,
         proxy: this.vault.getSettings().proxy,
+        trustedCertificateSpkiList: this.vault.getSettings().trustedCertificateSpki,
         initialUrl,
         // 走到这里说明本次批量里都是开启纯净模式的账号：受控浏览器一定带调试端口。
         pureMode: true

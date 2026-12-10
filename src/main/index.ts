@@ -998,6 +998,7 @@ function registerIpc(): void {
     ensureLoginManagers()
     applyInterfaceScale(vault.getSettings().interfaceScale)
     await applySystemProxy(vault.getSettings().proxy)
+    await syncTrustedCertificateSpki(vault.getSettings())
     reconcileTabDatabaseFiles()
     await mergePendingRecipes(
       dataDirectory,
@@ -2443,6 +2444,7 @@ function registerIpc(): void {
     })
     applyInterfaceScale(settings.interfaceScale)
     await applySystemProxy(settings.proxy)
+    await syncTrustedCertificateSpki(settings)
     return settings
   })
   ipcMain.handle('network:test-proxy', async (event, payload: unknown): Promise<ProxyTestResult> => {
@@ -7593,6 +7595,18 @@ async function applySystemProxy(proxy: ProxySettings): Promise<void> {
     await session.defaultSession.setProxy({ mode: 'direct' })
   }
   await session.defaultSession.closeAllConnections()
+}
+
+/**
+ * 把证书信任表同步给 Rust 侧的证书错误处理器。旧版本地服务不认识这个通道时
+ * 保持默认的严格校验，不能因为同步失败而影响解锁或设置保存。
+ */
+async function syncTrustedCertificateSpki(settings: AppSettings): Promise<void> {
+  try {
+    await requestNative('set-trusted-spki', { list: settings.trustedCertificateSpki })
+  } catch {
+    // 未升级的本地服务没有该通道，证书校验保持严格即可。
+  }
 }
 
 async function testProxy(settings: ProxySettings): Promise<ProxyTestResult> {

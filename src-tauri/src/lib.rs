@@ -51,11 +51,13 @@ fn is_private_network_url(value: &str) -> bool {
         || host.ends_with(".internal")
         || host.ends_with(".corp")
         || host.ends_with(".home.arpa")
-        || !host.contains('.')
 }
 
 #[cfg(windows)]
 mod browser_page;
+
+#[cfg(windows)]
+mod tls_trust;
 
 #[cfg(windows)]
 mod windows_dpapi;
@@ -104,7 +106,6 @@ mod tests {
             "https://192.168.1.1/login",
             "https://[fd00::10]/login",
             "https://firewall.local/login",
-            "https://intranet/login",
         ] {
             assert!(is_private_network_url(url), "{url} should be treated as intranet");
         }
@@ -114,6 +115,7 @@ mod tests {
             "https://8.8.8.8/login",
             "https://example.com/login",
             "https://company.example.com/login",
+            "https://intranet/login",
         ] {
             assert!(!is_private_network_url(url), "{url} must keep strict TLS checks");
         }
@@ -123,8 +125,13 @@ mod tests {
 #[cfg(windows)]
 fn install_private_network_certificate_policy(webview: &tauri::Webview) -> tauri::Result<()> {
     webview.with_webview(|platform| {
+        use crate::tls_trust::{
+            CertificateErrorDecision, certificate_spki_fingerprint, decide_certificate_error_action,
+            trusted_spki_snapshot,
+        };
         use webview2_com::Microsoft::Web::WebView2::Win32::{
-            COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_ALWAYS_ALLOW, ICoreWebView2_14,
+            COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_ALWAYS_ALLOW,
+            COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_DEFAULT, ICoreWebView2_14,
         };
         use webview2_com::{ServerCertificateErrorDetectedEventHandler, take_pwstr};
         use windows_core::{Interface, PWSTR};
@@ -146,11 +153,48 @@ fn install_private_network_certificate_policy(webview: &tauri::Webview) -> tauri
                         return Ok(());
                     }
                     let request_uri = take_pwstr(request_uri);
-                    if is_private_network_url(&request_uri) {
+                    // 只有内网自签证书才有讨论放行的余地：公网站点一律默认拒绝，
+                    // 免得一张被信任的内网证书就能顶替任意域名。
+                    if !is_private_network_url(&request_uri) {
                         arguments.SetAction(
-                            COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_ALWAYS_ALLOW,
+                            COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_DEFAULT,
                         )?;
+                        return Ok(());
                     }
+                    let mut pem = PWSTR::null();
+                    let fingerprint = match arguments.ServerCertificate() {
+                        Ok(certificate) => match certificate.ToPemEncoding(&mut pem) {
+                            Ok(()) => match certificate_spki_fingerprint(&take_pwstr(pem)) {
+                                Ok(fingerprint) => Some(fingerprint),
+                                Err(error) => {
+                                    eprintln!("读取内嵌浏览器证书指纹失败：{error}");
+                                    None
+                                }
+                            },
+                            Err(error) => {
+                                eprintln!("读取内嵌浏览器证书失败：{error}");
+                                None
+                            }
+                        },
+                        Err(error) => {
+                            eprintln!("读取内嵌浏览器证书失败：{error}");
+                            None
+                        }
+                    };
+                    let action = decide_certificate_error_action(
+                        &request_uri,
+                        &trusted_spki_snapshot(),
+                        fingerprint.as_deref(),
+                    );
+                    let native_action = match action {
+                        CertificateErrorDecision::Allow => {
+                            COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_ALWAYS_ALLOW
+                        }
+                        CertificateErrorDecision::Default => {
+                            COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_DEFAULT
+                        }
+                    };
+                    arguments.SetAction(native_action)?;
                     Ok(())
                 },
             ));
@@ -672,6 +716,19 @@ fn handle_backend_control(
                 "dpapi-unprotect" => dpapi_unprotect(&payload),
                 "windows-hello-status" => windows_hello_status(),
                 "windows-hello-verify" => windows_hello_verify(&app, &payload),
+                // 主进程在解锁与设置变更后整体下发证书信任表，避免把内网自签证书
+                // 的处理权留在渲染层。
+                "set-trusted-spki" => {
+                    #[cfg(windows)]
+                    {
+                        tls_trust::set_trusted_spki(Some(&payload))
+                            .map(|count| json!({ "count": count }))
+                    }
+                    #[cfg(not(windows))]
+                    {
+                        Err("当前系统不支持设置证书信任列表".to_string())
+                    }
+                }
                 _ => Err(format!("未知的本地窗口操作：{action}")),
             };
             let response = match result {

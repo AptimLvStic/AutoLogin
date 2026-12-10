@@ -352,6 +352,12 @@ const vaultCryptoProfileSchema = z.object({
   kdf: z.enum(VAULT_KDF_PRESETS)
 })
 
+/** Chromium 的 SPKI 指纹：SHA-256 的 base64，末尾最多一个 '=' 填充。 */
+const trustedCertificateSpkiSchema = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9+/]{43}={0,1}$/, '证书指纹必须是 SHA-256 的 base64')
+
 export const appSettingsSchema = z.object({
   autoLockMinutes: autoLockMinutesSchema.default(10),
   trashRetentionDays: z
@@ -368,6 +374,7 @@ export const appSettingsSchema = z.object({
   defaultLoginBrowser: z.enum(LOGIN_BROWSERS).default('builtin'),
   browserExecutablePath: z.string().trim().max(4096).default(''),
   pureBrowserMode: z.boolean().default(true),
+  trustedCertificateSpki: z.array(trustedCertificateSpkiSchema).max(64).default([]),
   restoreLastDatabase: z.boolean().default(true),
   keepClosedDatabases: z.boolean().default(true),
   browserUrlMatching: z.boolean().default(true),
@@ -409,6 +416,7 @@ export const appSettingsPatchSchema = z
     defaultLoginBrowser: z.enum(LOGIN_BROWSERS).optional(),
     browserExecutablePath: z.string().trim().max(4096).optional(),
     pureBrowserMode: z.boolean().optional(),
+    trustedCertificateSpki: z.array(trustedCertificateSpkiSchema).max(64).optional(),
     restoreLastDatabase: z.boolean().optional(),
     keepClosedDatabases: z.boolean().optional(),
     browserUrlMatching: z.boolean().optional(),

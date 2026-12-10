@@ -378,6 +378,7 @@ export class LoginSessionManager {
             profileDirectory: browserProfileDirectory(this.userDataPath, account.id),
             headless: this.headlessBrowser,
             proxy: this.vault.getSettings().proxy,
+            trustedCertificateSpkiList: this.vault.getSettings().trustedCertificateSpki,
             initialUrl: site.startUrl,
             pureMode: true
           }))

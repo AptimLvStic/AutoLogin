@@ -58,9 +58,14 @@ export function buildBrowserArguments(
   options: BrowserLaunchArgumentsInput,
   env: Record<string, string | undefined> = process.env
 ): string[] {
-  const trusted = options.trustedCertificateSpkiList
-    ? parseTrustedCertificateSpkiList(options.trustedCertificateSpkiList.join(','))
-    : parseTrustedCertificateSpkiList(env[TRUSTED_SPKI_ENV])
+  // 环境变量用于打包部署时固定内网 CA，显式列表由渲染层设置下发；两者取并集，
+  // 环境变量不会因为界面上的配置而被静默忽略。
+  const trusted = [
+    ...new Set([
+      ...parseTrustedCertificateSpkiList(env[TRUSTED_SPKI_ENV]),
+      ...parseTrustedCertificateSpkiList(options.trustedCertificateSpkiList?.join(','))
+    ])
+  ]
 
   return [
     `--user-data-dir=${options.profileDirectory}`,

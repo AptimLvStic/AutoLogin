@@ -55,6 +55,7 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   defaultLoginBrowser: 'builtin',
   browserExecutablePath: '',
   pureBrowserMode: true,
+  trustedCertificateSpki: [],
   restoreLastDatabase: true,
   keepClosedDatabases: true,
   browserUrlMatching: true,

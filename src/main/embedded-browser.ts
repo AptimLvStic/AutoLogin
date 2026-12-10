@@ -12,6 +12,16 @@ import {
   type ExternalBrowserPage
 } from './external-browser'
 
+/**
+ * WebView2 的 profile 目录释放后，重新创建页面才能成功。
+ * 旧实现无条件等 350ms 再按 4×400ms 盲重试；这里改为直接以「能否成功打开」
+ * 作为锁探测：失败后每 50ms 重试一次，总超时 2 秒。
+ * Node 的 fs.open 无法在 Windows 上指定“不带 FILE_SHARE_WRITE”，profile 目录里
+ * 也没有稳定的锁文件（WebView2 用的是命名互斥体），因此直接探真实操作最可靠。
+ */
+const PROFILE_RELEASE_RETRY_MS = 50
+const PROFILE_RELEASE_TIMEOUT_MS = 2000
+
 export interface EmbeddedBrowserProvider {
   open(input: {
     accountId: string
@@ -60,9 +70,6 @@ export class EmbeddedBrowserController implements EmbeddedBrowserProvider {
     for (const tab of stale) {
       this.close(tab.label)
     }
-    if (stale.length > 0) {
-      await new Promise((resolve) => setTimeout(resolve, 350))
-    }
     const result = await this.createTab(input)
     this.tabs.set(result.label, {
       label: result.label,
@@ -87,10 +94,8 @@ export class EmbeddedBrowserController implements EmbeddedBrowserProvider {
     tabId: string
   }): Promise<EmbeddedBrowserOpenResult> {
     let lastError: unknown = null
-    for (let attempt = 0; attempt < 4; attempt += 1) {
-      if (attempt > 0) {
-        await new Promise((resolve) => setTimeout(resolve, 400))
-      }
+    let waitedMs = 0
+    while (true) {
       const label = `embedded-${input.accountId}-${randomUUID().slice(0, 8)}`
       try {
         return await requestNative<EmbeddedBrowserOpenResult>('embedded-browser-open', {
@@ -100,11 +105,16 @@ export class EmbeddedBrowserController implements EmbeddedBrowserProvider {
         })
       } catch (error) {
         lastError = error
-        // 旧页面的 WebView2 进程还没退干净时也会报同样的错，等一下再试。
-        if (!String(error).includes('无法创建页面标签')) break
+        // 旧页面的 WebView2 进程还没退干净时也会报同样的错；以真实打开操作作为锁探测。
+        if (!String(error).includes('无法创建页面标签') || waitedMs >= PROFILE_RELEASE_TIMEOUT_MS) {
+          break
+        }
+        await new Promise((resolve) => setTimeout(resolve, PROFILE_RELEASE_RETRY_MS))
+        waitedMs += PROFILE_RELEASE_RETRY_MS
       }
     }
-    throw lastError
+    const detail = lastError instanceof Error ? lastError.message : String(lastError)
+    throw new Error(`${detail}（另一个窗口正在使用该账号，已等待 ${waitedMs}ms）`)
   }
 
   async openUrl(url: string): Promise<EmbeddedBrowserTab> {

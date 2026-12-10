@@ -6215,7 +6215,7 @@ export function LibraryScreen({
                                       } as React.CSSProperties)
                                 }
                               >
-                                {!isUngrouped && !hasChildren && (
+                                {!isUngrouped && !hasChildren && group.level <= 1 && (
                                   <span
                                     className="account-subnav__group-grip"
                                     role="button"

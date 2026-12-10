@@ -2,10 +2,10 @@ use serde_json::{Value, json};
 use std::{
     collections::HashMap,
     io::{BufRead, BufReader, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
     process::{Child, ChildStdin, Command, Stdio},
     sync::{
-        Arc, Mutex,
+        Arc, LazyLock, Mutex,
         atomic::{AtomicU64, Ordering},
     },
 };
@@ -66,35 +66,115 @@ mod windows_hello;
 
 #[cfg(all(test, windows))]
 mod tests {
-    use super::{installer_path_from_payload, is_private_network_url};
+    use super::{
+        PathBuf, REGISTERED_INSTALLERS, RegisteredInstaller, installer_nonce_from_payload,
+        is_installer_nonce, is_private_network_url, take_registered_installer,
+        validate_installer_path, verify_authenticode_signature,
+    };
     use serde_json::json;
 
+    /// 测试用可写目录：取当前测试可执行文件所在目录（cargo 可写），
+    /// 避免依赖被沙箱标记为低完整性的 target/ 或用户 %TEMP%。
+    fn writable_test_dir() -> PathBuf {
+        let dir = std::env::current_exe()
+            .expect("测试可执行文件路径")
+            .parent()
+            .expect("测试可执行文件所在目录")
+            .to_path_buf();
+        std::fs::create_dir_all(&dir).expect("create test directory");
+        dir
+    }
+
     #[test]
-    fn update_installer_path_is_validated_before_spawning() {
-        assert!(
-            installer_path_from_payload(None)
-                .unwrap_err()
-                .contains("缺少更新安装包路径")
-        );
-
-        let missing = json!({ "path": "Z:\\definitely-missing\\AutoLogin-setup.exe" });
-        assert!(
-            installer_path_from_payload(Some(&missing))
-                .unwrap_err()
-                .contains("更新安装包不存在")
-        );
-
-        // 仓库目录带 Low 完整性标签，低完整性进程写不进用户 %TEMP%，因此用 crate 内的 target 目录。
-        let existing = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("target")
-            .join("autologin-installer-path-test.exe");
-        std::fs::write(&existing, b"stub").expect("create temporary installer stand-in");
-        let payload = json!({ "path": existing.to_string_lossy() });
+    fn update_installers_must_be_temp_directory_executables() {
+        let target = writable_test_dir();
+        let installer = target.join("autologin-installer-path-test.exe");
+        std::fs::write(&installer, b"stub").expect("create temporary installer stand-in");
+        let allowed_root = dunce::canonicalize(&target).expect("canonical test directory");
         assert_eq!(
-            installer_path_from_payload(Some(&payload)).expect("existing installer path"),
-            existing.to_string_lossy()
+            validate_installer_path(&installer, &allowed_root).expect("exe under temp root"),
+            dunce::canonicalize(&installer).expect("canonical installer")
         );
-        let _ = std::fs::remove_file(&existing);
+
+        let not_executable = target.join("autologin-installer-path-test.txt");
+        std::fs::write(&not_executable, b"stub").expect("create text stand-in");
+        assert!(
+            validate_installer_path(&not_executable, &allowed_root)
+                .unwrap_err()
+                .contains("必须是 .exe 文件")
+        );
+
+        // 存在但不是登记根目录下的文件：安装前必须拒绝。
+        let other_root = target.join("autologin-installer-other-root");
+        std::fs::create_dir_all(&other_root).expect("create alternate root");
+        let other_root = dunce::canonicalize(&other_root).expect("canonical alternate root");
+        assert!(
+            validate_installer_path(&installer, &other_root)
+                .unwrap_err()
+                .contains("必须位于系统临时目录")
+        );
+
+        assert!(
+            validate_installer_path(
+                &PathBuf::from("Z:\\definitely-missing\\AutoLogin-setup.exe"),
+                &allowed_root
+            )
+            .unwrap_err()
+            .contains("更新安装包不存在")
+        );
+        let _ = std::fs::remove_file(&installer);
+        let _ = std::fs::remove_file(&not_executable);
+        let _ = std::fs::remove_dir(&other_root);
+    }
+
+    #[test]
+    fn installer_nonce_is_required_and_consumed_once() {
+        assert!(!is_installer_nonce("not-a-nonce"));
+        let nonce = format!("{:064x}", 0x5eed_u64);
+        assert!(is_installer_nonce(&nonce));
+
+        // 只传路径、没有登记令牌的调用必须拒绝（渲染层不能直接塞 exe 路径）。
+        assert!(
+            installer_nonce_from_payload(&json!({ "path": "C:\\temp\\AutoLogin-setup.exe" }))
+                .unwrap_err()
+                .contains("缺少更新安装包登记令牌")
+        );
+        assert!(
+            installer_nonce_from_payload(&json!({ "nonce": "bad" }))
+                .unwrap_err()
+                .contains("格式不正确")
+        );
+
+        REGISTERED_INSTALLERS
+            .lock()
+            .expect("更新安装包登记表锁")
+            .insert(
+                nonce.clone(),
+                RegisteredInstaller {
+                    path: PathBuf::from("C:\\temp\\AutoLogin-setup.exe"),
+                    sha512: "stub".to_string(),
+                    version: "1.0.0".to_string(),
+                },
+            );
+        let registered = take_registered_installer(&nonce).expect("首次登记可消费");
+        assert_eq!(registered.version, "1.0.0");
+        assert!(
+            take_registered_installer(&nonce).is_err(),
+            "一次性 nonce 消费后必须失效"
+        );
+    }
+
+    #[test]
+    fn unsigned_installer_is_rejected_by_authenticode_verification() {
+        let target = writable_test_dir();
+        let stub = target.join("autologin-unsigned-installer-test.exe");
+        std::fs::write(&stub, b"not a signed pe").expect("create unsigned stub");
+        let error = verify_authenticode_signature(&stub).expect_err("未签名文件必须校验失败");
+        assert!(
+            error.contains("WinVerifyTrust"),
+            "unexpected verification error: {error}"
+        );
+        let _ = std::fs::remove_file(&stub);
     }
 
     #[test]
@@ -710,6 +790,7 @@ fn handle_backend_control(
                     .and_then(|path| reveal_path(path.to_string()))
                     .map(|_| Value::Null),
                 "install-update" => install_update(&app, Some(&payload)),
+                "register-update-installer" => register_update_installer(Some(&payload)),
                 // 统一账号用 DPAPI 落盘：加密与解密都在 Rust 这边做，
                 // 渲染层与主进程都拿不到 DPAPI 的句柄。
                 "dpapi-protect" => dpapi_protect(&payload),
@@ -773,21 +854,423 @@ fn handle_backend_control(
     }
 }
 
-fn installer_path_from_payload(payload: Option<&Value>) -> Result<String, String> {
+/// 主进程流式下载并通过 SHA-512 校验后登记的一次性安装包。
+struct RegisteredInstaller {
+    path: PathBuf,
+    sha512: String,
+    version: String,
+}
+
+/// `nonce -> 安装包` 登记表。安装动作只能消费登记过的条目，
+/// 因此渲染层或其它调用方无法把任意 exe 路径交给 `install_update`。
+static REGISTERED_INSTALLERS: LazyLock<Mutex<HashMap<String, RegisteredInstaller>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+fn is_installer_nonce(value: &str) -> bool {
+    (32..=128).contains(&value.len())
+        && value
+            .chars()
+            .all(|character| character.is_ascii_hexdigit())
+}
+
+fn installer_nonce_from_payload(payload: &Value) -> Result<String, String> {
+    let nonce = payload
+        .get("nonce")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "缺少更新安装包登记令牌".to_string())?;
+    if !is_installer_nonce(nonce) {
+        return Err("更新安装包登记令牌格式不正确".to_string());
+    }
+    Ok(nonce.to_string())
+}
+
+fn is_sha512_base64(value: &str) -> bool {
+    // SHA-512 是 64 字节，标准 base64 为 88 个字符并以 "==" 结尾。
+    value.is_ascii()
+        && value.len() == 88
+        && value.ends_with("==")
+        && value[..86]
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || matches!(character, '+' | '/'))
+}
+
+fn canonical_temp_dir() -> Result<PathBuf, String> {
+    dunce::canonicalize(std::env::temp_dir())
+        .map_err(|error| format!("无法解析系统临时目录：{error}"))
+}
+
+/// 更新安装包只允许来自系统临时目录下的 `.exe` 文件。
+fn validate_installer_path(candidate: &Path, temp_root: &Path) -> Result<PathBuf, String> {
+    if !candidate.is_file() {
+        return Err(format!(
+            "更新安装包不存在：{}。请重新下载更新或手动运行安装包。",
+            candidate.display()
+        ));
+    }
+    if !candidate
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"))
+    {
+        return Err(format!(
+            "更新安装包必须是 .exe 文件：{}",
+            candidate.display()
+        ));
+    }
+    let canonical = dunce::canonicalize(candidate)
+        .map_err(|error| format!("无法解析更新安装包路径：{error}"))?;
+    if !canonical.starts_with(temp_root) {
+        return Err(format!(
+            "更新安装包必须位于系统临时目录：{}",
+            candidate.display()
+        ));
+    }
+    Ok(canonical)
+}
+
+fn take_registered_installer(nonce: &str) -> Result<RegisteredInstaller, String> {
+    let mut registry = REGISTERED_INSTALLERS
+        .lock()
+        .map_err(|_| "更新安装包登记表不可用".to_string())?;
+    registry
+        .remove(nonce)
+        .ok_or_else(|| "更新安装包未登记或已失效，请重新下载更新".to_string())
+}
+
+fn register_update_installer(payload: Option<&Value>) -> Result<Value, String> {
+    let payload = payload.ok_or_else(|| "缺少更新安装包登记信息".to_string())?;
+    let nonce = installer_nonce_from_payload(payload)?;
     let path = payload
-        .and_then(|payload| payload.get("path"))
+        .get("path")
         .and_then(Value::as_str)
         .ok_or_else(|| "缺少更新安装包路径".to_string())?;
-    if !std::path::Path::new(path).is_file() {
-        let message = format!("更新安装包不存在：{path}。请重新下载更新或手动运行安装包。");
-        log_install_failure(&message);
-        return Err(message);
+    let sha512 = payload
+        .get("sha512")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "更新安装包缺少 sha512 校验值".to_string())?;
+    if !is_sha512_base64(sha512) {
+        return Err("更新安装包 sha512 格式不正确".to_string());
     }
-    Ok(path.to_string())
+    let version = payload
+        .get("version")
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string();
+    let temp_root = canonical_temp_dir()?;
+    let canonical = validate_installer_path(Path::new(path), &temp_root)?;
+    let mut registry = REGISTERED_INSTALLERS
+        .lock()
+        .map_err(|_| "更新安装包登记表不可用".to_string())?;
+    registry.insert(
+        nonce,
+        RegisteredInstaller {
+            path: canonical,
+            sha512: sha512.to_string(),
+            version,
+        },
+    );
+    Ok(json!({ "registered": true }))
+}
+
+/// 代码签名校验结果：`verified` 表示 WinVerifyTrust 通过且证书指纹匹配，
+/// `not-configured` 表示发布流水线尚未配置签名证书（哈希校验仍然强制）。
+struct SignatureReport {
+    status: &'static str,
+    signer_sha256: Option<String>,
+}
+
+/// 解析发布者证书指纹：接受带空格、冒号或连字符的 64 位十六进制 SHA-256。
+fn normalize_sha256_fingerprint(raw: &str) -> Option<String> {
+    let hex: String = raw
+        .chars()
+        .filter(|character| !matches!(character, ' ' | ':' | '-'))
+        .collect();
+    if hex.len() == 64 && hex.chars().all(|character| character.is_ascii_hexdigit()) {
+        Some(hex.to_ascii_uppercase())
+    } else {
+        None
+    }
+}
+
+fn verify_installer_signature_policy(path: &Path) -> Result<SignatureReport, String> {
+    #[cfg(windows)]
+    {
+        match std::env::var("AUTOLOGIN_UPDATE_SIGNER_SHA256") {
+            Ok(raw) if !raw.trim().is_empty() => {
+                let expected = normalize_sha256_fingerprint(&raw).ok_or_else(|| {
+                    "AUTOLOGIN_UPDATE_SIGNER_SHA256 不是有效的 SHA-256 指纹（需要 64 位十六进制）"
+                        .to_string()
+                })?;
+                let signer = verify_authenticode_signature(path)?;
+                if signer != expected {
+                    return Err(format!(
+                        "更新安装包签名主体不匹配：期望 {expected}，实际 {signer}"
+                    ));
+                }
+                Ok(SignatureReport {
+                    status: "verified",
+                    signer_sha256: Some(signer),
+                })
+            }
+            _ => {
+                log_update_install_event(
+                    "更新安装包签名校验未启用：未配置 AUTOLOGIN_UPDATE_SIGNER_SHA256。\
+                     SHA-512 哈希校验已通过；发布流水线仍需为安装包补签代码签名证书并配置\
+                     发布者证书 SHA-256 指纹，才能启用强制签名校验。",
+                );
+                Ok(SignatureReport {
+                    status: "not-configured",
+                    signer_sha256: None,
+                })
+            }
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+        Ok(SignatureReport {
+            status: "unsupported",
+            signer_sha256: None,
+        })
+    }
+}
+
+/// 用 WinVerifyTrust 验证 Authenticode 签名，并返回签名证书的 SHA-256 指纹。
+#[cfg(windows)]
+fn verify_authenticode_signature(path: &Path) -> Result<String, String> {
+    use std::ffi::c_void;
+    use std::os::windows::ffi::OsStrExt;
+    use std::ptr;
+    use windows_sys::Win32::Security::WinTrust::{
+        WTD_CHOICE_FILE, WTD_REVOKE_NONE, WTD_STATEACTION_CLOSE, WTD_STATEACTION_VERIFY,
+        WTD_UI_NONE, WINTRUST_ACTION_GENERIC_VERIFY_V2, WINTRUST_DATA, WINTRUST_DATA_0,
+        WINTRUST_FILE_INFO, WinVerifyTrust,
+    };
+
+    let file_name: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let mut file_info = WINTRUST_FILE_INFO {
+        cbStruct: std::mem::size_of::<WINTRUST_FILE_INFO>() as u32,
+        pcwszFilePath: file_name.as_ptr(),
+        hFile: ptr::null_mut(),
+        pgKnownSubject: ptr::null_mut(),
+    };
+    let mut trust_data = WINTRUST_DATA {
+        cbStruct: std::mem::size_of::<WINTRUST_DATA>() as u32,
+        pPolicyCallbackData: ptr::null_mut(),
+        pSIPClientData: ptr::null_mut(),
+        dwUIChoice: WTD_UI_NONE,
+        fdwRevocationChecks: WTD_REVOKE_NONE,
+        dwUnionChoice: WTD_CHOICE_FILE,
+        Anonymous: WINTRUST_DATA_0 {
+            pFile: &mut file_info,
+        },
+        dwStateAction: WTD_STATEACTION_VERIFY,
+        hWVTStateData: ptr::null_mut(),
+        pwszURLReference: ptr::null_mut(),
+        dwProvFlags: 0,
+        dwUIContext: 0,
+        pSignatureSettings: ptr::null_mut(),
+    };
+    let mut action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
+    let status = unsafe {
+        WinVerifyTrust(
+            ptr::null_mut(),
+            &mut action,
+            ptr::from_mut(&mut trust_data).cast::<c_void>(),
+        )
+    };
+    // 无论验证成功与否都要关闭验证状态句柄。
+    trust_data.dwStateAction = WTD_STATEACTION_CLOSE;
+    unsafe {
+        let _ = WinVerifyTrust(
+            ptr::null_mut(),
+            &mut action,
+            ptr::from_mut(&mut trust_data).cast::<c_void>(),
+        );
+    }
+    if status != 0 {
+        return Err(format!(
+            "更新安装包签名校验失败（WinVerifyTrust 0x{status:08X}），已拒绝安装"
+        ));
+    }
+    signer_certificate_sha256(path)
+}
+
+/// 从安装包的 PKCS#7 签名里取出签名证书，返回证书 SHA-256 指纹（大写十六进制）。
+#[cfg(windows)]
+fn signer_certificate_sha256(path: &Path) -> Result<String, String> {
+    use std::ffi::c_void;
+    use std::os::windows::ffi::OsStrExt;
+    use std::ptr;
+    use windows_sys::Win32::Foundation::GetLastError;
+    use windows_sys::Win32::Security::Cryptography::{
+        CERT_QUERY_CONTENT_FLAG_PKCS7_SIGNED_EMBED, CERT_QUERY_ENCODING_TYPE,
+        CERT_QUERY_FORMAT_FLAG_BINARY, CERT_QUERY_OBJECT_FILE, CertCloseStore, CryptMsgClose,
+        CryptQueryObject, HCERTSTORE,
+    };
+
+    let file_name: Vec<u16> = path
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    let mut encoding: CERT_QUERY_ENCODING_TYPE = 0;
+    let mut content_type = 0;
+    let mut format_type = 0;
+    let mut store: HCERTSTORE = ptr::null_mut();
+    let mut message: *mut c_void = ptr::null_mut();
+    let ok = unsafe {
+        CryptQueryObject(
+            CERT_QUERY_OBJECT_FILE,
+            file_name.as_ptr().cast::<c_void>(),
+            CERT_QUERY_CONTENT_FLAG_PKCS7_SIGNED_EMBED,
+            CERT_QUERY_FORMAT_FLAG_BINARY,
+            0,
+            &mut encoding,
+            &mut content_type,
+            &mut format_type,
+            &mut store,
+            &mut message,
+            ptr::null_mut(),
+        )
+    };
+    if ok == 0 || store.is_null() || message.is_null() {
+        return Err(format!(
+            "无法读取更新安装包签名证书（错误码 {}）",
+            unsafe { GetLastError() }
+        ));
+    }
+    let result = signer_certificate_sha256_from_message(store, message, encoding);
+    unsafe {
+        if !message.is_null() {
+            let _ = CryptMsgClose(message);
+        }
+        if !store.is_null() {
+            let _ = CertCloseStore(store, 0);
+        }
+    }
+    result
+}
+
+#[cfg(windows)]
+fn signer_certificate_sha256_from_message(
+    store: windows_sys::Win32::Security::Cryptography::HCERTSTORE,
+    message: *const std::ffi::c_void,
+    encoding: u32,
+) -> Result<String, String> {
+    use std::ffi::c_void;
+    use std::ptr;
+    use windows_sys::Win32::Foundation::GetLastError;
+    use windows_sys::Win32::Security::Cryptography::{
+        CERT_FIND_SUBJECT_CERT, CERT_INFO, CERT_SHA256_HASH_PROP_ID, CMSG_SIGNER_INFO,
+        CMSG_SIGNER_INFO_PARAM, CertFindCertificateInStore, CertFreeCertificateContext,
+        CertGetCertificateContextProperty, CryptMsgGetParam,
+    };
+
+    let mut signer_size = 0u32;
+    let ok = unsafe {
+        CryptMsgGetParam(
+            message,
+            CMSG_SIGNER_INFO_PARAM,
+            0,
+            ptr::null_mut(),
+            &mut signer_size,
+        )
+    };
+    if ok == 0 || signer_size == 0 {
+        return Err(format!(
+            "无法读取更新安装包签名信息（错误码 {}）",
+            unsafe { GetLastError() }
+        ));
+    }
+    let mut buffer = vec![0u8; signer_size as usize];
+    let ok = unsafe {
+        CryptMsgGetParam(
+            message,
+            CMSG_SIGNER_INFO_PARAM,
+            0,
+            buffer.as_mut_ptr().cast::<c_void>(),
+            &mut signer_size,
+        )
+    };
+    if ok == 0 || buffer.len() < std::mem::size_of::<CMSG_SIGNER_INFO>() {
+        return Err(format!(
+            "更新安装包签名信息不完整（错误码 {}）",
+            unsafe { GetLastError() }
+        ));
+    }
+    // CMSG_SIGNER_INFO 开头的 Issuer / SerialNumber 用于在证书库里定位签名证书。
+    let signer_info = unsafe { &*buffer.as_ptr().cast::<CMSG_SIGNER_INFO>() };
+    let find = CERT_INFO {
+        Issuer: signer_info.Issuer,
+        SerialNumber: signer_info.SerialNumber,
+        ..Default::default()
+    };
+    let certificate = unsafe {
+        CertFindCertificateInStore(
+            store,
+            encoding,
+            0,
+            CERT_FIND_SUBJECT_CERT,
+            ptr::from_ref(&find).cast::<c_void>(),
+            ptr::null_mut(),
+        )
+    };
+    if certificate.is_null() {
+        return Err(format!(
+            "无法定位更新安装包签名证书（错误码 {}）",
+            unsafe { GetLastError() }
+        ));
+    }
+    let mut digest = [0u8; 32];
+    let mut digest_length = digest.len() as u32;
+    let ok = unsafe {
+        CertGetCertificateContextProperty(
+            certificate,
+            CERT_SHA256_HASH_PROP_ID,
+            digest.as_mut_ptr().cast::<c_void>(),
+            &mut digest_length,
+        )
+    };
+    let fingerprint = if ok != 0 && digest_length == 32 {
+        digest
+            .iter()
+            .map(|byte| format!("{byte:02X}"))
+            .collect::<String>()
+    } else {
+        String::new()
+    };
+    unsafe {
+        let _ = CertFreeCertificateContext(certificate);
+    }
+    if fingerprint.is_empty() {
+        return Err(format!(
+            "无法读取更新安装包签名证书指纹（错误码 {}）",
+            unsafe { GetLastError() }
+        ));
+    }
+    Ok(fingerprint)
 }
 
 fn install_update(app: &tauri::AppHandle, payload: Option<&Value>) -> Result<Value, String> {
-    let path = installer_path_from_payload(payload)?;
+    let payload = payload.ok_or_else(|| "缺少更新安装包登记信息".to_string())?;
+    let nonce = installer_nonce_from_payload(payload)?;
+    // 先消费登记（一次性 nonce），再重新校验路径与签名，避免重放安装。
+    let registered = take_registered_installer(&nonce)?;
+    let temp_root = canonical_temp_dir()?;
+    let path = match validate_installer_path(&registered.path, &temp_root) {
+        Ok(path) => path,
+        Err(message) => {
+            log_install_failure(&message);
+            return Err(message);
+        }
+    };
+    let signature = verify_installer_signature_policy(&path)
+        .inspect_err(|message| log_install_failure(message))?;
     let mut command = Command::new(&path);
     // 静默安装（/S）并在安装完成后由安装器拉起应用（/R）。
     command.arg("/S").arg("/R");
@@ -798,7 +1281,10 @@ fn install_update(app: &tauri::AppHandle, payload: Option<&Value>) -> Result<Val
         command.creation_flags(CREATE_NO_WINDOW);
     }
     if let Err(error) = command.spawn() {
-        let message = format!("无法启动更新安装程序：{error}。请手动运行 {path} 完成更新。");
+        let message = format!(
+            "无法启动更新安装程序：{error}。请手动运行 {} 完成更新。",
+            path.display()
+        );
         log_install_failure(&message);
         return Err(message);
     }
@@ -808,10 +1294,16 @@ fn install_update(app: &tauri::AppHandle, payload: Option<&Value>) -> Result<Val
         std::thread::sleep(std::time::Duration::from_millis(250));
         exit_app(&handle);
     });
-    Ok(json!({ "started": true }))
+    Ok(json!({
+        "started": true,
+        "version": registered.version,
+        "sha512": registered.sha512,
+        "signature": signature.status,
+        "signerSha256": signature.signer_sha256
+    }))
 }
 
-fn log_install_failure(message: &str) {
+fn log_update_install_event(message: &str) {
     let Some(base) = std::env::var_os("APPDATA").map(PathBuf::from) else {
         return;
     };
@@ -827,6 +1319,10 @@ fn log_install_failure(message: &str) {
     {
         let _ = writeln!(file, "{message}");
     }
+}
+
+fn log_install_failure(message: &str) {
+    log_update_install_event(message);
 }
 
 fn available_debug_port() -> Result<u16, String> {

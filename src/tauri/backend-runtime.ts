@@ -1,8 +1,12 @@
+import { createHash, randomBytes } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createWriteStream, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+import { Readable, Transform } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { ProxyAgent, fetch as undiciFetch } from 'undici'
 
 declare global {
@@ -76,6 +80,8 @@ interface LatestFeedEntry {
   version: string
   fileName: string
   url: string
+  /** electron-builder 清单里的 sha512（base64），下载后必须校验。 */
+  sha512: string
   size?: number
 }
 
@@ -885,19 +891,38 @@ type UpdateFeed =
   | { provider: 'github'; owner: string; repo: string }
   | { provider: 'generic'; url: string }
 
-function parseLatestYml(contents: string): LatestFeedEntry {
+/**
+ * 规范化 electron-builder 清单里的 sha512：base64，解码后必须正好 64 字节。
+ * 返回 `null` 表示缺失或格式错误——调用方必须拒绝更新，而不是降级放行。
+ */
+function normalizeSha512(value: string): string | null {
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(value)) return null
+  const digest = Buffer.from(value, 'base64')
+  if (digest.byteLength !== 64) return null
+  return digest.toString('base64')
+}
+
+export function parseLatestYml(contents: string): LatestFeedEntry {
   const version = /^version:\s*['"]?([^'"\s]+)['"]?\s*$/m.exec(contents)?.[1]
   const fileName =
     /^\s*-\s*url:\s*['"]?([^'"\s]+)['"]?\s*$/m.exec(contents)?.[1] ??
     /^path:\s*['"]?([^'"\s]+)['"]?\s*$/m.exec(contents)?.[1]
   const sizeText = /^\s*size:\s*(\d+)\s*$/m.exec(contents)?.[1]
+  const sha512Text = /^\s*sha512:\s*['"]?([^'"\s]+)['"]?\s*$/m.exec(contents)?.[1]
   if (!version || !fileName) {
     throw new Error('更新清单缺少版本或安装包信息')
+  }
+  const sha512 = sha512Text ? normalizeSha512(sha512Text) : null
+  if (!sha512) {
+    throw new Error(
+      '更新清单缺少有效的 sha512 校验值，已拒绝本次更新；发布流水线必须重新生成包含 sha512 的 latest.yml'
+    )
   }
   return {
     version,
     fileName,
     url: fileName,
+    sha512,
     ...(sizeText ? { size: Number(sizeText) } : {})
   }
 }
@@ -914,6 +939,82 @@ function feedDownloadUrl(feed: UpdateFeed, entry: LatestFeedEntry): string {
     return new URL(entry.fileName, feed.url.endsWith('/') ? feed.url : `${feed.url}/`).toString()
   }
   return `https://github.com/${feed.owner}/${feed.repo}/releases/download/v${entry.version}/${entry.fileName}`
+}
+
+interface UpdatePackageStream {
+  body: AsyncIterable<Uint8Array>
+  destination: string
+  expectedSha512: string
+  totalHint?: number
+  token?: { cancelled?: boolean }
+  onProgress?: (progress: UpdateProgress) => void
+}
+
+const DOWNLOAD_PROGRESS_INTERVAL_MS = 150
+
+async function removePartialDownload(destination: string): Promise<void> {
+  // pipeline 失败时会销毁写入流；Windows 上句柄释放略有延迟，用重试避免残留临时文件。
+  await rm(destination, { force: true, maxRetries: 5, retryDelay: 100 }).catch(() => undefined)
+}
+
+/**
+ * 流式写入更新包，边写边算 SHA-512（PERF-06：不再把整包读进内存再 Buffer.concat）。
+ * 进度事件沿用 150ms 节流；取消、写入异常或哈希不匹配都会删除临时文件。
+ */
+export async function writeUpdatePackage(options: UpdatePackageStream): Promise<number> {
+  const { body, destination, expectedSha512, token, onProgress } = options
+  const total = Math.max(0, Math.trunc(options.totalHint ?? 0))
+  const hash = createHash('sha512')
+  let transferred = 0
+  let lastPublishedAt = 0
+  const startedAt = Date.now()
+
+  const meter = new Transform({
+    transform(chunk: Buffer, _encoding, callback) {
+      if (token?.cancelled) {
+        callback(new Error('更新下载已取消'))
+        return
+      }
+      hash.update(chunk)
+      transferred += chunk.byteLength
+      const now = Date.now()
+      if (onProgress && now - lastPublishedAt >= DOWNLOAD_PROGRESS_INTERVAL_MS) {
+        lastPublishedAt = now
+        const seconds = Math.max((now - startedAt) / 1000, 0.001)
+        onProgress({
+          transferred,
+          total,
+          percent: total > 0 ? Math.min(100, (transferred / total) * 100) : 0,
+          bytesPerSecond: transferred / seconds
+        })
+      }
+      callback(null, chunk)
+    }
+  })
+
+  try {
+    await pipeline(
+      Readable.from(body, { objectMode: false }),
+      meter,
+      // flush: 关闭前 fsync，避免安装器读到尚未落盘的安装包。
+      createWriteStream(destination, { flags: 'wx', mode: 0o600, flush: true })
+    )
+  } catch (error) {
+    await removePartialDownload(destination)
+    throw error
+  }
+
+  if (token?.cancelled) {
+    await removePartialDownload(destination)
+    throw new Error('更新下载已取消')
+  }
+
+  const actual = hash.digest('base64')
+  if (actual !== expectedSha512) {
+    await removePartialDownload(destination)
+    throw new Error('安装包校验失败：哈希不匹配')
+  }
+  return transferred
 }
 
 class BackendAutoUpdater extends EventEmitter {
@@ -933,6 +1034,7 @@ class BackendAutoUpdater extends EventEmitter {
   }
   private latest: LatestFeedEntry | null = null
   private installerPath = ''
+  private installerNonce = ''
 
   setFeedURL(next: UpdateFeed): void {
     this.feed = next
@@ -961,48 +1063,48 @@ class BackendAutoUpdater extends EventEmitter {
     if (!this.latest) {
       throw new Error('尚未获取更新清单')
     }
-    const response = await net.fetch(feedDownloadUrl(this.feed, this.latest), {
+    const latest = this.latest
+    // 重新下载会让旧安装包与旧 nonce 失效，避免下载失败后误装上一次的包。
+    this.installerPath = ''
+    this.installerNonce = ''
+    const response = await net.fetch(feedDownloadUrl(this.feed, latest), {
       headers: { 'User-Agent': `${appName}/${appVersion}` }
     })
     if (!response.ok || !response.body) {
       throw new Error(`下载安装包失败：HTTP ${response.status}`)
     }
 
-    const total = Number(response.headers.get('content-length') ?? this.latest.size ?? 0)
+    const total = Number(response.headers.get('content-length') ?? latest.size ?? 0)
+    // nonce 由主进程生成：Rust 只接受登记过的「临时目录 + .exe + 一次性令牌」，
+    // 调用方无法把任意路径塞给 install_update。
+    const nonce = randomBytes(32).toString('hex')
     const destination = join(
       tmpdir(),
-      `${appName}-${this.latest.version}-${Date.now()}.exe`
+      `${appName}-${latest.version}-${Date.now()}-${nonce.slice(0, 12)}.exe`
     )
-    const chunks: Uint8Array[] = []
-    let transferred = 0
-    let lastPublishedAt = 0
     const startedAt = Date.now()
+    const transferred = await writeUpdatePackage({
+      body: response.body as unknown as AsyncIterable<Uint8Array>,
+      destination,
+      expectedSha512: latest.sha512,
+      totalHint: total,
+      token,
+      onProgress: (progress) => this.emit('download-progress', progress)
+    })
 
-    for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
-      if (token?.cancelled) {
-        rmSync(destination, { force: true })
-        throw new Error('更新下载已取消')
-      }
-      chunks.push(chunk)
-      transferred += chunk.byteLength
-      const now = Date.now()
-      if (now - lastPublishedAt >= 150) {
-        lastPublishedAt = now
-        const seconds = Math.max((now - startedAt) / 1000, 0.001)
-        this.emit('download-progress', {
-          transferred,
-          total,
-          percent: total > 0 ? Math.min(100, (transferred / total) * 100) : 0,
-          bytesPerSecond: transferred / seconds
-        } satisfies UpdateProgress)
-      }
+    try {
+      await requestNative(
+        'register-update-installer',
+        { nonce, path: destination, sha512: latest.sha512, version: latest.version },
+        15_000
+      )
+    } catch (error) {
+      await removePartialDownload(destination)
+      throw error
     }
 
-    if (token?.cancelled) {
-      throw new Error('更新下载已取消')
-    }
-    writeFileSync(destination, Buffer.concat(chunks))
     this.installerPath = destination
+    this.installerNonce = nonce
     this.emit('download-progress', {
       transferred,
       total: total || transferred,
@@ -1010,16 +1112,17 @@ class BackendAutoUpdater extends EventEmitter {
       bytesPerSecond: transferred / Math.max((Date.now() - startedAt) / 1000, 0.001)
     } satisfies UpdateProgress)
     this.emit('update-downloaded', {
-      version: this.latest.version
+      version: latest.version
     } satisfies UpdateInfo)
   }
 
   async quitAndInstall(_isSilent?: boolean, _isForceRunAfter?: boolean): Promise<void> {
-    if (!this.installerPath || !existsSync(this.installerPath)) {
+    if (!this.installerNonce || !this.installerPath || !existsSync(this.installerPath)) {
       throw new Error('更新安装包不存在')
     }
-    // 走 requestId 通道：安装器启动失败时把原因抛回主进程，再由界面提示用户手动安装。
-    await requestNative('install-update', { path: this.installerPath }, 15_000)
+    // 只传一次性 nonce：Rust 侧消费登记表并重新校验路径、扩展名与哈希来源，
+    // 不再接受调用方直接传入的 exe 路径。
+    await requestNative('install-update', { nonce: this.installerNonce }, 15_000)
   }
 
   on(event: 'download-progress', listener: (progress: UpdateProgress) => void): this

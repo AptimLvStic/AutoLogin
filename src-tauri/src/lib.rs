@@ -1033,6 +1033,149 @@ fn windows_hello_verify(app: &tauri::AppHandle, payload: &Value) -> BackendResul
     }
 }
 
+#[cfg(windows)]
+fn wide_string(pointer: windows_sys::core::PWSTR) -> Option<String> {
+    if pointer.is_null() {
+        return None;
+    }
+    let mut length = 0usize;
+    // SAFETY: WinHTTP 返回以 NUL 结尾的 PWSTR；调用方在本函数返回后用 GlobalFree 释放。
+    unsafe {
+        while *pointer.add(length) != 0 {
+            length += 1;
+        }
+        if length == 0 {
+            return None;
+        }
+        Some(String::from_utf16_lossy(std::slice::from_raw_parts(
+            pointer, length,
+        )))
+    }
+}
+
+#[cfg(windows)]
+fn read_system_proxy_config() -> BackendResult {
+    use windows_sys::Win32::Foundation::GlobalFree;
+    use windows_sys::Win32::Networking::WinHttp::{
+        WINHTTP_CURRENT_USER_IE_PROXY_CONFIG, WinHttpGetIEProxyConfigForCurrentUser,
+    };
+    use windows_sys::Win32::System::Registry::{
+        HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RRF_RT_REG_SZ, RegGetValueW,
+    };
+
+    const INTERNET_SETTINGS: &str =
+        "Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings";
+
+    fn registry_string(name: &str) -> Option<String> {
+        let subkey: Vec<u16> = INTERNET_SETTINGS
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        let value: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+        let mut buffer = [0u16; 2048];
+        let mut size = (buffer.len() * std::mem::size_of::<u16>()) as u32;
+        // SAFETY: 传入的缓冲区与 size 一致，RegGetValueW 只写入该缓冲区。
+        let status = unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                subkey.as_ptr(),
+                value.as_ptr(),
+                RRF_RT_REG_SZ,
+                std::ptr::null_mut(),
+                buffer.as_mut_ptr().cast(),
+                &mut size,
+            )
+        };
+        if status != 0 {
+            return None;
+        }
+        let length = (size as usize / std::mem::size_of::<u16>()).saturating_sub(1);
+        let text = String::from_utf16_lossy(&buffer[..length.min(buffer.len())]);
+        if text.trim().is_empty() {
+            None
+        } else {
+            Some(text)
+        }
+    }
+
+    fn registry_proxy_enabled() -> bool {
+        let subkey: Vec<u16> = INTERNET_SETTINGS
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        let value: Vec<u16> = "ProxyEnable"
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        let mut enabled: u32 = 0;
+        let mut size = std::mem::size_of::<u32>() as u32;
+        // SAFETY: enabled 是 u32，size 与 DWORD 一致。
+        let status = unsafe {
+            RegGetValueW(
+                HKEY_CURRENT_USER,
+                subkey.as_ptr(),
+                value.as_ptr(),
+                RRF_RT_REG_DWORD,
+                std::ptr::null_mut(),
+                (&mut enabled as *mut u32).cast(),
+                &mut size,
+            )
+        };
+        status == 0 && enabled != 0
+    }
+
+    let mut config = WINHTTP_CURRENT_USER_IE_PROXY_CONFIG::default();
+    // SAFETY: 传入有效的栈上结构体指针；成功时其中的字符串由 API 分配，下面统一释放。
+    let available = unsafe { WinHttpGetIEProxyConfigForCurrentUser(&mut config) != 0 };
+    let mut auto_detect = available && config.fAutoDetect != 0;
+    let mut auto_config_url = if available {
+        wide_string(config.lpszAutoConfigUrl)
+    } else {
+        None
+    };
+    let mut proxy = if available {
+        wide_string(config.lpszProxy)
+    } else {
+        None
+    };
+    if available {
+        // SAFETY: 只释放 API 实际返回的非空指针，且每个指针只释放一次。
+        unsafe {
+            if !config.lpszAutoConfigUrl.is_null() {
+                GlobalFree(config.lpszAutoConfigUrl.cast());
+            }
+            if !config.lpszProxy.is_null() {
+                GlobalFree(config.lpszProxy.cast());
+            }
+            if !config.lpszProxyBypass.is_null() {
+                GlobalFree(config.lpszProxyBypass.cast());
+            }
+        }
+    }
+    // WinHTTP 没给出结果时退回注册表直读；两条路径都不启动外部进程。
+    if proxy.is_none() && auto_config_url.is_none() {
+        if registry_proxy_enabled() {
+            proxy = registry_string("ProxyServer");
+        }
+        if proxy.is_none() {
+            auto_config_url = registry_string("AutoConfigURL");
+            if auto_config_url.is_some() {
+                auto_detect = true;
+            }
+        }
+    }
+    Ok(json!({
+        "proxy": proxy,
+        "autoConfigUrl": auto_config_url,
+        "autodetect": auto_detect,
+    }))
+}
+
+#[cfg(not(windows))]
+fn read_system_proxy_config() -> BackendResult {
+    Err("当前系统不支持读取系统代理".to_string())
+}
+
 fn handle_backend_control(
     app: &tauri::AppHandle,
     stdin: &Arc<Mutex<ChildStdin>>,
@@ -1085,6 +1228,8 @@ fn handle_backend_control(
                     .map(|_| Value::Null),
                 "install-update" => install_update(&app, Some(&payload)),
                 "register-update-installer" => register_update_installer(Some(&payload)),
+                // PERF-03：系统代理改由原生 API 读取，避免每个请求 spawn 两次 reg.exe。
+                "read-system-proxy" => read_system_proxy_config(),
                 // 统一账号用 DPAPI 落盘：加密与解密都在 Rust 这边做，
                 // 渲染层与主进程都拿不到 DPAPI 的句柄。
                 "dpapi-protect" => dpapi_protect(&payload),

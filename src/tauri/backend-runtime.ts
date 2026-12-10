@@ -822,43 +822,105 @@ export const shell = {
   }
 }
 
-async function readWindowsSystemProxy(): Promise<string | null> {
-  let result: string
+interface SystemProxyInfo {
+  proxy: string | null
+  autoConfigUrl: string | null
+  autodetect: boolean
+}
+
+const SYSTEM_PROXY_CACHE_MS = 60_000
+let systemProxyCache: { value: SystemProxyInfo; at: number } | null = null
+let systemProxyLoading: Promise<SystemProxyInfo> | null = null
+let pacFallbackLogged = false
+
+/** 设置页修改代理后调用，下一次请求立即重新读取系统配置。 */
+export function invalidateSystemProxyCache(): void {
+  systemProxyCache = null
+  systemProxyLoading = null
+}
+
+function trimmedOrNull(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  return trimmed ? trimmed : null
+}
+
+async function loadWindowsSystemProxy(): Promise<SystemProxyInfo> {
   try {
-    result = await runProcessCapture(
-    'reg.exe',
-    [
-      'query',
-      'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings',
-      '/v',
-      'ProxyEnable'
-    ]
-    )
+    const raw = await requestNative<{
+      proxy?: unknown
+      autoConfigUrl?: unknown
+      autodetect?: unknown
+    }>('read-system-proxy')
+    return {
+      proxy: trimmedOrNull(raw.proxy),
+      autoConfigUrl: trimmedOrNull(raw.autoConfigUrl),
+      autodetect: raw.autodetect === true
+    }
   } catch {
-    return null
+    // 旧版本地服务没有该通道时按直连处理，保持与升级前一致。
+    return { proxy: null, autoConfigUrl: null, autodetect: false }
   }
-  const enabled = /ProxyEnable\s+REG_DWORD\s+0x1/i.test(result)
-  if (!enabled) return null
-  let serverResult: string
-  try {
-    serverResult = await runProcessCapture('reg.exe', [
-        'query',
-        'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings',
-        '/v',
-        'ProxyServer'
-      ])
-  } catch {
-    return null
-  }
-  const match = /ProxyServer\s+REG_SZ\s+(.+)/i.exec(serverResult)
-  const server = match?.[1]?.trim()
+}
+
+function normalizeProxyServer(server: string | null): string | null {
   if (!server) return null
   const byProtocol = server
     .split(';')
     .map((entry) => entry.split('='))
-    .find(([protocol]) => protocol?.toLowerCase() === 'https' || protocol?.toLowerCase() === 'http')
-  const hostPort = byProtocol?.[1] ?? server
-  return /^[a-z]+:\/\//i.test(hostPort) ? hostPort : `http://${hostPort}`
+    .find(
+      ([protocol]) =>
+        protocol?.toLowerCase() === 'https' || protocol?.toLowerCase() === 'http'
+    )
+  const hostPort = (byProtocol?.[1] ?? server).trim()
+  if (!hostPort) return null
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(hostPort) ? hostPort : `http://${hostPort}`
+}
+
+/**
+ * 系统代理启动时读一次并缓存：Rust 侧用 WinHTTP/注册表 API 读取，不再每请求 spawn reg.exe。
+ * 设置页变更通过 invalidateSystemProxyCache() 立即失效，另有 60 秒 TTL 兜底系统外部变更。
+ */
+async function readWindowsSystemProxy(): Promise<string | null> {
+  if (!nativeChannelReady) return null
+  const now = Date.now()
+  if (!systemProxyCache || now - systemProxyCache.at > SYSTEM_PROXY_CACHE_MS) {
+    if (!systemProxyLoading) {
+      systemProxyLoading = loadWindowsSystemProxy()
+        .then((value) => {
+          systemProxyCache = { value, at: Date.now() }
+          return value
+        })
+        .finally(() => {
+          systemProxyLoading = null
+        })
+    }
+    await systemProxyLoading
+  }
+  const info = systemProxyCache?.value
+  if (!info) return null
+  if (info.autoConfigUrl) {
+    // PAC 需要执行脚本，undici 的 ProxyAgent 不支持；降级直连并明确记录，避免静默失败。
+    if (!pacFallbackLogged) {
+      pacFallbackLogged = true
+      console.warn(
+        `检测到系统 PAC 代理（${info.autoConfigUrl}），当前按直连处理；如需代理请改用自定义代理`
+      )
+    }
+    return null
+  }
+  return normalizeProxyServer(info.proxy)
+}
+
+const proxyDispatchers = new Map<string, ProxyAgent>()
+
+function proxyDispatcher(proxyUrl: string | null): ProxyAgent | undefined {
+  if (!proxyUrl) return undefined
+  const existing = proxyDispatchers.get(proxyUrl)
+  if (existing) return existing
+  const agent = new ProxyAgent(proxyUrl)
+  proxyDispatchers.set(proxyUrl, agent)
+  return agent
 }
 
 class BackendSession {
@@ -880,7 +942,7 @@ class BackendSession {
         : this.proxy.mode === 'system'
           ? await readWindowsSystemProxy()
           : null
-    const dispatcher = proxyUrl ? new ProxyAgent(proxyUrl) : undefined
+    const dispatcher = proxyDispatcher(proxyUrl ?? null)
     return (await undiciFetch(input as Parameters<typeof undiciFetch>[0], {
       ...(init as Parameters<typeof undiciFetch>[1]),
       ...(dispatcher ? { dispatcher } : {})
@@ -896,11 +958,9 @@ export const session = {
 }
 
 export const net = {
+  // 与 session.defaultSession 共用同一套代理解析与 dispatcher 缓存。
   fetch: async (input: string | URL | Request, init?: RequestInit): Promise<Response> =>
-    (await undiciFetch(
-      input as Parameters<typeof undiciFetch>[0],
-      init as Parameters<typeof undiciFetch>[1]
-    )) as unknown as Response
+    defaultSession.fetch(input, init)
 }
 
 type UpdateFeed =

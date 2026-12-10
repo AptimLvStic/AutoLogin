@@ -13,7 +13,7 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent
 } from '../tauri/backend-runtime'
-import { requestNative } from '../tauri/backend-runtime'
+import { invalidateSystemProxyCache, requestNative } from '../tauri/backend-runtime'
 import {
   copyFileSync,
   existsSync,
@@ -7620,6 +7620,7 @@ function resolveIconMime(contentType: string | null, url: string): string | null
 }
 
 async function applySystemProxy(proxy: ProxySettings): Promise<void> {
+  invalidateSystemProxyCache()
   if (proxy.mode === 'system') {
     await session.defaultSession.setProxy({ mode: 'system' })
   } else if (proxy.enabled && proxy.host.trim()) {

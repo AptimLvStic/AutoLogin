@@ -21,3 +21,4 @@ test-results/
 .memsearch/
 .tmp-esbuild/
 .tmp-verify/
+src-tauri/.cargo-target/

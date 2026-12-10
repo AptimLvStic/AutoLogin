@@ -2,7 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { VaultManager, VaultError, encryptBufferWithPassword } from '../../src/main/vault'
+import { VaultManager, VaultError, encryptBufferWithPassword, zeroizeTabKeys } from '../../src/main/vault'
 import type { VaultData } from '@shared/types'
 
 const directories: string[] = []
@@ -730,5 +730,17 @@ describe('VaultManager', () => {
     expect(
       fresh.requireData().accounts.find((entry) => entry.id === 'account-1')?.label
     ).toBe('只改这一个')
+  })
+
+  it('zeroizes resident key material before dropping tab keys', () => {
+    const key = Buffer.from('super-secret-key-material')
+    const salt = Buffer.from('public-envelope-salt')
+    const keys = new Map([['local', { key, salt }]])
+
+    zeroizeTabKeys(keys)
+
+    expect(keys.size).toBe(0)
+    expect(key.every((byte) => byte === 0)).toBe(true)
+    expect(salt.every((byte) => byte === 0)).toBe(true)
   })
 })

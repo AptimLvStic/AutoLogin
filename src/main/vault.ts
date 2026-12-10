@@ -113,6 +113,21 @@ interface VaultTabKey {
   kdf: VaultKdfParams
 }
 
+/**
+ * 锁库时把常驻的库密钥连同盐一起清零，再清空 Map。
+ * 不这样做的话，`tabKeys.clear()` 只是丢掉引用，密钥内容仍留在堆里可被内存转储取出。
+ * 单独导出便于单测直接验证清零行为。
+ */
+export function zeroizeTabKeys(
+  keys: Map<string, { key: Buffer; salt: Buffer }>
+): void {
+  for (const entry of keys.values()) {
+    entry.key.fill(0)
+    entry.salt.fill(0)
+  }
+  keys.clear()
+}
+
 interface VaultShell {
   schemaVersion: 2
   tabs: AccountTab[]
@@ -384,7 +399,7 @@ export class VaultManager {
         identities: []
       }
     }
-    this.tabKeys.clear()
+    this.wipeTabKeys()
     this.assembleData()
     this.autoLockMinutes = this.shell.settings.autoLockMinutes
     this.persistShell()
@@ -439,7 +454,7 @@ export class VaultManager {
     this.writeShellFile(shell, false)
     this.shell = shell
     this.data = data
-    this.tabKeys.clear()
+    this.wipeTabKeys()
     for (const tab of data.tabs) {
       if (tab.source === 'bookmarks') continue
       this.tabKeys.set(tab.id, {
@@ -449,6 +464,8 @@ export class VaultManager {
         kdf: envelopeKdf(envelope)
       })
     }
+    // 临时解出的明文密钥已复制进上面的常驻项，这里把原 Buffer 清零。
+    decrypted.key.fill(0)
     this.autoLockMinutes = data.settings.autoLockMinutes
     // 新格式外壳先落盘，再改旧文件的扩展名；顺序反了会在中途崩溃时丢库。
     await this.flushShellWrite()
@@ -467,20 +484,28 @@ export class VaultManager {
     return this.status()
   }
 
+  /** 清空全部常驻库密钥，并先把密钥材料清零。 */
+  private wipeTabKeys(): void {
+    zeroizeTabKeys(this.tabKeys)
+  }
+
   /** 关闭全部数据库；外壳与设置仍然可用。 */
   lock(): VaultStatus {
     this.clearLockTimer()
     for (const tabId of Array.from(this.tabKeys.keys())) {
       this.dropTabRows(tabId)
     }
-    this.tabKeys.clear()
+    this.wipeTabKeys()
     this.onLocked()
     return this.status()
   }
 
   lockTab(tabId: string): VaultStatus {
-    if (this.tabKeys.has(tabId)) {
+    const tabKey = this.tabKeys.get(tabId)
+    if (tabKey) {
       this.dropTabRows(tabId)
+      tabKey.key.fill(0)
+      tabKey.salt.fill(0)
       this.tabKeys.delete(tabId)
     }
     this.clearLockTimer()
@@ -1205,7 +1230,7 @@ export class VaultManager {
         'INVALID'
       )
     }
-    this.tabKeys.clear()
+    this.wipeTabKeys()
     this.clearLockTimer()
     this.shell = null
     this.data = null
@@ -1227,7 +1252,7 @@ export class VaultManager {
   }
 
   clearAllFiles(): void {
-    this.tabKeys.clear()
+    this.wipeTabKeys()
     this.clearLockTimer()
     this.shell = null
     this.data = null

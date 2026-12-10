@@ -1002,6 +1002,15 @@ function feedDownloadUrl(feed: UpdateFeed, entry: LatestFeedEntry): string {
   return `https://github.com/${feed.owner}/${feed.repo}/releases/download/v${entry.version}/${entry.fileName}`
 }
 
+function isAsyncIterableBody(value: unknown): value is AsyncIterable<Uint8Array> {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    Symbol.asyncIterator in value &&
+    typeof value[Symbol.asyncIterator] === 'function'
+  )
+}
+
 interface UpdatePackageStream {
   body: AsyncIterable<Uint8Array>
   destination: string
@@ -1144,8 +1153,12 @@ class BackendAutoUpdater extends EventEmitter {
       `${appName}-${latest.version}-${Date.now()}-${nonce.slice(0, 12)}.exe`
     )
     const startedAt = Date.now()
+    const body = response.body
+    if (!isAsyncIterableBody(body)) {
+      throw new Error('下载响应缺少可流式读取的响应体')
+    }
     const transferred = await writeUpdatePackage({
-      body: response.body as unknown as AsyncIterable<Uint8Array>,
+      body,
       destination,
       expectedSha512: latest.sha512,
       totalHint: total,

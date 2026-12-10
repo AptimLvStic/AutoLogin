@@ -125,7 +125,6 @@ describe('tabs:info 计数与文件状态', () => {
     const data = createVault()
     const baselineP95 = p95(measureOldCounting(data))
     const optimizedP95 = p95(measureNewCounting(data))
-    // eslint-disable-next-line no-console
     console.log(
       `PERF08 tabs=${TAB_COUNT} accounts=${TAB_COUNT * ACCOUNTS_PER_TAB} baselineP95=${baselineP95.toFixed(3)}ms optimizedP95=${optimizedP95.toFixed(3)}ms`
     )

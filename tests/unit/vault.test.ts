@@ -9,6 +9,24 @@ const directories: string[] = []
 const managers: VaultManager[] = []
 const DATABASE_PASSWORD = 'correct horse battery staple'
 
+interface ShellSnapshot {
+  tabBlobs: Record<string, string>
+  tabRevisions?: Record<string, number>
+}
+
+function isShellSnapshot(value: unknown): value is ShellSnapshot {
+  if (typeof value !== 'object' || value === null || !('tabBlobs' in value)) {
+    return false
+  }
+  const blobs = value.tabBlobs
+  if (typeof blobs !== 'object' || blobs === null) return false
+  if (!Object.values(blobs).every((blob) => typeof blob === 'string')) return false
+  const revisions = 'tabRevisions' in value ? value.tabRevisions : undefined
+  if (revisions === undefined) return true
+  if (typeof revisions !== 'object' || revisions === null) return false
+  return Object.values(revisions).every((revision) => typeof revision === 'number')
+}
+
 function createManager(): {
   manager: VaultManager
   directory: string
@@ -175,10 +193,11 @@ describe('VaultManager', () => {
 
     // 旧版本按库各存了一份统一账号：解锁合并时以壳里那份为准，
     // 同 id 的副本、以及「平台 + 用户名」相同的旧副本都不能变成第二条记录。
-    const internals = manager as unknown as {
-      mergeSlice: (tabId: string, slice: unknown) => void
+    const merge: unknown = Reflect.get(manager, 'mergeSlice')
+    if (typeof merge !== 'function') {
+      throw new Error('VaultManager 缺少 mergeSlice 内部方法')
     }
-    internals.mergeSlice('local', {
+    merge.call(manager, 'local', {
       sites: [],
       accounts: [],
       groupDefinitions: [],
@@ -698,13 +717,10 @@ describe('VaultManager', () => {
     manager.save()
     await manager.flushShellWrite()
 
-    const internals = manager as unknown as {
-      shell: {
-        tabBlobs: Record<string, string>
-        tabRevisions?: Record<string, number>
-      } | null
+    const shell: unknown = Reflect.get(manager, 'shell')
+    if (!isShellSnapshot(shell)) {
+      throw new Error('VaultManager 外壳缺少 tabBlobs/tabRevisions')
     }
-    const shell = internals.shell!
     const localBlobBefore = shell.tabBlobs.local
     const secondBlobBefore = shell.tabBlobs.second
     const secondRevisionBefore = shell.tabRevisions?.second ?? 0
@@ -719,7 +735,11 @@ describe('VaultManager', () => {
     manager.save({ tabIds: ['local'] })
     await manager.flushShellWrite()
 
-    const after = internals.shell!
+    const afterShell: unknown = Reflect.get(manager, 'shell')
+    if (!isShellSnapshot(afterShell)) {
+      throw new Error('VaultManager 外壳缺少 tabBlobs/tabRevisions')
+    }
+    const after = afterShell
     expect(after.tabBlobs.local).not.toBe(localBlobBefore)
     expect(after.tabBlobs.second).toBe(secondBlobBefore)
     expect(after.tabRevisions?.second ?? 0).toBe(secondRevisionBefore)

@@ -74,11 +74,11 @@ mod windows_hello;
 mod tests {
     use super::{
         Path, PathBuf, REGISTERED_INSTALLERS, RegisteredInstaller, assert_open_allowed_in_roots,
-        assert_within_root, canonical_open_path, clipboard_clear_if_equals, clipboard_read,
-        clipboard_write, installer_nonce_from_payload,
+        assert_within_root, assemble_chunked_message, canonical_open_path, clipboard_clear_if_equals,
+        clipboard_read, clipboard_write, installer_nonce_from_payload,
         is_allowed_open_extension, is_installer_nonce, is_private_network_url,
-        is_valid_profile_tab_id, join_profile_directory, register_user_open_root, take_registered_installer, validate_installer_path,
-        verify_authenticode_signature,
+        is_valid_profile_tab_id, join_profile_directory, register_user_open_root,
+        take_registered_installer, validate_installer_path, verify_authenticode_signature,
     };
     use serde_json::json;
 
@@ -355,6 +355,30 @@ mod tests {
 
         let _ = std::fs::remove_file(&file);
         let _ = std::fs::remove_dir(&root);
+    }
+
+    #[test]
+    fn chunked_backend_messages_are_reassembled() {
+        let mut chunks: std::collections::HashMap<String, (u32, Vec<Option<String>>)> =
+            std::collections::HashMap::new();
+        let first = json!({
+            "type": "chunk",
+            "chunkId": "chunk-1",
+            "chunkIndex": 0,
+            "chunkTotal": 2,
+            "data": "{\"type\":\"event\","
+        });
+        assert!(assemble_chunked_message(&mut chunks, &first).is_none());
+        let second = json!({
+            "type": "chunk",
+            "chunkId": "chunk-1",
+            "chunkIndex": 1,
+            "chunkTotal": 2,
+            "data": "\"channel\":\"demo\",\"payload\":{\"ok\":true}}"
+        });
+        let assembled = assemble_chunked_message(&mut chunks, &second).expect("应完成重组");
+        assert_eq!(assembled["channel"], "demo");
+        assert_eq!(assembled["payload"]["ok"], true);
     }
 
     #[test]
@@ -899,6 +923,7 @@ impl BackendClient {
         let response_stdin = Arc::clone(&stdin);
         std::thread::spawn(move || {
             let reader = BufReader::new(stdout);
+            let mut chunked: HashMap<String, (u32, Vec<Option<String>>)> = HashMap::new();
             for line in reader.lines() {
                 let Ok(line) = line else {
                     break;
@@ -907,6 +932,17 @@ impl BackendClient {
                     eprintln!("[local-service] {line}");
                     continue;
                 };
+                if message.get("type").and_then(Value::as_str) == Some("chunk") {
+                    if let Some(assembled) = assemble_chunked_message(&mut chunked, &message) {
+                        handle_backend_message(
+                            &response_app,
+                            &response_pending,
+                            &response_stdin,
+                            assembled,
+                        );
+                    }
+                    continue;
+                }
                 handle_backend_message(
                     &response_app,
                     &response_pending,
@@ -1099,6 +1135,41 @@ fn register_database_file_icon(app: &tauri::AppHandle) {
     unsafe {
         use windows_sys::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
         SHChangeNotify(SHCNE_ASSOCCHANGED as i32, SHCNF_IDLIST, std::ptr::null(), std::ptr::null());
+    }
+}
+
+fn assemble_chunked_message(
+    chunks: &mut HashMap<String, (u32, Vec<Option<String>>)>,
+    message: &Value,
+) -> Option<Value> {
+    let chunk_id = message.get("chunkId").and_then(Value::as_str)?.to_string();
+    let total = message.get("chunkTotal").and_then(Value::as_u64)? as usize;
+    let index = message.get("chunkIndex").and_then(Value::as_u64)? as usize;
+    let data = message.get("data").and_then(Value::as_str)?.to_string();
+    if total == 0 || total > 4096 || index >= total {
+        eprintln!("[local-service] 忽略非法分片消息");
+        return None;
+    }
+    let entry = chunks
+        .entry(chunk_id.clone())
+        .or_insert_with(|| (total as u32, vec![None; total]));
+    if entry.0 as usize != total {
+        chunks.remove(&chunk_id);
+        eprintln!("[local-service] 忽略总数不一致的分片消息");
+        return None;
+    }
+    entry.1[index] = Some(data);
+    if !entry.1.iter().all(Option::is_some) {
+        return None;
+    }
+    let (_, parts) = chunks.remove(&chunk_id)?;
+    let joined = parts.into_iter().flatten().collect::<String>();
+    match serde_json::from_str::<Value>(&joined) {
+        Ok(assembled) => Some(assembled),
+        Err(error) => {
+            eprintln!("[local-service] 分片重组失败：{error}");
+            None
+        }
     }
 }
 

@@ -3,7 +3,8 @@ import {
   backendHandlerCount,
   dispatchBackendRequest,
   markNativeChannelReady,
-  resolveNativeRequest
+  resolveNativeRequest,
+  writeBackendWire
 } from './backend-runtime'
 import { markChannel } from '../main/block-watchdog'
 
@@ -47,7 +48,7 @@ console.warn = (...args: unknown[]): void => {
 }
 
 function write(message: unknown): void {
-  process.stdout.write(`${JSON.stringify(message)}\n`)
+  writeBackendWire(message)
 }
 
 function errorMessage(error: unknown): string {

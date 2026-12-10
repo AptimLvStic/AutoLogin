@@ -113,16 +113,70 @@ Object.defineProperty(process, 'resourcesPath', {
   enumerable: true
 })
 
-function writeWire(message: WireMessage): void {
-  process.stdout.write(`${JSON.stringify(message)}\n`)
+const WIRE_QUEUE_LIMIT = 1000
+const WIRE_CHUNK_CHARS = 1024 * 1024
+const wireWriteQueue: Array<{ data: string; droppable: boolean }> = []
+let wireDraining = false
+let wireChunkSequence = 0
+
+function enqueueWireWrite(data: string, droppable: boolean): void {
+  if (wireWriteQueue.length >= WIRE_QUEUE_LIMIT) {
+    if (droppable) {
+      console.warn('[local-service] 写入队列已满，丢弃进度类事件')
+      return
+    }
+    console.warn('[local-service] 写入队列已满，响应等待 Rust 侧读取')
+  }
+  wireWriteQueue.push({ data, droppable })
+  flushWireWrites()
+}
+
+function flushWireWrites(): void {
+  if (wireDraining) return
+  while (wireWriteQueue.length > 0) {
+    const item = wireWriteQueue.shift()
+    if (!item) return
+    const writable = process.stdout.write(item.data)
+    if (!writable) {
+      wireDraining = true
+      process.stdout.once('drain', () => {
+        wireDraining = false
+        flushWireWrites()
+      })
+      return
+    }
+  }
+}
+
+export function writeBackendWire(message: unknown, droppable = false): void {
+  const serialized = JSON.stringify(message)
+  if (serialized.length > WIRE_CHUNK_CHARS) {
+    const chunkId = `w${process.pid}-${wireChunkSequence++}`
+    const chunkTotal = Math.ceil(serialized.length / WIRE_CHUNK_CHARS)
+    for (let index = 0; index < chunkTotal; index += 1) {
+      const data = serialized.slice(
+        index * WIRE_CHUNK_CHARS,
+        (index + 1) * WIRE_CHUNK_CHARS
+      )
+      enqueueWireWrite(
+        `${JSON.stringify({ type: 'chunk', chunkId, chunkIndex: index, chunkTotal, data })}\n`,
+        droppable
+      )
+    }
+    return
+  }
+  enqueueWireWrite(`${serialized}\n`, droppable)
 }
 
 export function emitBackendEvent(channel: string, payload: unknown): void {
-  writeWire({ type: 'event', channel, payload })
+  writeBackendWire(
+    { type: 'event', channel, payload },
+    channel.includes('progress')
+  )
 }
 
 function emitControl(action: string, payload?: unknown, requestId?: number): void {
-  writeWire({ type: 'control', action, requestId, payload })
+  writeBackendWire({ type: 'control', action, requestId, payload })
 }
 
 export function markNativeChannelReady(): void {

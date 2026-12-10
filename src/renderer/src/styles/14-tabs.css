@@ -2397,7 +2397,7 @@ html[data-color-mode='dark'] .insights-unlock {
 
 .account-tabs > .account-tabs__tool:disabled,
 .account-tabs .account-tabs__tool-group > .account-tabs__tool:disabled {
-  opacity: 0.55;
+  opacity: var(--state-disabled-opacity);
 }
 
 .account-tabs__create-label {

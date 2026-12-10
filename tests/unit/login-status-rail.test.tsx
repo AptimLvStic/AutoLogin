@@ -9,6 +9,12 @@ import { LoginStatusRail, LoginStatusToolbarButton } from '../../src/renderer/sr
 
 const tr = (zhCN: string): string => zhCN
 
+interface SaveTextPayload {
+  content: string
+  fileName?: string
+  extension?: string
+}
+
 function status(overrides: Partial<AccountLoginStatus> & { accountId: string }): AccountLoginStatus {
   return {
     accountLabel: '测试账号',
@@ -39,7 +45,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount())
   container.remove()
-  delete (window as unknown as { autologin?: unknown }).autologin
+  Reflect.deleteProperty(window, 'autologin')
 })
 
 interface RailHandlers {
@@ -70,6 +76,15 @@ function renderRail(
       />
     )
   })
+}
+
+function resetRoot(): void {
+  // 模拟重新挂载时换一个干净的容器，避免复用已 unmount 的 root。
+  act(() => root.unmount())
+  container.remove()
+  container = document.createElement('div')
+  document.body.append(container)
+  root = createRoot(container)
 }
 
 function rows(): HTMLLIElement[] {
@@ -231,36 +246,43 @@ describe('LoginStatusRail', () => {
   })
 
   it('导出 CSV 走 saveText 桥并包含表头与记录', async () => {
-    const saveText = vi.fn(async () => ({ canceled: false }))
-    ;(window as unknown as { autologin?: unknown }).autologin = { data: { saveText } }
+    const saveText = vi.fn(async (_payload: SaveTextPayload) => ({ canceled: false }))
+    Object.assign(window, { autologin: { data: { saveText } } })
     renderRail([status({ accountId: 'a1', accountLabel: '甲账号', siteName: '工单系统' })])
 
     await act(async () => {
       fireEvent.click(buttonByLabel('导出结果') as HTMLButtonElement)
     })
     expect(saveText).toHaveBeenCalledTimes(1)
-    const payload = saveText.mock.calls[0]?.[0] as { content: string; extension?: string }
+    const payload = saveText.mock.calls[0]?.[0]
+    if (!payload) throw new Error('saveText 未被调用')
     expect(payload.extension).toBe('csv')
     expect(payload.content).toContain('站点')
     expect(payload.content).toContain('工单系统')
   })
 
   it('当前页之外的账号更新时浮出提示，点击回到第 1 页', () => {
+    window.localStorage.setItem('autologin.login-status-rail.page-size', '10')
     const base = Array.from({ length: 21 }, (_, index) =>
       status({
         accountId: `a${index}`,
-        accountLabel: `账号 ${index}`,
+        accountLabel: `账号 ${String(index).padStart(2, '0')}`,
         state: 'authenticated',
         updatedAt: '2026-12-10T08:00:00.000Z'
       })
     )
     renderRail(base)
 
-    const changed = base.map((item) => ({ ...item }))
-    changed[20] = {
-      ...changed[20],
-      updatedAt: '2026-12-11T09:00:00.000Z'
-    } as AccountLoginStatus
+    // 组件按 localeCompare 排序，不能假设插入顺序即页码顺序：按当前可见行取样。
+    const visibleIds = new Set(rows().map((row) => row.dataset.accountId))
+    const target = base.find((item) => !visibleIds.has(item.accountId))
+    expect(target).toBeTruthy()
+
+    const changed = base.map((item) =>
+      item.accountId === target?.accountId
+        ? { ...item, updatedAt: '2026-12-11T09:00:00.000Z' }
+        : item
+    )
     act(() => {
       root.render(
         <LoginStatusRail
@@ -290,7 +312,7 @@ describe('LoginStatusRail', () => {
     expect(window.localStorage.getItem('autologin.login-status-rail.page-size')).toBe('20')
     expect(window.localStorage.getItem('autologin.login-status-rail.density')).toBe('normal')
 
-    act(() => root.unmount())
+    resetRoot()
     act(() => {
       root.render(
         <LoginStatusRail
@@ -306,7 +328,10 @@ describe('LoginStatusRail', () => {
         />
       )
     })
-    expect(container.querySelector('.login-status-rail')).toBeNull()
+    // 行内模式收起时保留 aside 供过渡动画使用，但外壳不再展开、面板对辅助技术隐藏。
+    const shell = container.querySelector('.login-status-rail-shell')
+    expect(shell?.classList.contains('is-open')).toBe(false)
+    expect(container.querySelector('.login-status-rail')?.getAttribute('aria-hidden')).toBe('true')
     expect(window.localStorage.getItem('autologin.login-status-rail.open')).toBe('0')
   })
 

@@ -743,7 +743,7 @@ html[data-color-mode='dark'] .confirm-backdrop {
   justify-content: center;
   width: 36px;
   height: 36px;
-  border-radius: 10px;
+  border-radius: var(--radius-md);
   background: var(--accent-soft);
   color: var(--accent);}
 
@@ -810,7 +810,7 @@ html[data-color-mode='dark'] .confirm-backdrop {
 .confirm-panel__hint kbd {
   padding: 1px 6px;
   border: 1px solid var(--line);
-  border-radius: 5px;
+  border-radius: var(--radius-sm);
   background: var(--card);
   color: var(--ink);
   font-family: inherit;
@@ -824,7 +824,7 @@ html[data-color-mode='dark'] .confirm-backdrop {
 .confirm-panel__actions .button {
   min-height: 36px;
   padding: 0 16px;
-  border-radius: 8px;
+  border-radius: var(--radius-control);
   font-size: 13px;
   font-weight: 600;}
 

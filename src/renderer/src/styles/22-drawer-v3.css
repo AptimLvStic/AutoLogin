@@ -210,7 +210,7 @@
 .account-drawer__body .otp-card__body {
   padding: 16px;
   border: 1px dashed var(--line-strong);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: color-mix(in srgb, var(--neutral-soft) 55%, var(--card));}
 
 .account-drawer__body .otp-card.is-open .otp-card__body {
@@ -223,7 +223,7 @@
   gap: 8px;
   padding: 12px 14px;
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--neutral-soft);}
 
 .account-drawer__body .drawer-recipes__header strong {
@@ -303,7 +303,7 @@
 .account-note__toggle {
   padding: 2px 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--accent);
   font-size: calc(var(--text-caption) * var(--font-scale, 1));

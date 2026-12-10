@@ -46,14 +46,6 @@ type RailDensity = 'compact' | 'normal' | 'comfy'
 type RailFilter = 'all' | Exclude<RailBucket, 'idle'>
 type RailPageSize = 10 | 20 | 50
 
-interface SaveTextBridge {
-  saveText?: (payload: {
-    content: string
-    fileName: string
-    extension?: string
-  }) => Promise<unknown>
-}
-
 const OPEN_STORAGE_KEY = 'autologin.login-status-rail.open'
 const PAGE_SIZE_STORAGE_KEY = 'autologin.login-status-rail.page-size'
 const DENSITY_STORAGE_KEY = 'autologin.login-status-rail.density'
@@ -439,11 +431,9 @@ export function LoginStatusRail({
       const content = buildCsv(header, rowsToWrite)
       const stamp = new Date().toISOString().slice(0, 10)
       const fileName = `${tr('AutoLogin-登录状态', 'AutoLogin-login-status', 'AutoLogin-登入狀態')}-${stamp}.csv`
-      const bridge = (
-        window as unknown as { autologin?: { data?: SaveTextBridge } }
-      ).autologin?.data
-      if (bridge?.saveText) {
-        await bridge.saveText({ content, fileName, extension: 'csv' })
+      const saveText = window.autologin?.data?.saveText
+      if (saveText) {
+        await saveText({ content, fileName, extension: 'csv' })
       } else {
         const blob = new Blob([content], { type: 'text/csv;charset=utf-8' })
         const url = URL.createObjectURL(blob)

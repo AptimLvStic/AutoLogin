@@ -210,7 +210,7 @@
 }
 
 .login-status-rail__icon-button:disabled {
-  opacity: 0.4;
+  opacity: var(--state-disabled-opacity);
   cursor: default;
 }
 
@@ -584,7 +584,7 @@
   overflow: hidden;
   color: var(--muted);
   font-size: 10.5px;
-  line-height: 1.35;
+  line-height: var(--leading-card);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -609,7 +609,7 @@
 .login-status-rail__streak {
   color: var(--warning-fg);
   font-size: 10px;
-  line-height: 1.35;
+  line-height: var(--leading-card);
 }
 
 /* 宽松密度把连续失败与操作合并到底部一行，控制行高。 */
@@ -738,7 +738,7 @@
 
 .login-status-rail__retry:disabled,
 .login-status-rail__handled:disabled {
-  opacity: 0.45;
+  opacity: var(--state-disabled-opacity);
   cursor: default;
 }
 
@@ -771,7 +771,7 @@
   margin: 0;
   color: var(--muted);
   font-size: 11.5px;
-  line-height: 1.6;
+  line-height: var(--leading-body);
 }
 
 .login-status-rail__jump {
@@ -847,7 +847,7 @@
 }
 
 .login-status-rail__pager-button:disabled {
-  opacity: 0.4;
+  opacity: var(--state-disabled-opacity);
   cursor: default;
 }
 

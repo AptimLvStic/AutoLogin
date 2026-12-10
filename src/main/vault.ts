@@ -913,7 +913,7 @@ export class VaultManager {
       // 本地命令通道还没挂上 stdin 监听时发请求只会等到超时，先放过这一次。
       if (!nativeChannelReadyNow()) return
       try {
-        const opened = await dpapiUnprotectBytes(readFileSync(this.identitiesSealPath))
+        const opened = await dpapiUnprotectBytes(readSealBytes(this.identitiesSealPath))
         // 封存内容是统一账号数组；早期版本可能包了一层 { identities }，两种都认。
         const parsed = JSON.parse(opened.toString('utf8')) as unknown
         const listed = Array.isArray(parsed)
@@ -1628,20 +1628,49 @@ function isNativeTimeout(error: unknown): boolean {
 
 const IDENTITY_SEAL_ENTROPY = 'AutoLogin.VaultShell.Identities.v1'
 
+interface DpapiPayload {
+  data: string | number[]
+}
+
+function dpapiBytesFromPayload(payload: DpapiPayload): Buffer {
+  // 新格式是 base64 字符串；旧版本传过 JSON 数字数组，仍兼容读取。
+  return typeof payload.data === 'string'
+    ? Buffer.from(payload.data, 'base64')
+    : Buffer.from(payload.data)
+}
+
+/** 旧版封存文件可能是 `{"data":[...]}` 的 JSON 文本，读取时兼容一次。 */
+function readSealBytes(path: string): Buffer {
+  const raw = readFileSync(path)
+  const text = raw.toString('utf8').trim()
+  if (text.startsWith('{') || text.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(text) as unknown
+      const listed = Array.isArray(parsed)
+        ? parsed
+        : (parsed as { data?: unknown } | null)?.data
+      if (Array.isArray(listed)) return Buffer.from(listed as number[])
+    } catch {
+      /* 不是 JSON，按二进制密文处理 */
+    }
+  }
+  return raw
+}
+
 async function dpapiProtectBytes(plain: Buffer): Promise<Buffer> {
-  const result = await requestNative<{ data: number[] }>(
+  const result = await requestNative<DpapiPayload>(
     'dpapi-protect',
-    { data: Array.from(plain), entropy: IDENTITY_SEAL_ENTROPY },
+    { data: plain.toString('base64'), entropy: IDENTITY_SEAL_ENTROPY },
     15_000
   )
-  return Buffer.from(result.data)
+  return dpapiBytesFromPayload(result)
 }
 
 async function dpapiUnprotectBytes(sealed: Buffer): Promise<Buffer> {
-  const result = await requestNative<{ data: number[] }>(
+  const result = await requestNative<DpapiPayload>(
     'dpapi-unprotect',
-    { data: Array.from(sealed), entropy: IDENTITY_SEAL_ENTROPY },
+    { data: sealed.toString('base64'), entropy: IDENTITY_SEAL_ENTROPY },
     15_000
   )
-  return Buffer.from(result.data)
+  return dpapiBytesFromPayload(result)
 }

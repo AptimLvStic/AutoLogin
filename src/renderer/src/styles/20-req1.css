@@ -1,0 +1,1001 @@
+/* 20-req1: split from the former styles.css (cascade order preserved). */
+/* ===== 闇€姹備竴锛氳处鍙蜂富宸ヤ綔鍖?=====
+   鍙充晶鐧借壊鍦嗚鍗＄墖锛氫笂銆佸乏璐磋竟锛屽彸渚т笌搴曢儴淇濈暀 16px 杈硅窛銆?   鍗＄墖澶栫殑搴曟澘锛堝惈宸︿晶鍒嗙粍鏍忥級缁熶竴涓?#F7F8FA銆?*/
+.account-workspace > .library-view-layout--accounts {
+  background: #f7f8fa;}
+
+html[data-color-mode='dark']
+  .account-workspace
+  > .library-view-layout--accounts {
+  background: var(--canvas);}
+
+.library-content-scroll--accounts .account-subnav-shell,
+.account-workspace .account-subnav-shell .account-subnav {
+  background: #f7f8fa;}
+
+html[data-color-mode='dark']
+  .library-content-scroll--accounts
+  .account-subnav-shell,
+html[data-color-mode='dark']
+  .account-workspace
+  .account-subnav-shell
+  .account-subnav {
+  background: var(--canvas);}
+
+.account-workspace > .library-view-layout--accounts > .library-view-main {
+  height: auto;
+  margin: 16px 16px 16px 0;
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--card);
+  box-shadow:
+    0 2px 10px rgba(15, 23, 42, 0.07),
+    0 10px 32px rgba(15, 23, 42, 0.08);
+  overflow: hidden;}
+
+.library-content-scroll--accounts {
+  overflow: visible;}
+
+.account-workspace
+  > .library-view-layout--accounts
+  > .library-view-main {
+  position: relative;
+  z-index: 40;}
+
+.library-content-scroll--accounts .account-workspace {
+  overflow: visible;
+  background: transparent;}
+
+.library-view-layout--accounts.is-subnav-animating .account-subnav-shell {
+  overflow: hidden;}
+
+.library-view-layout--accounts.is-subnav-animating
+  .account-subnav-shell
+  .account-subnav {
+  width: var(--account-subnav-width, 224px);
+  min-width: var(--account-subnav-width, 224px);}
+
+.library-content-scroll--accounts {
+  background: #f7f8fa;}
+
+.account-workspace
+  > .library-view-layout--accounts.is-account-subnav-hidden
+  > .library-view-main {
+  margin-left: 16px;}
+
+html[data-color-mode='dark']
+  .account-workspace
+  > .library-view-layout--accounts
+  > .library-view-main {
+  background: var(--card);
+  box-shadow:
+    0 2px 10px rgba(0, 0, 0, 0.4),
+    0 12px 34px rgba(0, 0, 0, 0.38);}
+
+html[data-color-mode='dark'] .library-content-scroll--accounts {
+  background: var(--canvas);}
+
+.library-content-scroll--accounts .account-subnav__groups-inner,
+.account-subnav__groups-accordion.is-expanded .account-subnav__groups-inner {
+
+  scrollbar-gutter: auto;}
+
+
+.app-tooltip {
+  display: none !important;}
+
+
+/* 鏁版嵁搴撴爣绛捐兌鍥婂寲锛氭爣绛炬暣鍧楀渾瑙掕嵂涓革紝鏈€変腑閫忔槑銆佹偓鍋滄诞璧枫€侀€変腑鐧借壊鑽父锛?   鍚屾椂鍘绘帀 Chrome 寮忚创杈圭櫧鏍囩銆佷袱渚у垎闅旂珫绾夸笌閫変腑鏍囩鐨勫渾瑙掕ˉ涓併€?*/
+.account-workspace > .account-tabs,
+.account-workspace > .account-tabs:not(:has(.account-tab:first-child.is-active)) {
+  align-items: center;
+  padding: 3px 12px;}
+
+.account-workspace .account-tabs__scroll {
+  height: 50px;
+  align-items: center;
+  gap: 6px;}
+
+.account-workspace .account-tab {
+  height: 34px;
+  min-height: 34px;
+  margin: 0;
+  padding: 0 6px 0 10px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  box-shadow: none;
+  transition:
+    background 140ms ease,
+    box-shadow 140ms ease,
+    color 140ms ease;}
+
+.account-workspace .account-tab:not(.is-active) {
+  border-radius: var(--radius-control);}
+
+.account-workspace .account-tab:not(.is-active):hover {
+  border-radius: var(--radius-control);
+  background: color-mix(in srgb, var(--card) 78%, transparent);
+  color: var(--ink);}
+
+.account-workspace .account-tab.is-active,
+html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
+  margin: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 20px 56px rgba(0, 0, 0, 0.5);}
+
+.account-workspace .account-tab.is-active::before,
+.account-workspace .account-tab.is-active::after {
+  display: none;
+  content: none;}
+
+.account-workspace .account-tab__marker {
+  height: 15px;
+  border-radius: var(--radius-card);}
+
+.account-workspace .account-tabs__leading {
+  height: 34px;}
+
+.account-workspace > .account-tabs,
+.account-workspace > .account-tabs:not(:has(.account-tab:first-child.is-active)) {
+  box-shadow: none;}
+
+
+.library-content-scroll--settings {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+  background: #f7f8fa;}
+
+html[data-color-mode='dark'] .library-content-scroll--settings {
+  background: var(--canvas);}
+
+.settings-page--controlled.settings-page--sidebar {
+  display: grid;
+  grid-template-columns: 184px minmax(0, 1fr);
+  align-items: stretch;
+  gap: 16px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+  background: transparent;}
+
+.settings-page--sidebar .settings-side {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  padding: 16px 0 16px 16px;
+  background: transparent;}
+
+.settings-page--sidebar .settings-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;}
+
+.settings-page--sidebar .settings-nav button {
+  display: flex;
+  min-height: 36px;
+  align-items: center;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    color 160ms ease;}
+
+.settings-page--sidebar .settings-nav button:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--ink);}
+
+.settings-page--sidebar .settings-nav button.is-active {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--ink);
+  font-weight: var(--weight-semi);}
+
+.settings-page--sidebar .settings-workspace {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  margin: 0 16px 16px 0;
+  border-radius: var(--radius-card);
+  background: var(--card);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+  overflow: hidden;}
+
+html[data-color-mode='dark'] .settings-page--sidebar .settings-workspace {
+  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.42);}
+
+.settings-page--sidebar .settings-page__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 28px 32px 96px;
+  scrollbar-gutter: stable;
+
+  background: var(--card);}
+
+.settings-page--sidebar .settings-panel,
+.settings-page--sidebar .settings-panel__body {
+  background: var(--card);}
+
+.settings-page--sidebar .settings-panel {
+  width: 100%;
+  max-width: 1000px;}
+
+.account-subnav__new-group {
+  margin-top: 12px;}
+
+.account-workspace .account-tab.is-active {
+  box-shadow:
+    0 2px 8px rgba(15, 23, 42, 0.08),
+    0 1px 2px rgba(15, 23, 42, 0.05);}
+
+html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
+  box-shadow:
+    0 2px 10px rgba(0, 0, 0, 0.4),
+    0 1px 2px rgba(0, 0, 0, 0.3);}
+
+.account-row .row-login-button {
+  width: 30px;
+  min-width: 30px;
+  height: 30px;
+  min-height: 30px;
+  gap: 0;
+  padding: 0;
+  border-radius: var(--radius-control);}
+
+.account-pagination__pages {
+  display: flex;
+  align-items: center;
+  gap: 2px;}
+
+.account-pagination__page {
+  display: inline-grid;
+  min-width: 26px;
+  height: 26px;
+  place-items: center;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--font-ui);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  cursor: pointer;
+  transition:
+    background 140ms ease,
+    color 140ms ease;}
+
+.account-pagination__page:hover {
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  color: var(--ink);}
+
+.account-pagination__page.is-active {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  color: var(--accent-strong);
+  font-weight: var(--weight-semi);}
+
+.account-pagination__gap {
+  min-width: 18px;
+  text-align: center;
+  color: var(--muted-light);}
+
+.account-list__header .account-column-settings {
+  opacity: 0;}
+
+.account-list__header:hover .account-column-settings,
+.account-list__header .account-column-settings:focus-visible {
+  opacity: 1;}
+
+.account-table-scroll {
+
+  scrollbar-gutter: stable;}
+
+.account-workspace .account-tab,
+.account-workspace .account-tab:not(.is-active),
+.account-workspace .account-tab:not(.is-active):hover,
+.account-workspace .account-tab.is-active,
+html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
+  border-radius: var(--radius-control);}
+
+.account-row .row-login-button {
+  width: auto;
+  min-width: 0;
+  height: 30px;
+  min-height: 30px;
+  gap: 6px;
+  padding: 0 10px;
+  border-radius: var(--radius-control);}
+
+.account-pagination__pages {
+  margin-left: auto;}
+
+.account-table-scroll .account-list__header {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--card);}
+
+.account-table-frame {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  flex-direction: column;}
+
+.account-table-frame > .account-list__header {
+  flex: 0 0 auto;
+  margin-right: 8px;}
+
+.account-table-frame > .account-table-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scrollbar-gutter: stable;}
+
+.account-table-frame > .account-table-scroll .account-list {
+  margin-top: 0;}
+
+.library-content-scroll--locked {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  padding: 0;
+  background: #f7f8fa;}
+
+html[data-color-mode='dark'] .library-content-scroll--locked {
+  background: var(--canvas);}
+
+.library-content-scroll--locked .account-workspace {
+  width: 100%;
+  min-height: 0;
+  overflow: visible;
+  background: transparent;}
+
+.library-content-scroll--locked .library-database-locked-state {
+  width: min(430px, calc(100% - 48px));
+  margin: auto;
+  padding: 30px 30px 26px;
+  border-radius: var(--radius-card);
+  background: var(--card);
+  box-shadow:
+    0 16px 48px rgba(15, 23, 42, 0.12),
+    0 2px 8px rgba(15, 23, 42, 0.05);
+  text-align: center;}
+
+html[data-color-mode='dark'] .library-content-scroll--locked .library-database-locked-state {
+  box-shadow: none;}
+
+.library-content-scroll--locked .library-database-locked-state__mark {
+  width: 46px;
+  height: 46px;
+  margin: 0 auto 14px;}
+
+.library-content-scroll--insights {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  background: #f7f8fa;}
+
+html[data-color-mode='dark'] .library-content-scroll--insights {
+  background: var(--canvas);}
+
+.account-insights {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0;
+  background: transparent;}
+
+.account-insights .insights-layout {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: stretch;
+  min-height: 0;
+  gap: 16px;
+  padding: 0;}
+
+.account-insights .insights-nav-shell {
+  flex: 0 0 208px;
+  width: 208px;
+  padding: 16px 8px 16px 16px;
+  background: transparent;}
+
+.account-insights .insights-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0 16px 16px 0;
+  padding: 20px 24px;
+  border-radius: var(--radius-card);
+  background: var(--card);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+  overflow: auto;}
+
+html[data-color-mode='dark'] .account-insights .insights-main {
+  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.42);}
+
+.library-content-scroll--tools {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  background: #f7f8fa;}
+
+html[data-color-mode='dark'] .library-content-scroll--tools {
+  background: var(--canvas);}
+
+.tools-page {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  width: 100%;
+  padding: 0;
+  background: transparent;}
+
+.tools-page__layout {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 16px;
+  width: 100%;}
+
+.tools-page__nav {
+  display: flex;
+  flex: 0 0 208px;
+  width: 208px;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 8px 16px 16px;}
+
+.tools-page__nav-heading {
+  padding: 0 10px 8px;
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  letter-spacing: 0.08em;
+  text-transform: uppercase;}
+
+.tools-page__nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 38px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  text-align: left;
+  cursor: pointer;}
+
+.tools-page__nav-item:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);}
+
+.tools-page__nav-item.is-active {
+  background: var(--card);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  font-weight: var(--weight-semi);}
+
+.tools-page__workspace {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0 16px 16px 0;
+  padding: 24px 28px 28px;
+  border-radius: var(--radius-card);
+  background: var(--card);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+  overflow: auto;}
+
+html[data-color-mode='dark'] .tools-page__workspace {
+  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.42);}
+
+.tools-page__workspace-header h2 {
+  margin: 0 0 6px;
+  font-size: calc(var(--text-title-m) * var(--font-scale, 1));
+  color: var(--ink);}
+
+.tools-page__workspace-header p {
+  margin: 0 0 20px;
+  color: var(--muted);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));}
+
+.account-workspace
+  > .library-view-layout--accounts:not(.is-account-subnav-hidden) {
+  gap: 0;}
+
+.account-workspace .account-subnav-shell {
+  border-right: 0;}
+
+.account-subnav__resizer::after,
+.account-subnav__resizer:hover::after,
+.account-subnav__resizer:active::after {
+  background: transparent;}
+
+.settings-browser-pick {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;}
+
+.settings-browser-pick__meta {
+  display: grid;
+  min-width: 0;
+  justify-items: end;
+  gap: 2px;}
+
+.settings-browser-pick__meta strong {
+  color: var(--fg);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  font-weight: var(--weight-semibold);}
+
+.settings-browser-pick__path {
+  max-width: 320px;
+  overflow: hidden;
+  color: var(--muted);
+  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  text-overflow: ellipsis;
+  white-space: nowrap;}
+
+.settings-browser-pick__actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;}
+
+.settings-browser-pick__button {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--card);
+  color: var(--fg);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  cursor: pointer;}
+
+.settings-browser-pick__button:hover {
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--line));
+  color: var(--accent);}
+
+.settings-browser-pick__button.is-quiet {
+  color: var(--muted);}
+
+.settings-browser-pick__button:disabled {
+  cursor: default;
+  opacity: var(--state-disabled-opacity);}
+
+.trash-row {
+  cursor: pointer;}
+
+.trash-row:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: -2px;}
+
+.library-content-scroll--locked .library-database-locked-state {
+  flex: 0 0 auto;
+  width: min(480px, 100%);
+  padding: 32px 36px 30px;}
+
+.library-content-scroll--locked .library-database-locked-state > h2,
+.library-content-scroll--locked .library-database-locked-state > p,
+.library-content-scroll--locked .library-database-locked-state > .form-error {
+  max-width: 100%;}
+
+.library-content-scroll--locked .library-database-locked-state > p.library-database-locked-state__hello {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  text-align: left;}
+
+.library-database-locked-state__hello > span {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;}
+
+.library-content-scroll--locked .library-database-locked-state__form {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 12px;
+  width: 100%;
+  margin-top: 20px;}
+
+.library-content-scroll--locked .library-database-locked-state__form .input-shell {
+  flex: 0 0 auto;
+  width: 100%;}
+
+.library-content-scroll--locked .library-database-locked-state__form .button {
+  width: 100%;
+  justify-content: center;}
+
+.library-content-scroll--locked {
+  align-items: stretch;}
+
+.library-content-scroll--locked .account-workspace {
+  flex: 1 1 auto;}
+
+.library-content-scroll--locked .library-database-locked-state {
+  margin: auto;}
+
+.library-content-scroll--locked .library-database-locked-state > p.library-database-locked-state__hello {
+  justify-content: center;
+  text-align: center;}
+
+/* 2026-12-09 locked page: make the workspace a flex column so the card can
+   center vertically, and scale the card with the window size. */
+.library-content-scroll--locked .account-workspace {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;}
+
+.library-content-scroll--locked .library-database-locked-state {
+  width: clamp(420px, 32vw, 620px);
+  max-width: 100%;
+  margin: auto;
+  padding: clamp(28px, 2.6vw, 40px) clamp(26px, 2.4vw, 36px) clamp(24px, 2.2vw, 32px);}
+
+/* 2026-12-09 group heading: clicking search turns the whole row into one field */
+.account-subnav__groups-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;}
+
+.account-subnav__heading-search {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: var(--card);}
+
+.account-subnav__heading-search > svg {
+  flex: 0 0 auto;
+  color: var(--muted-light);}
+
+.account-subnav__heading-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--text-sm);
+  outline: none;}
+
+.account-subnav__heading-search input::placeholder {
+  color: var(--muted-light);}
+
+.account-subnav__heading-search-clear {
+  display: inline-grid;
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted-light);}
+
+.account-subnav__heading-search-clear:hover,
+.account-subnav__heading-search-clear:focus-visible {
+  background: color-mix(in srgb, var(--accent) 8%, transparent);
+  color: var(--accent-strong);}
+.account-subnav__heading-search {
+  min-width: 0;}
+
+.account-subnav__groups-heading.is-searching {
+  padding-left: 4px;
+  padding-right: 4px;}
+
+.library-content-scroll--logs,
+.library-content-scroll--trash {
+  padding: 0;
+  background: #f7f8fa;}
+
+html[data-color-mode='dark'] .library-content-scroll--logs,
+html[data-color-mode='dark'] .library-content-scroll--trash {
+  background: var(--canvas);}
+
+.page-split {
+  display: flex;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;}
+
+.page-split__nav {
+  display: flex;
+  flex: 0 0 208px;
+  width: 208px;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 8px 16px 16px;}
+
+.page-split__nav-heading {
+  padding: 0 10px 8px;
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  letter-spacing: 0.08em;
+  text-transform: uppercase;}
+
+.page-split__nav-item {
+  display: flex;
+  width: 100%;
+  min-height: 38px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: calc(var(--text-body-m) * var(--font-scale, 1));
+  text-align: left;
+  cursor: pointer;
+  transition: background 160ms ease, color 160ms ease;}
+
+.page-split__nav-item:hover {
+  background: rgba(0, 0, 0, 0.04);
+  color: var(--ink);}
+
+.page-split__nav-item.is-active {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);}
+
+html[data-color-mode='dark'] .page-split__nav-item:hover {
+  background: rgba(255, 255, 255, 0.06);}
+
+.page-split__workspace {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-direction: column;
+  margin: 0 16px 16px 0;
+  border-radius: var(--radius-card);
+  background: var(--card);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);
+  overflow: hidden;}
+
+html[data-color-mode='dark'] .page-split__workspace {
+  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.42);}
+
+.page-split__workspace > .logs-page,
+.page-split__workspace > .trash-page {
+  display: flex;
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  flex-direction: column;}
+
+.page-split__workspace > .trash-page {
+  overflow: hidden;}
+
+.page-split .logs-tabs,
+.page-split .trash-tabs {
+  display: none;}
+
+.page-split__workspace > .trash-page > .trash-content {
+  flex: 1 1 auto;
+  min-height: 0;}
+
+.page-split__workspace .log-table__header,
+.page-split__workspace .app-log-table__header,
+.page-split__workspace .trash-list__header {
+  background: var(--card);}
+
+/* Account page: hide the 1px gradient divider drawn by .account-subnav-shell::after
+   so the group rail and the white card meet without a seam. */
+.account-workspace .account-subnav-shell::after,
+.library-content-scroll--accounts .account-subnav-shell::after {
+  display: none;}
+
+/* 2026-12-09: locked database pages (insights / logs / trash) share the unlock card. */
+.library-content-scroll--locked .library-locked-page {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 0;}
+
+.library-content-scroll--accounts .library-header .account-subnav-collapse-toggle,
+.library-content-scroll--accounts .library-header .account-subnav-collapse-toggle.is-collapsed,
+.library-content-scroll--accounts .library-header .account-subnav-collapse-toggle:hover,
+.library-content-scroll--accounts .library-header .library-header__search:not(.is-expanded),
+.library-content-scroll--accounts .library-header .library-header__search:not(.is-expanded):hover,
+.library-content-scroll--accounts .library-header__actions .account-status-filter__button,
+.library-content-scroll--accounts .library-header__actions .account-status-filter__button:hover,
+.library-content-scroll--accounts .library-header__actions .account-status-filter__button.is-active,
+.library-content-scroll--accounts .library-header__actions .account-status-filter__button.is-attention,
+.library-content-scroll--accounts .library-header__refresh,
+.library-content-scroll--accounts .library-header__refresh:hover:not(:disabled) {
+  border-color: transparent;}
+
+.library-content-scroll--accounts
+  .library-header__actions
+  .account-status-filter__button.is-attention {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);}
+
+.library-content-scroll--accounts
+  .library-header__actions
+  .account-status-filter__button.is-attention:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--ink);}
+
+.account-subnav__groups-heading-label {
+  overflow: hidden;
+  white-space: nowrap;}
+
+/* Keep the heading the same height whether it shows the label or the search field,
+   so toggling search never shifts the group list downward. */
+.account-subnav__groups-heading {
+  height: 34px;
+  min-height: 34px;}
+
+/* Keep the account header a fixed height so expanding the search never shifts the table below it. */
+.library-content-scroll--accounts .library-header {
+  min-height: 40px;}
+/* 页码放在上一页 / 下一页按钮中间，页脚右侧按「每页条数 → ‹ 页码 ›」排列。 */
+.account-pagination__pages {
+  margin-left: 0;}
+.account-pagination__nav {
+  gap: 6px;}
+
+/* 工具页：去掉与页面标题重复的面板头；生成器不再嵌套第二层卡片，白卡内边距统一。 */
+.tools-page__workspace {
+  padding: 24px;}
+.tools-page .password-generator {
+  gap: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;}
+.tools-page .password-generator__header {
+  display: none;}
+
+/* 工具页白卡与其余三边一致：顶部也留 16px，与右侧/底部对齐。 */
+.tools-page__workspace {
+  margin: 16px 16px 16px 0;}
+
+/* ===== 左右布局页面统一（工具 / 统计 / 日志 / 回收站 / 设置） ===== */
+/* 侧栏：统一 208px 宽、同内边距、38px 项高、同选中态 */
+.settings-page--controlled.settings-page--sidebar {
+  grid-template-columns: 208px minmax(0, 1fr);}
+.page-split { gap: 16px; }
+.page-split__nav,
+.tools-page__nav,
+.insights-nav,
+.settings-page--sidebar .settings-side {
+  padding: 16px 8px 16px 16px;}
+.settings-page--sidebar .settings-nav,
+.insights-nav__list { gap: 4px; }
+.settings-page--sidebar .settings-nav button,
+.insights-nav__item {
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: var(--radius-md);}
+.settings-page--sidebar .settings-nav button.is-active,
+.insights-nav__item.is-active {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  font-weight: var(--weight-semi);}
+.page-split__nav-item {
+  gap: 8px;
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));}
+.page-split__nav-item:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);}
+.page-split__nav-heading,
+.tools-page__nav-heading,
+.insights-nav__heading {
+  margin: 0;
+  padding: 0 10px 8px;
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;}
+.insights-nav { position: static; }
+.insights-nav-shell { border-right: 0; }
+.insights-layout { gap: 16px; }
+
+/* 白卡：同外边距 / 内边距 / 圆角 / 阴影 */
+.settings-page--sidebar .settings-workspace,
+.tools-page__workspace,
+.page-split__workspace,
+.insights-main {
+  margin: 16px 16px 16px 0;
+  padding: 24px;
+  border-radius: var(--radius-card);
+  background: var(--card);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);}
+html[data-color-mode='dark'] .settings-page--sidebar .settings-workspace,
+html[data-color-mode='dark'] .tools-page__workspace,
+html[data-color-mode='dark'] .page-split__workspace,
+html[data-color-mode='dark'] .insights-main {
+  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.42);}
+.settings-page--sidebar .settings-page__body { padding: 0 0 64px; }
+.settings-page--sidebar .settings-panel { max-width: none; }
+
+/* 卡片内部的页头与筛选条：与卡片 24px 内边距贴合，不再自带分隔线 */
+.page-split__workspace > .logs-page,
+.page-split__workspace > .trash-page { padding: 0; }
+.page-split__workspace .collection-page-header {
+  border-bottom: 0;
+  background: transparent;}
+.page-split__workspace .collection-page-header__top {
+  min-height: 0;
+  padding: 0 0 12px;
+  border-bottom: 0;}
+.page-split__workspace .collection-page-header__tabs { border-bottom: 0; }
+.page-split__workspace .collection-page-header__filters { padding: 0 0 12px; }
+
+.settings-page--sidebar .settings-nav__heading {
+  margin: 0;
+  padding: 0 10px 8px;
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;}
+
+/* 统计页补上与其他页一致的卡片页头（18px 标题 + 13px 说明）。 */
+.insights-page-head h2 {
+  margin: 0 0 6px;
+  color: var(--ink);
+  font-family: var(--font-ui);
+  font-size: calc(var(--text-title-m) * var(--font-scale, 1));
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.02em;
+  line-height: var(--leading-title);}
+.insights-page-head p {
+  margin: 0 0 20px;
+  color: var(--muted);
+  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  line-height: var(--leading-block);}
+
+/* 2026-12-10 分组行首的展开/收起箭头：替换原来的彩色圆点与右上角隐藏 toggle。
+   有子分组的行在行首常显 24×24 箭头（命中区与拖拽把手同尺寸），
+   left 与 label 的 32px + depth×12px 缩进保持 6px 间距；
+   叶组只保留 hover/focus 时出现的拖拽把手，「未分组」两者都不渲染。
+   展开=ChevronDown、收起=ChevronRight；默认 --muted，hover/focus 用 --accent-strong，
+   几何（position/top/尺寸/translateY）复用 11-drawer-otp.css 的共享按钮规则。 */
+.account-workspace .account-subnav__group-toggle {
+  left: calc(2px + var(--group-depth, 0) * 12px);
+  color: var(--muted);}
+
+.account-workspace .account-subnav__group-toggle:hover,
+.account-workspace .account-subnav__group-toggle:focus-visible {
+  color: var(--accent-strong);
+  background: transparent;}

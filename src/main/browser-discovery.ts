@@ -24,7 +24,9 @@ export function discoverDefaultBrowser(overridePath?: string): DefaultBrowser {
   if (overridePath?.trim()) {
     const executablePath = resolve(overridePath.trim())
     if (!existsSync(executablePath)) {
-      throw new Error('测试指定的浏览器不存在')
+      throw new Error(
+        `设置中指定的浏览器不存在：${executablePath}。请在「设置 > 浏览器」中重新选择。`
+      )
     }
     return {
       name: displayNameForExecutable(executablePath),

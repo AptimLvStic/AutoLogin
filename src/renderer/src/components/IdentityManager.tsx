@@ -170,7 +170,7 @@ export function IdentityManager({
 
   const load = useCallback(async () => {
     try {
-      const next = await window.autologin.identities.list(tabId)
+      const next = await window.autologin.identities.list()
       setRows(next)
       setError('')
     } catch (reason) {

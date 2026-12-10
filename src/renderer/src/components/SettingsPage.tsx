@@ -49,6 +49,7 @@ import {
   type ColorMode,
   type DataLocationConflictAction,
   type DataLocationInfo,
+  type DefaultBrowserInfo,
   type ProxySettings,
   type ProxyTestResult,
   type TrashRetentionDays,
@@ -129,6 +130,9 @@ export function SettingsPage({
   const { tr } = useI18n()
 
   const [autoLock, setAutoLock] = useState<AutoLockMinutes>(settings.autoLockMinutes)
+  const [browserInfo, setBrowserInfo] = useState<DefaultBrowserInfo | null>(null)
+  const [browserProbing, setBrowserProbing] = useState(false)
+  const [choosingBrowser, setChoosingBrowser] = useState(false)
   const [about, setAbout] = useState<AboutInfo | null>(null)
   const [dataLocation, setDataLocation] = useState<DataLocationInfo | null>(null)
   const [dataLocationLoading, setDataLocationLoading] = useState(true)
@@ -269,6 +273,11 @@ export function SettingsPage({
   useEffect(() => {
     setAutoLock(settings.autoLockMinutes)
   }, [settings.autoLockMinutes])
+
+  // 「登录浏览器」变更后重新探测一次当前生效的浏览器（自定义路径或系统默认）。
+  useEffect(() => {
+    void refreshBrowserInfo()
+  }, [settings.browserExecutablePath])
 
   useEffect(() => {
     setInterfaceScale(interfaceScaleActualToDisplay(settings.interfaceScale))
@@ -426,6 +435,57 @@ export function SettingsPage({
     await saveInstant({ pureBrowserMode: enabled })
   }
 
+  /** 读取当前生效的登录浏览器（自定义可执行文件或系统默认）。 */
+  async function refreshBrowserInfo(): Promise<void> {
+    setBrowserProbing(true)
+    try {
+      const info = await window.autologin.app.getDefaultBrowser()
+      setBrowserInfo(info)
+    } catch {
+      setBrowserInfo(null)
+    } finally {
+      setBrowserProbing(false)
+    }
+  }
+
+  async function chooseBrowserExecutable(): Promise<void> {
+    if (choosingBrowser) return
+    setChoosingBrowser(true)
+    try {
+      const executablePath = await window.autologin.app.chooseBrowserExecutable()
+      if (!executablePath) return
+      if (await saveInstant({ browserExecutablePath: executablePath })) {
+        notify(
+          'success',
+          tr('登录浏览器已更新', 'Sign-in browser updated', '登入瀏覽器已更新')
+        )
+      }
+    } catch (error) {
+      notify(
+        'error',
+        error instanceof Error
+          ? error.message
+          : tr('选择浏览器失败', 'Could not choose a browser', '選擇瀏覽器失敗')
+      )
+    } finally {
+      setChoosingBrowser(false)
+    }
+  }
+
+  async function resetBrowserExecutable(): Promise<void> {
+    if (!settings.browserExecutablePath) return
+    if (await saveInstant({ browserExecutablePath: '' })) {
+      notify(
+        'success',
+        tr(
+          '已恢复为系统默认浏览器',
+          'Back to the system default browser',
+          '已恢復為系統預設瀏覽器'
+        )
+      )
+    }
+  }
+
   async function changeBrowserUrlMatching(enabled: boolean): Promise<void> {
     await saveInstant({ browserUrlMatching: enabled })
   }
@@ -490,8 +550,6 @@ export function SettingsPage({
           autoLockMinutes: DEFAULT_APP_SETTINGS.autoLockMinutes,
           colorMode: DEFAULT_APP_SETTINGS.colorMode,
           language: DEFAULT_APP_SETTINGS.language,
-          themePreset: DEFAULT_APP_SETTINGS.themePreset,
-          customTheme: DEFAULT_APP_SETTINGS.customTheme,
           interfaceScale: DEFAULT_APP_SETTINGS.interfaceScale,
           fontSizeScale: DEFAULT_APP_SETTINGS.fontSizeScale,
           accountCopyShortcutEnabled: DEFAULT_APP_SETTINGS.accountCopyShortcutEnabled,
@@ -499,6 +557,7 @@ export function SettingsPage({
           proxy: DEFAULT_APP_SETTINGS.proxy,
           recordingDraftDirectory: DEFAULT_APP_SETTINGS.recordingDraftDirectory,
           defaultLoginBrowser: DEFAULT_APP_SETTINGS.defaultLoginBrowser,
+          browserExecutablePath: DEFAULT_APP_SETTINGS.browserExecutablePath,
           pureBrowserMode: DEFAULT_APP_SETTINGS.pureBrowserMode,
           autoAcceptAgreements: DEFAULT_APP_SETTINGS.autoAcceptAgreements,
           groupOrder: []
@@ -1018,10 +1077,11 @@ export function SettingsPage({
   ]
   return (
     <>
-      <section className="page-section settings-page settings-page--controlled">
-        <div className="settings-page__sticky">
+      <section className="page-section settings-page settings-page--controlled settings-page--sidebar">
+        <aside className="settings-side">
+          <div className="settings-nav__heading">{tr('设置', 'Settings', '設定')}</div>
           <nav
-            className="settings-tabs"
+            className="settings-nav"
             role="tablist"
             aria-label={tr('设置分类', 'Settings sections', '設定分類')}
           >
@@ -1038,8 +1098,9 @@ export function SettingsPage({
               </button>
             ))}
           </nav>
-        </div>
+        </aside>
 
+        <div className="settings-workspace">
         <div className="settings-page__body">
         {module === 'general' && (
           <SettingsPanel
@@ -1093,6 +1154,57 @@ export function SettingsPage({
                   >
                     {tr('独立浏览器', 'Standalone', '獨立瀏覽器')}
                   </button>
+                </div>
+              </SettingsRow>
+              <SettingsRow
+                label={tr('登录浏览器', 'Sign-in browser', '登入瀏覽器')}
+                hint={tr(
+                  '默认使用系统默认浏览器；需要固定某个内核时，可以指定本机的 Chrome 或 Edge 程序。',
+                  'Uses the system default browser by default. Point to a local Chrome or Edge executable to pin one.',
+                  '預設使用系統預設瀏覽器；需要固定某個核心時，可以指定本機的 Chrome 或 Edge 程式。'
+                )}
+              >
+                <div className="settings-browser-pick">
+                  <div className="settings-browser-pick__meta">
+                    <strong>
+                      {settings.browserExecutablePath
+                        ? browserInfo?.name ??
+                          tr('自定义浏览器', 'Custom browser', '自訂瀏覽器')
+                        : browserProbing
+                          ? tr('检测中…', 'Detecting…', '偵測中…')
+                          : browserInfo?.name ??
+                            tr('系统默认浏览器', 'System default', '系統預設瀏覽器')}
+                    </strong>
+                    <span
+                      className="settings-browser-pick__path"
+                      title={
+                        settings.browserExecutablePath || browserInfo?.executablePath
+                      }
+                    >
+                      {settings.browserExecutablePath ||
+                        browserInfo?.executablePath ||
+                        tr('跟随系统默认', 'Follows the system default', '跟隨系統預設')}
+                    </span>
+                  </div>
+                  <div className="settings-browser-pick__actions">
+                    <button
+                      type="button"
+                      className="settings-browser-pick__button"
+                      onClick={() => void chooseBrowserExecutable()}
+                      disabled={choosingBrowser}
+                    >
+                      {tr('选择浏览器', 'Choose', '選擇瀏覽器')}
+                    </button>
+                    {settings.browserExecutablePath && (
+                      <button
+                        type="button"
+                        className="settings-browser-pick__button is-quiet"
+                        onClick={() => void resetBrowserExecutable()}
+                      >
+                        {tr('恢复默认', 'Reset', '恢復預設')}
+                      </button>
+                    )}
+                  </div>
                 </div>
               </SettingsRow>
               <SettingsRow
@@ -2499,6 +2611,7 @@ export function SettingsPage({
 
           </SettingsPanel>
         )}
+        </div>
         </div>
 
       </section>

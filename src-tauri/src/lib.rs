@@ -164,11 +164,68 @@ fn simplified_path(path: PathBuf) -> PathBuf {
     dunce::simplified(&path).to_path_buf()
 }
 
+/// Windows 作业对象句柄：随进程退出关闭时，系统会终止作业内的整棵进程树。
+#[cfg(windows)]
+struct JobHandle(isize);
+
+#[cfg(windows)]
+impl Drop for JobHandle {
+    fn drop(&mut self) {
+        use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+        if self.0 != 0 {
+            unsafe {
+                let _ = CloseHandle(self.0 as HANDLE);
+            }
+        }
+    }
+}
+
+/// 把本地服务进程加入「句柄关闭即终止整棵树」的作业对象。
+/// 这样即使 AutoLogin 被强制结束，node 以及它启动的浏览器/OCR 子进程也不会在
+/// 任务管理器里留下后台驻留。
+#[cfg(windows)]
+fn assign_process_tree_job(child: &Child) -> Result<JobHandle, String> {
+    use std::os::windows::io::AsRawHandle;
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows_sys::Win32::System::JobObjects::{
+        AssignProcessToJobObject, CreateJobObjectW, JobObjectExtendedLimitInformation,
+        SetInformationJobObject, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+    };
+
+    unsafe {
+        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+        if job.is_null() {
+            return Err("无法创建进程作业对象".to_string());
+        }
+        let mut limits: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = std::mem::zeroed();
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        let configured = SetInformationJobObject(
+            job,
+            JobObjectExtendedLimitInformation,
+            &limits as *const _ as *const std::ffi::c_void,
+            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+        );
+        if configured == 0 {
+            let _ = CloseHandle(job);
+            return Err("无法设置作业对象限制".to_string());
+        }
+        if AssignProcessToJobObject(job, child.as_raw_handle() as HANDLE) == 0 {
+            let _ = CloseHandle(job);
+            return Err("无法将本地服务加入作业对象".to_string());
+        }
+        Ok(JobHandle(job as isize))
+    }
+}
+
 struct BackendClient {
     stdin: Arc<Mutex<ChildStdin>>,
     child: Mutex<Child>,
     pending: Arc<Mutex<HashMap<u64, oneshot::Sender<BackendResult>>>>,
     next_id: AtomicU64,
+    /// 兜底清理：句柄关闭时由 Windows 终止 node 及其子进程。
+    #[cfg(windows)]
+    _job: Option<JobHandle>,
 }
 
 impl BackendClient {
@@ -241,6 +298,14 @@ impl BackendClient {
         let mut child = command
             .spawn()
             .map_err(|error| format!("无法启动本地服务：{error}"))?;
+        #[cfg(windows)]
+        let job = match assign_process_tree_job(&child) {
+            Ok(job) => Some(job),
+            Err(error) => {
+                eprintln!("[local-service] 子进程树清理不可用：{error}");
+                None
+            }
+        };
         let stdin = child
             .stdin
             .take()
@@ -293,6 +358,8 @@ impl BackendClient {
             child: Mutex::new(child),
             pending,
             next_id: AtomicU64::new(1),
+            #[cfg(windows)]
+            _job: job,
         })
     }
 
@@ -344,6 +411,16 @@ impl BackendClient {
     }
 
     fn shutdown(&self) {
+        if let Ok(mut child) = self.child.lock() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+impl Drop for BackendClient {
+    fn drop(&mut self) {
+        // 兜底：即使走了非正常退出路径，也不能把本地服务进程留在后台。
         if let Ok(mut child) = self.child.lock() {
             let _ = child.kill();
             let _ = child.wait();
@@ -616,12 +693,12 @@ fn handle_backend_control(
         return;
     }
     match action {
-        "exit" => app.exit(0),
+        "exit" => exit_app(app),
         "relaunch" => {
             if let Ok(executable) = std::env::current_exe() {
                 let _ = Command::new(executable).spawn();
             }
-            app.exit(0);
+            exit_app(app);
         }
         "toggle-devtools" => {
             if let Some(window) = app.get_webview_window("main") {
@@ -677,7 +754,7 @@ fn install_update(app: &tauri::AppHandle, payload: Option<&Value>) -> Result<Val
     let handle = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(250));
-        handle.exit(0);
+        exit_app(&handle);
     });
     Ok(json!({ "started": true }))
 }
@@ -1485,6 +1562,21 @@ fn take_hud_drag_moved() -> bool {
     HUD_DRAG_MOVED.swap(false, Ordering::SeqCst)
 }
 
+/// 销毁悬浮球窗口。
+/// 悬浮球是独立的 WebviewWindow，主窗口关闭后如果它还在，Tauri 会认为
+/// 应用仍有窗口而继续运行：桌面上浮着圆球、任务管理器里留着进程。
+fn destroy_recording_hud(app: &tauri::AppHandle) {
+    if let Some(hud) = app.get_webview_window("recording-hud") {
+        let _ = hud.destroy();
+    }
+}
+
+/// 所有退出入口的统一收尾：先销毁置顶悬浮球，再结束进程。
+fn exit_app(app: &tauri::AppHandle) {
+    destroy_recording_hud(app);
+    app.exit(0);
+}
+
 #[cfg(windows)]
 fn install_recording_hotkeys(app: tauri::AppHandle) {
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
@@ -1544,6 +1636,29 @@ pub fn run() {
                 let _ = window.set_focus();
             }
         }))
+        .on_window_event(|window, event| {
+            // 悬浮球是独立窗口：主窗口关闭时必须一并销毁，否则 Tauri 认为还有
+            // 窗口存活，进程会留着悬浮球继续跑（桌面残留 + 任务管理器驻留）。
+            if window.label() != "main" {
+                return;
+            }
+            match event {
+                tauri::WindowEvent::CloseRequested { .. } => {
+                    destroy_recording_hud(window.app_handle());
+                }
+                tauri::WindowEvent::Destroyed => {
+                    destroy_recording_hud(window.app_handle());
+                    // 主窗口已销毁就兜底结束事件循环。放到独立线程里调 exit，
+                    // 避免在窗口事件回调内部重入事件循环。
+                    let app = window.app_handle().clone();
+                    std::thread::spawn(move || {
+                        std::thread::sleep(std::time::Duration::from_millis(50));
+                        app.exit(0);
+                    });
+                }
+                _ => {}
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             backend_call,
             open_path,
@@ -1572,6 +1687,7 @@ pub fn run() {
 
     app.run(|app_handle, event| {
         if matches!(event, RunEvent::Exit | RunEvent::ExitRequested { .. }) {
+            destroy_recording_hud(app_handle);
             if let Some(state) = app_handle.try_state::<BackendState>() {
                 state.0.shutdown();
             }

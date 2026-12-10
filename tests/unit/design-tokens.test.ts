@@ -2,7 +2,13 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-const css = readFileSync(resolve(process.cwd(), 'src', 'renderer', 'src', 'styles.css'), 'utf8')
+const stylesRoot = resolve(process.cwd(), 'src', 'renderer', 'src')
+const entryCss = readFileSync(resolve(stylesRoot, 'styles.css'), 'utf8')
+// styles.css is now an @import manifest; concatenate the modules in cascade order so the
+// assertions below keep covering every rule exactly as before the split.
+const css = [...entryCss.matchAll(/@import\s+'\.\/styles\/([^']+)';/g)]
+  .map((match) => readFileSync(resolve(stylesRoot, 'styles', match[1]!), 'utf8'))
+  .join('\n')
 const declarations = (property: string): string[] => {
   const pattern = new RegExp(`(?<![-\\w])${property}:\\s*([^;{}]+);`, 'g')
   return [...css.matchAll(pattern)].map((match) => match[1]!.trim())

@@ -1,0 +1,364 @@
+/* 23 · Login status rail
+ * 账号页右侧的实时登录状态栏。作为 .library-view-layout--accounts 的第三列，
+ * 让「已登录 / 失败 / 需人工 / 填充中 / 排队中」不再散落在各按钮的 title 里。
+ * 本文件在 styles/imports.ts 与 styles.css 中最后引入，列定义覆盖前面各模块的 accounts 布局规则。 */
+
+.account-workspace > .library-view-layout--accounts,
+.library-view-layout--accounts {
+  --login-status-rail-width: 264px;
+  grid-template-columns:
+    var(--account-subnav-width, 224px)
+    minmax(0, 1fr)
+    var(--login-status-rail-width);
+}
+
+.account-workspace > .library-view-layout--accounts.is-account-subnav-hidden,
+.library-view-layout--accounts.is-account-subnav-hidden {
+  grid-template-columns: minmax(0, 1fr) var(--login-status-rail-width);
+}
+
+/* 面板本体：与主内容同高的右侧卡片。 */
+.login-status-rail {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  max-height: calc(100vh - 94px);
+  margin: 16px 16px 16px 0;
+  overflow: hidden;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-sm);
+}
+
+.login-status-rail__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-4) var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.login-status-rail__head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.login-status-rail__head h2 {
+  margin: 0;
+  color: var(--ink);
+  font-size: var(--text-title-s);
+  font-weight: var(--weight-semi);
+  line-height: var(--leading-title);
+}
+
+.login-status-rail__progress-text {
+  flex: none;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-label);
+}
+
+.login-status-rail__progress {
+  height: 6px;
+  overflow: hidden;
+  background: var(--neutral-soft-bg);
+  border-radius: var(--radius-pill);
+}
+
+.login-status-rail__progress-fill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+  transition: width var(--duration-fast, 160ms) ease;
+}
+
+.login-status-rail__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px var(--space-3);
+}
+
+.login-status-rail__stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  line-height: var(--leading-label);
+  white-space: nowrap;
+}
+
+.login-status-rail__dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  background: var(--muted-faint, var(--muted));
+  border-radius: 50%;
+}
+
+.login-status-rail__stat--busy .login-status-rail__dot {
+  background: var(--accent);
+}
+
+.login-status-rail__stat--warn .login-status-rail__dot {
+  background: var(--warning-fg);
+}
+
+.login-status-rail__stat--danger .login-status-rail__dot {
+  background: var(--danger-strong);
+}
+
+.login-status-rail__stat--ok .login-status-rail__dot {
+  background: var(--success-fg);
+}
+
+.login-status-rail__hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  line-height: var(--leading-label);
+}
+
+/* 列表：右侧面板内部滚动，首行无需分割线。 */
+.login-status-rail__list {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.login-status-rail__item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--line);
+}
+
+.login-status-rail__item:first-child {
+  border-top: 0;
+}
+
+.login-status-rail__item.is-held {
+  background: var(--warning-bg);
+}
+
+.login-status-rail__status-icon {
+  display: grid;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--neutral-soft-bg);
+  color: var(--neutral-soft-fg);
+}
+
+.login-status-rail__status-icon--ok {
+  background: var(--success-bg);
+  color: var(--success-strong);
+}
+
+.login-status-rail__status-icon--danger {
+  background: var(--danger-bg);
+  color: var(--danger-strong);
+}
+
+.login-status-rail__status-icon--warn {
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+}
+
+.login-status-rail__status-icon--busy {
+  background: var(--accent-bg);
+  color: var(--accent-fg);
+}
+
+.login-status-rail__item-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.login-status-rail__item-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.login-status-rail__name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: var(--text-body-s);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.login-status-rail__meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  line-height: var(--leading-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.login-status-rail__state {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  line-height: var(--leading-label);
+  overflow-wrap: anywhere;
+}
+
+.login-status-rail__state--ok {
+  color: var(--success-strong);
+}
+
+.login-status-rail__state--danger {
+  color: var(--danger-strong);
+}
+
+.login-status-rail__state--warn {
+  color: var(--warning-fg);
+}
+
+.login-status-rail__state--busy {
+  color: var(--accent-fg);
+}
+
+.login-status-rail__message {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  line-height: var(--leading-label);
+  overflow-wrap: anywhere;
+}
+
+.login-status-rail__streak {
+  margin: 0;
+  color: var(--warning-fg);
+  font-size: var(--text-caption);
+  line-height: var(--leading-label);
+  overflow-wrap: anywhere;
+}
+
+.login-status-rail__spinner {
+  animation: login-status-rail-spin 1.1s linear infinite;
+}
+
+@keyframes login-status-rail-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-status-rail__spinner {
+    animation: none;
+  }
+
+  .login-status-rail__progress-fill {
+    transition: none;
+  }
+}
+
+.login-status-rail__empty {
+  margin: 0;
+  padding: var(--space-4);
+  color: var(--muted);
+  font-size: var(--text-body-s);
+  line-height: var(--leading-body);
+}
+
+.login-status-rail__actions {
+  display: flex;
+  gap: var(--space-2);
+  padding-top: 4px;
+}
+
+.login-status-rail__action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  color: var(--accent-strong);
+  font-size: var(--text-caption);
+  font-weight: var(--weight-medium);
+  line-height: var(--leading-label);
+  background: var(--accent-pale);
+  border: 1px solid var(--accent-border);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+
+.login-status-rail__action:hover:not(:disabled) {
+  background: var(--accent-bg);
+}
+
+.login-status-rail__action:focus-visible {
+  outline: none;
+  box-shadow: var(--state-focus-ring);
+}
+
+.login-status-rail__action:disabled {
+  opacity: var(--state-disabled-opacity);
+  cursor: not-allowed;
+}
+
+.login-status-rail__action--ghost {
+  color: var(--muted);
+  background: transparent;
+  border-color: var(--line);
+}
+
+.login-status-rail__action--ghost:hover:not(:disabled) {
+  background: var(--state-hover-bg);
+}
+
+@media (max-width: 1360px) {
+  .account-workspace > .library-view-layout--accounts,
+  .library-view-layout--accounts {
+    --login-status-rail-width: 232px;
+  }
+}
+
+@media (max-width: 1120px) {
+  .account-workspace > .library-view-layout--accounts,
+  .library-view-layout--accounts {
+    --login-status-rail-width: 208px;
+  }
+
+  .login-status-rail {
+    margin-right: 12px;
+  }
+
+  .login-status-rail__head {
+    padding: var(--space-3);
+  }
+
+  .login-status-rail__item {
+    padding: var(--space-2) var(--space-3);
+  }
+}

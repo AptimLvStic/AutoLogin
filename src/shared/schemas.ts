@@ -21,8 +21,7 @@ import {
   LOGIN_BROWSERS,
   LOGIN_STRATEGIES,
   PROXY_MODES,
-  PROXY_PROTOCOLS,
-  THEME_PRESETS
+  PROXY_PROTOCOLS
 } from './types'
 
 const httpUrl = z
@@ -285,15 +284,6 @@ export const storedAccountSchema = z.object({
   updatedAt: z.string()
 })
 
-const hexColorSchema = z.string().regex(/^#[0-9a-fA-F]{6}$/, '颜色必须是六位十六进制值')
-
-export const themeColorsSchema = z.object({
-  background: hexColorSchema,
-  surface: hexColorSchema,
-  text: hexColorSchema,
-  accent: hexColorSchema
-})
-
 const autoLockMinutesSchema = z.union([
   z.literal(AUTO_LOCK_OPTIONS[0]),
   z.literal(AUTO_LOCK_OPTIONS[1]),
@@ -301,7 +291,6 @@ const autoLockMinutesSchema = z.union([
   z.literal(AUTO_LOCK_OPTIONS[3])
 ])
 
-const themePresetSchema = z.enum([...THEME_PRESETS, 'custom'])
 const colorModeSchema = z.enum(COLOR_MODES)
 const languageSchema = z.enum(APP_LANGUAGES)
 
@@ -363,13 +352,6 @@ const vaultCryptoProfileSchema = z.object({
   kdf: z.enum(VAULT_KDF_PRESETS)
 })
 
-const defaultThemeColors = {
-  background: '#F7F8FA',
-  surface: '#FFFFFF',
-  text: '#1F2328',
-  accent: '#5C6BFF'
-}
-
 export const appSettingsSchema = z.object({
   autoLockMinutes: autoLockMinutesSchema.default(10),
   trashRetentionDays: z
@@ -377,8 +359,6 @@ export const appSettingsSchema = z.object({
     .default(DEFAULT_TRASH_RETENTION_DAYS),
   colorMode: colorModeSchema.default('light'),
   language: languageSchema.default('zh-CN'),
-  themePreset: themePresetSchema.default('magpie'),
-  customTheme: themeColorsSchema.default(defaultThemeColors),
   interfaceScale: interfaceScaleSchema.default(110),
   fontSizeScale: fontSizeScaleSchema.default(100).catch(100),
   accountCopyShortcutEnabled: z.boolean().default(false),
@@ -386,6 +366,7 @@ export const appSettingsSchema = z.object({
   proxy: proxySettingsSchema.default(defaultProxySettings),
   recordingDraftDirectory: z.string().trim().max(4096).default(''),
   defaultLoginBrowser: z.enum(LOGIN_BROWSERS).default('builtin'),
+  browserExecutablePath: z.string().trim().max(4096).default(''),
   pureBrowserMode: z.boolean().default(true),
   restoreLastDatabase: z.boolean().default(true),
   keepClosedDatabases: z.boolean().default(true),
@@ -419,8 +400,6 @@ export const appSettingsPatchSchema = z
       .optional(),
     colorMode: colorModeSchema.optional(),
     language: languageSchema.optional(),
-    themePreset: themePresetSchema.optional(),
-    customTheme: themeColorsSchema.optional(),
     interfaceScale: interfaceScaleSchema.optional(),
     fontSizeScale: fontSizeScaleSchema.optional(),
     accountCopyShortcutEnabled: z.boolean().optional(),
@@ -428,6 +407,7 @@ export const appSettingsPatchSchema = z
     proxy: proxySettingsSchema.optional(),
     recordingDraftDirectory: z.string().trim().max(4096).optional(),
     defaultLoginBrowser: z.enum(LOGIN_BROWSERS).optional(),
+    browserExecutablePath: z.string().trim().max(4096).optional(),
     pureBrowserMode: z.boolean().optional(),
     restoreLastDatabase: z.boolean().optional(),
     keepClosedDatabases: z.boolean().optional(),

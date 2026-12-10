@@ -34,6 +34,28 @@ export function groupLevel(path: string): number {
   return Math.max(1, path.split(GROUP_PATH_SEPARATOR).filter(Boolean).length)
 }
 
+/**
+ * 折叠分组时把该分组连同它名下所有「有子分组」的后代一起加入收起集合。
+ * 后代按 GROUP_PATH_SEPARATOR 前缀判定，因此多层嵌套（a / b / c）也会一次覆盖；
+ * 叶分组不写入（它们本来就没有展开态）。集合无新增时返回原引用，
+ * 调用方可据此跳过 localStorage 持久化。
+ */
+export function collapseGroupSubtree(
+  paths: Set<string>,
+  path: string,
+  parentsWithChildren: Iterable<string>
+): Set<string> {
+  const prefix = `${path}${GROUP_PATH_SEPARATOR}`
+  const targets = [path]
+  for (const candidate of parentsWithChildren) {
+    if (candidate !== path && candidate.startsWith(prefix)) targets.push(candidate)
+  }
+  if (targets.every((target) => paths.has(target))) return paths
+  const next = new Set(paths)
+  for (const target of targets) next.add(target)
+  return next
+}
+
 export function flattenGroupTree(
   groups: GroupSummary[],
   order: Map<string, number>,

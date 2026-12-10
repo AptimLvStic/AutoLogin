@@ -51,10 +51,15 @@ export class IdentityVerifier {
   constructor(
     private readonly vault: VaultManager,
     private readonly userDataPath: string,
-    private readonly browserExecutableOverride: string | undefined,
+    private browserExecutableOverride: string | undefined,
     private readonly headlessBrowser: boolean,
     private readonly onState: (state: IdentityVerifyState) => void = () => undefined
   ) {}
+
+  /** 设置页更改「登录浏览器」后立即生效。 */
+  setBrowserExecutableOverride(path: string | undefined): void {
+    this.browserExecutableOverride = path
+  }
 
   getState(): IdentityVerifyState {
     return { ...this.state }

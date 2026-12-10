@@ -24,6 +24,7 @@ import {
   Eye,
   EyeOff,
   FileClock,
+  FileText,
   Fingerprint,
   FolderOpen,
   Globe2,
@@ -32,7 +33,6 @@ import {
   KeyRound,
   Layers3,
   LoaderCircle,
-  LogIn,
   LockKeyhole,
   Maximize2,
   MoreHorizontal,
@@ -43,6 +43,7 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
+  ScrollText,
   Search,
   Settings,
   ShieldCheck,
@@ -61,6 +62,7 @@ import {
   GROUP_PATH_SEPARATOR,
   UNGROUPED_GROUP_KEY,
   type AccountBatchIconFetchProgress,
+  type AccountLoginStatus,
   type AccountTab,
   type AccountWithSite,
   type AppSettings,
@@ -80,6 +82,7 @@ import {
 } from '@shared/types'
 import { matchesKeyboardShortcut } from '@shared/shortcuts'
 import {
+  collapseGroupSubtree,
   flattenGroupTree,
   groupLevel,
   groupParentPath,
@@ -121,6 +124,7 @@ import {
   matchesLogDateRange
 } from './LogDateFilter'
 import { LoginLogsPage } from './LoginLogsPage'
+import { LoginStatusRail } from './LoginStatusRail'
 import {
   ManualStepEditor,
   manualSelectorsToSteps,
@@ -131,6 +135,7 @@ import {
 } from './ManualStepEditor'
 import { DatabasePasswordDialog } from './DatabasePasswordDialog'
 import { ConfirmDialog, Modal } from './Modal'
+import { TrashConfirmDialog, TrashUndoToast } from './TrashConfirmDialog'
 import { PageSizePicker } from './PageSizePicker'
 import { PasswordGenerator } from './PasswordGenerator'
 import { SettingsPage, type SettingsModule } from './SettingsPage'
@@ -169,14 +174,6 @@ type AccountColumnSizing = 'content' | 'window' | 'manual'
 type AccountPageSize = 10 | 20 | 50 | 100 | 200
 const ACCOUNT_COLUMN_KEYS = ['username', 'group', 'updated', 'url'] as const
 const ACCOUNT_PAGE_SIZES: AccountPageSize[] = [10, 20, 50, 100, 200]
-const GROUP_DOT_COLORS = [
-  '#6f7cf6',
-  '#4f9d82',
-  '#c08b4b',
-  '#6b8fc9',
-  '#b0719b',
-  '#5c9fa8'
-] as const
 type AccountColumnKey = (typeof ACCOUNT_COLUMN_KEYS)[number]
 type AccountColumnResizeKey = 'site' | AccountColumnKey | 'actions'
 const ACCOUNT_COLUMN_STORAGE_KEY = 'autologin.account.visibleColumns'
@@ -201,18 +198,6 @@ const ACCOUNT_COLUMN_MIN_WIDTHS: Record<AccountColumnResizeKey, number> = {
   updated: 54,
   url: 68,
   actions: 84
-}
-
-function groupDotColor(path: string): string {
-  let hash = 2166136261
-  for (let index = 0; index < path.length; index += 1) {
-    hash ^= path.charCodeAt(index)
-    hash = Math.imul(hash, 16777619)
-  }
-  return (
-    GROUP_DOT_COLORS[(hash >>> 0) % GROUP_DOT_COLORS.length] ??
-    GROUP_DOT_COLORS[0]
-  )
 }
 
 function withSessionClearTimeout<T>(promise: Promise<T>): Promise<T> {
@@ -472,7 +457,10 @@ export function LibraryScreen({
   onCancelUpdate,
   onInstallUpdate,
   onCleared,
-  notify
+  notify,
+  accountStatuses,
+  onRetryAccountLogin,
+  onClearAccountManualHold
 }: {
   accounts: AccountWithSite[]
   sites: Site[]
@@ -496,6 +484,9 @@ export function LibraryScreen({
   onInstallUpdate: () => Promise<void>
   onCleared: () => void
   notify: Notify
+  accountStatuses: AccountLoginStatus[]
+  onRetryAccountLogin: (accountId: string) => Promise<void>
+  onClearAccountManualHold: (accountId: string) => Promise<void>
 }): React.JSX.Element {
   const { tr, language, formatDate } = useI18n()
   const [tabs, setTabs] = useState<AccountTab[]>([])
@@ -660,6 +651,32 @@ export function LibraryScreen({
     position: ColumnDropPosition
   } | null>(null)
   const [groupSearch, setGroupSearch] = useState('')
+  const [groupSearchOpen, setGroupSearchOpen] = useState(false)
+  const groupSearchWrapRef = useRef<HTMLDivElement>(null)
+  const groupSearchToggleRef = useRef<HTMLButtonElement>(null)
+  const groupSearchInputRef = useRef<HTMLInputElement>(null)
+
+  // 分组筛选框：点标题行的小按钮展开，点击空白处或按 Esc 收起。
+  useEffect(() => {
+    if (!groupSearchOpen) return
+    const frame = window.requestAnimationFrame(() => {
+      groupSearchInputRef.current?.focus()
+      groupSearchInputRef.current?.select()
+    })
+    const handlePointerDown = (event: MouseEvent): void => {
+      const target = event.target as Node | null
+      if (!target) return
+      if (groupSearchWrapRef.current?.contains(target)) return
+      if (groupSearchToggleRef.current?.contains(target)) return
+      setGroupSearchOpen(false)
+      setGroupSearch('')
+    }
+    document.addEventListener('mousedown', handlePointerDown)
+    return () => {
+      window.cancelAnimationFrame(frame)
+      document.removeEventListener('mousedown', handlePointerDown)
+    }
+  }, [groupSearchOpen])
   const [collapsedGroupPaths, setCollapsedGroupPaths] = useState<Set<string>>(() => {
     try {
       const stored = window.localStorage.getItem('autologin.account.groups.collapsedPaths')
@@ -800,7 +817,8 @@ export function LibraryScreen({
   const [bookmarkBatchOpenBusy, setBookmarkBatchOpenBusy] = useState(false)
   const [manualRefreshing, setManualRefreshing] = useState(false)
   const [deleteSelectedOpen, setDeleteSelectedOpen] = useState(false)
-  const [deleteSelectedBusy, setDeleteSelectedBusy] = useState(false)
+  const [deleteClearSession, setDeleteClearSession] = useState(true)
+  const [trashUndo, setTrashUndo] = useState<{ ids: string[]; count: number } | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const searchContainerRef = useRef<HTMLDivElement>(null)
   const statusFilterButtonRef = useRef<HTMLButtonElement>(null)
@@ -819,6 +837,7 @@ export function LibraryScreen({
   const suppressGroupClickRef = useRef(false)
   const accountListRef = useRef<HTMLElement>(null)
   const accountTableScrollRef = useRef<HTMLDivElement>(null)
+  const accountTableScrollTimerRef = useRef<number | null>(null)
   const accountLayoutRef = useRef<HTMLDivElement>(null)
   const draggedGroupPathRef = useRef<string | null>(null)
   const subnavResizeRef = useRef<{
@@ -2571,9 +2590,17 @@ export function LibraryScreen({
 
   function toggleGroupExpanded(path: string): void {
     setCollapsedGroupPaths((current) => {
-      const next = new Set(current)
-      if (next.has(path)) next.delete(path)
-      else next.add(path)
+      if (current.has(path)) {
+        // 展开只移除父级本身；子级保持各自收起状态，不反向展开。
+        const next = new Set(current)
+        next.delete(path)
+        persistCollapsedGroupPaths(next)
+        return next
+      }
+      // 收起时把父级与全部「有子分组」的后代一起标记，
+      // 这样再次展开父级时子级默认是收起的（历史残留问题）。
+      const next = collapseGroupSubtree(current, path, groupsWithChildren)
+      if (next === current) return current
       persistCollapsedGroupPaths(next)
       return next
     })
@@ -2593,9 +2620,10 @@ export function LibraryScreen({
   /** 只收起、不影响筛选：再点一次已选中的父分组时使用。 */
   function collapseGroup(path: string): void {
     setCollapsedGroupPaths((current) => {
-      if (current.has(path)) return current
-      const next = new Set(current)
-      next.add(path)
+      // 与 toggle 的收起分支一致：父级 + 全部「有子分组」后代一起标记，
+      // 集合没有实际变化时返回原引用，不重写 localStorage。
+      const next = collapseGroupSubtree(current, path, groupsWithChildren)
+      if (next === current) return current
       persistCollapsedGroupPaths(next)
       return next
     })
@@ -2633,6 +2661,13 @@ export function LibraryScreen({
   }
 
   function toggleAccountSubnav(): void {
+    // 展开/收起时用同一个冻结窗口：动画期间分组栏内容保持当前宽度，
+    // 由外层裁切来「拉开/收起」，避免每一帧重新排版把文字挤扁。
+    const layout = accountLayoutRef.current
+    if (layout) {
+      layout.classList.add('is-subnav-animating')
+      window.setTimeout(() => layout.classList.remove('is-subnav-animating'), 260)
+    }
     setAccountSubnavHidden((current) => {
       const next = !current
       if (!next && accountSubnavWidth < ACCOUNT_SUBNAV_MIN_WIDTH) {
@@ -2695,7 +2730,7 @@ export function LibraryScreen({
         }
         accountLayoutRef.current?.style.setProperty(
           '--account-subnav-width',
-          `${drag.latestWidth}px`
+          `${Math.max(ACCOUNT_SUBNAV_MIN_WIDTH, drag.latestWidth)}px`
         )
       }
       cleanup()
@@ -2707,6 +2742,14 @@ export function LibraryScreen({
         }, 0)
       }
       if (drag.latestWidth <= ACCOUNT_SUBNAV_HIDE_THRESHOLD) {
+        // 拖到阈值以下时同样进入过渡状态，避免折叠动画把分组文字挤变形。
+        const layout = accountLayoutRef.current
+        if (layout) {
+          layout.classList.add('is-subnav-animating')
+          window.setTimeout(() => {
+            layout.classList.remove('is-subnav-animating')
+          }, 260)
+        }
         setAccountSubnavHidden(true)
         window.localStorage.setItem('autologin.account.subnav.hidden', '1')
         return
@@ -2725,16 +2768,28 @@ export function LibraryScreen({
       if (Math.abs(delta) > 4) {
         subnavResizeMovedRef.current = true
         if (accountSubnavHidden) {
+          // 从收起状态拖出时也会播放展开过渡；同样冻结内容宽度，
+          // 否则过渡中间几帧宽度不足会把“分组”标题挤成两行。
+          const layout = accountLayoutRef.current
+          if (layout) {
+            layout.classList.add('is-subnav-animating')
+            window.setTimeout(() => {
+              layout.classList.remove('is-subnav-animating')
+            }, 260)
+          }
           setAccountSubnavHidden(false)
           window.localStorage.setItem('autologin.account.subnav.hidden', '0')
         }
       }
-      const nextWidth = Math.max(
+      const rawWidth = Math.max(
         96,
         Math.min(ACCOUNT_SUBNAV_MAX_WIDTH, drag.startWidth + delta)
       )
-      drag.latestWidth = nextWidth
-      drag.pendingWidth = nextWidth
+      // 拖拽预览不跟随指针无限变窄：低于最小宽度时先停在可读宽度，
+      // 分组文字保持单行省略，不会被挤成一两个字。
+      // 继续向左拖到底（松手时低于隐藏阈值）仍走原有「拖拽收起」行为。
+      drag.latestWidth = rawWidth
+      drag.pendingWidth = Math.max(ACCOUNT_SUBNAV_MIN_WIDTH, rawWidth)
       if (drag.frameId !== null) return
       drag.frameId = window.requestAnimationFrame(() => {
         const activeDrag = subnavResizeRef.current
@@ -4043,21 +4098,22 @@ export function LibraryScreen({
   async function deleteSelectedAccounts(): Promise<void> {
     if (selectedIds.size === 0) return
     const count = selectedIds.size
-    setDeleteSelectedBusy(true)
+    const ids = [...selectedIds]
     try {
-      const result = await window.autologin.accounts.deleteMany([...selectedIds])
+      if (deleteClearSession) {
+        await Promise.allSettled(
+          ids.map((accountId) =>
+            withSessionClearTimeout(window.autologin.login.clearSession(accountId))
+          )
+        )
+      }
+      const result = await window.autologin.accounts.deleteMany(ids)
       setDeleteSelectedOpen(false)
+      setDeleteClearSession(false)
       setSelectedIds(new Set())
       selectionAnchorRef.current = null
       await refreshAll()
-      notify(
-        'success',
-        tr(
-          `已将 ${result.deleted} 个账号移入回收站`,
-          `Moved ${result.deleted} account${result.deleted === 1 ? '' : 's'} to Recycle Bin.`,
-          `已將 ${result.deleted} 個帳號移至回收站`
-        )
-      )
+      if (result.deleted > 0) setTrashUndo({ ids, count: result.deleted })
     } catch (error) {
       notify(
         'error',
@@ -4066,8 +4122,32 @@ export function LibraryScreen({
           : tr('批量删除账号失败', 'Could not delete selected accounts.', '批次刪除帳號失敗')
       )
     } finally {
-      setDeleteSelectedBusy(false)
       if (count === 0) setDeleteSelectedOpen(false)
+    }
+  }
+
+  async function undoDeletedAccounts(): Promise<void> {
+    if (!trashUndo) return
+    const ids = trashUndo.ids
+    setTrashUndo(null)
+    try {
+      await window.autologin.accounts.restoreMany(ids)
+      await refreshAll()
+      notify(
+        'success',
+        tr(
+          `已恢复 ${ids.length} 个账号`,
+          `Restored ${ids.length} account${ids.length === 1 ? '' : 's'}.`,
+          `已還原 ${ids.length} 個帳號`
+        )
+      )
+    } catch (error) {
+      notify(
+        'error',
+        error instanceof Error
+          ? error.message
+          : tr('恢复账号失败', 'Could not restore accounts.', '還原帳號失敗')
+      )
     }
   }
 
@@ -5708,23 +5788,31 @@ export function LibraryScreen({
         />
       )}
 
-      {deleteSelectedOpen && (
-        <ConfirmDialog
-          title={tr(
-            '将所选账号移入回收站？',
-            'Move selected accounts to Recycle Bin?',
-            '將所選帳號移至回收站？'
+      <TrashConfirmDialog
+        open={deleteSelectedOpen}
+        accountLabel={tr(
+          `${selectedAccountCount} 个账号`,
+          `${selectedAccountCount} accounts`,
+          `${selectedAccountCount} 個帳號`
+        )}
+        titles={selectedAccounts.map((account) =>
+          account.username ? `${account.site.name} · ${account.username}` : account.site.name
+        )}
+        clearSession={deleteClearSession}
+        onToggleClearSession={setDeleteClearSession}
+        onConfirm={() => void deleteSelectedAccounts()}
+        onClose={() => setDeleteSelectedOpen(false)}
+      />
+
+      {trashUndo && (
+        <TrashUndoToast
+          message={tr(
+            `已将 ${trashUndo.count} 个账号移入回收站`,
+            `Moved ${trashUndo.count} account${trashUndo.count === 1 ? '' : 's'} to Recycle Bin.`,
+            `已將 ${trashUndo.count} 個帳號移至回收站`
           )}
-          description={tr(
-            `将把 ${selectedAccountCount} 个账号移入回收站并清除其独立网站会话。之后可从回收站恢复账号和录制流程。`,
-            `${selectedAccountCount} accounts will move to Recycle Bin and their website sessions will be cleared. You can restore them later.`,
-            `將把 ${selectedAccountCount} 個帳號移至回收站並清除其獨立網站工作階段。之後可從回收站恢復帳號和錄製流程。`
-          )}
-          confirmLabel={tr('移入回收站', 'Move to Recycle Bin', '移至回收站')}
-          danger
-          busy={deleteSelectedBusy}
-          onConfirm={() => void deleteSelectedAccounts()}
-          onClose={() => setDeleteSelectedOpen(false)}
+          onUndo={() => void undoDeletedAccounts()}
+          onDismiss={() => setTrashUndo(null)}
         />
       )}
 
@@ -5807,7 +5895,8 @@ export function LibraryScreen({
           }${view === 'trash' ? ' library-content-scroll--trash' : ''
           }${view === 'browser' ? ' library-content-scroll--browser' : ''
           }${view === 'insights' ? ' library-content-scroll--insights' : ''
-          }${activeTabLocked ? ' library-content-scroll--locked' : ''}`}
+          }${view === 'tools' ? ' library-content-scroll--tools' : ''
+          }${isAccountCollectionView && activeTabLocked ? ' library-content-scroll--locked' : ''}`}
         >
           {isAccountCollectionView && (
             <div className="account-workspace">
@@ -5928,51 +6017,94 @@ export function LibraryScreen({
                   className="account-subnav"
                   aria-label={tr('账号分组', 'Account groups', '帳號分組')}
                 >
-                  <div className="account-subnav__search-bar" role="search">
-                    <Search size={13} aria-hidden="true" />
-                    <input
-                      id="account-group-search"
-                      value={groupSearch}
-                      onChange={(event) => setGroupSearch(event.target.value)}
-                      data-app-search
-                      data-app-search-priority={10}
-                      aria-keyshortcuts="Control+F"
-                      onKeyDown={(event) => {
-                        if (event.key !== 'Escape') return
-                        setGroupSearch('')
-                        event.currentTarget.blur()
-                      }}
-                      placeholder={tr('筛选分组', 'Filter groups', '篩選分組')}
-                      aria-label={tr('筛选分组', 'Filter groups', '篩選分組')}
-                    />
-                  </div>
-                  <div className="account-subnav__groups-heading">
-                    <span className="account-subnav__groups-heading-label">
-                      <span>{tr('分组', 'Groups', '分組')}</span>
-                    </span>
-                    <div
-                      className="account-subnav__groups-heading-actions"
-                      role="toolbar"
-                      aria-label={tr('分组展开控制', 'Group expansion controls', '分組展開控制')}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => setAllGroupsExpanded(allGroupsCollapsed)}
-                        disabled={groupsWithChildren.size === 0}
-                        aria-label={
-                          allGroupsCollapsed
-                            ? tr('全部展开分组', 'Expand all groups', '全部展開分組')
-                            : tr('全部收缩分组', 'Collapse all groups', '全部收合分組')
-                        }
-                        title={
-                          allGroupsCollapsed
-                            ? tr('全部展开分组', 'Expand all groups', '全部展開分組')
-                            : tr('全部收缩分组', 'Collapse all groups', '全部收合分組')
-                        }
+                  <div
+                    className={
+                      groupSearchOpen
+                        ? 'account-subnav__groups-heading is-searching'
+                        : 'account-subnav__groups-heading'
+                    }
+                  >
+                    {groupSearchOpen ? (
+                      <div
+                        className="account-subnav__heading-search"
+                        role="search"
+                        ref={groupSearchWrapRef}
                       >
-                        <ChevronsUpDown size={14} />
-                      </button>
-                    </div>
+                        <Search size={14} aria-hidden="true" />
+                        <input
+                          ref={groupSearchInputRef}
+                          id="account-group-search"
+                          value={groupSearch}
+                          onChange={(event) => setGroupSearch(event.target.value)}
+                          data-app-search
+                          data-app-search-priority={10}
+                          aria-keyshortcuts="Control+F"
+                          autoComplete="off"
+                          autoFocus
+                          onKeyDown={(event) => {
+                            if (event.key !== 'Escape') return
+                            setGroupSearch('')
+                            setGroupSearchOpen(false)
+                          }}
+                          placeholder={tr('筛选分组', 'Filter groups', '篩選分組')}
+                          aria-label={tr('筛选分组', 'Filter groups', '篩選分組')}
+                        />
+                        <button
+                          type="button"
+                          className="account-subnav__heading-search-clear"
+                          onClick={() => {
+                            setGroupSearch('')
+                            setGroupSearchOpen(false)
+                          }}
+                          aria-label={tr('关闭筛选', 'Close filter', '關閉篩選')}
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <span className="account-subnav__groups-heading-label">
+                          <span>{tr('分组', 'Groups', '分組')}</span>
+                        </span>
+                        <div
+                          className="account-subnav__groups-heading-actions"
+                          role="toolbar"
+                          aria-label={tr('分组展开控制', 'Group expansion controls', '分組展開控制')}
+                        >
+                          <button
+                            type="button"
+                            ref={groupSearchToggleRef}
+                            className="account-subnav__search-toggle"
+                            onClick={() => setGroupSearchOpen(true)}
+                            aria-label={tr('筛选分组', 'Filter groups', '篩選分組')}
+                            aria-expanded={groupSearchOpen}
+                            title={tr('筛选分组', 'Filter groups', '篩選分組')}
+                          >
+                            <Search size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="account-subnav__expand-all"
+                            onClick={() => {
+                              if (groupsWithChildren.size === 0) return
+                              setAllGroupsExpanded(allGroupsCollapsed)
+                            }}
+                            aria-label={
+                              allGroupsCollapsed
+                                ? tr('全部展开分组', 'Expand all groups', '全部展開分組')
+                                : tr('全部收缩分组', 'Collapse all groups', '全部收合分組')
+                            }
+                            title={
+                              allGroupsCollapsed
+                                ? tr('全部展开分组', 'Expand all groups', '全部展開分組')
+                                : tr('全部收缩分组', 'Collapse all groups', '全部收合分組')
+                            }
+                          >
+                            <ChevronsUpDown size={14} />
+                          </button>
+                        </div>
+                      </>
+                    )}
                   </div>
                   <div className="account-subnav__groups-accordion is-expanded">
                     <div className="account-subnav__groups-inner">
@@ -6050,7 +6182,7 @@ export function LibraryScreen({
                                       } as React.CSSProperties)
                                 }
                               >
-                                {!isUngrouped && (
+                                {!isUngrouped && !hasChildren && (
                                   <span
                                     className="account-subnav__group-grip"
                                     role="button"
@@ -6076,19 +6208,57 @@ export function LibraryScreen({
                                     }}
                                   >
                                     <span
-                                      className="account-subnav__group-dot"
-                                      style={{
-                                        backgroundColor: groupDotColor(groupPath)
-                                      }}
-                                      aria-hidden="true"
-                                    />
-                                    <span
                                       className="account-subnav__group-grip-glyph"
                                       aria-hidden="true"
                                     >
                                       ⠿
                                     </span>
                                   </span>
+                                )}
+                                {hasChildren && (
+                                  <button
+                                    type="button"
+                                    className="account-subnav__group-toggle"
+                                    tabIndex={-1}
+                                    aria-expanded={!isCollapsed}
+                                    aria-label={
+                                      isCollapsed
+                                        ? tr('展开分组', 'Expand group', '展開分組')
+                                        : tr('收起分组', 'Collapse group', '收起分組')
+                                    }
+                                    title={
+                                      isCollapsed
+                                        ? tr(
+                                            `展开“${group.name}”的子分组`,
+                                            `Expand subgroups of “${group.name}”`,
+                                            `展開「${group.name}」的子分組`
+                                          )
+                                        : tr(
+                                            `收起“${group.name}”的子分组`,
+                                            `Collapse subgroups of “${group.name}”`,
+                                            `收起「${group.name}」的子分組`
+                                          )
+                                    }
+                                    onClick={(event) => {
+                                      event.stopPropagation()
+                                      if (group.actualName) toggleGroupExpanded(group.actualName)
+                                    }}
+                                    onKeyDown={(event) => {
+                                      if (event.key === 'ArrowRight') {
+                                        event.preventDefault()
+                                        focusGroupRowControl(
+                                          event.currentTarget,
+                                          '.account-subnav__item--group'
+                                        )
+                                      }
+                                    }}
+                                  >
+                                    {isCollapsed ? (
+                                      <ChevronRight size={14} strokeWidth={2} />
+                                    ) : (
+                                      <ChevronDown size={14} strokeWidth={2} />
+                                    )}
+                                  </button>
                                 )}
                                 <button
                                   type="button"
@@ -6119,7 +6289,9 @@ export function LibraryScreen({
                                       event.preventDefault()
                                       focusGroupRowControl(
                                         event.currentTarget,
-                                        '.account-subnav__group-grip'
+                                        hasChildren
+                                          ? '.account-subnav__group-toggle'
+                                          : '.account-subnav__group-grip'
                                       )
                                       return
                                     }
@@ -6131,9 +6303,7 @@ export function LibraryScreen({
                                       }
                                       focusGroupRowControl(
                                         event.currentTarget,
-                                        hasChildren
-                                          ? '.account-subnav__group-toggle'
-                                          : '.account-subnav__group-more'
+                                        '.account-subnav__group-more'
                                       )
                                       return
                                     }
@@ -6172,68 +6342,11 @@ export function LibraryScreen({
                                   title={group.actualName ?? group.name}
                                 >
                                   <span className="account-subnav__group-label">
-                                    {isUngrouped && (
-                                      <span
-                                        className="account-subnav__group-dot"
-                                        style={{ backgroundColor: '#b7b7b1' }}
-                                        aria-hidden="true"
-                                      />
-                                    )}
                                     <span className="account-subnav__group-name">
                                       {group.name}
                                     </span>
                                   </span>
                                 </button>
-                                {hasChildren && (
-                                  <button
-                                    type="button"
-                                    className="account-subnav__group-toggle"
-                                    tabIndex={-1}
-                                    aria-expanded={!isCollapsed}
-                                    aria-label={
-                                      isCollapsed
-                                        ? tr(
-                                            `展开“${group.name}”`,
-                                            `Expand “${group.name}”`,
-                                            `展開「${group.name}」`
-                                          )
-                                        : tr(
-                                            `收起“${group.name}”`,
-                                            `Collapse “${group.name}”`,
-                                            `收起「${group.name}」`
-                                          )
-                                    }
-                                    title={
-                                      isCollapsed
-                                        ? tr('展开子分组', 'Expand subgroups', '展開子分組')
-                                        : tr('收起子分组', 'Collapse subgroups', '收起子分組')
-                                    }
-                                    onClick={() => {
-                                      if (group.actualName) toggleGroupExpanded(group.actualName)
-                                    }}
-                                    onKeyDown={(event) => {
-                                      if (event.key === 'ArrowLeft') {
-                                        event.preventDefault()
-                                        focusGroupRowControl(
-                                          event.currentTarget,
-                                          '.account-subnav__item--group'
-                                        )
-                                      } else if (event.key === 'ArrowRight') {
-                                        event.preventDefault()
-                                        focusGroupRowControl(
-                                          event.currentTarget,
-                                          '.account-subnav__group-more'
-                                        )
-                                      }
-                                    }}
-                                  >
-                                    {isCollapsed ? (
-                                      <ChevronRight size={14} />
-                                    ) : (
-                                      <ChevronDown size={14} />
-                                    )}
-                                  </button>
-                                )}
                                 {!isUngrouped && (
                                   <button
                                     type="button"
@@ -6262,9 +6375,7 @@ export function LibraryScreen({
                                         event.preventDefault()
                                         focusGroupRowControl(
                                           event.currentTarget,
-                                          hasChildren
-                                            ? '.account-subnav__group-toggle'
-                                            : '.account-subnav__item--group'
+                                          '.account-subnav__item--group'
                                         )
                                       }
                                     }}
@@ -6358,6 +6469,8 @@ export function LibraryScreen({
                       )
                     })}
                   </nav>
+                </div>
+                <div className="library-header__actions">
                   {!activeTabLocked && (
                     <div
                       ref={searchContainerRef}
@@ -6394,6 +6507,8 @@ export function LibraryScreen({
                         data-app-search
                         data-app-search-priority={20}
                         aria-keyshortcuts="Control+F"
+                        autoComplete="off"
+                        spellCheck={false}
                         placeholder={tr(
                           view === 'bookmarks'
                             ? '搜索书签、用户名或分组'
@@ -6431,8 +6546,6 @@ export function LibraryScreen({
                       )}
                     </div>
                   )}
-                </div>
-                <div className="library-header__actions">
                   {view === 'accounts' && statusFilterVisible && (
                     <div className="account-status-filter">
                       <button
@@ -6463,7 +6576,6 @@ export function LibraryScreen({
                         )}
                       >
                         <SlidersHorizontal size={14} />
-                        <span>{tr('筛选', 'Filter', '篩選')}</span>
                       </button>
                       {statusFilterOpen &&
                         createPortal(
@@ -6553,6 +6665,10 @@ export function LibraryScreen({
                       <RefreshCw size={15} />
                     )}
                   </button>
+                  <span
+                    className="library-header__divider"
+                    aria-hidden="true"
+                  />
                   <button
                     type="button"
                     className="library-header__add"
@@ -6628,23 +6744,7 @@ export function LibraryScreen({
                 </div>
               )}
 
-              <div
-                ref={accountTableScrollRef}
-                className={`account-table-scroll${
-                  accountColumnSizing === 'content' ? ' is-fit-content' : ''
-                }`}
-                onClick={handleTableBackgroundClick}
-              >
-              <section
-                ref={accountListRef}
-                className={`account-list${
-                  accountColumnSizing === 'content' ? ' is-fit-content' : ''
-                }${rowEntryEnabled ? ' is-row-entry-enabled' : ''}${
-                  filteredAccounts.length === 0 ? ' is-empty' : ''
-                }`}
-                aria-live="polite"
-                style={accountGridStyle}
-              >
+              <div className="account-table-frame" style={accountGridStyle}>
                   <div
                     className="account-list__header accounts-table__header"
                     onContextMenu={openColumnMenu}
@@ -6741,7 +6841,6 @@ export function LibraryScreen({
                       >
                         <Settings size={13} />
                       </button>
-                      {accountColumnResizer('actions', tr('操作', 'actions', '操作'))}
                       {columnMenuOpen &&
                         createPortal(
                           <div
@@ -6866,8 +6965,36 @@ export function LibraryScreen({
                           </div>,
                           document.body
                         )}
-                    </div>
                   </div>
+                </div>
+
+                  <div
+                    ref={accountTableScrollRef}
+                    className={`account-table-scroll${
+                      accountColumnSizing === 'content' ? ' is-fit-content' : ''
+                    }`}
+                    onClick={handleTableBackgroundClick}
+                    onScroll={(event) => {
+                      const element = event.currentTarget
+                      element.classList.add('is-scrolling')
+                      if (accountTableScrollTimerRef.current !== null) {
+                        window.clearTimeout(accountTableScrollTimerRef.current)
+                      }
+                      accountTableScrollTimerRef.current = window.setTimeout(() => {
+                        element.classList.remove('is-scrolling')
+                        accountTableScrollTimerRef.current = null
+                      }, 900)
+                    }}
+                  >
+                    <section
+                      ref={accountListRef}
+                      className={`account-list${
+                        accountColumnSizing === 'content' ? ' is-fit-content' : ''
+                      }${rowEntryEnabled ? ' is-row-entry-enabled' : ''}${
+                        filteredAccounts.length === 0 ? ' is-empty' : ''
+                      }`}
+                      aria-live="polite"
+                    >
 
                   {pagedAccounts.map((account, index) => (
                     <AccountListRow
@@ -7000,7 +7127,8 @@ export function LibraryScreen({
                     />
                   )}
               </section>
-              </div>
+                  </div>
+                </div>
               <footer className="account-pagination">
                   <span aria-live="polite">
                     {tr(
@@ -7058,6 +7186,39 @@ export function LibraryScreen({
                       >
                         <ChevronLeft size={16} />
                       </button>
+                      {accountPageCount > 1 && (
+                        <nav
+                          className="account-pagination__pages"
+                          aria-label={tr('分页', 'Pagination', '分頁')}
+                        >
+                          {accountPageItems(currentAccountPage, accountPageCount).map(
+                            (item, index) =>
+                              item === 'gap' ? (
+                                <span
+                                  key={`gap-${index}`}
+                                  className="account-pagination__gap"
+                                  aria-hidden="true"
+                                >
+                                  …
+                                </span>
+                              ) : (
+                                <button
+                                  key={item}
+                                  type="button"
+                                  className={`account-pagination__page${
+                                    item === currentAccountPage ? ' is-active' : ''
+                                  }`}
+                                  onClick={() => setAccountPage(item)}
+                                  aria-current={
+                                    item === currentAccountPage ? 'page' : undefined
+                                  }
+                                >
+                                  {item}
+                                </button>
+                              )
+                          )}
+                        </nav>
+                      )}
                       <button
                         type="button"
                         className="icon-button icon-button--small"
@@ -7075,6 +7236,13 @@ export function LibraryScreen({
                   </div>
               </footer>
               </div>
+              <LoginStatusRail
+                statuses={accountStatuses}
+                batchActive={Boolean(batchState?.active)}
+                tr={tr}
+                onRetry={onRetryAccountLogin}
+                onClearManualHold={onClearAccountManualHold}
+              />
             </div>
             )}
             </div>
@@ -7102,38 +7270,31 @@ export function LibraryScreen({
 
           {view === 'tools' && (
             <section className="page-section tools-page" aria-label={tr('工具', 'Tools', '工具')}>
-              <header className="tools-page__header">
-                <span className="eyebrow">{tr('工具', 'TOOLS', '工具')}</span>
-                <h2>{tr('工具', 'Tools', '工具')}</h2>
-                <p>
-                  {tr(
-                    '一些小工具集中放在这里，全部在本机运行，不会联网。',
-                    'Small utilities live here. Everything runs locally and never goes online.',
-                    '一些小工具集中在這裡，全部在本機執行，不會連網。'
-                  )}
-                </p>
-              </header>
-              <div className="tools-page__list">
-                <button
-                  type="button"
-                  className="tools-page__item"
-                  onClick={() => switchView('passwordGenerator')}
-                >
-                  <span className="tools-page__icon" aria-hidden="true">
-                    <Sparkles size={18} />
-                  </span>
-                  <span className="tools-page__text">
-                    <strong>{tr('密码生成器', 'Password generator', '密碼產生器')}</strong>
-                    <small>
+              <div className="tools-page__layout">
+                <aside className="tools-page__nav" aria-label={tr('工具', 'Tools', '工具')}>
+                  <div className="tools-page__nav-heading">
+                    {tr('工具', 'TOOLS', '工具')}
+                  </div>
+                  <button type="button" className="tools-page__nav-item is-active">
+                    <Sparkles size={15} aria-hidden="true" />
+                    <span>{tr('密码生成器', 'Password generator', '密碼產生器')}</span>
+                  </button>
+                </aside>
+                <div className="tools-page__workspace">
+                  <header className="tools-page__workspace-header">
+                    <h2>{tr('密码生成器', 'Password generator', '密碼產生器')}</h2>
+                    <p>
                       {tr(
                         '在本地生成强随机密码，可调长度与字符类型。',
                         'Generate strong random passwords locally, with length and character sets.',
                         '在本機產生強隨機密碼，可調長度與字元類型。'
                       )}
-                    </small>
-                  </span>
-                  <ChevronRight size={16} className="tools-page__chevron" aria-hidden="true" />
-                </button>
+                    </p>
+                  </header>
+                  <div className="tools-page__workspace-body">
+                    <PasswordGenerator notify={notify} />
+                  </div>
+                </div>
               </div>
             </section>
           )}
@@ -7161,21 +7322,79 @@ export function LibraryScreen({
             />
           )}
 
-          {view === 'loginLogs' && (
-            <LoginLogsPage
-              sites={allSites}
-              notify={notify}
-              onNavigate={chooseLogView}
-            />
-          )}
-
-          {view === 'appLogs' && (
-            <AppLogsPage notify={notify} onNavigate={chooseLogView} />
+          {isLogView && (
+            <div className="page-split">
+              <aside className="page-split__nav">
+                <div className="page-split__nav-heading">{tr('日志', 'Logs', '日誌')}</div>
+                <button
+                  type="button"
+                  className={`page-split__nav-item${view === 'loginLogs' ? ' is-active' : ''}`}
+                  onClick={() => chooseLogView('loginLogs')}
+                >
+                  <FileText size={16} aria-hidden="true" />
+                  <span>{tr('登录日志', 'Login logs', '登入日誌')}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`page-split__nav-item${view === 'appLogs' ? ' is-active' : ''}`}
+                  onClick={() => chooseLogView('appLogs')}
+                >
+                  <ScrollText size={16} aria-hidden="true" />
+                  <span>{tr('软件日志', 'App logs', '軟體日誌')}</span>
+                </button>
+              </aside>
+              <div className="page-split__workspace">
+                {view === 'loginLogs' ? (
+                  <LoginLogsPage
+                    sites={allSites}
+                    notify={notify}
+                    onNavigate={chooseLogView}
+                  />
+                ) : (
+                  <AppLogsPage notify={notify} onNavigate={chooseLogView} />
+                )}
+              </div>
+            </div>
           )}
 
           {view === 'trash' && (
-            <section className="page-section trash-page">
-              <CollectionPageHeader
+            <div className="page-split">
+              <aside className="page-split__nav">
+                <div className="page-split__nav-heading">{tr('回收站', 'Recycle Bin', '回收站')}</div>
+                <button
+                  type="button"
+                  className={`page-split__nav-item${trashSection === 'accounts' ? ' is-active' : ''}`}
+                  onClick={() => {
+                    setTrashSection('accounts')
+                    setTrashSelection(new Set())
+                    clearTrashSearch()
+                    setTrashDateRange(emptyLogDateRange())
+                    setTrashGroup('all')
+                    setTrashSource('all')
+                  }}
+                >
+                  <UserRound size={16} aria-hidden="true" />
+                  <span>{tr('账号', 'Accounts', '帳號')}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`page-split__nav-item${trashSection === 'bookmarks' ? ' is-active' : ''}`}
+                  onClick={() => {
+                    setTrashSection('bookmarks')
+                    setTrashSelection(new Set())
+                    clearTrashSearch()
+                    setTrashDateRange(emptyLogDateRange())
+                    setTrashGroup('all')
+                    setTrashSource('all')
+                  }}
+                >
+                  <Bookmark size={16} aria-hidden="true" />
+                  <span>{tr('书签', 'Bookmarks', '書籤')}</span>
+                </button>
+              </aside>
+              <div className="page-split__workspace">
+                <section className="page-section trash-page">
+                  <CollectionPageHeader
                 title={tr('回收站', 'Recycle Bin', '回收站')}
                 actions={
                   <>
@@ -7351,7 +7570,20 @@ export function LibraryScreen({
                 </div>
               )}
 
-              <div className="trash-content">
+              <div
+                className="trash-content"
+                onClick={(event) => {
+                  const target = event.target as HTMLElement
+                  if (
+                    target.closest(
+                      '.trash-row, .trash-list__header, button, input, a, label, select, textarea'
+                    )
+                  ) {
+                    return
+                  }
+                  if (trashSelection.size > 0) setTrashSelection(new Set())
+                }}
+              >
                 {visibleDeletedAccounts.length === 0 ? (
                   <CompactEmptyState
                     className="trash-empty-state"
@@ -7423,7 +7655,38 @@ export function LibraryScreen({
                       <span>{tr('操作', 'Actions', '操作')}</span>
                     </div>
                     {pagedDeletedAccounts.map((account) => (
-                      <div className="trash-row" role="row" key={account.id}>
+                      <div
+                        className={`trash-row${
+                          trashSelection.has(account.id) ? ' is-selected' : ''
+                        }`}
+                        role="row"
+                        key={account.id}
+                        tabIndex={0}
+                        aria-selected={trashSelection.has(account.id)}
+                        onClick={(event) => {
+                          const target = event.target as HTMLElement
+                          if (
+                            target.closest(
+                              'button, input, a, label, select, textarea'
+                            )
+                          ) {
+                            return
+                          }
+                          toggleTrashSelection(account.id)
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key !== 'Enter' && event.key !== ' ') return
+                          if (
+                            (event.target as HTMLElement).closest(
+                              'button, input, a, label, select, textarea'
+                            )
+                          ) {
+                            return
+                          }
+                          event.preventDefault()
+                          toggleTrashSelection(account.id)
+                        }}
+                      >
                         <SelectionCheckbox
                           checked={trashSelection.has(account.id)}
                           label={tr(
@@ -7578,7 +7841,9 @@ export function LibraryScreen({
                   </div>
                 </div>
               </footer>
-            </section>
+                </section>
+              </div>
+            </div>
           )}
 
           {view === 'settings' && (
@@ -7594,7 +7859,8 @@ export function LibraryScreen({
               }}
               onRefresh={onRefresh}
               activeTabId={activeTabId}
-              activeTabName={activeTab?.name ?? ''}              onDownloadUpdate={onDownloadUpdate}
+              activeTabName={activeTab?.name ?? ''}
+              onDownloadUpdate={onDownloadUpdate}
               onCancelUpdate={onCancelUpdate}
               onInstallUpdate={onInstallUpdate}
               onVaultStatusChange={onVaultStatusChange}
@@ -8285,14 +8551,12 @@ function AccountListRow({
           title={actionLabel}
         >
           {bookmark ? (
-            <Globe2 size={14} />
+            <Globe2 size={15} />
           ) : showCompleteAction ? (
-            <Pencil size={14} />
-          ) : (
-            <LogIn size={14} />
-          )}
+            <Pencil size={15} />
+          ) : null}
           <span>{actionLabel}</span>
-          <ArrowUpRight size={13} />
+          <ArrowUpRight size={15} />
         </button>
         <button
           type="button"
@@ -8309,6 +8573,27 @@ function AccountListRow({
       </div>
     </article>
   )
+}
+
+/** 分页条页码：页数不多时全展示，多了就首尾 + 当前页附近，中间用省略号。 */
+function accountPageItems(page: number, totalPages: number): Array<number | 'gap'> {
+  if (totalPages <= 7) {
+    return Array.from({ length: totalPages }, (_, index) => index + 1)
+  }
+  const items: Array<number | 'gap'> = [1]
+  const start = Math.max(2, page - 1)
+  const end = Math.min(totalPages - 1, page + 1)
+  if (start > 2) {
+    items.push('gap')
+  }
+  for (let index = start; index <= end; index += 1) {
+    items.push(index)
+  }
+  if (end < totalPages - 1) {
+    items.push('gap')
+  }
+  items.push(totalPages)
+  return items
 }
 
 const SelectionCheckbox = forwardRef<
@@ -8466,11 +8751,13 @@ function DatabaseLockedState({
       {helloGated ? (
         <p className="library-database-locked-state__hello">
           <Fingerprint size={14} />
-          {tr(
-            '输完密码还要用 Windows Hello 确认一次（PIN / 人脸 / 指纹）。',
-            'After the password, Windows Hello asks for a PIN, face or fingerprint.',
-            '輸完密碼還要用 Windows Hello 確認一次（PIN / 人臉 / 指紋）。'
-          )}
+          <span>
+            {tr(
+              '输完密码还要用 Windows Hello 确认一次。',
+              'After the password, Windows Hello verifies it is you.',
+              '輸完密碼還要用 Windows Hello 確認一次。'
+            )}
+          </span>
         </p>
       ) : null}
       <form className="library-database-locked-state__form" onSubmit={(event) => void submit(event)}>

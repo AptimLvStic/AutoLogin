@@ -120,13 +120,6 @@ describe('shared input schemas', () => {
       trashRetentionDays: 7,
       colorMode: 'light',
       language: 'zh-CN',
-      themePreset: 'magpie',
-      customTheme: {
-        background: '#F7F8FA',
-        surface: '#FFFFFF',
-        text: '#1F2328',
-        accent: '#5C6BFF'
-      },
       interfaceScale: 110,
       fontSizeScale: 100,
       accountCopyShortcutEnabled: false,
@@ -146,6 +139,7 @@ describe('shared input schemas', () => {
       restoreLastDatabase: true,
       keepClosedDatabases: true,
       browserUrlMatching: true,
+      browserExecutablePath: '',
       hudEnabled: true,
       hudLogo: '',
       captchaOcrEnabled: true,
@@ -206,17 +200,6 @@ describe('shared input schemas', () => {
       appSettingsPatchSchema.safeParse({ autoAcceptAgreements: false }).success
     ).toBe(true)
     expect(appSettingsPatchSchema.safeParse({ trashRetentionDays: 14 }).success).toBe(false)
-    expect(
-      appSettingsPatchSchema.safeParse({
-        themePreset: 'custom',
-        customTheme: {
-          background: '#EEF1E9',
-          surface: '#F8FAF4',
-          text: '#1E2921',
-          accent: '#4E735A'
-        }
-      }).success
-    ).toBe(true)
     expect(appSettingsPatchSchema.safeParse({ interfaceScale: 111 }).success).toBe(false)
     expect(appSettingsPatchSchema.safeParse({ fontSizeScale: 125 }).success).toBe(false)
     expect(appSettingsPatchSchema.safeParse({ fontSizeScale: 101 }).success).toBe(false)

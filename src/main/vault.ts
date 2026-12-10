@@ -814,9 +814,16 @@ export class VaultManager {
     data.deletedAccounts.push(...slice.deletedAccounts.map((item) => ({ ...item, tabId })))
     // 统一账号常驻外壳明文区，解锁时只补进旧格式里还留在载荷内的那些；
     // 已经在壳里的以壳里的为准（可能是锁定期间改过的）。
+    // 旧版本可能按库各存一份，所以除了 id 还要按「平台 + 用户名」去重。
     const knownIdentityIds = new Set(data.identities.map((item) => item.id))
+    const knownIdentityKeys = new Set(
+      data.identities.map((item) => `${item.platformName}\u0000${item.username}`)
+    )
     for (const identity of slice.identities) {
-      if (knownIdentityIds.has(identity.id)) continue
+      const key = `${identity.platformName}\u0000${identity.username}`
+      if (knownIdentityIds.has(identity.id) || knownIdentityKeys.has(key)) continue
+      knownIdentityIds.add(identity.id)
+      knownIdentityKeys.add(key)
       data.identities.push({ ...identity, tabId })
     }
   }

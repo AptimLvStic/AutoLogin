@@ -17,3 +17,7 @@ test-results/
 !.env.example
 *.log
 .DS_Store
+.agent-teams/
+.memsearch/
+.tmp-esbuild/
+.tmp-verify/

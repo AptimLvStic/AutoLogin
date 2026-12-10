@@ -1208,6 +1208,16 @@ export function AccountInsights({
       <div className="insights-layout">
         {renderLibraryNav()}
         <div className="insights-main">
+          <div className="insights-page-head">
+            <h2>{tr('统计', 'Insights', '統計')}</h2>
+            <p>
+              {tr(
+                '本库的账号健康度、重复密码与登录趋势。',
+                'Account health, duplicate passwords and login trends for this library.',
+                '本庫的帳號健康度、重複密碼與登入趨勢。'
+              )}
+            </p>
+          </div>
           <div className="insights-toolbar">
             <label className="insights-search">
               <Search size={15} />

@@ -1,0 +1,104 @@
+/* 05-settings: split from the former styles.css (cascade order preserved). */
+/* Settings */
+
+.settings-section .segmented-control {
+  margin-top: 16px;}
+
+.settings-card--font-size .settings-card__heading {
+  min-width: 0;
+  flex: 1 1 320px;}
+
+.font-size-selector button.is-active {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow:
+    0 1px 2px color-mix(in srgb, var(--ink) 8%, transparent),
+    0 3px 10px color-mix(in srgb, var(--ink) 6%, transparent);}
+
+.settings-hint {
+  color: var(--muted-light);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+
+.settings-location__badge {
+  flex: 0 0 auto;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--accent-pale);
+  color: var(--accent-strong);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);}
+
+.settings-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 0 48px;
+  padding: 8px 12px;
+  border: 1px solid rgba(133, 80, 22, 0.16);
+  border-radius: var(--radius-md);
+  background: rgba(247, 234, 217, 0.62);
+  color: var(--warning);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+
+.settings-notice > span {
+  min-width: 0;
+  flex: 1;}
+
+.settings-update-status {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 12px 0 0 48px;
+  padding: 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--surface-raised) 56%, transparent);
+  color: var(--muted);}
+
+.settings-update-status.is-available {
+  border-color: rgba(14, 117, 103, 0.17);
+  background: var(--accent-pale);
+  color: var(--accent-strong);}
+
+.settings-update-status.is-up-to-date {
+  border-color: rgba(50, 120, 92, 0.15);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  color: var(--success);}
+
+.settings-update-status.is-unavailable {
+  border-color: rgba(133, 80, 22, 0.15);
+  background: rgba(247, 234, 217, 0.55);
+  color: var(--warning);}
+
+.settings-update-status > span {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;}
+
+.settings-update-status strong {
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-semi);}
+
+.settings-update-status small {
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+
+/* Failure log */
+
+.failure-log-status.is-manual {
+  background: var(--warning-soft);
+  color: var(--warning);}
+
+/* Login workspace */
+
+.recording-bar .button--ghost {
+  border-color: rgba(111, 76, 34, 0.18);
+  background: rgba(255, 255, 255, 0.3);
+  color: var(--warning);}
+
+.login-notice .button--ghost {
+  min-height: 28px;
+  background: rgba(255, 255, 255, 0.35);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));}

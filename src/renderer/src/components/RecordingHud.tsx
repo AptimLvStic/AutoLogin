@@ -10,7 +10,8 @@ import {
   ShieldCheck,
   Square,
   Undo2,
-  UserRound
+  UserRound,
+  X
 } from 'lucide-react'
 import type {
   AccountWithSite,
@@ -23,9 +24,6 @@ import type {
 } from '@shared/types'
 import { matchAccountsForUrl } from '@shared/site-match'
 import { resolveThemeColors } from '@shared/theme'
-
-// 设置还没读回来时先用默认预设，避免首帧闪一下别的配色。
-const DEFAULT_THEME_PRESET = 'magpie' as const
 import { I18nProvider, useI18n } from '../i18n'
 import appLogoUrl from '../assets/app-logo.png'
 
@@ -92,7 +90,6 @@ export function RecordingHud(): React.JSX.Element {
   }, [])
 
   // 浮条是独立窗口，主窗口那套主题 effect 跑不到这里，所以自己按设置算一遍配色。
-  const preset = settings?.themePreset ?? DEFAULT_THEME_PRESET
   const colorMode =
     settings === null
       ? systemDark
@@ -107,7 +104,7 @@ export function RecordingHud(): React.JSX.Element {
   useEffect(() => {
     const isDark = colorMode === 'dark'
     const colors = settings
-      ? resolveThemeColors(preset, colorMode, settings.customTheme)
+      ? resolveThemeColors(colorMode)
       : { surface: '#FFFFFF', accent: '#4A55E0' }
     const style = document.documentElement.style
     style.setProperty('--hud-surface', colors.surface)
@@ -128,7 +125,7 @@ export function RecordingHud(): React.JSX.Element {
     style.setProperty('--hud-danger', isDark ? '#F08579' : '#C3423A')
     style.setProperty('--font-scale', String((settings?.fontSizeScale ?? 100) / 100))
     document.documentElement.dataset.colorMode = colorMode
-  }, [settings, preset, colorMode])
+  }, [settings, colorMode])
 
   return (
     <I18nProvider language={language}>
@@ -149,11 +146,9 @@ function sameSettings(left: AppSettings, right: AppSettings): boolean {
   return (
     left.language === right.language &&
     left.colorMode === right.colorMode &&
-    left.themePreset === right.themePreset &&
     left.fontSizeScale === right.fontSizeScale &&
     left.hudLogo === right.hudLogo &&
-    left.browserUrlMatching === right.browserUrlMatching &&
-    JSON.stringify(left.customTheme) === JSON.stringify(right.customTheme)
+    left.browserUrlMatching === right.browserUrlMatching
   )
 }
 
@@ -698,6 +693,16 @@ function RecordingHudContent({
     await invoke('request_recording_finish')
   }
 
+  async function cancelRecording(): Promise<void> {
+    closeMenu()
+    try {
+      await window.autologin.login.cancelRecording()
+      await window.autologin.login.close().catch(() => undefined)
+    } catch {
+      // 录制可能已经结束，忽略即可。
+    }
+  }
+
   // 圆球没有标题栏，拖动交给 Rust 端：按下就开始盯着指针（见 drag_hud_window）。
   // 不能等页面里的 mousemove：圆球只有 40px，鼠标一快就跑到窗口外，页面再也
   // 收不到移动事件，窗口就永远不动了（用户报的「悬浮球不能拖动」就是这个）。
@@ -831,6 +836,14 @@ function RecordingHudContent({
       hint: 'Ctrl+Shift+Enter',
       danger: true,
       onSelect: () => void finish()
+    })
+    items.push({
+      key: 'cancel',
+      label: tr('取消录制', 'Cancel recording', '取消錄製'),
+      icon: <X size={13} />,
+      disabled: busy !== null,
+      danger: true,
+      onSelect: () => void cancelRecording()
     })
   }
 

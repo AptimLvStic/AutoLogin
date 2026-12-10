@@ -36,7 +36,7 @@ export function DatabaseShelf({
   onSwitchTab,
   onOpenSelection,
   notify
-}: DatabaseShelfProps): React.JSX.Element {
+}: DatabaseShelfProps): React.JSX.Element | null {
   const { tr, formatDate } = useI18n()
   const [library, setLibrary] = useState<DatabaseLibrary | null>(null)
   const [busy, setBusy] = useState(false)
@@ -117,26 +117,7 @@ export function DatabaseShelf({
   }
 
   const entries = library?.entries ?? []
-  if (entries.length === 0) {
-    return (
-      <div className="db-shelf db-shelf--empty">
-        {busy ? (
-          <p className="db-shelf__hint">
-            <LoaderCircle size={14} className="spin" />
-            {tr('读取库列表…', 'Loading databases…', '讀取資料庫清單…')}
-          </p>
-        ) : (
-          <p className="db-shelf__hint">
-            {tr(
-              '还没有打开过任何数据库。新建一个，或打开已有的 .autologin / .kdbx 文件。',
-              'No database has been opened yet. Create one, or open an existing .autologin / .kdbx file.',
-              '還沒有開啟過任何資料庫。新增一個，或開啟已有的 .autologin / .kdbx 檔案。'
-            )}
-          </p>
-        )}
-      </div>
-    )
-  }
+  if (entries.length === 0) return null
 
   const keyword = query.trim().toLocaleLowerCase()
   // 名字和路径一起匹配：同名的库要靠路径区分。

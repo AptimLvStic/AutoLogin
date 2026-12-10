@@ -169,12 +169,17 @@ export class LoginSessionManager {
   constructor(
     private readonly vault: VaultManager,
     private readonly userDataPath: string,
-    private readonly browserExecutableOverride: string | undefined,
+    private browserExecutableOverride: string | undefined,
     private readonly headlessBrowser: boolean,
     private readonly onState: (state: LoginViewState) => void,
     private readonly sharedHost: ExternalBrowserHost | null = null,
     private readonly embeddedProvider: EmbeddedBrowserProvider | null = null
   ) {}
+
+  /** 设置页更改「登录浏览器」后立即生效，无需重建会话。 */
+  setBrowserExecutableOverride(path: string | undefined): void {
+    this.browserExecutableOverride = path
+  }
 
   getState(): LoginViewState {
     return { ...this.state }

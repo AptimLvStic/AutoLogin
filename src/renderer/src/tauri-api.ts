@@ -2,6 +2,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import type {
   AccountBatchIconFetchProgress,
+  AccountLoginStatus,
   WindowsHelloStatus,
   AccountCreateInput,
   AccountUpdateInput,
@@ -55,6 +56,8 @@ const CALL_LABELS: Record<string, string> = {
   'network:test-proxy': '测试网络连接',
   'app:choose-data-location': '选择数据保存位置',
   'app:choose-recording-draft-directory': '选择录制副本保存位置',
+  'app:choose-browser-executable': '选择登录浏览器',
+  'app:get-default-browser': '读取默认浏览器',
   'app:get-backup-location': '读取自动备份位置',
   'app:choose-backup-location': '选择自动备份保存位置',
   'app:restore-default-backup-location': '恢复默认自动备份位置',
@@ -331,7 +334,10 @@ const api: AutologinApi = {
     getState: () => call('login:get-state'),
     setEmbeddedBounds: (bounds) => call('login:set-embedded-bounds', bounds),
     setEmbeddedActive: (accountId) => call('login:set-embedded-active', accountId),
-    closeEmbeddedTabs: () => call('login:close-embedded-tabs')
+    closeEmbeddedTabs: () => call('login:close-embedded-tabs'),
+    getAccountStatuses: () => call('login:get-account-statuses'),
+    retryAccount: (accountId) => call('login:retry-account', accountId),
+    clearManualHold: (accountId) => call('login:clear-manual-hold', accountId)
   },
   browser: {
     currentPage: () => call('browser:current-page'),
@@ -361,6 +367,8 @@ const api: AutologinApi = {
     chooseDataLocation: () => call('app:choose-data-location'),
     chooseRecordingDraftDirectory: () =>
       call('app:choose-recording-draft-directory'),
+    chooseBrowserExecutable: () => call('app:choose-browser-executable'),
+    getDefaultBrowser: () => call('app:get-default-browser'),
     getBackupLocation: () => call('app:get-backup-location'),
     chooseBackupLocation: () => call('app:choose-backup-location'),
     restoreDefaultBackupLocation: () =>
@@ -435,6 +443,8 @@ const api: AutologinApi = {
       subscribe('login:state', callback),
     onLoginBatchState: (callback: (state: LoginBatchState) => void) =>
       subscribe('login:batch-state', callback),
+    onAccountLoginStatuses: (callback: (statuses: AccountLoginStatus[]) => void) =>
+      subscribe('login:account-statuses', callback),
     onBrowserTabs: (callback: (tabs: EmbeddedBrowserTab[]) => void) =>
       subscribe('browser:tabs', callback),
     onBrowserNewWindow: (

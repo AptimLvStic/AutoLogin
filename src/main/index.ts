@@ -130,6 +130,7 @@ import type {
   CredentialHistoryReveal,
   CsvFileSelection,
   DatabaseInfo,
+  DefaultBrowserInfo,
   BookmarkLibrary,
   BookmarkLibraryEntry,
   DatabaseLibrary,
@@ -246,6 +247,7 @@ import {
   LoginBatchManager,
   readLoginLogs
 } from './login-batch'
+import { AccountLoginStatusStore } from './account-login-status'
 import {
   clearManagedSessionDirectories,
   clearManagedSessionDirectoriesWithRetry,
@@ -303,6 +305,7 @@ if (allowDevelopmentOverrides && process.env.AUTOLOGIN_USER_DATA_DIR) {
 let mainWindow: BrowserWindow | null = null
 let loginManager: LoginSessionManager | null = null
 let batchManager: LoginBatchManager | null = null
+let accountStatuses: AccountLoginStatusStore | null = null
 let identityVerifier: IdentityVerifier | null = null
 const embeddedBrowserController = new EmbeddedBrowserController((tabs) => {
   sendToRenderer('browser:tabs', tabs)
@@ -881,12 +884,35 @@ function nextLocalDatabaseName(data: VaultData): string {
   return highest === 0 ? '本地数据库' : `本地数据库${highest + 1}`
 }
 
+function resolveBrowserExecutableOverride(): string | undefined {
+  const configured = vault.getSettings().browserExecutablePath?.trim()
+  if (configured) {
+    return configured
+  }
+  return allowDevelopmentOverrides ? process.env.AUTOLOGIN_BROWSER_EXECUTABLE : undefined
+}
+
+function applyBrowserExecutableOverride(): void {
+  const override = resolveBrowserExecutableOverride()
+  loginManager?.setBrowserExecutableOverride(override)
+  batchManager?.setBrowserExecutableOverride(override)
+  identityVerifier?.setBrowserExecutableOverride(override)
+}
+
+function ensureAccountStatuses(): AccountLoginStatusStore {
+  if (!accountStatuses) {
+    accountStatuses = new AccountLoginStatusStore(dataDirectory)
+    accountStatuses.onChange((statuses) => sendToRenderer('login:account-statuses', statuses))
+  }
+  return accountStatuses
+}
+
 function ensureLoginManagers(): void {
   if (!loginManager) {
     loginManager = new LoginSessionManager(
       vault,
       dataDirectory,
-      allowDevelopmentOverrides ? process.env.AUTOLOGIN_BROWSER_EXECUTABLE : undefined,
+      resolveBrowserExecutableOverride(),
       allowDevelopmentOverrides && process.env.AUTOLOGIN_BROWSER_HEADLESS === '1',
       (state) => sendToRenderer('login:state', state),
       null,
@@ -897,7 +923,7 @@ function ensureLoginManagers(): void {
     identityVerifier = new IdentityVerifier(
       vault,
       dataDirectory,
-      allowDevelopmentOverrides ? process.env.AUTOLOGIN_BROWSER_EXECUTABLE : undefined,
+      resolveBrowserExecutableOverride(),
       allowDevelopmentOverrides && process.env.AUTOLOGIN_BROWSER_HEADLESS === '1'
     )
   }
@@ -905,7 +931,7 @@ function ensureLoginManagers(): void {
     batchManager = new LoginBatchManager(
       vault,
       dataDirectory,
-      allowDevelopmentOverrides ? process.env.AUTOLOGIN_BROWSER_EXECUTABLE : undefined,
+      resolveBrowserExecutableOverride(),
       allowDevelopmentOverrides && process.env.AUTOLOGIN_BROWSER_HEADLESS === '1',
       (state) => {
         sendToRenderer('login:batch-state', state)
@@ -922,7 +948,8 @@ function ensureLoginManagers(): void {
           })
         }
       },
-      embeddedBrowserController
+      embeddedBrowserController,
+      ensureAccountStatuses()
     )
   }
 }
@@ -934,6 +961,7 @@ async function closeLoginManagers(): Promise<void> {
   loginManager = null
   batchManager = null
   identityVerifier = null
+  accountStatuses = null
   await currentVerifier?.dispose().catch(() => undefined)
   await Promise.allSettled([
     currentLoginManager?.close() ?? Promise.resolve(),
@@ -2145,6 +2173,39 @@ function registerIpc(): void {
     assertTrustedSender(event)
     return batchManager?.getState() ?? null
   })
+  ipcMain.handle('login:get-account-statuses', (event) => {
+    assertTrustedSender(event)
+    return ensureAccountStatuses().list()
+  })
+  ipcMain.handle('login:clear-manual-hold', (event, payload: unknown) => {
+    assertTrustedSender(event)
+    const accountId = requireId(payload)
+    const store = ensureAccountStatuses()
+    store.clearManualHold(accountId)
+    return store.list()
+  })
+  ipcMain.handle('login:retry-account', async (event, payload: unknown) => {
+    assertTrustedSender(event)
+    const accountId = requireId(payload)
+    if (loginManager?.getState().active) {
+      throw new Error('录制进行中，请先结束录制')
+    }
+    ensureLoginManagers()
+    if (!batchManager) {
+      throw new Error('批量登录尚未准备好')
+    }
+    if (batchManager.getState()?.active) {
+      throw new Error('批量登录进行中，请稍后再试')
+    }
+    accountStatuses?.clearManualHold(accountId)
+    const state = await batchManager.start([accountId])
+    appendAppLog(dataDirectory, {
+      level: 'info',
+      category: 'login',
+      message: `已重新开始单个账号的自动登录：${accountId}`
+    })
+    return state
+  })
   ipcMain.handle('login:cancel-batch', async (event) => {
     assertTrustedSender(event)
     if (!batchManager) {
@@ -2371,6 +2432,9 @@ function registerIpc(): void {
       )
     }
     const settings = vault.updateSettings(parsed.data)
+    if (parsed.data.browserExecutablePath !== undefined) {
+      applyBrowserExecutableOverride()
+    }
     if (parsed.data.trashRetentionDays) {
       purgeExpiredDeletedAccounts()
     }
@@ -3290,6 +3354,17 @@ function registerIpc(): void {
       return chooseRecordingDraftDirectory()
     }
   )
+  ipcMain.handle(
+    'app:choose-browser-executable',
+    async (event): Promise<string | null> => {
+      assertTrustedSender(event)
+      return chooseBrowserExecutable()
+    }
+  )
+  ipcMain.handle('app:get-default-browser', (event): DefaultBrowserInfo | null => {
+    assertTrustedSender(event)
+    return describeDefaultBrowser()
+  })
   ipcMain.handle('app:open-recording-draft-directory', async (event) => {
     assertTrustedSender(event)
     const directory = resolveRecordingDraftDirectory(
@@ -4076,10 +4151,10 @@ function identitySortKey(identity: ReusableIdentity): string {
   return identity.lastUsedAt ?? identity.updatedAt
 }
 
-function listIdentities(tabId?: string): ReusableIdentityView[] {
+function listIdentities(_tabId?: string): ReusableIdentityView[] {
+  // 统一账号是软件级的全局数据：不管当前在哪个数据库，设置页和账号抽屉都看同一张表。
   const data = vault.requireData()
   return data.identities
-    .filter((identity) => (tabId ? identity.tabId === tabId : true))
     .slice()
     .sort((a, b) => identitySortKey(b).localeCompare(identitySortKey(a)))
     .map((identity) => toIdentityView(identity, data))
@@ -4223,7 +4298,6 @@ function createIdentity(input: IdentityCreateInput): ReusableIdentityView {
   if (!username) throw new Error('请输入统一账号的用户名')
   const duplicate = data.identities.find(
     (identity) =>
-      identity.tabId === tabId &&
       identity.platformName === platformName &&
       identity.username === username
   )
@@ -4326,13 +4400,12 @@ function removeIdentity(
   return { mode, affectedAccounts: referenced.length }
 }
 
-function listIdentityCandidates(tabId?: string): IdentityImportCandidate[] {
+function listIdentityCandidates(_tabId?: string): IdentityImportCandidate[] {
   const data = vault.requireData()
   const siteMap = new Map(data.sites.map((site) => [site.id, site]))
   const groups = new Map<string, IdentityImportCandidate>()
   for (const account of data.accounts) {
     if (account.identityId) continue
-    if (tabId && account.tabId !== tabId) continue
     const username = account.username.trim()
     if (!username) continue
     const site = siteMap.get(account.siteId)
@@ -4374,9 +4447,6 @@ function applyIdentityToAccounts(input: IdentityReferenceInput): AccountWithSite
   for (const accountId of input.accountIds) {
     const account = data.accounts.find((entry) => entry.id === accountId)
     if (!account) throw new Error('账号不存在')
-    if (account.tabId !== identity.tabId) {
-      throw new Error('不能跨数据库引用统一账号')
-    }
     if (
       account.username !== identity.username ||
       account.password !== identity.password
@@ -4428,9 +4498,6 @@ function createAccount(input: {
   const isBookmark = tab?.source === 'bookmarks'
   const identity = input.identityId ? findIdentity(data, input.identityId) : undefined
   if (identity) {
-    if (identity.tabId !== (site.tabId ?? DEFAULT_ACCOUNT_TAB_ID)) {
-      throw new Error('不能跨数据库引用统一账号')
-    }
     if (!identity.enabled) throw new Error('统一账号已停用，不能新建引用')
   }
   const username = (identity?.username ?? input.username).trim()
@@ -4522,9 +4589,7 @@ async function testSelector(input: SelectorTestInput): Promise<SelectorTestResul
     throw new Error('账号或站点不存在')
   }
 
-  const browser = discoverDefaultBrowser(
-    allowDevelopmentOverrides ? process.env.AUTOLOGIN_BROWSER_EXECUTABLE : undefined
-  )
+  const browser = discoverDefaultBrowser(resolveBrowserExecutableOverride())
   assertChromiumBrowser(browser)
   const testDirectory = join(dataDirectory, 'selector-tests', randomUUID())
   mkdirSync(testDirectory, { recursive: true })
@@ -4642,9 +4707,6 @@ function updateAccount(
     account.identityId = undefined
   } else if (patch.identityId) {
     const identity = findIdentity(data, patch.identityId)
-    if (identity.tabId !== account.tabId) {
-      throw new Error('不能跨数据库引用统一账号')
-    }
     if (!identity.enabled) throw new Error('统一账号已停用，不能新建引用')
     account.identityId = identity.id
     identity.lastUsedAt = now
@@ -5417,8 +5479,7 @@ async function purgeAccountTab(
   data.deletedAccounts = data.deletedAccounts.filter(
     (record) => record.tabId !== tabId && !accountIds.has(record.account.id)
   )
-  // 统一账号存在外壳明文区，删除数据库时跟着这个库一起删掉，并清掉别处留下的悬空引用。
-  data.identities = data.identities.filter((identity) => identity.tabId !== tabId)
+  // 统一账号是软件级的全局数据，删除某个数据库不跟着删，引用也不会悬空。
   const remainingIdentityIds = new Set(data.identities.map((identity) => identity.id))
   for (const account of data.accounts) {
     if (account.identityId && !remainingIdentityIds.has(account.identityId)) {
@@ -6574,6 +6635,42 @@ async function chooseRecordingDraftDirectory(): Promise<string | null> {
   const target = resolve(selected)
   ensureWritableDirectory(target)
   return target
+}
+
+async function chooseBrowserExecutable(): Promise<string | null> {
+  if (!mainWindow) {
+    return null
+  }
+  const configured = vault.getSettings().browserExecutablePath?.trim()
+  const selection = await dialog.showOpenDialog(mainWindow, {
+    title: '选择登录浏览器',
+    buttonLabel: '使用此浏览器',
+    properties: ['openFile'],
+    filters: [{ name: '浏览器程序', extensions: ['exe'] }],
+    defaultPath: configured || undefined
+  })
+  const selected = selection.filePaths[0]
+  if (selection.canceled || !selected) {
+    return null
+  }
+  const target = resolve(selected)
+  if (!existsSync(target) || !statSync(target).isFile()) {
+    throw new Error('选择的浏览器程序不存在，请重新选择')
+  }
+  return target
+}
+
+function describeDefaultBrowser(): DefaultBrowserInfo | null {
+  try {
+    const browser = discoverDefaultBrowser(resolveBrowserExecutableOverride())
+    return {
+      name: browser.name,
+      executablePath: browser.executablePath,
+      progId: browser.progId
+    }
+  } catch {
+    return null
+  }
 }
 
 async function chooseBackupLocation(): Promise<BackupLocationInfo | null> {

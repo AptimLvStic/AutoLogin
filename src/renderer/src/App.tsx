@@ -5,6 +5,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
 import { LoaderCircle, LockKeyhole, Minus, Square, X } from 'lucide-react'
 import type {
+  AccountLoginStatus,
   AccountWithSite,
   AppSettings,
   AppUpdateState,
@@ -34,8 +35,7 @@ type AuthState = 'boot' | 'setup' | 'unlock' | 'ready'
 // 悬浮球常驻：只要设置里开着它就一直待在屏幕上，站点识别交给浮条自己轮询。
 
 const DEFAULT_SETTINGS: AppSettings = {
-  ...DEFAULT_APP_SETTINGS,
-  customTheme: { ...DEFAULT_APP_SETTINGS.customTheme }
+  ...DEFAULT_APP_SETTINGS
 }
 
 function runWindowAction(action: 'minimize' | 'toggle-maximize' | 'close'): void {
@@ -94,6 +94,7 @@ export default function App(): React.JSX.Element {
   const [loginState, setLoginState] = useState<LoginViewState | null>(null)
   const [recordingFinishRequest, setRecordingFinishRequest] = useState(0)
   const [batchState, setBatchState] = useState<LoginBatchState | null>(null)
+  const [accountStatuses, setAccountStatuses] = useState<AccountLoginStatus[]>([])
   const [updateState, setUpdateState] = useState<AppUpdateState | null>(null)
   const [systemPrefersDark, setSystemPrefersDark] = useState(() =>
     window.matchMedia('(prefers-color-scheme: dark)').matches
@@ -215,6 +216,7 @@ export default function App(): React.JSX.Element {
     }
     await loadData()
     setBatchState(await window.autologin.login.getBatchState())
+    setAccountStatuses(await window.autologin.login.getAccountStatuses())
     setAuthState('ready')
   }, [loadData])
 
@@ -235,6 +237,7 @@ export default function App(): React.JSX.Element {
       if (!cancelled) {
         setLoginState(null)
         setBatchState(null)
+        setAccountStatuses([])
         // 自动锁定同样只影响需要密码的数据库；书签明文库的数据要留在界面上。
         void loadData().catch(() => undefined)
         void refreshVaultStatus().catch(() => undefined)
@@ -245,10 +248,16 @@ export default function App(): React.JSX.Element {
         setBatchState(state)
       }
     })
+    const unsubscribeStatuses = window.autologin.events.onAccountLoginStatuses((statuses) => {
+      if (!cancelled) {
+        setAccountStatuses(statuses)
+      }
+    })
     return () => {
       cancelled = true
       unsubscribeLocked()
       unsubscribeBatch()
+      unsubscribeStatuses()
     }
   }, [bootstrap, loadData, notify, refreshVaultStatus])
 
@@ -397,34 +406,13 @@ export default function App(): React.JSX.Element {
           ? 'dark'
           : 'light'
         : settings.colorMode
-    const colors = resolveThemeColors(
-      settings.themePreset,
-      effectiveColorMode,
-      settings.customTheme
-    )
+    const colors = resolveThemeColors(effectiveColorMode)
     const root = document.documentElement.style
     root.setProperty('--font-scale', String(settings.fontSizeScale / 100))
     const isDark = effectiveColorMode === 'dark'
-    const isMagpie = settings.themePreset === 'magpie'
-    const sidebarBackground = isDark
-      ? isMagpie
-        ? '#1A1C21'
-        : colors.background
-      : isMagpie
-        ? '#F7F8FA'
-        : colors.background
-    const cardBackground = isDark
-      ? isMagpie
-        ? '#202329'
-        : colors.surface
-      : '#FFFFFF'
-    const workspaceBackground = isMagpie
-      ? isDark
-        ? '#151619'
-        : '#F5F6F8'
-      : isDark
-        ? `color-mix(in srgb, ${colors.background} 88%, #0B0D10)`
-        : `color-mix(in srgb, ${colors.background} 88%, #FFFFFF)`
+    const sidebarBackground = isDark ? '#1A1C21' : '#F7F8FA'
+    const cardBackground = isDark ? '#202329' : '#FFFFFF'
+    const workspaceBackground = isDark ? '#151619' : '#F5F6F8'
     root.setProperty('--canvas', colors.background)
     root.setProperty('--surface', colors.surface)
     root.setProperty('--sidebar-bg', sidebarBackground)
@@ -453,22 +441,16 @@ export default function App(): React.JSX.Element {
     root.setProperty('--accent-strong', `color-mix(in srgb, ${colors.accent} 82%, ${effectiveColorMode === 'dark' ? 'white' : 'black'})`)
     root.setProperty(
       '--accent-soft',
-      `color-mix(in srgb, ${isMagpie ? '#5C6BFF' : colors.accent} 12%, ${colors.surface})`
+      `color-mix(in srgb, #5C6BFF 12%, ${colors.surface})`
     )
     root.setProperty(
       '--accent-pale',
-      `color-mix(in srgb, ${isMagpie ? '#5C6BFF' : colors.accent} 7%, ${colors.surface})`
+      `color-mix(in srgb, #5C6BFF 7%, ${colors.surface})`
     )
-    root.setProperty('--accent-contrast', isDark && isMagpie ? '#15161A' : '#FFFFFF')
-    root.setProperty(
-      '--ink-panel',
-      isMagpie ? (isDark ? '#242631' : '#25273E') : isDark ? '#191C21' : `color-mix(in srgb, ${colors.text} 82%, ${colors.accent})`
-    )
-    root.setProperty(
-      '--ink-panel-deep',
-      isMagpie ? (isDark ? '#181920' : '#191A2A') : isDark ? '#121419' : `color-mix(in srgb, ${colors.text} 90%, black)`
-    )
-    root.setProperty('--cream', isMagpie ? '#F5F5FC' : '#F8F1E4')
+    root.setProperty('--accent-contrast', isDark ? '#15161A' : '#FFFFFF')
+    root.setProperty('--ink-panel', isDark ? '#242631' : '#25273E')
+    root.setProperty('--ink-panel-deep', isDark ? '#181920' : '#191A2A')
+    root.setProperty('--cream', '#F5F5FC')
     root.setProperty('--focus-ring', `color-mix(in srgb, ${colors.accent} 72%, transparent)`)
     // 语义色三件套（fg / bg / border）：不跟随主题预设，亮/暗各一套，文字对底色 ≥4.5:1。
     // 暗色值是单独挑的，不用「加白混合」派生——红色混白会发脏。
@@ -505,7 +487,7 @@ export default function App(): React.JSX.Element {
     root.setProperty('--neutral-soft-bg', semantic.neutral[1])
     root.setProperty('--neutral-soft-fg', semantic.neutral[0])
     root.setProperty('--neutral-soft-border', semantic.neutral[2])
-    // accent 跟随主题预设，但同样补齐 fg / bg / border 三件套
+    // accent 使用默认主题色，同样补齐 fg / bg / border 三件套
     root.setProperty('--accent-fg', colors.accent)
     root.setProperty('--accent-bg', isDark ? semantic.accent[1] : `color-mix(in srgb, ${colors.accent} 12%, ${colors.surface})`)
     root.setProperty('--accent-border', isDark ? semantic.accent[2] : `color-mix(in srgb, ${colors.accent} 32%, ${colors.surface})`)
@@ -513,7 +495,6 @@ export default function App(): React.JSX.Element {
     root.setProperty('--accent-soft-bg', isDark ? semantic.accent[1] : `color-mix(in srgb, ${colors.accent} 12%, ${colors.surface})`)
     root.setProperty('--accent-soft-border', isDark ? semantic.accent[2] : `color-mix(in srgb, ${colors.accent} 32%, ${colors.surface})`)
     document.documentElement.dataset.colorMode = effectiveColorMode
-    document.documentElement.dataset.themePreset = settings.themePreset
     document.documentElement.style.colorScheme = effectiveColorMode
     document.documentElement.lang = settings.language
     void window.autologin.windowControls
@@ -525,10 +506,8 @@ export default function App(): React.JSX.Element {
       .catch(() => undefined)
   }, [
     settings.colorMode,
-    settings.customTheme,
     settings.fontSizeScale,
     settings.language,
-    settings.themePreset,
     systemPrefersDark
   ])
 
@@ -564,6 +543,7 @@ export default function App(): React.JSX.Element {
     setSettings((current) => ({ ...current, autoLockMinutes: status.autoLockMinutes }))
     await loadData()
     setBatchState(await window.autologin.login.getBatchState())
+    setAccountStatuses(await window.autologin.login.getAccountStatuses())
     setAuthState('ready')
   }
 
@@ -574,6 +554,7 @@ export default function App(): React.JSX.Element {
     setSettings((current) => ({ ...current, autoLockMinutes: status.autoLockMinutes }))
     await loadData()
     setBatchState(await window.autologin.login.getBatchState())
+    setAccountStatuses(await window.autologin.login.getAccountStatuses())
     setAuthState('ready')
     notify(
       'success',
@@ -713,6 +694,63 @@ export default function App(): React.JSX.Element {
     }
   }
 
+  async function retryAccountLogin(accountId: string): Promise<void> {
+    try {
+      const next = await window.autologin.login.retryAccount(accountId)
+      setBatchState(next)
+      setAccountStatuses(await window.autologin.login.getAccountStatuses())
+      notify(
+        'info',
+        translate(
+          settings.language,
+          '已重新开始该账号的自动登录',
+          'Restarted the automatic login for this account',
+          '已重新開始該帳號的自動登入'
+        )
+      )
+    } catch (error) {
+      setAccountStatuses(await window.autologin.login.getAccountStatuses().catch(() => []))
+      notify(
+        'error',
+        error instanceof Error
+          ? error.message
+          : translate(
+              settings.language,
+              '重试失败',
+              'Could not retry the login',
+              '重試失敗'
+            )
+      )
+    }
+  }
+
+  async function clearAccountManualHold(accountId: string): Promise<void> {
+    try {
+      setAccountStatuses(await window.autologin.login.clearManualHold(accountId))
+      notify(
+        'success',
+        translate(
+          settings.language,
+          '已恢复该账号的自动登录（失败次数保留，登录成功后清零）',
+          'Automatic login restored for this account (failure streak kept until the next success)',
+          '已恢復該帳號的自動登入（失敗次數保留，登入成功後歸零）'
+        )
+      )
+    } catch (error) {
+      notify(
+        'error',
+        error instanceof Error
+          ? error.message
+          : translate(
+              settings.language,
+              '恢复失败',
+              'Could not restore the account',
+              '恢復失敗'
+            )
+      )
+    }
+  }
+
   async function downloadUpdate(): Promise<void> {
     try {
       setUpdateState(await window.autologin.app.downloadUpdate())
@@ -846,6 +884,9 @@ export default function App(): React.JSX.Element {
           appVersion={appVersion}
           updateState={updateState}
           batchState={batchState}
+          accountStatuses={accountStatuses}
+          onRetryAccountLogin={retryAccountLogin}
+          onClearAccountManualHold={clearAccountManualHold}
           loginState={loginState}
           recordingFinishRequest={recordingFinishRequest}
           onRecordingFinishHandled={() => setRecordingFinishRequest(0)}

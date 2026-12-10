@@ -8,9 +8,6 @@ import type {
 export const AUTO_LOCK_OPTIONS = [5, 10, 15, 30] as const
 export type AutoLockMinutes = (typeof AUTO_LOCK_OPTIONS)[number]
 
-export const THEME_PRESETS = ['magpie', 'warm', 'sage', 'ocean', 'rose'] as const
-export type ThemePreset = (typeof THEME_PRESETS)[number] | 'custom'
-
 export const COLOR_MODES = ['light', 'dark', 'system'] as const
 export type ColorMode = (typeof COLOR_MODES)[number]
 
@@ -178,6 +175,13 @@ export type LoginStatus =
 
 export type LoginMode = 'login' | 'record'
 
+/** 当前生效的登录浏览器（系统默认或用户自定义的可执行文件）。 */
+export interface DefaultBrowserInfo {
+  name: string
+  executablePath: string
+  progId: string
+}
+
 /** 数据库加密方式的选择（见 shared/vault-crypto）。 */
 export type { VaultCipher, VaultCryptoInfo, VaultCryptoProfile, VaultKdfPreset }
 
@@ -193,8 +197,6 @@ export interface AppSettings {
   trashRetentionDays: TrashRetentionDays
   colorMode: ColorMode
   language: AppLanguage
-  themePreset: ThemePreset
-  customTheme: ThemeColors
   interfaceScale: number
   fontSizeScale: number
   accountCopyShortcutEnabled: boolean
@@ -202,6 +204,11 @@ export interface AppSettings {
   proxy: ProxySettings
   recordingDraftDirectory: string
   defaultLoginBrowser: LoginBrowser
+  /**
+   * 登录时使用的浏览器可执行文件；空字符串表示跟随系统默认浏览器。
+   * 配置后会替代自动检测的默认浏览器，用于内置 Chromium 之外的独立浏览器登录。
+   */
+  browserExecutablePath: string
   pureBrowserMode: boolean
   /** 启动时恢复上次打开的数据库，只恢复到解锁框，不跳过密码。 */
   restoreLastDatabase: boolean
@@ -895,6 +902,37 @@ export interface LoginBatchState {
   finishedAt?: string
 }
 
+/**
+ * 账号页右侧「登录状态」栏的状态。跨批次保留：登录成功清零连续失败次数，
+ * 同一账号连续 3 次未成功（失败或需人工）后转为人工处理并暂停自动重试。
+ */
+export type AccountLoginState =
+  | 'idle'
+  | 'queued'
+  | 'opening'
+  | 'filling'
+  | 'submitting'
+  | 'authenticated'
+  | 'failed'
+  | 'needs_action'
+
+export interface AccountLoginStatus {
+  accountId: string
+  accountLabel: string
+  siteId: string
+  siteName: string
+  groupName: string
+  state: AccountLoginState
+  message: string
+  /** 同一账号跨批次连续未成功次数，登录成功清零。 */
+  consecutiveFailures: number
+  /** 连续失败达到阈值后转人工处理，暂停自动重试。 */
+  manualHold: boolean
+  updatedAt: string
+  /** 最近一次写入该状态的批次。 */
+  batchId?: string
+}
+
 export interface PasswordReveal {
   password: string
   expiresAt: number
@@ -1361,6 +1399,12 @@ export interface AutologinApi {
     setEmbeddedBounds: (bounds: EmbeddedBrowserBounds) => Promise<void>
     setEmbeddedActive: (accountId: string) => Promise<void>
     closeEmbeddedTabs: () => Promise<void>
+    /** 账号页右侧「登录状态」栏的数据源。 */
+    getAccountStatuses: () => Promise<AccountLoginStatus[]>
+    /** 清除人工处理标记并立即重试单个账号。 */
+    retryAccount: (accountId: string) => Promise<LoginBatchState>
+    /** 只清除人工处理标记（人工已处理，不立刻重试）。 */
+    clearManualHold: (accountId: string) => Promise<AccountLoginStatus[]>
   }
   browser: {
     /** 当前前台浏览器窗口打开的页面；没有可识别的浏览器窗口时返回 null。 */
@@ -1390,6 +1434,10 @@ export interface AutologinApi {
     getDataLocation: () => Promise<DataLocationInfo>
     chooseDataLocation: () => Promise<DataLocationChoiceResult | null>
     chooseRecordingDraftDirectory: () => Promise<string | null>
+    /** 选择用于登录的浏览器可执行文件；取消返回 null。 */
+    chooseBrowserExecutable: () => Promise<string | null>
+    /** 读取当前生效的登录浏览器；读取失败返回 null。 */
+    getDefaultBrowser: () => Promise<DefaultBrowserInfo | null>
     getBackupLocation: () => Promise<BackupLocationInfo>
     chooseBackupLocation: () => Promise<BackupLocationInfo | null>
     restoreDefaultBackupLocation: () => Promise<BackupLocationInfo>
@@ -1473,6 +1521,9 @@ export interface AutologinApi {
     onVaultLocked: (callback: () => void) => () => void
     onLoginState: (callback: (state: LoginViewState) => void) => () => void
     onLoginBatchState: (callback: (state: LoginBatchState) => void) => () => void
+    onAccountLoginStatuses: (
+      callback: (statuses: AccountLoginStatus[]) => void
+    ) => () => void
     onBrowserTabs: (callback: (tabs: EmbeddedBrowserTab[]) => void) => () => void
     onBrowserNewWindow: (
       callback: (event: EmbeddedBrowserNewWindowEvent) => void

@@ -443,9 +443,6 @@ export function AccountTransferControls({
             ) : (
               <Plus size={16} />
             )}
-            <span className="account-tabs__create-label">
-              {tr('新建数据库', 'New database', '新增資料庫')}
-            </span>
           </button>
           <div className="account-tabs__tool-group" ref={groupRef}>
             <button
@@ -497,9 +494,9 @@ export function AccountTransferControls({
                   <FileSpreadsheet size={15} />
                   <span>
                     {tr(
-                      '当前数据库导入标准CSV',
-                      'Import standard CSV into current database',
-                      '目前資料庫匯入標準CSV'
+                      '导入到当前数据库',
+                      'Import into current database',
+                      '匯入到目前資料庫'
                     )}
                   </span>
                 </button>
@@ -512,9 +509,9 @@ export function AccountTransferControls({
                   <Upload size={15} />
                   <span>
                     {tr(
-                      '新数据库导入标准CSV',
-                      'Import standard CSV into new database',
-                      '新資料庫匯入標準CSV'
+                      '导入到新数据库',
+                      'Import into new database',
+                      '匯入到新資料庫'
                     )}
                   </span>
                 </button>
@@ -545,9 +542,9 @@ export function AccountTransferControls({
                   <Download size={15} />
                   <span>
                     {tr(
-                      '导出（账号数据 / 记录）',
-                      'Export (accounts / records)',
-                      '匯出（帳號資料 / 記錄）'
+                      '导出账号',
+                      'Export accounts',
+                      '匯出帳號'
                     )}
                   </span>
                 </button>

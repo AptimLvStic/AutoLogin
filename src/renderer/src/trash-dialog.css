@@ -1,0 +1,181 @@
+/* 移入回收站确认弹窗与撤销提示（v1.0.19 需求七）。
+   外壳（遮罩/面板/头部/底部）由 Modal.tsx 的 ConfirmPanel 统一提供，
+   这里只保留列表、说明与撤销 Toast 的专属样式。 */
+
+.trash-dialog__list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 24px 8px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: var(--leading-snug);
+  letter-spacing: 0.04em;
+}
+
+.trash-dialog__count {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--neutral-soft);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.trash-dialog__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  max-height: 46vh;
+  padding: 0 24px 12px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.trash-dialog__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--neutral-soft);
+}
+
+.trash-dialog__row-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--card);
+  color: var(--muted);
+}
+
+.trash-dialog__row-text {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: var(--leading-snug);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trash-dialog__empty {
+  margin: 0;
+  padding: 0 24px 12px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: var(--leading-snug);
+}
+
+.trash-dialog__notes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 12px 24px 8px;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+.trash-dialog__note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: var(--leading-snug);
+}
+
+.trash-dialog__note svg {
+  flex: 0 0 auto;
+  color: var(--accent);
+}
+
+.trash-dialog__check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 24px 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--neutral-soft);
+  color: var(--ink);
+  font-size: 12px;
+  line-height: var(--leading-snug);
+  cursor: pointer;
+}
+
+.trash-dialog__checkbox {
+  flex: 0 0 auto;
+  margin: 0;
+  accent-color: var(--danger);
+  cursor: pointer;
+}
+
+.trash-undo-toast__action:focus-visible {
+  box-shadow: var(--state-focus-ring);
+}
+
+/* 撤销提示：底部居中浮条，10s 倒计时归零自动收起。 */
+.trash-undo-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 260;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  box-shadow: var(--shadow-md);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: var(--leading-snug);
+  transform: translateX(-50%);
+}
+
+.trash-undo-toast__message {
+  max-width: 40ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trash-undo-toast__count {
+  color: var(--muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.trash-undo-toast__action {
+  padding: 4px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 160ms ease;
+}
+
+.trash-undo-toast__action:hover {
+  background: var(--accent-strong);
+}
+
+@media (max-height: 700px) {
+  .trash-dialog__list {
+    max-height: 34vh;
+  }
+}

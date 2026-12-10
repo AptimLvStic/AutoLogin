@@ -1,0 +1,177 @@
+/* 15-tabrail: split from the former styles.css (cascade order preserved). */
+/* 库标签条（账号页 / 书签页共用 AccountTabs）：照 Chrome 的样式收一遍。
+   未选中项不再画卡片，只剩文字和一根细竖线；选中项是一条白标签，底边直接连到内容区。
+   要点：
+   1. 轨道比内容区深一档，白标签才立得住（亮色 #f7f8fa，暗色比 card 更暗）。
+   2. 轨道底边用 inset box-shadow 画，不用 border-bottom——标签贴着轨道底、能直接盖住这条线，
+      用 border 的话滚动容器会把这 1px 裁掉，选中的标签和内容之间会留一条缝。
+   3. 竖线只在「左右两个都不是选中项」时出现，否则会贴着选中标签形成括号感。 */
+.account-workspace > .account-tabs,
+.account-workspace > .account-tabs:not(:has(.account-tab:first-child.is-active)) {
+  height: 56px;
+  flex: 0 0 56px;
+  align-items: flex-end;
+  padding: 12px 12px 0 12px;
+  border-bottom: 0;
+  background: #f7f8fa;
+  box-shadow: inset 0 -1px 0 var(--line);}
+
+.account-workspace .account-tabs__scroll {
+  height: 45px;
+  align-items: flex-end;
+  gap: 4px;}
+
+.account-workspace .account-tab {
+  height: 44px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: transparent;
+  box-shadow: none;}
+
+.account-workspace .account-tab:not(.is-active),
+html[data-color-mode='dark'] .account-workspace .account-tab:not(.is-active) {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;}
+
+.account-workspace .account-tab:not(.is-active):hover {
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--ink-soft);}
+
+.account-workspace .account-tab.is-active,
+html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
+  margin: 0;
+  border: 0;
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: none;}
+
+/* 相邻两个都不是选中项时，中间一根 1.5×16 的竖线。
+   1.5px 而不是 1px：115% 缩放下 1px 会被抗锯齿摊成半透明，和灰底糊在一起。 */
+.account-workspace .account-tab:not(.is-active) + .account-tab:not(.is-active)::before {
+  position: absolute;
+  top: 50%;
+  left: -2.75px;
+  display: block;
+  width: 1.5px;
+  height: 16px;
+  border: 0;
+  border-radius: 0;
+  background: #d3d8e2;
+  background-image: none;
+  content: '';
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition: opacity 120ms ease;}
+
+.account-workspace .account-tab:not(.is-active):hover::before,
+.account-workspace
+  .account-tab:not(.is-active):hover
+  + .account-tab:not(.is-active)::before {
+  opacity: 0;}
+
+.account-workspace .account-tab__marker {
+  display: block;
+  width: 3px;
+  height: 14px;
+  flex: 0 0 3px;
+  border-radius: var(--radius-sm);
+  background: var(--tab-color);
+  box-shadow: none;
+  opacity: var(--state-disabled-opacity);}
+
+.account-workspace .account-tab.is-active .account-tab__marker {
+  height: 15px;
+  opacity: 1;}
+
+.account-workspace .account-tab__source {
+  display: inline-flex;
+  height: 17px;
+  align-items: center;
+  padding: 0 8px;
+  border: 1px solid #dde1e9;
+  border-radius: var(--radius-sm);
+  background: #eef0f4;
+  color: #7b8394;
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-weight: var(--weight-bold);}
+
+.account-workspace .account-tab__name {
+  max-width: 180px;}
+
+.account-workspace .account-tabs__leading {
+  height: 45px;
+  align-items: center;}
+
+html[data-color-mode='dark'] .account-workspace > .account-tabs,
+html[data-color-mode='dark']
+  .account-workspace
+  > .account-tabs:not(:has(.account-tab:first-child.is-active)) {
+  background: color-mix(in srgb, var(--card) 86%, black 14%);
+  box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.07);}
+
+html[data-color-mode='dark'] .account-workspace .account-tab:not(.is-active):hover {
+  background: rgba(255, 255, 255, 0.06);}
+
+html[data-color-mode='dark']
+  .account-workspace
+  .account-tab:not(.is-active)
+  + .account-tab:not(.is-active)::before {
+  background: rgba(255, 255, 255, 0.16);}
+
+/* 暗色里选中标签必须和内容区同色（var(--card)），才能像 Chrome 那样连成一片；
+   轨道已经比 card 暗一档，所以不用再加白纱来提亮。 */
+html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
+  background: var(--card);}
+
+html[data-color-mode='dark'] .account-workspace .account-tab__source {
+  border-color: rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--muted-light);}
+
+/* ====================================================================
+   设置页第二轮合并（2026-11-27）：数据库一列入口 + ⋯ 三组菜单 + 代理迁入通用配置
+   仅追加，不改动上面已有规则。
+   ==================================================================== */
+
+.page-action-menu__panel > .page-action-menu__sep {
+  display: block;
+  height: 1px;
+  margin: 4px 4px;
+  background: var(--content-divider);}
+
+.settings-db-settings__list {
+  overflow: visible;
+  padding-right: 0;}
+
+.settings-db-settings__row {
+  position: relative;}
+
+.settings-db-settings__badge.is-source {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--muted-light);
+  font-weight: var(--weight-medium);}
+
+.settings-db-settings__badge.is-open {
+  background: color-mix(in srgb, var(--success) 14%, transparent);
+  color: var(--success);}
+
+html[data-color-mode='dark'] .settings-db-settings__badge.is-open {
+  background: color-mix(in srgb, var(--success) 26%, transparent);
+  color: var(--success-strong);}
+
+.settings-db-settings__actions {
+  gap: 0;}
+
+.settings-db-settings__actions .page-action-menu__trigger {
+  color: var(--muted);}
+
+.settings-db-settings__actions .page-action-menu__trigger:hover {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  color: var(--accent-strong);}

@@ -36,6 +36,8 @@ import { prepareUserBrowserProfile } from './browser-profile'
 import { ExternalBrowserHost } from './external-browser'
 import { browserProfileDirectory } from './session-index'
 import { VaultManager } from './vault'
+import type { AccountLoginStatusStore, AccountLoginRunningState, AccountLoginOutcome } from './account-login-status'
+import type { AccountLoginStatus } from '@shared/types'
 
 const MAX_CONCURRENT_TABS = 3
 const LOGIN_TIMEOUT_MS = 30_000
@@ -62,11 +64,17 @@ export class LoginBatchManager {
   constructor(
     private readonly vault: VaultManager,
     private readonly userDataPath: string,
-    private readonly browserExecutableOverride: string | undefined,
+    private browserExecutableOverride: string | undefined,
     private readonly headlessBrowser: boolean,
     private readonly onState: (state: LoginBatchState) => void,
-    private readonly embeddedProvider: EmbeddedBrowserProvider | null = null
+    private readonly embeddedProvider: EmbeddedBrowserProvider | null = null,
+    private readonly accountStatuses: AccountLoginStatusStore | null = null
   ) {}
+
+  /** 设置页更改「登录浏览器」后立即生效，无需重建批量任务。 */
+  setBrowserExecutableOverride(path: string | undefined): void {
+    this.browserExecutableOverride = path
+  }
 
   getState(): LoginBatchState | null {
     return this.state ? structuredClone(this.state) : null
@@ -132,6 +140,20 @@ export class LoginBatchManager {
         status: 'queued',
         message: '等待打开'
       }))
+    }
+    // 连续失败达到阈值的账号不再自动重试，先按「需人工」占位，等人工处理后再入队。
+    for (const item of this.state.items) {
+      if (!this.accountStatuses?.isHeld(item.accountId)) continue
+      item.status = 'manual'
+      item.message = '连续 3 次登录失败，已转人工处理'
+      item.completedAt = startedAt
+      this.writeLoginLog(item, item.message, 'manual')
+    }
+    this.queue = this.state.items
+      .filter((item) => item.status === 'queued')
+      .map((item) => item.accountId)
+    for (const item of this.state.items) {
+      if (item.status === 'queued') this.recordRunning(item, 'queued', '等待打开')
     }
     this.publish()
     this.scheduleBatchWatchdog(generation)
@@ -332,7 +354,8 @@ export class LoginBatchManager {
       !item ||
       item.status === 'success' ||
       item.status === 'failed' ||
-      item.status === 'canceled'
+      item.status === 'canceled' ||
+      item.status === 'manual'
     ) {
       return
     }
@@ -354,6 +377,7 @@ export class LoginBatchManager {
       message: builtin ? '正在打开内置浏览器' : '正在启动系统默认浏览器',
       startedAt: new Date().toISOString()
     })
+    this.recordRunning(item, 'opening', builtin ? '正在打开内置浏览器' : '正在启动系统默认浏览器')
     this.armTimeout(accountId)
 
     let host: ExternalBrowserHost | null = null
@@ -422,6 +446,7 @@ export class LoginBatchManager {
       message: '正在用默认浏览器打开',
       startedAt: new Date().toISOString()
     })
+    this.recordRunning(this.findItem(accountId), 'opening', '正在用默认浏览器打开')
     appendAppLog(this.userDataPath, {
       level: 'info',
       category: 'login',
@@ -474,6 +499,7 @@ export class LoginBatchManager {
         message: safeReason,
         completedAt: new Date().toISOString()
       })
+      this.recordOutcome(item, 'success', safeReason)
       this.writeLoginLog(item, safeReason, 'success')
       return
     }
@@ -495,6 +521,7 @@ export class LoginBatchManager {
         status,
         message: state.message || '正在处理登录页面'
       })
+      this.recordRunning(item, status, state.message || '正在处理登录页面')
     }
   }
 
@@ -579,12 +606,17 @@ export class LoginBatchManager {
     void this.managers.get(accountId)?.setAutomationActive(false)
     const status = reason.includes('超时') ? 'timeout' : 'error'
     const safeReason = sanitizeLoginReason(reason, status === 'timeout' ? '登录超时' : '登录失败')
+    const output = this.recordOutcome(item, 'failed', safeReason)
+    const escalated = output?.manualHold === true
+    const message = escalated
+      ? `连续 ${output?.consecutiveFailures ?? 3} 次登录失败，已转人工处理：${safeReason}`
+      : safeReason
     this.updateItem(accountId, {
-      status: 'failed',
-      message: safeReason,
+      status: escalated ? 'manual' : 'failed',
+      message,
       completedAt: new Date().toISOString()
     })
-    this.writeLoginLog(item, safeReason, status)
+    this.writeLoginLog(item, message, escalated ? 'manual' : status)
   }
 
   private markManual(accountId: string, reason: string): void {
@@ -593,18 +625,60 @@ export class LoginBatchManager {
       !item ||
       item.status === 'success' ||
       item.status === 'failed' ||
-      item.status === 'canceled'
+      item.status === 'canceled' ||
+      item.status === 'manual'
     ) {
       return
     }
     this.clearTimer(accountId)
     const safeReason = sanitizeLoginReason(reason, '需要人工处理')
+    const output = this.recordOutcome(item, 'manual', safeReason)
+    const message =
+      output?.manualHold === true
+        ? `连续 ${output.consecutiveFailures} 次未成功，已转人工处理：${safeReason}`
+        : safeReason
     this.updateItem(accountId, {
       status: 'manual',
-      message: safeReason,
+      message,
       completedAt: new Date().toISOString()
     })
-    this.writeLoginLog(item, safeReason, 'manual')
+    this.writeLoginLog(item, message, 'manual')
+  }
+
+  private recordRunning(
+    item: LoginBatchItem | null | undefined,
+    state: AccountLoginRunningState,
+    message: string
+  ): void {
+    if (!item) return
+    this.accountStatuses?.recordRunning({
+      accountId: item.accountId,
+      accountLabel: item.accountLabel,
+      siteId: item.siteId,
+      siteName: item.siteName,
+      groupName: item.groupName,
+      state,
+      message,
+      batchId: this.state?.batchId
+    })
+  }
+
+  private recordOutcome(
+    item: LoginBatchItem,
+    outcome: AccountLoginOutcome,
+    message: string
+  ): AccountLoginStatus | null {
+    if (!this.accountStatuses) return null
+    return this.accountStatuses.recordOutcome({
+      accountId: item.accountId,
+      accountLabel: item.accountLabel,
+      siteId: item.siteId,
+      siteName: item.siteName,
+      groupName: item.groupName,
+      outcome,
+      message,
+      batchId: this.state?.batchId
+    })
   }
 
   private writeLoginLog(
@@ -947,7 +1021,7 @@ function stableHash(value: string): string {
   return `${left.toString(16).padStart(8, '0')}${right.toString(16).padStart(8, '0')}`
 }
 
-function mapRunningStatus(status: LoginStatus): LoginBatchItemStatus | null {
+function mapRunningStatus(status: LoginStatus): AccountLoginRunningState | null {
   switch (status) {
     case 'opening':
       return 'opening'

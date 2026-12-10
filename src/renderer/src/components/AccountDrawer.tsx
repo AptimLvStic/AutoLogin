@@ -24,6 +24,7 @@ import {
   Info,
   KeyRound,
   Layers3,
+  Link2,
   ListChecks,
   LoaderCircle,
   Pause,
@@ -33,6 +34,7 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  ShieldOff,
   SlidersHorizontal,
   StickyNote,
   Trash2,
@@ -83,10 +85,11 @@ import {
 import { ConfirmDialog, Modal } from './Modal'
 import { CredentialHistoryDialog } from './CredentialHistoryDialog'
 import { PasswordGeneratorPopover } from './PasswordGenerator'
+import { Markdown } from './UpdateDialog'
 import { PlatformMark, PLATFORM_TINT } from './PlatformMark'
 import { SiteMark } from './SiteMark'
-import { Markdown } from './UpdateDialog'
 import { ThemedSelect } from './ThemedSelect'
+import { InfoTip } from './InfoTip'
 
 interface AccountDrawerProps {
   tabId: string
@@ -185,26 +188,6 @@ export function AccountDrawer({
   // Google 身份验证器的导出码里可能一次带多个令牌，先列出来让用户挑一个载入。
   // 账号引用了带 2FA 的统一账号时，卡片上的动态码来自那个统一账号，账号自己不改密钥。
 
-  const otpInherited = Boolean(account?.otpInheritedLabel)
-  // 状态词与统一账号弹框一致：已启用 / 待保存 / 未设置。填了新密钥还没保存就是「待保存」。
-  const otpCardStatus: OtpCardStatus = otpSecret.trim()
-    ? 'pending'
-    : account?.hasOtp && !otpCleared
-      ? 'enabled'
-      : 'unset'
-  const otpCardSubtitle =
-    otpInherited && !otpCleared
-      ? tr(
-          `来自统一账号 ${account?.otpInheritedLabel}`,
-          `From the unified account “${account?.otpInheritedLabel}”`,
-          `來自統一帳號 ${account?.otpInheritedLabel}`
-        )
-      : otpEditing && account?.hasOtp && !otpCleared
-        ? tr('正在编辑：粘贴新密钥会覆盖已保存的', 'Editing — a new secret replaces the saved one', '正在編輯：貼上新密鑰會覆蓋已儲存的')
-        : account?.hasOtp && !otpCleared
-          ? tr('每 30 秒刷新', 'Refreshes every 30 seconds', '每 30 秒重新整理')
-          : tr('未设置 · 可选', 'Not set · optional', '未設定 · 可選')
-
   // 验证器截图直接 Ctrl+V：焦点不在输入框里时粘贴事件只会落在 window 上。
   useEffect(() => {
     if (!otpExpanded || !otpEditing) return
@@ -250,16 +233,43 @@ export function AccountDrawer({
     placement: 'below' | 'above'
     width: number
   } | null>(null)
-  // 第二轮界面优化：表单分层的折叠态。备注（补充）默认展开，登录配置默认收起；
-  // 折叠头右侧的徽标显示「已填 / 未启用 / 默认」这类摘要。
-  const [extrasExpanded, setExtrasExpanded] = useState(true)
-  const [loginConfigExpanded, setLoginConfigExpanded] = useState(false)
+  // 需求：不再按功能折叠，所有分组默认全展开；识别方式与打开位置改为行式下拉。
+  const [loginConfigExpanded] = useState(true)
   const [credentialQuery, setCredentialQuery] = useState('')
   const [identities, setIdentities] = useState<ReusableIdentityView[]>([])
   const [identityChoice, setIdentityChoice] = useState<ReusableIdentityView | null>(null)
   const [identityReleased, setIdentityReleased] = useState(false)
   // 已引用时点「更换」重新进列表；不新增状态的话只能先解除引用再重选。
   const [reusePicking, setReusePicking] = useState(false)
+  const identityLinked = Boolean(identityChoice) && !identityReleased
+  const identityHasOtp = identityLinked && Boolean(identityChoice?.hasOtp) && !otpCleared
+  // 清掉引用后不再沿用账号侧解析出的 OTP，回到未设置空态。
+  const accountHasOtp =
+    Boolean(account?.hasOtp) && !otpCleared && !(identityReleased && account?.identityId)
+  const inheritedLabel = identityHasOtp
+    ? identityChoice?.platformName || identityChoice?.username
+    : !identityReleased
+      ? account?.otpInheritedLabel
+      : undefined
+  const otpInherited = Boolean(inheritedLabel) && !otpCleared
+  // 状态词与统一账号弹框一致：已启用 / 待保存 / 未设置。填了新密钥还没保存就是「待保存」。
+  const otpCardStatus: OtpCardStatus = otpSecret.trim()
+    ? 'pending'
+    : identityHasOtp || accountHasOtp
+      ? 'enabled'
+      : 'unset'
+  const otpCardSubtitle =
+    otpInherited
+      ? tr(
+          `来自统一账号 ${inheritedLabel}`,
+          `From the unified account “${inheritedLabel}”`,
+          `來自統一帳號 ${inheritedLabel}`
+        )
+      : otpEditing && accountHasOtp
+        ? tr('正在编辑：粘贴新密钥会覆盖已保存的', 'Editing — a new secret replaces the saved one', '正在編輯：貼上新密鑰會覆蓋已儲存的')
+        : accountHasOtp
+          ? tr('每 30 秒刷新', 'Refreshes every 30 seconds', '每 30 秒重新整理')
+          : tr('未设置 · 可选', 'Not set · optional', '未設定 · 可選')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [revealedPassword, setRevealedPassword] = useState('')
@@ -304,7 +314,15 @@ export function AccountDrawer({
   const [recipeStepTesting, setRecipeStepTesting] = useState<string | null>(null)
   const [recordingNow, setRecordingNow] = useState(Date.now())
   const [recordingAction, setRecordingAction] = useState<
-    'pause' | 'resume' | 'undo' | 'username' | 'password' | 'trust' | 'finish' | null
+    | 'pause'
+    | 'resume'
+    | 'undo'
+    | 'username'
+    | 'password'
+    | 'trust'
+    | 'finish'
+    | 'cancel'
+    | null
   >(null)
   const [recordingFinishOpen, setRecordingFinishOpen] = useState(false)
   const [recordingName, setRecordingName] = useState('')
@@ -452,10 +470,6 @@ export function AccountDrawer({
   const recordingElapsed = formatRecordingDuration(loginState, recordingNow)
   const recordingLong = recordingDurationSeconds(loginState, recordingNow) >= 300
 
-  // 录制中「完成录制」在登录配置折叠组里：自动展开，别让用户找不到收尾入口。
-  useEffect(() => {
-    if (recordingThisAccount) setLoginConfigExpanded(true)
-  }, [recordingThisAccount])
 
   useEffect(() => {
     return () => {
@@ -632,8 +646,7 @@ export function AccountDrawer({
       return
     }
     const typed = otpSecret.trim()
-    const active = Boolean(account?.hasOtp) && !otpCleared
-    if (!typed && !active) {
+    if (!typed && !accountHasOtp && !identityHasOtp) {
       setOtpCode(null)
       setOtpError('')
       return
@@ -650,7 +663,9 @@ export function AccountDrawer({
       try {
         const code = typed
           ? await window.autologin.accounts.previewOtp(typed, otpConfig)
-          : await window.autologin.accounts.getOtp(account!.id)
+          : identityHasOtp && identityChoice
+            ? await window.autologin.identities.getOtp(identityChoice.id)
+            : await window.autologin.accounts.getOtp(account!.id)
         if (cancelled) return
         expiresAt = Date.now() + code.remaining * 1000
         setOtpCode((previous) => {
@@ -693,7 +708,14 @@ export function AccountDrawer({
       cancelled = true
       window.clearInterval(timer)
     }
-  }, [account?.hasOtp, account?.id, otpCleared, otpConfigKey, otpConfigTouched, otpExpanded, otpSecret, tr])
+  }, [account?.hasOtp, account?.id, accountHasOtp, identityChoice?.id, identityHasOtp, otpCleared, otpConfigKey, otpConfigTouched, otpExpanded, otpSecret, tr])
+
+  // 选中带 2FA 的统一账号后，卡片立即变成「已启用」并展开取码，不用等保存。
+  useEffect(() => {
+    if (!identityHasOtp) return
+    setOtpExpanded(true)
+    setOtpEditing(false)
+  }, [identityHasOtp])
 
   useEffect(() => {
     if (!showOtpSecret) return
@@ -1873,8 +1895,34 @@ export function AccountDrawer({
     }
   }
 
-  async function undoRecordingStep(): Promise<void> {
-    if (!recordingThisAccount || recordingAction || recordingStepCount === 0) return
+  async function cancelRecordingNow(): Promise<void> {
+    if (!recordingThisAccount || recordingAction) return
+    setRecordingAction('cancel')
+    try {
+      await window.autologin.login.cancelRecording()
+      // 取消录制后连带关闭录制窗口；窗口已经不在时忽略。
+      await window.autologin.login.close().catch(() => undefined)
+      notify(
+        'info',
+        tr(
+          '录制已取消，未保存的步骤已丢弃',
+          'Recording cancelled; the unsaved steps were discarded.',
+          '錄製已取消，未儲存的步驟已捨棄'
+        )
+      )
+    } catch (reason) {
+      notify(
+        'error',
+        reason instanceof Error
+          ? reason.message
+          : tr('取消录制失败', 'Could not cancel recording.', '取消錄製失敗')
+      )
+    } finally {
+      setRecordingAction(null)
+    }
+  }
+
+  async function undoRecordingStep(): Promise<void> {    if (!recordingThisAccount || recordingAction || recordingStepCount === 0) return
     setRecordingAction('undo')
     try {
       await window.autologin.login.undoRecordingStep()
@@ -2280,6 +2328,8 @@ export function AccountDrawer({
       ) {
         return
       }
+      // 说明气泡 portal 到 body，必须用 document 查：气泡打开时 Esc 只关气泡，不关抽屉。
+      if (document.querySelector('.info-tip__bubble')) return
       requestDrawerClose()
     }
   })
@@ -2412,7 +2462,7 @@ export function AccountDrawer({
                       : tr('添加登录账号', 'Add account', '新增登入帳號')}
                 </h2>
                 <span className="domain-label">
-                  <Globe2 size={12} />
+                  <Link2 size={13} />
                   {safeHostname(startUrl) ||
                     tr('地址未设置', 'Address not set', '位址未設定')}
                 </span>
@@ -2434,13 +2484,16 @@ export function AccountDrawer({
                 className="account-form__section account-form__section--required"
                 aria-label={tr('基本信息', 'Basic info', '基本資訊')}
               >
-                <div className="account-form__section-head">
+                <div className="account-form__section-head account-form__section-head--plain">
                   <span className="account-form__section-title">
-                    <Layers3 size={15} />
-                    <span>
-                      {tr('基本信息', 'Basic info', '基本資訊')}
-                      <small>{tr('站点、分组、用户名和密码', 'Site, group, username and password', '站點、分組、使用者名稱和密碼')}</small>
-                    </span>
+                    {isBookmark
+                      ? tr('书签信息', 'Bookmark', '書籤資訊')
+                      : tr('账号信息', 'Account', '帳號資訊')}
+                  </span>
+                  <span className="account-form__section-meta">
+                    {isBookmark
+                      ? tr('2 项必填', '2 required', '2 項必填')
+                      : tr('3 项必填', '3 required', '3 項必填')}
                   </span>
                 </div>
                 <div className="account-form__section-body">
@@ -2812,7 +2865,7 @@ export function AccountDrawer({
                             )}
                           </small>
                         ) : mode === 'edit' ? (
-                          <small>{tr('留空则保持不变', 'Leave blank to keep current', '留空則保持不變')}</small>
+                          null
                         ) : (
                           <small>
                             {tr(
@@ -2936,39 +2989,12 @@ export function AccountDrawer({
                         )}
                       </span>
                     </label>
-                  </div>
-                </div>
-              </section>
 
-              {error && <p className="form-error">{error}</p>}
-
-              <section
-                className={`account-form__section${extrasExpanded ? ' is-open' : ''}`}
-                aria-label={tr('补充选项', 'Extras', '補充選項')}
-              >
-                <div className="account-form__section-head">
-                  <button
-                    type="button"
-                    className="account-form__section-toggle"
-                    aria-expanded={extrasExpanded}
-                    onClick={() => setExtrasExpanded((value) => !value)}
-                  >
-                    <StickyNote size={15} />
-                    <span className="account-form__section-title">
-                      {tr('补充选项', 'Extras', '補充選項')}
-                      <small>{tr('备注、用途与恢复方式', 'Notes, usage and recovery hints', '備註、用途與復原方式')}</small>
-                    </span>
-                    <span className={`account-form__section-badge${note.trim() ? ' is-on' : ''}`}>
-                      {note.trim() ? tr('已填 1 项', '1 filled', '已填 1 項') : tr('未填写', 'Empty', '未填寫')}
-                    </span>
-                    <ChevronDown size={14} className="account-form__section-chevron" />
-                  </button>
-                </div>
-                {extrasExpanded && (
-                  <div className="account-form__section-body">
-                    <div className="field account-form__span-2 account-note-field">
-                      <div className="field__label">
-                        {tr('备注', 'Notes', '備註')}
+                    <div className="account-form__span-2 account-note-block">
+                      <div className="account-note-block__head">
+                        <label className="field__label" htmlFor="account-note-field">
+                          {tr('备注', 'Notes', '備註')}
+                        </label>
                         <button
                           type="button"
                           className={`account-note__toggle${notePreview ? ' is-active' : ''}`}
@@ -2979,13 +3005,6 @@ export function AccountDrawer({
                             ? tr('继续编辑', 'Edit', '繼續編輯')
                             : tr('预览', 'Preview', '預覽')}
                         </button>
-                        <small>
-                          {tr(
-                            '记录用途、恢复方式等，最多 2000 字，支持 Markdown',
-                            'Usage hints, recovery notes, up to 2000 characters; Markdown supported',
-                            '記錄用途、復原方式等，最多 2000 字，支援 Markdown'
-                          )}
-                        </small>
                       </div>
                       {notePreview ? (
                         <div className="account-note__preview markdown-content">
@@ -2999,6 +3018,7 @@ export function AccountDrawer({
                         </div>
                       ) : (
                         <textarea
+                          id="account-note-field"
                           className="account-note-input"
                           aria-label={tr('备注', 'Notes', '備註')}
                           value={note}
@@ -3006,18 +3026,21 @@ export function AccountDrawer({
                           maxLength={2000}
                           rows={3}
                           placeholder={tr(
-                            '支持 Markdown，例如：\n**用途**：工作邮箱\n- 绑定手机尾号 8899\n- [后台](https://example.com)',
-                            'Markdown supported, e.g.\n**Use**: work mailbox\n- phone ending 8899\n- [Admin](https://example.com)',
-                            '支援 Markdown，例如：\n**用途**：工作信箱\n- 綁定手機末碼 8899\n- [後台](https://example.com)'
+                            '支持 Markdown，例如：\n**用途**：工作邮箱\n- 绑定手机尾号 8899',
+                            'Markdown supported, e.g.\n**Use**: work mailbox\n- phone ending 8899',
+                            '支援 Markdown，例如：\n**用途**：工作信箱\n- 綁定手機末碼 8899'
                           )}
                         />
                       )}
                     </div>
                   </div>
-                )}
+                </div>
               </section>
 
+              {error && <p className="form-error">{error}</p>}
+
               <OtpCard
+                collapsible={false}
                 open={otpExpanded}
                 onToggle={() => {
                   setOtpExpanded((value) => !value)
@@ -3133,127 +3156,106 @@ export function AccountDrawer({
                   className={`account-form__section${loginConfigExpanded ? ' is-open' : ''}`}
                   aria-label={tr('登录方式', 'Login method', '登入方式')}
                 >
-                  <div className="account-form__section-head">
-                    <button
-                      type="button"
-                      className="account-form__section-toggle"
-                      aria-expanded={loginConfigExpanded}
-                      onClick={() => setLoginConfigExpanded((value) => !value)}
-                    >
-                      <SlidersHorizontal size={15} />
-                      <span className="account-form__section-title">
-                        {tr('登录方式', 'Login method', '登入方式')}
-                        <small>
-                          {tr(
-                            `当前：${loginStrategy === 'manual' ? '手动配置' : '自动识别'} · ${loginBrowser === 'standalone' ? '独立浏览器' : '内置浏览器'} · ${pureBrowserMode ? '可自动代填' : '仅普通打开'}`,
-                            `Current: ${loginStrategy === 'manual' ? 'manual' : 'auto detect'} · ${loginBrowser === 'standalone' ? 'standalone browser' : 'built-in browser'} · ${pureBrowserMode ? 'autofill on' : 'plain open only'}`,
-                            `目前：${loginStrategy === 'manual' ? '手動設定' : '自動識別'} · ${loginBrowser === 'standalone' ? '獨立瀏覽器' : '內建瀏覽器'} · ${pureBrowserMode ? '可自動代填' : '僅一般開啟'}`
-                          )}
-                        </small>
-                      </span>
-                      <ChevronDown size={14} className="account-form__section-chevron" />
-                    </button>
-                  </div>
                   {loginConfigExpanded && (
                     <div className="account-form__section-body drawer-setting-rows-body">
-                      <div className="drawer-setting-rows">
-                        <div className="drawer-setting-row">
-                          <span className="drawer-setting-row__label">
+                      <div className="drawer-setting-grid">
+                        <div className="drawer-setting-cell">
+                          <span className="drawer-setting-cell__label">
                             {tr('识别方式', 'Detection', '辨識方式')}
+                            <InfoTip>
+                              {tr(
+                                '自动识别优先，识别不了才回退',
+                                'Auto detect first, fall back when unsure',
+                                '自動辨識優先，辨識不了才回退'
+                              )}
+                            </InfoTip>
                           </span>
-                          <div className="segmented-control drawer-setting-row__control">
-                            <button
-                              type="button"
-                              className={loginStrategy === 'auto' ? 'is-active' : undefined}
-                              aria-pressed={loginStrategy === 'auto'}
-                              onClick={() => setLoginStrategy('auto')}
-                            >
-                              {tr('自动识别', 'Auto detect', '自動識別')}
-                            </button>
-                            <button
-                              type="button"
-                              className={loginStrategy === 'manual' ? 'is-active' : undefined}
-                              aria-pressed={loginStrategy === 'manual'}
-                              onClick={() => setLoginStrategy('manual')}
-                            >
-                              {tr('手动配置', 'Manual', '手動設定')}
-                            </button>
-                          </div>
+                          <ThemedSelect
+                            value={loginStrategy}
+                            options={[
+                              { value: 'auto', label: tr('自动识别', 'Auto detect', '自動識別') },
+                              { value: 'manual', label: tr('手动配置', 'Manual', '手動設定') }
+                            ]}
+                            onChange={(value) => setLoginStrategy(value as 'auto' | 'manual')}
+                            ariaLabel={tr('识别方式', 'Detection', '辨識方式')}
+                          />
                         </div>
-                        <div className="drawer-setting-row">
-                          <span className="drawer-setting-row__label">
+                        <div className="drawer-setting-cell">
+                          <span className="drawer-setting-cell__label">
                             {tr('打开位置', 'Open in', '開啟位置')}
+                            <InfoTip>
+                              {tr(
+                                '内置浏览器能拿到登录结果',
+                                'The built-in browser can read the result',
+                                '內建瀏覽器能拿到登入結果'
+                              )}
+                            </InfoTip>
                           </span>
-                          <div className="segmented-control drawer-setting-row__control">
-                            <button
-                              type="button"
-                              className={loginBrowser === 'builtin' ? 'is-active' : undefined}
-                              aria-pressed={loginBrowser === 'builtin'}
-                              onClick={() => setLoginBrowser('builtin')}
-                            >
-                              {tr('内置浏览器', 'Built-in', '內建瀏覽器')}
-                            </button>
-                            <button
-                              type="button"
-                              className={loginBrowser === 'standalone' ? 'is-active' : undefined}
-                              aria-pressed={loginBrowser === 'standalone'}
-                              onClick={() => setLoginBrowser('standalone')}
-                            >
-                              {tr('独立浏览器', 'Standalone', '獨立瀏覽器')}
-                            </button>
+                          <ThemedSelect
+                            value={loginBrowser}
+                            options={[
+                              { value: 'builtin', label: tr('内置浏览器', 'Built-in', '內建瀏覽器') },
+                              { value: 'standalone', label: tr('独立浏览器', 'Standalone', '獨立瀏覽器') }
+                            ]}
+                            onChange={(value) => setLoginBrowser(value as 'builtin' | 'standalone')}
+                            ariaLabel={tr('打开位置', 'Open in', '開啟位置')}
+                          />
+                        </div>
+                        <div className="drawer-setting-cell">
+                          <div className="drawer-setting-cell__row">
+                            <span className="drawer-setting-cell__label">
+                              {tr('纯净浏览器模式', 'Pure browser mode', '純淨瀏覽器模式')}
+                              <InfoTip>
+                                {pureBrowserMode
+                                  ? tr(
+                                      '用带调试端口的 Chromium 打开，可注入脚本自动代填',
+                                      'Opens a scriptable Chromium build, so autofill works',
+                                      '用帶除錯埠的 Chromium 開啟，可注入指令碼自動代填'
+                                    )
+                                  : tr(
+                                      '用系统默认浏览器普通打开：不注入脚本，也就没有自动代填',
+                                      'Opens in your default browser with no injection — no autofill',
+                                      '用系統預設瀏覽器一般開啟：不注入指令碼，也就沒有自動代填'
+                                    )}
+                              </InfoTip>
+                            </span>
+                            <label className="switch-row__hit">
+                              <input
+                                type="checkbox"
+                                checked={pureBrowserMode}
+                                onChange={(event) => setPureBrowserMode(event.target.checked)}
+                              />
+                              <span className="switch" />
+                            </label>
                           </div>
                         </div>
-                        <div className="drawer-setting-row">
-                          <span className="drawer-setting-row__label">
-                            {tr('纯净浏览器模式', 'Pure browser mode', '純淨瀏覽器模式')}
-                            <small>
-                              {pureBrowserMode
-                                ? tr(
-                                    '用带调试端口的 Chromium 打开，可注入脚本自动代填',
-                                    'Opens a scriptable Chromium build, so autofill works',
-                                    '用帶除錯埠的 Chromium 開啟，可注入指令碼自動代填'
-                                  )
-                                : tr(
-                                    '用系统默认浏览器普通打开：不注入脚本，也就没有自动代填',
-                                    'Opens in your default browser with no injection — no autofill',
-                                    '用系統預設瀏覽器一般開啟：不注入指令碼，也就沒有自動代填'
-                                  )}
-                            </small>
-                          </span>
-                          <label className="switch-row__hit">
-                            <input
-                              type="checkbox"
-                              checked={pureBrowserMode}
-                              onChange={(event) => setPureBrowserMode(event.target.checked)}
-                            />
-                            <span className="switch" />
-                          </label>
-                        </div>
-                        <div className="drawer-setting-row">
-                          <span className="drawer-setting-row__label">
-                            {tr('自动提交', 'Auto submit', '自動提交')}
-                            <small>
-                              {autoSubmit
-                                ? tr(
-                                    '填好后自动登录；验证码优先本地识别，识别不了才暂停',
-                                    'Signs in after filling; captchas are solved locally first',
-                                    '填好後自動登入；驗證碼優先本地辨識，辨識不了才暫停'
-                                  )
-                                : tr(
-                                    '只自动填写，不替你提交；验证码识别后也会先填好',
-                                    'Fills only; never submits. Captchas are filled but left to you',
-                                    '只自動填寫，不替你提交；驗證碼辨識後也會先填好'
-                                  )}
-                            </small>
-                          </span>
-                          <label className="switch-row__hit">
-                            <input
-                              type="checkbox"
-                              checked={autoSubmit}
-                              onChange={(event) => setAutoSubmit(event.target.checked)}
-                            />
-                            <span className="switch" />
-                          </label>
+                        <div className="drawer-setting-cell">
+                          <div className="drawer-setting-cell__row">
+                            <span className="drawer-setting-cell__label">
+                              {tr('自动提交', 'Auto submit', '自動提交')}
+                              <InfoTip>
+                                {autoSubmit
+                                  ? tr(
+                                      '填好后自动登录；验证码优先本地识别，识别不了才暂停',
+                                      'Signs in after filling; captchas are solved locally first',
+                                      '填好後自動登入；驗證碼優先本地辨識，辨識不了才暫停'
+                                    )
+                                  : tr(
+                                      '只自动填写，不替你提交；验证码识别后也会先填好',
+                                      'Fills only; never submits. Captchas are filled but left to you',
+                                      '只自動填寫，不替你提交；驗證碼辨識後也會先填好'
+                                    )}
+                              </InfoTip>
+                            </span>
+                            <label className="switch-row__hit">
+                              <input
+                                type="checkbox"
+                                checked={autoSubmit}
+                                onChange={(event) => setAutoSubmit(event.target.checked)}
+                              />
+                              <span className="switch" />
+                            </label>
+                          </div>
                         </div>
                       </div>
 
@@ -3390,6 +3392,7 @@ export function AccountDrawer({
                               </p>
                             )}
                             <div className="drawer-recording__actions">
+                              <div className="drawer-recording__actions-main">
                               <button
                                 type="button"
                                 className="drawer-recording-action"
@@ -3397,9 +3400,11 @@ export function AccountDrawer({
                                 disabled={recordingAction !== null}
                               >
                                 {loginState?.recordingPaused ? <Play size={13} /> : <Pause size={13} />}
-                                {loginState?.recordingPaused
-                                  ? tr('继续录制', 'Resume', '繼續錄製')
-                                  : tr('暂停', 'Pause', '暫停')}
+                                <span className="drawer-recording-action__label">
+                                  {loginState?.recordingPaused
+                                    ? tr('继续录制', 'Resume', '繼續錄製')
+                                    : tr('暂停', 'Pause', '暫停')}
+                                </span>
                               </button>
                               <button
                                 type="button"
@@ -3412,7 +3417,7 @@ export function AccountDrawer({
                                 ) : (
                                   <UserRound size={13} />
                                 )}
-                                {tr('复制账号', 'Copy username', '複製帳號')}
+                                <span className="drawer-recording-action__label">{tr('复制账号', 'Copy username', '複製帳號')}</span>
                               </button>
                               <button
                                 type="button"
@@ -3425,7 +3430,7 @@ export function AccountDrawer({
                                 ) : (
                                   <KeyRound size={13} />
                                 )}
-                                {tr('复制密码', 'Copy password', '複製密碼')}
+                                <span className="drawer-recording-action__label">{tr('复制密码', 'Copy password', '複製密碼')}</span>
                               </button>
                               <button
                                 type="button"
@@ -3438,7 +3443,22 @@ export function AccountDrawer({
                                 ) : (
                                   <Undo2 size={13} />
                                 )}
-                                {tr('撤销上一步', 'Undo', '撤銷上一步')}
+                                <span className="drawer-recording-action__label">{tr('撤销上一步', 'Undo', '撤銷上一步')}</span>
+                              </button>
+                              </div>
+                              <div className="drawer-recording__actions-end">
+                              <button
+                                type="button"
+                                className="drawer-recording-action drawer-recording-action--cancel"
+                                onClick={() => void cancelRecordingNow()}
+                                disabled={recordingAction !== null}
+                              >
+                                {recordingAction === 'cancel' ? (
+                                  <LoaderCircle size={13} className="spin" />
+                                ) : (
+                                  <X size={13} />
+                                )}
+                                <span className="drawer-recording-action__label">{tr('取消录制', 'Cancel recording', '取消錄製')}</span>
                               </button>
                               <button
                                 type="button"
@@ -3446,8 +3466,9 @@ export function AccountDrawer({
                                 onClick={openRecordingSummary}
                                 disabled={recordingAction !== null}
                               >
-                                {tr('完成录制', 'Finish recording', '完成錄製')}
+                                <span className="drawer-recording-action__label">{tr('完成录制', 'Finish recording', '完成錄製')}</span>
                               </button>
+                              </div>
                             </div>
                           </div>
                         ) : recipes.length === 0 ? (
@@ -3565,6 +3586,12 @@ export function AccountDrawer({
             </div>
 
             <div className="account-drawer__footer">
+              {hasUnsavedChanges && (
+                <span className="account-drawer__dirty">
+                  <span className="account-drawer__dirty-dot" aria-hidden="true" />
+                  {tr('有未保存的修改', 'Unsaved changes', '有未儲存的修改')}
+                </span>
+              )}
               <div className="account-drawer__actions">
                 <button
                   type="button"
@@ -3734,6 +3761,7 @@ export function AccountDrawer({
           )}
           confirmLabel={tr('关闭两步验证', 'Turn off 2FA', '關閉兩步驗證')}
           danger
+          icon={<ShieldOff size={18} strokeWidth={2.2} />}
           onConfirm={() => {
             setOtpSecret('')
             setOtpCode(null)
@@ -3755,6 +3783,7 @@ export function AccountDrawer({
           )}
           confirmLabel={tr('删除流程', 'Delete flow', '刪除流程')}
           danger
+          icon={<Trash2 size={18} strokeWidth={2.2} />}
           busy={recipeBusy}
           onConfirm={() => void removeRecipe()}
           onClose={() => setConfirmRecipeDelete(null)}

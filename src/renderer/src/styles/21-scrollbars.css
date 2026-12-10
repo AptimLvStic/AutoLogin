@@ -1,0 +1,44 @@
+/* Unified scrollbar styling and the by-design hidden list. */
+/* Unified scrollbars: one quiet grey pill everywhere. */
+* {
+  scrollbar-width: auto !important;
+  scrollbar-color: auto !important;}
+
+*::-webkit-scrollbar {
+  width: 8px !important;
+  height: 8px !important;}
+
+*::-webkit-scrollbar-track,
+*::-webkit-scrollbar-corner {
+  background: transparent !important;}
+
+*::-webkit-scrollbar-button {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;}
+
+*::-webkit-scrollbar-thumb {
+  border: 2px solid transparent !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  background-clip: padding-box !important;}
+
+/* The thumb only surfaces while its container is actually scrolling. */
+.is-scrolling::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--muted-light) 38%, transparent) !important;}
+
+.is-scrolling::-webkit-scrollbar-thumb:hover,
+.is-scrolling::-webkit-scrollbar-thumb:active {
+  background: color-mix(in srgb, var(--muted) 48%, transparent) !important;}
+
+/* Hovering the scrollbar strip reveals it without scrolling first. */
+.is-scrollbar-hover::-webkit-scrollbar-thumb,
+.is-scrollbar-hover::-webkit-scrollbar-thumb:hover,
+.is-scrollbar-hover::-webkit-scrollbar-thumb:active {
+  background: color-mix(in srgb, var(--muted) 42%, transparent) !important;}
+
+/* Containers that are designed to hide their scrollbar stay hidden. */
+.sidebar-nav::-webkit-scrollbar, .settings-tabs::-webkit-scrollbar, .account-tabs__scroll::-webkit-scrollbar, .account-subnav__groups-inner::-webkit-scrollbar, .browser-workspace__tabs::-webkit-scrollbar, .collection-page-header__tabs .settings-tabs::-webkit-scrollbar, .account-insights .insights-nav-shell::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;}

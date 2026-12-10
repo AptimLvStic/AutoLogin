@@ -30,6 +30,7 @@ const STATUS_LABEL: Record<OtpCardStatus, [string, string, string]> = {
 export function OtpCard({
   open,
   onToggle,
+  collapsible = true,
   status,
   subtitle,
   config,
@@ -48,6 +49,8 @@ export function OtpCard({
 }: {
   open: boolean
   onToggle(): void
+  /** 为 false 时不显示折叠交互，始终展开。 */
+  collapsible?: boolean
   status: OtpCardStatus
   subtitle: React.ReactNode
   config: OtpConfig
@@ -67,47 +70,59 @@ export function OtpCard({
 }): React.JSX.Element {
   const { tr } = useI18n()
   const shown = live?.config ?? config
-  const configured = open && !editor && status !== 'unset'
+  const expanded = collapsible ? open : true
+  const configured = expanded && !editor && status !== 'unset'
   const [label, labelEn, labelTw] = STATUS_LABEL[status]
+  const headerContent = (
+    <>
+      <span className="otp-card__mark">
+        <ShieldCheck size={15} />
+      </span>
+      <span className="otp-card__titles">
+        <strong>{tr('两步验证', 'Two-step verification', '兩步驗證')}</strong>
+        {!expanded && <small>{subtitle}</small>}
+      </span>
+      <span className={'otp-card__badge is-' + status}>{tr(label, labelEn, labelTw)}</span>
+      {collapsible && <ChevronDown size={14} className="otp-card__chevron" />}
+    </>
+  )
 
   return (
     <section
       {...sectionProps}
-      className={'otp-card' + (open ? ' is-open' : '') + (className ? ' ' + className : '')}
+      className={'otp-card' + (expanded ? ' is-open' : '') + (className ? ' ' + className : '')}
       aria-label={tr('两步验证', 'Two-step verification', '兩步驗證')}
     >
       <div className="otp-card__head">
-        <button
-          type="button"
-          className="otp-card__toggle"
-          aria-expanded={open}
-          onClick={onToggle}
-        >
-          <span className="otp-card__mark">
-            <ShieldCheck size={15} />
-          </span>
-          <span className="otp-card__titles">
-            <strong>{tr('两步验证', 'Two-step verification', '兩步驗證')}</strong>
-            {!open && <small>{subtitle}</small>}
-          </span>
-          <span className={'otp-card__badge is-' + status}>{tr(label, labelEn, labelTw)}</span>
-          <ChevronDown size={14} className="otp-card__chevron" />
-        </button>
+        {collapsible ? (
+          <button
+            type="button"
+            className="otp-card__toggle"
+            aria-expanded={open}
+            onClick={onToggle}
+          >
+            {headerContent}
+          </button>
+        ) : (
+          <div className="otp-card__toggle is-static">{headerContent}</div>
+        )}
       </div>
 
-      {open && (
+      {expanded && (
         <div className="otp-card__body">
-          <p className="otp-card__subtitle">
-            <span>{subtitle}</span>
-            <span
-              className="otp-card__info"
-              title={infoTitle}
-              aria-label={tr('TOTP 支持说明', 'TOTP support notes', 'TOTP 支援說明')}
-              role="img"
-            >
-              <Info size={13} />
-            </span>
-          </p>
+          {status !== 'unset' && (
+            <p className="otp-card__subtitle">
+              <span>{subtitle}</span>
+              <span
+                className="otp-card__info"
+                title={infoTitle}
+                aria-label={tr('TOTP 支持说明', 'TOTP support notes', 'TOTP 支援說明')}
+                role="img"
+              >
+                <Info size={13} />
+              </span>
+            </p>
+          )}
 
           {configured && (
             <>
@@ -237,7 +252,7 @@ export function OtpCard({
         </div>
       )}
 
-      {open && backup && !editor && (
+      {expanded && backup && !editor && (
         <div className="otp-card__backup">
           <button
             type="button"

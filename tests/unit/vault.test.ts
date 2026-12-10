@@ -142,6 +142,76 @@ describe('VaultManager', () => {
     expect(manager.requireData().identities.map((entry) => entry.id)).toEqual(['identity-1'])
   })
 
+  it('merges legacy per-database unified accounts without duplicating them', async () => {
+    const { manager } = createManager()
+    await manager.create()
+    await openDemoTab(manager)
+    manager.requireData().identities.push({
+      id: 'identity-1',
+      tabId: 'local',
+      platform: 'github',
+      platformName: 'GitHub',
+      username: 'unified@example.test',
+      password: 'unified-password',
+      enabled: true,
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z'
+    })
+    manager.save()
+
+    // 旧版本按库各存了一份统一账号：解锁合并时以壳里那份为准，
+    // 同 id 的副本、以及「平台 + 用户名」相同的旧副本都不能变成第二条记录。
+    const internals = manager as unknown as {
+      mergeSlice: (tabId: string, slice: unknown) => void
+    }
+    internals.mergeSlice('local', {
+      sites: [],
+      accounts: [],
+      groupDefinitions: [],
+      deletedAccounts: [],
+      identities: [
+        {
+          id: 'identity-1',
+          tabId: 'other',
+          platform: 'github',
+          platformName: 'GitHub',
+          username: 'unified@example.test',
+          password: 'stale-unified-password',
+          enabled: true,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z'
+        },
+        {
+          id: 'legacy-copy',
+          tabId: 'other',
+          platform: 'github',
+          platformName: 'GitHub',
+          username: 'unified@example.test',
+          password: 'unified-password',
+          enabled: true,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z'
+        },
+        {
+          id: 'legacy-2',
+          tabId: 'other',
+          platform: 'gitlab',
+          platformName: 'GitLab',
+          username: 'legacy@example.test',
+          password: 'unified-password',
+          enabled: true,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z'
+        }
+      ]
+    })
+
+    const identities = manager.requireData().identities
+    expect(identities.map((entry) => entry.id)).toEqual(['identity-1', 'legacy-2'])
+    expect(identities[0]?.password).toBe('unified-password')
+    expect(identities[1]?.tabId).toBe('local')
+  })
+
   it('gates every database behind Windows Hello unless the user opted out', async () => {
     const { manager, directory } = createManager()
     await manager.create()
@@ -256,7 +326,6 @@ describe('VaultManager', () => {
         autoLockMinutes: 15,
         colorMode: 'light',
         language: 'zh-CN',
-        themePreset: 'magpie',
         interfaceScale: 110
       })
     )
@@ -349,23 +418,14 @@ describe('VaultManager', () => {
     expect(fresh.requireData().accounts[0]?.password).toBe('legacy-secret')
   })
 
-  it('merges theme and scale updates without overwriting unrelated settings', async () => {
+  it('merges scale updates without overwriting unrelated settings', async () => {
     const { manager } = createManager()
     await manager.create()
 
     manager.updateSettings({ autoLockMinutes: 30, trashRetentionDays: 30 })
     manager.updateSettings({
-      themePreset: 'custom',
       interfaceScale: 115,
       fontSizeScale: 120
-    })
-    manager.updateSettings({
-      customTheme: {
-        background: '#EEF2F3',
-        surface: '#F8FAFA',
-        text: '#17262B',
-        accent: '#176B7A'
-      }
     })
 
     expect(manager.getSettings()).toEqual({
@@ -373,7 +433,6 @@ describe('VaultManager', () => {
       trashRetentionDays: 30,
       colorMode: 'light',
       language: 'zh-CN',
-      themePreset: 'custom',
       interfaceScale: 115,
       fontSizeScale: 120,
       accountCopyShortcutEnabled: false,
@@ -383,18 +442,13 @@ describe('VaultManager', () => {
       restoreLastDatabase: true,
       keepClosedDatabases: true,
       browserUrlMatching: true,
+      browserExecutablePath: '',
       hudEnabled: true,
       hudLogo: '',
       captchaOcrEnabled: true,
       autoAcceptAgreements: true,
       defaultAutoSubmit: true,
       databaseCrypto: { cipher: 'aes-256-gcm', kdf: 'standard' },
-      customTheme: {
-        background: '#EEF2F3',
-        surface: '#F8FAFA',
-        text: '#17262B',
-        accent: '#176B7A'
-      },
       proxy: {
         mode: 'custom',
         enabled: true,

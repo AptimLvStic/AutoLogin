@@ -497,36 +497,24 @@ export const OtpSecretEditor = forwardRef<
         </div>
       )}
 
-      <div className={liveCode ? 'otp-panel__code' : 'otp-panel__code is-empty'}>
-        <div
-          className="otp-panel__digits"
-          aria-label={liveCode ? liveCode.code.split('').join(' ') : undefined}
-        >
-          {liveCode ? (
-            liveCode.code.split('').map((digit, index) => <span key={index}>{digit}</span>)
-          ) : (
-            <span className="otp-panel__digits-placeholder">
-              {tr(
-                '粘贴密钥后，这里会显示验证码',
-                'The code shows up once you paste a secret',
-                '貼上密鑰後，這裡會顯示驗證碼'
-              )}
-            </span>
-          )}
-        </div>
-        {liveCode ? (
+      {liveCode && (
+        <div className="otp-panel__code">
+          <div
+            className="otp-panel__digits"
+            aria-label={liveCode.code.split('').join(' ')}
+          >
+            {liveCode.code.split('').map((digit, index) => <span key={index}>{digit}</span>)}
+          </div>
           <OtpRing remaining={liveCode.remaining} period={periods} size={28} />
-        ) : null}
-        <p className="otp-panel__code-hint">
-          {liveCode
-            ? tr(
-                '与验证器上的码一致，就说明密钥正确',
-                'If it matches your authenticator, the secret is correct',
-                '與驗證器上的碼一致，就說明密鑰正確'
-              )
-            : null}
-        </p>
-      </div>
+          <p className="otp-panel__code-hint">
+            {tr(
+              '与验证器上的码一致，就说明密钥正确',
+              'If it matches your authenticator, the secret is correct',
+              '與驗證器上的碼一致，就說明密鑰正確'
+            )}
+          </p>
+        </div>
+      )}
 
       {/* 名称与参数平时收成一行摘要，展开后才出现，避免弹窗一展开就要内部滚动。 */}
       <div className="otp-panel__more">

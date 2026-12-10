@@ -359,7 +359,6 @@ export class LoginSessionManager {
         })
         this.embeddedLabel = embedded.label
         host = await ExternalBrowserHost.attach({
-          debugPort: embedded.debugPort,
           profileDirectory
         })
         this.emit({ browserName: '内置浏览器' })

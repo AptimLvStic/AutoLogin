@@ -1325,15 +1325,6 @@ fn log_install_failure(message: &str) {
     log_update_install_event(message);
 }
 
-fn available_debug_port() -> Result<u16, String> {
-    let listener = std::net::TcpListener::bind(("127.0.0.1", 0))
-        .map_err(|error| format!("无法分配本地浏览器端口：{error}"))?;
-    listener
-        .local_addr()
-        .map(|address| address.port())
-        .map_err(|error| format!("无法读取本地浏览器端口：{error}"))
-}
-
 fn embedded_label(value: &str) -> Result<String, String> {
     if value.is_empty()
         || value.len() > 96
@@ -1347,21 +1338,24 @@ fn embedded_label(value: &str) -> Result<String, String> {
 }
 
 #[cfg(windows)]
-fn isolate_embedded_debug_port() {
-    // A debugging shell may pin WebView2 to a single CDP port through
-    // WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS. Every embedded profile would then
-    // fight the main window for that port, so drop just that switch before the
-    // child environment is created.
+fn sanitize_embedded_browser_arguments() {
+    // A debugging shell may pin WebView2 to a single CDP port or a wildcard
+    // origin allow-list through WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS. Every
+    // embedded profile would then share that endpoint, so drop both switches
+    // before the child environment is created.
     let Some(raw) = std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS") else {
         return;
     };
     let raw = raw.to_string_lossy();
-    if !raw.contains("--remote-debugging-port") {
+    if !raw.contains("--remote-debugging-port") && !raw.contains("--remote-allow-origins") {
         return;
     }
     let cleaned = raw
         .split_whitespace()
-        .filter(|token| !token.starts_with("--remote-debugging-port"))
+        .filter(|token| {
+            !token.starts_with("--remote-debugging-port")
+                && !token.starts_with("--remote-allow-origins")
+        })
         .collect::<Vec<_>>()
         .join(" ");
     // SAFETY: the main window environment already exists; only environments
@@ -1390,13 +1384,15 @@ fn open_embedded_browser(app: &tauri::AppHandle, payload: &Value) -> Result<Valu
     let profile_directory = PathBuf::from(profile_directory);
     std::fs::create_dir_all(&profile_directory)
         .map_err(|error| format!("无法创建页面配置目录：{error}"))?;
-    let debug_port = available_debug_port()?;
+    // 固定端口会留下「先占端口再交给浏览器」的 TOCTOU 抢占窗口，而且只能靠
+    // --remote-allow-origins=* 放行任意来源。改成 0 让 Chromium 自己挑端口，
+    // 实际端点由数据目录里的 DevToolsActivePort 交给主进程校验后再连接。
+    let _ = std::fs::remove_file(profile_directory.join("DevToolsActivePort"));
     let browser_args = format!(
         "--user-data-dir={} \
          --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
          --disable-background-timer-throttling \
-         --remote-debugging-port={debug_port} \
-         --remote-allow-origins=*",
+         --remote-debugging-port=0",
         profile_directory.display()
     );
     let window = app
@@ -1408,7 +1404,7 @@ fn open_embedded_browser(app: &tauri::AppHandle, payload: &Value) -> Result<Valu
     #[cfg(not(windows))]
     let initial_url = url.clone();
     #[cfg(windows)]
-    isolate_embedded_debug_port();
+    sanitize_embedded_browser_arguments();
     let webview = window
         .add_child(
             WebviewBuilder::new(&label, WebviewUrl::External(initial_url))
@@ -1442,7 +1438,7 @@ fn open_embedded_browser(app: &tauri::AppHandle, payload: &Value) -> Result<Valu
             .navigate(url)
             .map_err(|error| format!("无法打开页面：{error}"))?;
     }
-    Ok(json!({ "label": label, "debugPort": debug_port }))
+    Ok(json!({ "label": label }))
 }
 
 fn control_embedded_browser(app: &tauri::AppHandle, payload: &Value) -> Result<Value, String> {

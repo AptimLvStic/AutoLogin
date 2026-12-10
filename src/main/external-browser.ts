@@ -8,10 +8,17 @@ import type { DefaultBrowser } from './browser-discovery'
 import { buildBrowserArguments } from './browser-arguments'
 import { sanitizeProfilePreferences } from './browser-profile'
 import { CdpClient } from './cdp-client'
+import {
+  type DevToolsEndpoint,
+  devToolsWebSocketUrl,
+  DEVTOOLS_ACTIVE_PORT_FILE,
+  isEmbeddedBrowserProduct,
+  parseDevToolsActivePort,
+  verifyEmbeddedDevToolsVersion
+} from './devtools-endpoint'
 
 const AGENT_WORLD = 'autologin-agent'
 const AGENT_BINDING = '__autologinSend'
-const DEBUG_PORT_FILE = 'DevToolsActivePort'
 
 export type BrowserAgentCommand =
   | {
@@ -217,7 +224,7 @@ export class ExternalBrowserHost {
     }
     mkdirSync(options.profileDirectory, { recursive: true })
     await sanitizeProfilePreferences(options.profileDirectory)
-    const portFile = join(options.profileDirectory, DEBUG_PORT_FILE)
+    const portFile = join(options.profileDirectory, DEVTOOLS_ACTIVE_PORT_FILE)
     rmSync(portFile, { force: true })
 
     const args = buildBrowserArguments(options)
@@ -235,20 +242,24 @@ export class ExternalBrowserHost {
     }
   }
 
-  static async attach(options: {
-    debugPort: number
-    profileDirectory: string
-  }): Promise<ExternalBrowserHost> {
+  /**
+   * 接管一个已经由 Rust 侧创建的内嵌 WebView2。调试端点只从它自己的数据目录
+   * 里读取，连上后再用 `Browser.getVersion` 确认对面确实是 Edge 内核。
+   */
+  static async attach(options: { profileDirectory: string }): Promise<ExternalBrowserHost> {
     const host = new ExternalBrowserHost(
       null,
       {
         profileDirectory: options.profileDirectory,
         headless: false
       },
-      null
+      join(options.profileDirectory, DEVTOOLS_ACTIVE_PORT_FILE)
     )
     try {
-      await host.connect(options.debugPort)
+      const endpoint = await host.waitForDevToolsEndpoint()
+      await host.verifyEmbeddedHttpIdentity(endpoint)
+      await host.connectTo(endpoint)
+      await host.verifyEmbeddedIdentity()
       return host
     } catch (error) {
       await host.close()
@@ -350,13 +361,13 @@ export class ExternalBrowserHost {
     }
   }
 
-  private async connect(debugPort?: number): Promise<void> {
-    const websocketUrl =
-      debugPort !== undefined
-        ? await this.waitForAttachedDebugPort(debugPort)
-        : await this.waitForDebugPort()
+  private async connect(): Promise<void> {
+    await this.connectTo(await this.waitForDevToolsEndpoint())
+  }
+
+  private async connectTo(endpoint: DevToolsEndpoint): Promise<void> {
     this.client = await CdpClient.connect(
-      websocketUrl,
+      devToolsWebSocketUrl(endpoint),
       (method, params, sessionId) => this.handleCdpEvent(method, params, sessionId),
       () => {
         if (!this.closing) {
@@ -367,6 +378,56 @@ export class ExternalBrowserHost {
       }
     )
     await this.requireClient().send('Target.setDiscoverTargets', { discover: true })
+  }
+
+  /** 等待 `/json/version` 就绪，返回解析后的响应（仅用于内置浏览器身份校验）。 */
+  private async waitForEmbeddedVersion(
+    endpoint: DevToolsEndpoint
+  ): Promise<{ Browser?: string; webSocketDebuggerUrl?: string }> {
+    const deadline = Date.now() + 10_000
+    while (Date.now() < deadline) {
+      try {
+        const response = await fetch(`http://127.0.0.1:${endpoint.port}/json/version`, {
+          signal: AbortSignal.timeout(2_000)
+        })
+        if (response.ok) {
+          return (await response.json()) as { Browser?: string; webSocketDebuggerUrl?: string }
+        }
+      } catch {
+        // WebView2 may still be starting its HTTP endpoint.
+      }
+      await delay(120)
+    }
+    throw new Error('内置页面启动超时，请重试')
+  }
+
+  /**
+   * 调试端口由 WebView2 自己选定后写进数据目录，本机其它进程可以抢注端口并
+   * 伪造 `/json/version`。这里要求 Browser 字段是 Edge 内核，且调试地址与
+   * DevToolsActivePort 记录的端口一致，否则直接拒绝，不建立 CDP 连接。
+   */
+  private async verifyEmbeddedHttpIdentity(endpoint: DevToolsEndpoint): Promise<void> {
+    const problem = verifyEmbeddedDevToolsVersion(await this.waitForEmbeddedVersion(endpoint), endpoint)
+    if (problem) {
+      throw new Error(problem)
+    }
+  }
+
+  /**
+   * 端口是对面进程自己报的，还需要确认对面确实是 Edge 内核的 WebView2，
+   * 而不是本机其它进程抢注后伪造的 DevTools 端点。
+   */
+  private async verifyEmbeddedIdentity(): Promise<void> {
+    const version = await this.requireClient().send<{ product?: string }>(
+      'Browser.getVersion',
+      {},
+      undefined,
+      5_000
+    )
+    const product = version.product ?? ''
+    if (!isEmbeddedBrowserProduct(product)) {
+      throw new Error(`内置浏览器调试端点身份校验失败（${product || '未知内核'}），已拒绝连接`)
+    }
   }
 
   private async acquireTarget(initialUrl?: string): Promise<string> {
@@ -449,7 +510,7 @@ export class ExternalBrowserHost {
     this.closeNotified = true
   }
 
-  private async waitForDebugPort(): Promise<string> {
+  private async waitForDevToolsEndpoint(): Promise<DevToolsEndpoint> {
     const deadline = Date.now() + 15_000
     while (Date.now() < deadline) {
       if (this.child?.exitCode !== null && this.child?.exitCode !== undefined) {
@@ -457,17 +518,9 @@ export class ExternalBrowserHost {
       }
       if (this.portFile && existsSync(this.portFile)) {
         try {
-          const [portLine, pathLine] = readFileSync(this.portFile, 'utf8')
-            .trim()
-            .split(/\r?\n/)
-          const port = Number(portLine)
-          if (
-            Number.isInteger(port) &&
-            port > 0 &&
-            port <= 65_535 &&
-            pathLine?.startsWith('/devtools/browser/')
-          ) {
-            return `ws://127.0.0.1:${port}${pathLine}`
+          const endpoint = parseDevToolsActivePort(readFileSync(this.portFile, 'utf8'))
+          if (endpoint) {
+            return endpoint
           }
         } catch {
           // Chrome may still be writing the file.
@@ -475,26 +528,9 @@ export class ExternalBrowserHost {
       }
       await delay(100)
     }
-    throw new Error('启动默认浏览器超时，请确认浏览器已正确安装')
-  }
-
-  private async waitForAttachedDebugPort(port: number): Promise<string> {
-    const deadline = Date.now() + 15_000
-    while (Date.now() < deadline) {
-      try {
-        const response = await fetch(`http://127.0.0.1:${port}/json/version`)
-        if (response.ok) {
-          const value = (await response.json()) as { webSocketDebuggerUrl?: string }
-          if (value.webSocketDebuggerUrl) {
-            return value.webSocketDebuggerUrl
-          }
-        }
-      } catch {
-        // The page engine may still be starting.
-      }
-      await delay(120)
-    }
-    throw new Error('内置页面启动超时，请重试')
+    throw new Error(
+      this.child ? '启动默认浏览器超时，请确认浏览器已正确安装' : '内置页面启动超时，请重试'
+    )
   }
 
   private requireClient(): CdpClient {

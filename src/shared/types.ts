@@ -813,7 +813,6 @@ export interface EmbeddedBrowserOpenRequest {
 
 export interface EmbeddedBrowserOpenResult {
   label: string
-  debugPort: number
 }
 
 /** 外部浏览器当前打开的页面，用于浮条自动挑站点。 */

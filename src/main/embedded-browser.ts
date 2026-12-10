@@ -140,7 +140,6 @@ export class EmbeddedBrowserController implements EmbeddedBrowserProvider {
 
     try {
       const host = await ExternalBrowserHost.attach({
-        debugPort: result.debugPort,
         profileDirectory
       })
       let page: ExternalBrowserPage | null = null

@@ -151,23 +151,53 @@ async function call<T>(channel: string, ...args: unknown[]): Promise<T> {
   }
 }
 
-function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
-  let disposed = false
-  let unlisten: UnlistenFn | null = null
+type BackendEventCallback = (payload: unknown) => void
+
+const backendEventSubscribers = new Map<string, Set<BackendEventCallback>>()
+let backendEventListener: UnlistenFn | null = null
+let backendEventListenerPending = false
+
+function ensureBackendEventListener(): void {
+  if (backendEventListener || backendEventListenerPending) return
+  backendEventListenerPending = true
   void listen<BackendEventEnvelope>('autologin://backend-event', (event) => {
-    if (disposed || event.payload.channel !== channel) return
-    callback(event.payload.payload as T)
+    const listeners = backendEventSubscribers.get(event.payload.channel)
+    if (!listeners) return
+    for (const listener of [...listeners]) {
+      listener(event.payload.payload)
+    }
   }).then((dispose) => {
-    if (disposed) {
+    backendEventListenerPending = false
+    if (backendEventSubscribers.size === 0) {
       dispose()
     } else {
-      unlisten = dispose
+      backendEventListener = dispose
     }
   })
+}
+
+function subscribe<T>(channel: string, callback: (payload: T) => void): () => void {
+  let listeners = backendEventSubscribers.get(channel)
+  if (!listeners) {
+    listeners = new Set<BackendEventCallback>()
+    backendEventSubscribers.set(channel, listeners)
+  }
+  const listener = callback as BackendEventCallback
+  listeners.add(listener)
+  ensureBackendEventListener()
+  let active = true
   return () => {
-    disposed = true
-    unlisten?.()
-    unlisten = null
+    if (!active) return
+    active = false
+    const current = backendEventSubscribers.get(channel)
+    current?.delete(listener)
+    if (current && current.size === 0) {
+      backendEventSubscribers.delete(channel)
+    }
+    if (backendEventSubscribers.size === 0) {
+      backendEventListener?.()
+      backendEventListener = null
+    }
   }
 }
 

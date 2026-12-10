@@ -39,10 +39,6 @@ import type {
 import { vaultDataSchema } from '@shared/schemas'
 import { DEFAULT_APP_SETTINGS } from '@shared/theme'
 import { nativeChannelReadyNow, requestNative } from '../tauri/backend-runtime'
-import {
-  ACCOUNT_TAB_COLORS,
-  DEFAULT_ACCOUNT_TAB_ID
-} from '@shared/types'
 import type {
   AccountTab,
   AppSettings,
@@ -1478,13 +1474,6 @@ function writeSerializedEnvelope(destination: string, serialized: string): void 
   }
 }
 
-function normalizeUnlockError(error: unknown): VaultError {
-  if (error instanceof VaultError) {
-    return error
-  }
-  return new VaultError('密码不正确，或加密文件已损坏', 'WRONG_PASSWORD')
-}
-
 function isBase64OfLength(value: unknown, length: number): boolean {
   if (typeof value !== 'string' || !isBase64(value)) {
     return false
@@ -1498,124 +1487,6 @@ function isNonEmptyBase64(value: unknown): boolean {
 
 function isBase64(value: string): boolean {
   return value.length % 4 === 0 && /^[a-zA-Z0-9+/]*={0,2}$/.test(value)
-}
-
-function createLocalTab(): AccountTab {
-  const now = new Date().toISOString()
-  return {
-    id: DEFAULT_ACCOUNT_TAB_ID,
-    name: '本地数据库',
-    color: ACCOUNT_TAB_COLORS[0],
-    source: 'local',
-    hidden: false,
-    createdAt: now,
-    updatedAt: now
-  }
-}
-
-function normalizeVaultData(input: VaultData, dataDirectory: string): VaultData {
-  const data = structuredClone(input)
-  data.tabs = data.tabs.filter(
-    (tab) => !isMissingLegacyLocalTab(tab, data, dataDirectory)
-  )
-  const tabsById = new Map<string, AccountTab>()
-  for (const tab of data.tabs) {
-    if (!tabsById.has(tab.id)) tabsById.set(tab.id, tab)
-  }
-
-  const hasOrphanedData =
-    data.sites.length > 0 ||
-    data.accounts.length > 0 ||
-    data.groupDefinitions.length > 0 ||
-    data.deletedAccounts.length > 0
-  if (tabsById.size === 0 && hasOrphanedData) {
-    const local = createLocalTab()
-    data.tabs.unshift(local)
-    tabsById.set(local.id, local)
-  }
-  data.tabs = [...tabsById.values()]
-
-  const normalizeTabId = (tabId: string | undefined): string =>
-    tabId && tabsById.has(tabId) ? tabId : data.tabs[0]!.id
-
-  for (const site of data.sites) {
-    site.tabId = normalizeTabId(site.tabId)
-  }
-  for (const account of data.accounts) {
-    account.tabId = normalizeTabId(account.tabId)
-    const site = data.sites.find((entry) => entry.id === account.siteId)
-    if (site) account.tabId = site.tabId
-  }
-  for (const group of data.groupDefinitions) {
-    group.tabId = normalizeTabId(group.tabId)
-  }
-  for (const record of data.deletedAccounts) {
-    record.tabId = normalizeTabId(record.tabId)
-    record.site.tabId = record.tabId
-    record.account.tabId = record.tabId
-  }
-
-  for (const tab of data.tabs) {
-    const tabAccounts = data.accounts.filter((account) => account.tabId === tab.id)
-    let nextSortOrder = Math.max(
-      -1,
-      ...tabAccounts.map((account) =>
-        typeof account.sortOrder === 'number' ? account.sortOrder : -1
-      )
-    )
-    for (const account of tabAccounts) {
-      if (typeof account.sortOrder !== 'number') {
-        nextSortOrder += 1
-        account.sortOrder = nextSortOrder
-      }
-    }
-  }
-
-  const legacyGroupOrderTabId = tabsById.has(DEFAULT_ACCOUNT_TAB_ID)
-    ? DEFAULT_ACCOUNT_TAB_ID
-    : data.tabs[0]?.id
-  if (
-    legacyGroupOrderTabId &&
-    !data.settings.groupOrders[legacyGroupOrderTabId] &&
-    data.settings.groupOrder.length > 0
-  ) {
-    data.settings.groupOrders[legacyGroupOrderTabId] = [...data.settings.groupOrder]
-  }
-  if (data.settings.proxy.mode === 'custom') {
-    data.settings.proxy.enabled = true
-  }
-  return data
-}
-
-function isMissingLegacyLocalTab(
-  tab: AccountTab,
-  data: VaultData,
-  dataDirectory: string
-): boolean {
-  if (
-    tab.id !== DEFAULT_ACCOUNT_TAB_ID ||
-    tab.source !== 'local' ||
-    tab.name !== '本地账号'
-  ) {
-    return false
-  }
-  const hasData =
-    data.sites.some((site) => site.tabId === tab.id) ||
-    data.accounts.some((account) => account.tabId === tab.id) ||
-    data.groupDefinitions.some((group) => group.tabId === tab.id) ||
-    data.deletedAccounts.some((record) => record.tabId === tab.id)
-  if (hasData) return false
-
-  const fileNames = new Set([
-    ...(tab.databaseFileName ? [tab.databaseFileName] : []),
-    '本地账号.autologin',
-    'tab-local.autologin'
-  ])
-  return [...fileNames].every(
-    (fileName) =>
-      !existsSync(join(dataDirectory, 'tabs', 'autologin', fileName)) &&
-      !existsSync(join(dataDirectory, 'tabs', fileName))
-  )
 }
 
 /** 本地命令通道超时：属于启动时序问题，不代表 DPAPI 密文坏了。 */

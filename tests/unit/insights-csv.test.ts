@@ -1,16 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { buildCsv, csvCell } from '../../src/renderer/src/insights-csv'
+import { buildCsv } from '../../src/renderer/src/insights-csv'
 
 describe('统计报表 CSV', () => {
-  it('单元格统一加引号并翻倍内部引号', () => {
-    expect(csvCell('ops@example.com')).toBe('"ops@example.com"')
-    expect(csvCell('说"你好"')).toBe('"说""你好"""')
-  })
-
-  it('把换行、制表符压成单个空格并去掉首尾空白', () => {
-    expect(csvCell('  第一行\n第二行\t第三列  ')).toBe('"第一行 第二行 第三列"')
-  })
-
   it('前置 BOM，用 CRLF 分行，首行是表头', () => {
     const text = buildCsv(['分类', '站点'], [['重复密码', 'GitHub'], ['站点多账号', 'GitLab']])
     expect(text.startsWith('\ufeff')).toBe(true)
@@ -18,6 +9,18 @@ describe('统计报表 CSV', () => {
       ['"分类","站点"', '"重复密码","GitHub"', '"站点多账号","GitLab"'].join('\r\n')
     )
     expect(text.includes('\n\n')).toBe(false)
+  })
+
+  it('表头与数据里的公式前缀都会被单引号阻断', () => {
+    expect(buildCsv(['=分类'], [['+cmd', '-1', '@x']])).toBe(
+      '\ufeff"\'=分类"\r\n"\'+cmd","\'-1","\'@x"'
+    )
+  })
+
+  it('引号、逗号、换行按 CSV 规则转义且不丢内容', () => {
+    expect(buildCsv(['说明'], [['说"你好", 第一行\n第二行']])).toBe(
+      '\ufeff"说明"\r\n"说""你好"", 第一行\n第二行"'
+    )
   })
 
   it('空表格也能生成只有表头的文件', () => {

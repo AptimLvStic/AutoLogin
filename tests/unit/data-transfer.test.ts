@@ -463,7 +463,7 @@ describe('data transfer', () => {
 
   it('exports and imports the localized CSV template without a favorite column', async () => {
     expect(CSV_TEMPLATE.split(/\r?\n/)[4]).toBe(
-      '站点名称,登录地址,分组,用户名,密码,自动提交'
+      '"站点名称","登录地址","分组","用户名","密码","自动提交"'
     )
     // 分组格式只说明写法，不再给出具体公司的示例，避免把真实分组名带进模板。
     expect(CSV_TEMPLATE.split(/\r?\n/)[2]).toBe(
@@ -493,7 +493,40 @@ describe('data transfer', () => {
       favorite: false
     })
     expect(serializeTabCsv(emptyVault(), 'local')).toBe(
-      '\uFEFF站点名称,登录地址,分组,用户名,密码,自动提交\r\n'
+      '\uFEFF"站点名称","登录地址","分组","用户名","密码","自动提交"\r\n'
+    )
+  })
+
+  it('blocks formula-injection prefixes when serializing a tab to CSV', () => {
+    const vault = emptyVault()
+    vault.sites.push({
+      id: 'site-1',
+      tabId: 'local',
+      name: '=1+1',
+      startUrl: 'https://example.com/login',
+      allowedOrigins: ['https://example.com'],
+      autoSubmit: false,
+      group: '+group',
+      createdAt: '1970-01-01T00:00:00.000Z',
+      updatedAt: '1970-01-01T00:00:00.000Z'
+    })
+    vault.accounts.push({
+      id: 'account-1',
+      tabId: 'local',
+      siteId: 'site-1',
+      label: '',
+      username: '@user',
+      password: '-secret',
+      favorite: false,
+      loginStrategy: 'auto',
+      loginBrowser: 'builtin',
+      sortOrder: 0,
+      createdAt: '1970-01-01T00:00:00.000Z',
+      updatedAt: '1970-01-01T00:00:00.000Z'
+    })
+    const dataRow = serializeTabCsv(vault, 'local').split('\r\n')[1] ?? ''
+    expect(dataRow).toBe(
+      '"\'=1+1","https://example.com/login","\'+group","\'@user","\'-secret","false"'
     )
   })
 

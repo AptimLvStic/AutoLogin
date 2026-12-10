@@ -22,6 +22,7 @@ import {
   GROUP_PATH_MAX_LENGTH,
   GROUP_PATH_SEPARATOR
 } from '@shared/types'
+import { escapeCsvCell } from '@shared/csv'
 import { databaseFileNameFor } from '@shared/database-files'
 import { groupLevel, normalizeGroupPath } from '@shared/group-tree'
 import { accountTagsFromValues } from '@shared/tags'
@@ -56,7 +57,7 @@ export const CSV_TEMPLATE = [
   '# 必填列：站点名称、登录地址（http/https）、用户名、密码',
   '# 分组格式：父分组 / 子分组；斜杠两侧空格可省略',
   '# 每一行代表一个账号；以 # 开头的行会被忽略。',
-  CSV_TEMPLATE_HEADERS.join(','),
+  CSV_TEMPLATE_HEADERS.map(escapeCsvCell).join(','),
   '"示例站点","https://example.com/login","示例父组 / 示例子组","name@example.com","replace-me","true"'
 ].join('\r\n')
 
@@ -553,7 +554,7 @@ export function serializeTabCsv(data: VaultData, tabId: string): string {
     })
     .filter((row): row is string => row !== null)
 
-  return `\uFEFF${[CSV_TEMPLATE_HEADERS.join(','), ...rows].join('\r\n')}\r\n`
+  return `\uFEFF${[CSV_TEMPLATE_HEADERS.map(escapeCsvCell).join(','), ...rows].join('\r\n')}\r\n`
 }
 
 export async function serializeTabKdbx(
@@ -1042,10 +1043,6 @@ function optionalGroup(value: string | undefined): string | undefined {
 
 function clean(value: string | undefined): string {
   return (value ?? '').trim()
-}
-
-function escapeCsvCell(value: string): string {
-  return `"${value.replace(/"/g, '""')}"`
 }
 
 function escapeHtmlText(value: string): string {

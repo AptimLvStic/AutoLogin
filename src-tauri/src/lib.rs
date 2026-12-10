@@ -487,7 +487,12 @@ impl BackendClient {
         })
     }
 
-    async fn request(&self, channel: String, args: Vec<Value>) -> BackendResult {
+    async fn request(
+        &self,
+        channel: String,
+        args: Vec<Value>,
+        sender_label: String,
+    ) -> BackendResult {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (sender, receiver) = oneshot::channel();
         self.pending
@@ -499,7 +504,8 @@ impl BackendClient {
             "id": id,
             "type": "call",
             "channel": channel,
-            "args": args
+            "args": args,
+            "senderLabel": sender_label
         });
         {
             let mut stdin = self
@@ -1512,10 +1518,14 @@ fn fail_pending(pending: &Arc<Mutex<HashMap<u64, oneshot::Sender<BackendResult>>
 #[tauri::command]
 async fn backend_call(
     state: State<'_, BackendState>,
+    webview: tauri::Webview,
     channel: String,
     args: Vec<Value>,
 ) -> Result<Value, String> {
-    state.0.request(channel, args).await
+    state
+        .0
+        .request(channel, args, webview.label().to_string())
+        .await
 }
 
 #[cfg(windows)]

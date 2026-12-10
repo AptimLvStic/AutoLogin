@@ -100,6 +100,7 @@ import {
   shouldWriteEncryptedTabSnapshot
 } from '@shared/database-files'
 import { interfaceScaleToZoom } from '@shared/theme'
+import { isTrustedSender } from '@shared/trusted-webviews'
 import {
   exportRowsToCsv,
   exportRowsToJson,
@@ -6555,8 +6556,27 @@ function isTitleBarTheme(
   )
 }
 
+let warnedMissingSenderLabel = false
+
+/**
+ * 校验 IPC 调用来源：只接受 capabilities 里声明的窗口标签，
+ * 并在主窗口 webContents 仍存在时保留 sender.id 校验。
+ */
 function assertTrustedSender(event: IpcMainInvokeEvent | IpcMainEvent): void {
-  if (!mainWindow || event.sender.id !== mainWindow.webContents.id) {
+  const senderLabel = event.senderLabel
+  if (senderLabel === undefined && !warnedMissingSenderLabel) {
+    // 迁移期：旧版本地服务不回传 senderLabel，先按 main 处理并提示一次，
+    // 下个大版本改为直接拒绝。
+    warnedMissingSenderLabel = true
+    console.warn('[ipc] 本地服务请求缺少 senderLabel，暂按 main 处理')
+  }
+  const label = senderLabel ?? 'main'
+  const trusted = isTrustedSender({
+    senderLabel: label,
+    senderId: event.sender.id,
+    expectedSenderId: mainWindow?.webContents?.id ?? null
+  })
+  if (!trusted) {
     throw new Error('不受信任的调用来源')
   }
 }

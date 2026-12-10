@@ -18,11 +18,13 @@ declare global {
 }
 
 type IpcSender = {
-  id: number
+  id: number | null
   send: (channel: string, payload?: unknown) => void
 }
 
 export interface IpcMainEvent {
+  /** 发起调用的 webview 标签（由 Rust 侧 backend_call 注入）。 */
+  senderLabel?: string
   sender: IpcSender
 }
 
@@ -168,10 +170,14 @@ export function resolveNativeRequest(
   }
 }
 
-function trustedEvent(): IpcMainInvokeEvent {
+function trustedEvent(senderLabel?: string): IpcMainInvokeEvent {
+  // 本地服务模拟的是真实 Tauri 窗口：sender.id 取自主窗口 webContents，
+  // 没有窗口时置 null，真正的身份判断靠 senderLabel。
+  const senderId = BrowserWindow.getAllWindows()[0]?.webContents.id ?? null
   return {
+    senderLabel,
     sender: {
-      id: 1,
+      id: senderId,
       send: (channel, payload) => emitBackendEvent(channel, payload)
     }
   }
@@ -179,16 +185,17 @@ function trustedEvent(): IpcMainInvokeEvent {
 
 export async function dispatchBackendRequest(
   channel: string,
-  args: unknown[]
+  args: unknown[],
+  senderLabel?: string
 ): Promise<unknown> {
   const handler = ipcHandlers.get(channel)
   if (handler) {
-    return await handler(trustedEvent(), ...args)
+    return await handler(trustedEvent(senderLabel), ...args)
   }
 
   const listeners = ipcEventListeners.get(channel)
   if (listeners?.size) {
-    const event = trustedEvent()
+    const event = trustedEvent(senderLabel)
     for (const listener of listeners) {
       listener(event, ...args)
     }

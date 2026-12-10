@@ -12,6 +12,7 @@ interface BackendRequest {
   type: 'call'
   channel: string
   args?: unknown[]
+  senderLabel?: string
 }
 
 interface BackendResponse {
@@ -102,7 +103,11 @@ async function main(): Promise<void> {
       return
     }
     markChannel(request.channel)
-    void dispatchBackendRequest(request.channel, request.args ?? [])
+    void dispatchBackendRequest(
+      request.channel,
+      request.args ?? [],
+      typeof request.senderLabel === 'string' ? request.senderLabel : undefined
+    )
       .then((result) => {
         write({
           id: request.id,

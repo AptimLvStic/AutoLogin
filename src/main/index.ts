@@ -6468,10 +6468,9 @@ async function copySecret(value: string, clearAfterMilliseconds = 30_000): Promi
   if (clipboardClearTimer) {
     clearTimeout(clipboardClearTimer)
   }
-  clipboardClearTimer = setTimeout(async () => {
-    if ((await clipboard.readText()) === value) {
-      await clipboard.clear()
-    }
+  clipboardClearTimer = setTimeout(() => {
+    // 原生侧比对内容后决定是否清空：用户后来复制了别的内容时不要误删。
+    void clipboard.clearIfEquals(value).catch(() => undefined)
   }, clearAfterMilliseconds)
   clipboardClearTimer.unref()
 }

@@ -719,63 +719,19 @@ export const dialog = {
   }
 }
 
-function runProcessCapture(
-  executable: string,
-  args: string[],
-  env: NodeJS.ProcessEnv = process.env
-): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(executable, args, {
-      env,
-      windowsHide: true
-    })
-    let stdout = ''
-    let stderr = ''
-    child.stdout.setEncoding('utf8')
-    child.stderr.setEncoding('utf8')
-    child.stdout.on('data', (chunk: string) => {
-      stdout += chunk
-    })
-    child.stderr.on('data', (chunk: string) => {
-      stderr += chunk
-    })
-    child.once('error', reject)
-    child.once('close', (code) => {
-      if (code !== 0) {
-        reject(new Error(stderr.trim() || `进程退出码 ${code ?? 'unknown'}`))
-        return
-      }
-      resolve(stdout)
-    })
-  })
-}
-
-async function runClipboardPowerShell(script: string, value?: string): Promise<string> {
-  const env = { ...process.env }
-  if (value !== undefined) {
-    env.AUTOLOGIN_CLIPBOARD_VALUE = Buffer.from(value, 'utf8').toString('base64')
-  }
-  return await runProcessCapture(
-    'powershell.exe',
-    ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script],
-    env
-  )
-}
-
+/**
+ * 剪贴板走 Rust 原生实现（SEC-07 + PERF-04）：
+ * 不再启动 powershell.exe；写入时由原生侧附带排除历史/云同步的格式，
+ * 30 秒后的清理也由原生侧比对内容后决定是否清空。
+ */
 export const clipboard = {
   writeText: async (value: string): Promise<void> => {
-    await runClipboardPowerShell(
-      '$text=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($env:AUTOLOGIN_CLIPBOARD_VALUE)); Set-Clipboard -Value $text',
-      value
-    )
+    await requestNative('clipboard-write', { text: value })
   },
   readText: async (): Promise<string> =>
-    await runClipboardPowerShell(
-      '$text=Get-Clipboard -Raw; if ($null -ne $text) { [Console]::Out.Write($text) }'
-    ),
-  clear: async (): Promise<void> => {
-    await runClipboardPowerShell('Set-Clipboard -Value $null')
-  }
+    await requestNative<string>('clipboard-read'),
+  clearIfEquals: async (value: string): Promise<boolean> =>
+    await requestNative<boolean>('clipboard-clear-if-equals', { text: value })
 }
 
 function runDetachedProcess(executable: string, args: string[]): Promise<void> {

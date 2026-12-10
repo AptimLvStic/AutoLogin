@@ -74,7 +74,8 @@ mod windows_hello;
 mod tests {
     use super::{
         Path, PathBuf, REGISTERED_INSTALLERS, RegisteredInstaller, assert_open_allowed_in_roots,
-        assert_within_root, canonical_open_path, installer_nonce_from_payload,
+        assert_within_root, canonical_open_path, clipboard_clear_if_equals, clipboard_read,
+        clipboard_write, installer_nonce_from_payload,
         is_allowed_open_extension, is_installer_nonce, is_private_network_url,
         is_valid_profile_tab_id, join_profile_directory, register_user_open_root, take_registered_installer, validate_installer_path,
         verify_authenticode_signature,
@@ -358,6 +359,52 @@ mod tests {
         assert!(is_valid_profile_tab_id(&"a".repeat(128)));
 
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    #[ignore = "需要真实剪贴板会话；用 cargo test --lib clipboard -- --ignored 手动运行"]
+    fn clipboard_roundtrip_clears_only_when_content_still_matches() {
+        let secret = "AutoLogin 剪贴板测试 😀\n第二行";
+        clipboard_write(secret).expect("写入剪贴板");
+        assert_eq!(clipboard_read().expect("读取剪贴板"), json!(secret));
+
+        // 三个排除格式必须真的登记在剪贴板上，否则 Win+V 仍会收集密码。
+        use windows_sys::Win32::System::DataExchange::{
+            IsClipboardFormatAvailable, RegisterClipboardFormatW,
+        };
+        for name in [
+            "ExcludeClipboardContentFromMonitorProcessing",
+            "CanIncludeInClipboardHistory",
+            "CanUploadToCloudClipboard",
+        ] {
+            let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+            // SAFETY: wide 以 NUL 结尾且调用期间保持存活。
+            let format = unsafe { RegisterClipboardFormatW(wide.as_ptr()) };
+            assert!(format != 0, "{name} 注册失败");
+            // SAFETY: 只查询格式是否存在，不打开剪贴板。
+            assert!(
+                unsafe { IsClipboardFormatAvailable(format) } != 0,
+                "{name} 未随写入登记到剪贴板"
+            );
+        }
+
+        // 用户后来复制了别的内容：30 秒清理不能误删。
+        let large = format!("{}尾巴😀", "长".repeat(50_000));
+        clipboard_write(&large).expect("写入超长文本");
+        assert_eq!(clipboard_read().expect("读取超长文本"), json!(large));
+        assert_eq!(
+            clipboard_clear_if_equals("别的内容").expect("比对剪贴板"),
+            json!(false)
+        );
+        assert_eq!(clipboard_read().expect("读取剪贴板"), json!(large));
+
+        // 内容仍是写入值：清空。
+        clipboard_write(secret).expect("重新写入剪贴板");
+        assert_eq!(
+            clipboard_clear_if_equals(secret).expect("清空剪贴板"),
+            json!(true)
+        );
+        assert_eq!(clipboard_read().expect("读取已清空的剪贴板"), json!(""));
     }
 }
 
@@ -1176,6 +1223,206 @@ fn read_system_proxy_config() -> BackendResult {
     Err("当前系统不支持读取系统代理".to_string())
 }
 
+/// 打开剪贴板；被其他程序短暂占用时重试 3 次，仍失败才报错。
+#[cfg(windows)]
+fn open_clipboard_with_retry() -> Result<(), String> {
+    use windows_sys::Win32::Foundation::GetLastError;
+    use windows_sys::Win32::System::DataExchange::OpenClipboard;
+
+    let mut last_error = 0u32;
+    for attempt in 0..3 {
+        // SAFETY: 传入 NULL 表示把剪贴板所有权交给当前任务；失败说明窗口正被占用。
+        if unsafe { OpenClipboard(std::ptr::null_mut()) } != 0 {
+            return Ok(());
+        }
+        last_error = unsafe { GetLastError() };
+        if attempt < 2 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+    Err(format!(
+        "剪贴板被其他程序占用（错误码 {last_error}），请稍后重试"
+    ))
+}
+
+/// 注册三个排除格式，让密码不会进入 Win+V 历史、云剪贴板或跨设备同步。
+#[cfg(windows)]
+fn set_clipboard_exclusion_formats() {
+    use windows_sys::Win32::Foundation::GlobalFree;
+    use windows_sys::Win32::System::DataExchange::{RegisterClipboardFormatW, SetClipboardData};
+    use windows_sys::Win32::System::Memory::{
+        GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock,
+    };
+
+    fn format_id(name: &str) -> u32 {
+        let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
+        // SAFETY: wide 以 NUL 结尾，调用期间保持存活。
+        unsafe { RegisterClipboardFormatW(wide.as_ptr()) }
+    }
+
+    let exclude = format_id("ExcludeClipboardContentFromMonitorProcessing");
+    if exclude != 0 {
+        // SAFETY: 空 hMem 表示该格式存在但没有数据，正是排除剪贴板监视处理所需的标记。
+        unsafe { SetClipboardData(exclude, std::ptr::null_mut()) };
+    }
+
+    for name in ["CanIncludeInClipboardHistory", "CanUploadToCloudClipboard"] {
+        let format = format_id(name);
+        if format == 0 {
+            continue;
+        }
+        // SAFETY: 申请 4 字节可移动内存存放 DWORD 0；SetClipboardData 成功后所有权交给系统。
+        unsafe {
+            let handle = GlobalAlloc(GMEM_MOVEABLE, std::mem::size_of::<u32>());
+            if handle.is_null() {
+                continue;
+            }
+            let pointer = GlobalLock(handle);
+            if pointer.is_null() {
+                GlobalFree(handle);
+                continue;
+            }
+            *(pointer as *mut u32) = 0;
+            GlobalUnlock(handle);
+            if SetClipboardData(format, handle).is_null() {
+                GlobalFree(handle);
+            }
+        }
+    }
+}
+
+/// 写入 CF_UNICODETEXT，并附带三个排除格式；比对/清理由调用方在原生侧完成。
+#[cfg(windows)]
+fn clipboard_write(text: &str) -> BackendResult {
+    use windows_sys::Win32::Foundation::{GetLastError, GlobalFree};
+    use windows_sys::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard, SetClipboardData};
+    use windows_sys::Win32::System::Memory::{
+        GMEM_MOVEABLE, GlobalAlloc, GlobalLock, GlobalUnlock,
+    };
+    use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
+
+    open_clipboard_with_retry()?;
+    let units: Vec<u16> = text.encode_utf16().chain(std::iter::once(0)).collect();
+    let bytes = units.len() * std::mem::size_of::<u16>();
+    let result = (|| -> Result<(), String> {
+        // SAFETY: 剪贴板已由当前任务打开；EmptyClipboard 会清空旧内容并释放其内存。
+        if unsafe { EmptyClipboard() } == 0 {
+            let error = unsafe { GetLastError() };
+            return Err(format!("清空剪贴板失败（错误码 {error}）"));
+        }
+        // SAFETY: 申请 bytes 大小的可移动内存并拷贝完整的 UTF-16（含结尾 NUL）。
+        unsafe {
+            let handle = GlobalAlloc(GMEM_MOVEABLE, bytes);
+            if handle.is_null() {
+                return Err("为剪贴板分配内存失败".to_string());
+            }
+            let pointer = GlobalLock(handle);
+            if pointer.is_null() {
+                GlobalFree(handle);
+                return Err("锁定剪贴板内存失败".to_string());
+            }
+            std::ptr::copy_nonoverlapping(units.as_ptr().cast::<u8>(), pointer.cast::<u8>(), bytes);
+            GlobalUnlock(handle);
+            // SAFETY: SetClipboardData 成功后剪贴板接管 handle；失败时由我们释放。
+            if SetClipboardData(u32::from(CF_UNICODETEXT), handle).is_null() {
+                let error = GetLastError();
+                GlobalFree(handle);
+                return Err(format!("写入剪贴板失败（错误码 {error}）"));
+            }
+        }
+        set_clipboard_exclusion_formats();
+        Ok(())
+    })();
+    // SAFETY: 与 open_clipboard_with_retry 成对关闭，所有路径都必须执行。
+    unsafe { CloseClipboard() };
+    result.map(|_| Value::Null)
+}
+
+#[cfg(not(windows))]
+fn clipboard_write(_text: &str) -> BackendResult {
+    Err("当前系统不支持剪贴板".to_string())
+}
+
+/// 读取当前 CF_UNICODETEXT；调用方必须已经打开剪贴板。
+#[cfg(windows)]
+fn read_open_clipboard_text() -> Result<Option<String>, String> {
+    use windows_sys::Win32::System::DataExchange::{GetClipboardData, IsClipboardFormatAvailable};
+    use windows_sys::Win32::System::Memory::{GlobalLock, GlobalSize, GlobalUnlock};
+    use windows_sys::Win32::System::Ole::CF_UNICODETEXT;
+
+    let format = u32::from(CF_UNICODETEXT);
+    // SAFETY: 剪贴板已打开，查询、锁定、读取与解锁都只在本函数内成对进行。
+    unsafe {
+        if IsClipboardFormatAvailable(format) == 0 {
+            return Ok(None);
+        }
+        let handle = GetClipboardData(format);
+        if handle.is_null() {
+            return Ok(None);
+        }
+        let pointer = GlobalLock(handle);
+        if pointer.is_null() {
+            return Err("锁定剪贴板内容失败".to_string());
+        }
+        let length = GlobalSize(handle) / std::mem::size_of::<u16>();
+        let mut units = Vec::with_capacity(length.min(1_048_576));
+        for index in 0..length {
+            let unit = *(pointer as *const u16).add(index);
+            if unit == 0 {
+                break;
+            }
+            units.push(unit);
+        }
+        GlobalUnlock(handle);
+        Ok(Some(String::from_utf16_lossy(&units)))
+    }
+}
+
+#[cfg(windows)]
+fn clipboard_read() -> BackendResult {
+    use windows_sys::Win32::System::DataExchange::CloseClipboard;
+
+    open_clipboard_with_retry()?;
+    let result = read_open_clipboard_text();
+    // SAFETY: 与 open_clipboard_with_retry 成对关闭。
+    unsafe { CloseClipboard() };
+    result.map(|text| json!(text.unwrap_or_default()))
+}
+
+#[cfg(not(windows))]
+fn clipboard_read() -> BackendResult {
+    Err("当前系统不支持剪贴板".to_string())
+}
+
+/// 只有剪贴板内容仍等于本次写入值时才清空，避免误删用户后来复制的内容。
+#[cfg(windows)]
+fn clipboard_clear_if_equals(expected: &str) -> BackendResult {
+    use windows_sys::Win32::Foundation::GetLastError;
+    use windows_sys::Win32::System::DataExchange::{CloseClipboard, EmptyClipboard};
+
+    open_clipboard_with_retry()?;
+    let result = (|| -> Result<bool, String> {
+        let current = read_open_clipboard_text()?;
+        if current.as_deref() != Some(expected) {
+            return Ok(false);
+        }
+        // SAFETY: 剪贴板已打开，且内容刚比对过仍是本次写入值。
+        if unsafe { EmptyClipboard() } == 0 {
+            let error = unsafe { GetLastError() };
+            return Err(format!("清空剪贴板失败（错误码 {error}）"));
+        }
+        Ok(true)
+    })();
+    // SAFETY: 与 open_clipboard_with_retry 成对关闭，所有路径都必须执行。
+    unsafe { CloseClipboard() };
+    result.map(|cleared| json!(cleared))
+}
+
+#[cfg(not(windows))]
+fn clipboard_clear_if_equals(_expected: &str) -> BackendResult {
+    Err("当前系统不支持剪贴板".to_string())
+}
+
 fn handle_backend_control(
     app: &tauri::AppHandle,
     stdin: &Arc<Mutex<ChildStdin>>,
@@ -1230,6 +1477,19 @@ fn handle_backend_control(
                 "register-update-installer" => register_update_installer(Some(&payload)),
                 // PERF-03：系统代理改由原生 API 读取，避免每个请求 spawn 两次 reg.exe。
                 "read-system-proxy" => read_system_proxy_config(),
+                // SEC-07 + PERF-04：剪贴板改原生实现，带上排除历史/云同步的格式；
+                // 30 秒后的清理只在内容仍等于写入值时才执行。
+                "clipboard-write" => payload
+                    .get("text")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| "缺少剪贴板文本".to_string())
+                    .and_then(clipboard_write),
+                "clipboard-read" => clipboard_read(),
+                "clipboard-clear-if-equals" => payload
+                    .get("text")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| "缺少剪贴板文本".to_string())
+                    .and_then(clipboard_clear_if_equals),
                 // 统一账号用 DPAPI 落盘：加密与解密都在 Rust 这边做，
                 // 渲染层与主进程都拿不到 DPAPI 的句柄。
                 "dpapi-protect" => dpapi_protect(&payload),

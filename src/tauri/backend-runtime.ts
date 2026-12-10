@@ -649,19 +649,42 @@ function normalizeDialogArgs(
   return (second ?? first) as DialogOptions
 }
 
+/**
+ * 把用户刚在系统对话框里选定的目录登记给原生打开守卫：Rust 只允许打开这些根目录
+ * 与内置的数据目录/下载/桌面/文档，导入数据里写的路径不能冒充用户选择。
+ */
+async function registerDialogOpenRoot(
+  path: string | undefined,
+  properties: string[] | undefined
+): Promise<void> {
+  if (!path) return
+  const root = properties?.includes('openDirectory') ? path : dirname(path)
+  try {
+    // 保存对话框可能指向尚不存在的新目录；导出流程随后会写入文件，先建好目录再登记。
+    mkdirSync(root, { recursive: true })
+  } catch {
+    // 建目录失败时登记也会失败，忽略即可。
+  }
+  try {
+    await requestNative('register-open-root', { path: root })
+  } catch {
+    // 旧版本地服务没有该通道，保持内置根目录即可。
+  }
+}
+
 export const dialog = {
   showOpenDialog: async (
     first: BrowserWindow | DialogOptions,
     second?: DialogOptions
   ): Promise<DialogResult> => {
-    const result = (await runDialogRequest(
-      'open',
-      normalizeDialogArgs(first, second)
-    )) as DialogResult
+    const options = normalizeDialogArgs(first, second)
+    const result = (await runDialogRequest('open', options)) as DialogResult
+    const filePaths = Array.isArray(result.filePaths) ? result.filePaths : []
+    await registerDialogOpenRoot(filePaths[0] ?? result.filePath, options.properties)
     return {
       canceled: Boolean(result.canceled),
       ...(result.filePath ? { filePath: result.filePath } : {}),
-      filePaths: Array.isArray(result.filePaths) ? result.filePaths : []
+      filePaths
     }
   },
   showSaveDialog: async (
@@ -679,6 +702,7 @@ export const dialog = {
         : typeof filePaths[0] === 'string'
           ? filePaths[0]
           : undefined
+    await registerDialogOpenRoot(filePath, undefined)
     return {
       canceled: Boolean(result.canceled),
       ...(filePath ? { filePath } : {}),

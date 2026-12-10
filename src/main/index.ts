@@ -1000,6 +1000,7 @@ function registerIpc(): void {
     applyInterfaceScale(vault.getSettings().interfaceScale)
     await applySystemProxy(vault.getSettings().proxy)
     await syncTrustedCertificateSpki(vault.getSettings())
+    await syncOpenRoots(vault.getSettings())
     reconcileTabDatabaseFiles()
     await mergePendingRecipes(
       dataDirectory,
@@ -2446,6 +2447,7 @@ function registerIpc(): void {
     applyInterfaceScale(settings.interfaceScale)
     await applySystemProxy(settings.proxy)
     await syncTrustedCertificateSpki(settings)
+    await syncOpenRoots(settings)
     return settings
   })
   ipcMain.handle('network:test-proxy', async (event, payload: unknown): Promise<ProxyTestResult> => {
@@ -7627,6 +7629,39 @@ async function syncTrustedCertificateSpki(settings: AppSettings): Promise<void> 
   } catch {
     // 未升级的本地服务没有该通道，证书校验保持严格即可。
   }
+}
+
+/**
+ * 把本进程亲自使用过、或用户亲自选择过的目录登记给原生打开守卫（Rust 侧缓存）。
+ * 旧版本地服务不认识这个通道时忽略：守卫会退回只认内置的数据目录/下载/桌面/文档。
+ */
+async function registerOpenRoots(paths: Array<string | null | undefined>): Promise<void> {
+  for (const path of new Set(paths.filter((entry): entry is string => Boolean(entry?.trim())))) {
+    try {
+      await requestNative('register-open-root', { path })
+    } catch {
+      // 未升级的本地服务没有该通道。
+    }
+  }
+}
+
+/** 解锁或目录设置变化后，把当前真实使用的目录登记为可打开根目录。 */
+async function syncOpenRoots(settings: AppSettings): Promise<void> {
+  const directories = [
+    dataDirectory,
+    backupDirectory,
+    resolveRecordingDraftDirectory(dataDirectory, settings.recordingDraftDirectory),
+    bookmarksDirectory()
+  ]
+  for (const directory of directories) {
+    try {
+      mkdirSync(directory, { recursive: true })
+    } catch {
+      // 目录不可写时登记会失败，打开守卫自然会拒绝。
+    }
+  }
+  const privacyFile = findPrivacyFile()
+  await registerOpenRoots([...directories, privacyFile ? dirname(privacyFile) : null])
 }
 
 async function testProxy(settings: ProxySettings): Promise<ProxyTestResult> {

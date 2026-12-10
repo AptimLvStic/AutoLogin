@@ -67,9 +67,11 @@ mod windows_hello;
 #[cfg(all(test, windows))]
 mod tests {
     use super::{
-        PathBuf, REGISTERED_INSTALLERS, RegisteredInstaller, installer_nonce_from_payload,
-        is_installer_nonce, is_private_network_url, take_registered_installer,
-        validate_installer_path, verify_authenticode_signature,
+        Path, PathBuf, REGISTERED_INSTALLERS, RegisteredInstaller, assert_open_allowed_in_roots,
+        assert_within_root, canonical_open_path, installer_nonce_from_payload,
+        is_allowed_open_extension, is_installer_nonce, is_private_network_url,
+        register_user_open_root, take_registered_installer, validate_installer_path,
+        verify_authenticode_signature,
     };
     use serde_json::json;
 
@@ -199,6 +201,121 @@ mod tests {
         ] {
             assert!(!is_private_network_url(url), "{url} must keep strict TLS checks");
         }
+    }
+
+    #[test]
+    fn open_guard_rejects_paths_outside_roots() {
+        let root = writable_test_dir().join("autologin-open-guard-root");
+        let outside = writable_test_dir().join("autologin-open-guard-outside.txt");
+        std::fs::create_dir_all(root.join("nested")).expect("create open guard root");
+        std::fs::write(root.join("export.csv"), b"a,b").expect("create csv");
+        std::fs::write(root.join("export.EXE"), b"stub").expect("create exe");
+        std::fs::write(&outside, b"secret").expect("create outside file");
+
+        // 根目录内的合法文件（含 `..` 但最终仍在根内）必须放行。
+        let inside = root.join("nested").join("..").join("export.csv");
+        assert_eq!(
+            assert_within_root(&inside, &root).expect("root 内的文件必须放行"),
+            dunce::canonicalize(root.join("export.csv")).expect("canonical csv")
+        );
+
+        // `..` 一旦把路径带出根目录就必须拒绝。
+        let escaped = root.join("..").join("autologin-open-guard-outside.txt");
+        assert!(
+            assert_within_root(&escaped, &root)
+                .unwrap_err()
+                .contains("路径越界")
+        );
+
+        // 真实存在、但完全在根目录之外的系统文件同样必须越界拒绝
+        // （对应任务书验收：open_path("C:\\Windows\\System32\\calc.exe") 被拒绝）。
+        let roots = std::slice::from_ref(&root);
+        let system_calc = Path::new(r"C:\Windows\System32\calc.exe");
+        if system_calc.exists() {
+            assert!(assert_open_allowed_in_roots(system_calc, roots)
+                .unwrap_err()
+                .contains("路径越界"));
+        }
+        let own_exe = std::env::current_exe().expect("current exe");
+        assert!(assert_open_allowed_in_roots(&own_exe, roots)
+            .unwrap_err()
+            .contains("路径越界"));
+
+        // 正常导出目录与白名单文件放行；根目录内的可执行文件仍被扩展名门禁拦住。
+        assert!(assert_open_allowed_in_roots(&root.join("export.csv"), roots).is_ok());
+        assert!(assert_open_allowed_in_roots(&root, roots).is_ok());
+        assert!(assert_open_allowed_in_roots(&root.join("export.EXE"), roots)
+            .unwrap_err()
+            .contains("不支持打开"));
+
+        assert!(is_allowed_open_extension(Path::new("export.csv")));
+        assert!(is_allowed_open_extension(Path::new("backup.autologin")));
+        assert!(is_allowed_open_extension(Path::new("EXPORT.CSV")));
+        assert!(!is_allowed_open_extension(Path::new("calc.exe")));
+        assert!(!is_allowed_open_extension(Path::new("shortcut.lnk")));
+        assert!(!is_allowed_open_extension(Path::new("script.js")));
+
+        // UNC 与相对路径在 canonicalize 之前就要拒绝。
+        assert!(
+            canonical_open_path(Path::new(r"\\server\share\calc.exe"))
+                .unwrap_err()
+                .contains("不支持网络共享")
+        );
+        assert!(
+            canonical_open_path(Path::new("relative/export.csv"))
+                .unwrap_err()
+                .contains("绝对路径")
+        );
+
+        // 符号链接指向根目录之外：规范化后必须越界（无创建权限时跳过）。
+        let link = root.join("escape-link.txt");
+        if std::os::windows::fs::symlink_file(&outside, &link).is_ok() {
+            assert!(
+                assert_within_root(&link, &root)
+                    .unwrap_err()
+                    .contains("路径越界"),
+                "符号链接逃逸必须被拒绝"
+            );
+            let _ = std::fs::remove_file(&link);
+        }
+
+        let _ = std::fs::remove_file(root.join("export.csv"));
+        let _ = std::fs::remove_file(root.join("export.EXE"));
+        let _ = std::fs::remove_file(&outside);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn user_open_roots_only_accept_existing_directories() {
+        let root = writable_test_dir().join("autologin-user-open-root");
+        std::fs::create_dir_all(&root).expect("create user open root");
+        let file = root.join("export.csv");
+        std::fs::write(&file, b"a,b").expect("create csv");
+
+        assert!(
+            register_user_open_root("relative/export")
+                .unwrap_err()
+                .contains("绝对路径")
+        );
+        assert!(
+            register_user_open_root(r"\\server\share")
+                .unwrap_err()
+                .contains("不支持网络共享")
+        );
+        assert!(
+            register_user_open_root(file.to_str().expect("utf8 file path"))
+                .unwrap_err()
+                .contains("只能登记目录")
+        );
+        let count = register_user_open_root(root.to_str().expect("utf8 root path"))
+            .expect("登记用户目录");
+        assert!(count >= 1);
+        let repeated = register_user_open_root(root.to_str().expect("utf8 root path"))
+            .expect("重复登记用户目录");
+        assert_eq!(count, repeated, "重复登记同一目录不应增长");
+
+        let _ = std::fs::remove_file(&file);
+        let _ = std::fs::remove_dir(&root);
     }
 }
 
@@ -787,7 +904,13 @@ fn handle_backend_control(
                     .get("path")
                     .and_then(Value::as_str)
                     .ok_or_else(|| "缺少文件路径".to_string())
-                    .and_then(|path| open_path(path.to_string()))
+                    .and_then(|path| {
+                        open_guarded_path(
+                            &app,
+                            path,
+                            payload.get("allowRoot").and_then(Value::as_str),
+                        )
+                    })
                     .map(|_| Value::Null),
                 "reveal-path" => payload
                     .get("path")
@@ -816,6 +939,14 @@ fn handle_backend_control(
                         Err("当前系统不支持设置证书信任列表".to_string())
                     }
                 }
+                // 主进程把用户亲自选择的目录（导出目录、数据/备份/录制目录）登记给
+                // 打开守卫；只有主进程知道哪些目录是用户自己选的，导入数据不能冒充。
+                "register-open-root" => payload
+                    .get("path")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| "缺少目录路径".to_string())
+                    .and_then(register_user_open_root)
+                    .map(|count| json!({ "count": count })),
                 _ => Err(format!("未知的本地窗口操作：{action}")),
             };
             let response = match result {
@@ -1528,6 +1659,144 @@ async fn backend_call(
         .await
 }
 
+/// 允许 `open` 交给系统默认程序的文件类型；目录另行放行。
+///
+/// 这里刻意用白名单而不是黑名单：`.exe` / `.lnk` / `.bat` / `.cmd` / `.ps1` /
+/// `.scr` / `.msi` / `.vbs` / `.js` 等可执行类型以及将来新增的类型都会被默认拒绝。
+const ALLOWED_OPEN_EXTENSIONS: &[&str] = &["autologin", "kdbx", "csv", "html", "json", "txt"];
+
+/// 用户亲自选择过的目录。只有主进程（Node）在完成系统对话框、更换数据/备份目录
+/// 之后才会登记；导入数据里的 `exportPath` 之类的字符串不会出现在这里——SEC-06
+/// 挡的正是「恶意备份 → ShellExecute」这条链路。
+static USER_OPEN_ROOTS: LazyLock<Mutex<Vec<PathBuf>>> = LazyLock::new(|| Mutex::new(Vec::new()));
+
+/// 规整路径：必须绝对、拒绝 UNC/设备路径，并解析出唯一真实路径（含符号链接）。
+fn canonical_open_path(path: &Path) -> Result<PathBuf, String> {
+    if !path.is_absolute() {
+        return Err("路径必须是绝对路径".to_string());
+    }
+    let raw = path.as_os_str().to_string_lossy();
+    if raw.starts_with("\\\\") || raw.starts_with("//") {
+        return Err("不支持网络共享或设备路径".to_string());
+    }
+    dunce::canonicalize(path).map_err(|_| "路径无效".to_string())
+}
+
+/// 统一的根目录守卫：规范化后的路径必须落在 `root` 之内。
+fn assert_within_root(path: &Path, root: &Path) -> Result<PathBuf, String> {
+    let real = canonical_open_path(path)?;
+    let root = dunce::canonicalize(root).map_err(|_| "根目录无效".to_string())?;
+    if !real.starts_with(&root) {
+        return Err("路径越界".to_string());
+    }
+    Ok(real)
+}
+
+/// 登记一个用户亲自选择的目录；主进程通过 `register-open-root` 控制通道显式传入。
+fn register_user_open_root(raw: &str) -> Result<usize, String> {
+    let path = canonical_open_path(Path::new(raw.trim()))?;
+    if !path.is_dir() {
+        return Err("只能登记目录".to_string());
+    }
+    let mut roots = USER_OPEN_ROOTS
+        .lock()
+        .map_err(|_| "打开目录表不可用".to_string())?;
+    if !roots.contains(&path) {
+        roots.push(path);
+    }
+    Ok(roots.len())
+}
+
+/// 内置可打开根目录：应用数据目录（`app_data_dir()/AutoLogin`）与下载/桌面/文档。
+fn builtin_open_roots(app: &tauri::AppHandle) -> Vec<PathBuf> {
+    let paths = app.path();
+    let mut roots = Vec::new();
+    if let Ok(data) = paths.data_dir() {
+        roots.push(data.join("AutoLogin"));
+    }
+    for directory in [
+        paths.download_dir(),
+        paths.desktop_dir(),
+        paths.document_dir(),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        roots.push(directory);
+    }
+    roots
+}
+
+/// `open` 的完整守卫：根目录命中后，只允许目录或扩展名白名单里的普通文件。
+fn assert_open_allowed(app: &tauri::AppHandle, path: &Path) -> Result<PathBuf, String> {
+    let user_roots = USER_OPEN_ROOTS
+        .lock()
+        .map_err(|_| "打开目录表不可用".to_string())?
+        .clone();
+    let mut roots = builtin_open_roots(app);
+    roots.extend(user_roots);
+    assert_open_allowed_in_roots(path, &roots)
+}
+
+/// 在给定的根目录表内校验 `open`：命中根目录后只允许目录或扩展名白名单里的普通文件。
+fn assert_open_allowed_in_roots(path: &Path, roots: &[PathBuf]) -> Result<PathBuf, String> {
+    let real = canonical_open_path(path)?;
+    if !roots.iter().any(|root| assert_within_root(&real, root).is_ok()) {
+        return Err("路径越界".to_string());
+    }
+    if real.is_dir() {
+        return Ok(real);
+    }
+    if !is_allowed_open_extension(&real) {
+        return Err("不支持打开该类型文件".to_string());
+    }
+    Ok(real)
+}
+
+fn is_allowed_open_extension(path: &Path) -> bool {
+    path.extension()
+        .and_then(|extension| extension.to_str())
+        .map(str::to_ascii_lowercase)
+        .is_some_and(|extension| ALLOWED_OPEN_EXTENSIONS.contains(&extension.as_str()))
+}
+
+/// `reveal` 只要求路径真实存在且可规范化：资源管理器只定位、不执行。
+fn assert_reveal_allowed(path: &Path) -> Result<PathBuf, String> {
+    canonical_open_path(path)
+}
+
+fn open_guarded_path(
+    app: &tauri::AppHandle,
+    raw: &str,
+    user_root: Option<&str>,
+) -> Result<(), String> {
+    if let Some(root) = user_root.map(str::trim).filter(|root| !root.is_empty()) {
+        // 用户自选的导出目录：由主进程显式传入一次，随后缓存在 USER_OPEN_ROOTS。
+        register_user_open_root(root)?;
+    }
+    let target = assert_open_allowed(app, Path::new(raw))?;
+    #[cfg(windows)]
+    {
+        open_path_native(&target)
+    }
+    #[cfg(not(windows))]
+    {
+        Err("当前平台不支持打开本地文件夹".to_string())
+    }
+}
+
+fn reveal_guarded_path(raw: &str) -> Result<(), String> {
+    let target = assert_reveal_allowed(Path::new(raw))?;
+    #[cfg(windows)]
+    {
+        reveal_path_native(&target)
+    }
+    #[cfg(not(windows))]
+    {
+        Err("当前平台不支持打开本地文件夹".to_string())
+    }
+}
+
 #[cfg(windows)]
 fn open_path_native(path: &std::path::Path) -> Result<(), String> {
     use std::{ffi::c_void, os::windows::ffi::OsStrExt, ptr::null_mut};
@@ -1568,19 +1837,8 @@ fn open_path_native(path: &std::path::Path) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn open_path(path: String) -> Result<(), String> {
-    let path = PathBuf::from(path);
-    if !path.exists() {
-        return Err("文件不存在".to_string());
-    }
-    #[cfg(windows)]
-    {
-        open_path_native(&path)
-    }
-    #[cfg(not(windows))]
-    {
-        Err("当前平台不支持打开本地文件夹".to_string())
-    }
+fn open_path(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    open_guarded_path(&app, &path, None)
 }
 
 /// 在资源管理器里选中文件：直接拉起 explorer.exe /select，命令立刻返回。
@@ -1602,18 +1860,7 @@ fn reveal_path_native(path: &std::path::Path) -> Result<(), String> {
 
 #[tauri::command]
 fn reveal_path(path: String) -> Result<(), String> {
-    let path = PathBuf::from(path);
-    if !path.exists() {
-        return Err("文件已不存在".to_string());
-    }
-    #[cfg(windows)]
-    {
-        reveal_path_native(&path)
-    }
-    #[cfg(not(windows))]
-    {
-        Err("当前平台不支持打开本地文件夹".to_string())
-    }
+    reveal_guarded_path(&path)
 }
 
 #[tauri::command]

@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 
-import React, { act } from 'react'
+import React, { act, type ComponentProps } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { fireEvent } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountLoginStatus } from '../../src/shared/types'
-import { LoginStatusRail } from '../../src/renderer/src/components/LoginStatusRail'
+import { LoginStatusRail, LoginStatusToolbarButton } from '../../src/renderer/src/components/LoginStatusRail'
 
 const tr = (zhCN: string): string => zhCN
 
@@ -86,7 +86,7 @@ function buttonByLabel(label: string): HTMLButtonElement | undefined {
 describe('LoginStatusRail', () => {
   it('按状态展示账号：已登录、进行中、连续失败次数与需人工', () => {
     // 宽松密度才展开「连续失败 N/3」这一行，标准密度只保留原因。
-    window.localStorage.setItem('autologin.login-status.density', 'comfy')
+    window.localStorage.setItem('autologin.login-status-rail.density', 'comfy')
     renderRail([
       status({ accountId: 'a1', accountLabel: '甲账号', state: 'authenticated' }),
       status({ accountId: 'a2', accountLabel: '乙账号', state: 'filling', message: '正在填写账号密码' }),
@@ -181,7 +181,7 @@ describe('LoginStatusRail', () => {
   })
 
   it('分页支持 10/20/50，并记住每页条数', () => {
-    window.localStorage.setItem('autologin.login-status.page-size', '10')
+    window.localStorage.setItem('autologin.login-status-rail.page-size', '10')
     renderRail(
       Array.from({ length: 15 }, (_, index) =>
         status({ accountId: `a${index}`, accountLabel: `账号 ${index}` })
@@ -243,6 +243,8 @@ describe('LoginStatusRail', () => {
     expect(payload.extension).toBe('csv')
     expect(payload.content).toContain('站点')
     expect(payload.content).toContain('工单系统')
+  })
+
   it('当前页之外的账号更新时浮出提示，点击回到第 1 页', () => {
     const base = Array.from({ length: 21 }, (_, index) =>
       status({
@@ -279,5 +281,96 @@ describe('LoginStatusRail', () => {
     expect(jump?.textContent).toContain('1 条更新 · 第 1 页')
     fireEvent.click(jump as HTMLButtonElement)
     expect(container.querySelector('.login-status-rail__jump')).toBeNull()
+  })
+
+  it('展开态/每页条数/密度按约定的 localStorage 键记忆', () => {
+    renderRail([status({ accountId: 'a1' })])
+
+    expect(window.localStorage.getItem('autologin.login-status-rail.open')).toBe('1')
+    expect(window.localStorage.getItem('autologin.login-status-rail.page-size')).toBe('20')
+    expect(window.localStorage.getItem('autologin.login-status-rail.density')).toBe('normal')
+
+    act(() => root.unmount())
+    act(() => {
+      root.render(
+        <LoginStatusRail
+          open={false}
+          drawerMode={false}
+          statuses={[status({ accountId: 'a1' })]}
+          batchActive={false}
+          tr={tr}
+          locale="zh-CN"
+          onOpenChange={() => undefined}
+          onRetry={async () => undefined}
+          onClearManualHold={async () => undefined}
+        />
+      )
+    })
+    expect(container.querySelector('.login-status-rail')).toBeNull()
+    expect(window.localStorage.getItem('autologin.login-status-rail.open')).toBe('0')
+  })
+
+  it('搜索无命中时展示可一键清除的空态', async () => {
+    renderRail([status({ accountId: 'a1', accountLabel: '甲账号' })])
+
+    const input = container.querySelector<HTMLInputElement>('.login-status-rail__search input')
+    fireEvent.change(input as HTMLInputElement, { target: { value: '不存在' } })
+    await act(async () => {
+      await new Promise((resolve) => window.setTimeout(resolve, 180))
+    })
+
+    const text = container.textContent ?? ''
+    expect(text).toContain('没有包含「不存在」的记录')
+    const clear = [...container.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
+      button.textContent?.includes('清除搜索与筛选')
+    )
+    expect(clear).toBeTruthy()
+    fireEvent.click(clear as HTMLButtonElement)
+    expect(rows()).toHaveLength(1)
+  })
+})
+
+describe('LoginStatusToolbarButton', () => {
+  function renderButton(
+    props: Partial<ComponentProps<typeof LoginStatusToolbarButton>> = {}
+  ): void {
+    act(() => {
+      root.render(
+        <LoginStatusToolbarButton
+          open={false}
+          pending={0}
+          label="登录状态"
+          title="登录状态（Ctrl+J）"
+          onToggle={() => undefined}
+          {...props}
+        />
+      )
+    })
+  }
+
+  it('角标显示待处理数、0 时隐藏、超过 99 显示 99+，并带 aria 关联', () => {
+    renderButton({ pending: 3 })
+    const button = container.querySelector<HTMLButtonElement>('.library-header__status')
+    expect(button?.getAttribute('aria-expanded')).toBe('false')
+    expect(button?.getAttribute('aria-controls')).toBe('login-status-rail')
+    expect(button?.getAttribute('aria-keyshortcuts')).toBe('Control+J')
+    expect(button?.getAttribute('aria-label')).toBe('登录状态')
+    expect(button?.querySelector('.library-header__status-badge')?.textContent).toBe('3')
+
+    renderButton({ pending: 0 })
+    expect(container.querySelector('.library-header__status-badge')).toBeNull()
+
+    renderButton({ pending: 128 })
+    expect(container.querySelector('.library-header__status-badge')?.textContent).toBe('99+')
+  })
+
+  it('展开态加上 is-expanded 并在点击时回调 onToggle', () => {
+    const onToggle = vi.fn()
+    renderButton({ open: true, onToggle })
+    const button = container.querySelector<HTMLButtonElement>('.library-header__status')
+    expect(button?.className).toContain('is-expanded')
+    expect(button?.getAttribute('aria-expanded')).toBe('true')
+    fireEvent.click(button as HTMLButtonElement)
+    expect(onToggle).toHaveBeenCalledTimes(1)
   })
 })

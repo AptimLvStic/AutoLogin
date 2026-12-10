@@ -14,7 +14,6 @@ import {
 import type { Notify } from './Toast'
 import { createPortal } from 'react-dom'
 import {
-  Activity,
   ArrowUpRight,
   ArchiveRestore,
   BarChart3,
@@ -126,7 +125,7 @@ import {
   LogDateFilter,
   matchesLogDateRange
 } from './LogDateFilter'
-import { LoginStatusRail } from './LoginStatusRail'
+import { LoginStatusRail, LoginStatusToolbarButton } from './LoginStatusRail'
 import {
   ManualStepEditor,
   manualSelectorsToSteps,
@@ -211,7 +210,7 @@ const ACCOUNT_COLUMN_SIZING_STORAGE_KEY = 'autologin.account.columnSizing'
 const ACCOUNT_COLUMN_WIDTH_STORAGE_KEY = 'autologin.account.columnWidths'
 const ACCOUNT_ACTIVE_TAB_STORAGE_KEY = 'autologin.account.activeTab'
 const BOOKMARK_ACTIVE_TAB_STORAGE_KEY = 'autologin.bookmark.activeTab'
-const LOGIN_STATUS_RAIL_OPEN_STORAGE_KEY = 'autologin.login-status.rail.open'
+const LOGIN_STATUS_RAIL_OPEN_STORAGE_KEY = 'autologin.login-status-rail.open'
 const LOGIN_STATUS_RAIL_NARROW_QUERY = '(max-width: 1039px)'
 const SESSION_CLEAR_UI_TIMEOUT_MS = frontendTimeoutMs('login:clear-session')
 const ACCOUNT_COLUMN_DEFAULT_WIDTHS: Record<AccountColumnResizeKey, number> = {
@@ -6784,32 +6783,17 @@ export function LibraryScreen({
                     aria-hidden="true"
                   />
                   {view === 'accounts' ? (
-                    <button
-                      type="button"
-                      className={`library-header__status${
-                        loginRailOpen ? ' is-expanded' : ''
-                      }`}
-                      onClick={() => setLoginRailOpen((current) => !current)}
-                      aria-expanded={loginRailOpen}
-                      aria-controls="login-status-panel"
-                      aria-keyshortcuts="Control+J"
-                      aria-label={tr('登录状态', 'Login status', '登入狀態')}
+                    <LoginStatusToolbarButton
+                      open={loginRailOpen}
+                      pending={loginRailPendingCount}
+                      label={tr('登录状态', 'Login status', '登入狀態')}
                       title={tr(
                         '登录状态（Ctrl+J）',
                         'Login status (Ctrl+J)',
                         '登入狀態（Ctrl+J）'
                       )}
-                    >
-                      <Activity size={15} aria-hidden="true" />
-                      <span className="library-header__status-label">
-                        {tr('登录状态', 'Login status', '登入狀態')}
-                      </span>
-                      {loginRailPendingCount > 0 ? (
-                        <span className="library-header__status-badge">
-                          {loginRailPendingCount > 99 ? '99+' : loginRailPendingCount}
-                        </span>
-                      ) : null}
-                    </button>
+                      onToggle={() => setLoginRailOpen((current) => !current)}
+                    />
                   ) : null}
                   <button
                     type="button"

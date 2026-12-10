@@ -10,6 +10,7 @@ import {
   CircleDashed,
   Crosshair,
   Download,
+  LayoutPanelLeft,
   LoaderCircle,
   RotateCcw,
   Search,
@@ -53,12 +54,51 @@ interface SaveTextBridge {
   }) => Promise<unknown>
 }
 
-const OPEN_STORAGE_KEY = 'autologin.login-status.rail.open'
-const PAGE_SIZE_STORAGE_KEY = 'autologin.login-status.page-size'
-const DENSITY_STORAGE_KEY = 'autologin.login-status.density'
+const OPEN_STORAGE_KEY = 'autologin.login-status-rail.open'
+const PAGE_SIZE_STORAGE_KEY = 'autologin.login-status-rail.page-size'
+const DENSITY_STORAGE_KEY = 'autologin.login-status-rail.density'
 
 const PAGE_SIZES: RailPageSize[] = [10, 20, 50]
 const DENSITIES: RailDensity[] = ['compact', 'normal', 'comfy']
+
+export interface LoginStatusToolbarButtonProps {
+  open: boolean
+  pending: number
+  label: string
+  title: string
+  onToggle: () => void
+}
+
+/**
+ * 工具条入口：放在账号列表「+」左侧，仅 accounts 视图渲染。
+ * 拆成独立组件便于在单测里验证角标、aria 与来源计数，而不必挂载整页 LibraryScreen。
+ */
+export function LoginStatusToolbarButton({
+  open,
+  pending,
+  label,
+  title,
+  onToggle
+}: LoginStatusToolbarButtonProps): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      className={`library-header__status${open ? ' is-expanded' : ''}`}
+      onClick={onToggle}
+      aria-expanded={open}
+      aria-controls="login-status-rail"
+      aria-keyshortcuts="Control+J"
+      aria-label={label}
+      title={title}
+    >
+      <LayoutPanelLeft size={15} aria-hidden="true" />
+      <span className="library-header__status-label">{label}</span>
+      {pending > 0 ? (
+        <span className="library-header__status-badge">{pending > 99 ? '99+' : pending}</span>
+      ) : null}
+    </button>
+  )
+}
 const CHIP_ORDER: Array<Exclude<RailBucket, 'idle'>> = [
   'manual',
   'failed',
@@ -684,7 +724,7 @@ export function LoginStatusRail({
         />
       ) : null}
       <aside
-        id="login-status-panel"
+        id="login-status-rail"
         className={`login-status-rail${batchActive ? ' is-running' : ''}${
           drawerMode ? ' is-drawer' : ''
         }`}

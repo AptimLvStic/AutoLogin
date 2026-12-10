@@ -56,13 +56,6 @@ const KEY_LENGTH = VAULT_KEY_LENGTH
 const SALT_LENGTH = VAULT_SALT_LENGTH
 const IV_LENGTH = VAULT_IV_LENGTH
 
-/**
- * fsync 在慢盘、接近写满的机械盘或被同步软件占用的目录上可能长时间不返回，
- * 一旦挂住会阻塞主进程事件循环，导致所有 IPC（保存、撤销、暂停）一起无响应。
- * 这里给 fsync 设上限：超时后继续完成 rename，数据仍是完整的，
- * 最坏情况是断电时丢掉最后这一次写入，好过整个应用卡死。
- */
-const ENVELOPE_SYNC_TIMEOUT_MS = 3_000
 
 export type ExportEnvelopeFormat = 'autologin-vault' | 'autologin-csv'
 
@@ -1127,6 +1120,11 @@ export class VaultManager {
     return json
   }
 
+  /**
+   * fsync 没有超时上限：慢盘或被杀毒/同步软件占用的目录上，写盘可能长时间不返回。
+   * 但它在异步队列里等待，不会阻塞主进程事件循环；写盘按队列串行，后一次保存
+   * 会等前一次完成。断电时最坏丢掉最后一次尚未完成 rename 的写入。
+   */
   private async writeShellFileNow(
     serialized: string,
     keepBackup: boolean

@@ -543,8 +543,7 @@ function createWindow(): void {
       nodeIntegration: false,
       webSecurity: true,
       allowRunningInsecureContent: false,
-      spellcheck: false,
-      devTools: true
+      spellcheck: false
     }
   })
   mainWindow = window

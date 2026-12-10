@@ -266,7 +266,7 @@ import { IdentityVerifier } from './identity-verifier'
 import { normalizeIdentitySiteUrl } from '@shared/identity-login'
 import { isTrashItemExpired } from './trash-retention'
 import { migrateTabDatabaseFiles } from './tab-database-files'
-import { buildTabSnapshot, indexVaultDataByTab } from './tab-snapshots'
+import { buildTabSnapshot, cachedFileStats, indexVaultDataByTab } from './tab-snapshots'
 import { removeMissingDatabaseTabs } from './missing-database-tabs'
 import {
   createUpdateDownloadProgressTracker,
@@ -1171,6 +1171,7 @@ function registerIpc(): void {
         .tabs.filter((entry) => entry.locked)
         .map((entry) => entry.id)
     )
+    const dataByTab = indexVaultDataByTab(data)
     return data.tabs
       .filter((tab) => !tab.hidden && tab.source !== 'bookmarks')
       .map((tab) => {
@@ -1178,17 +1179,14 @@ function registerIpc(): void {
         let sizeBytes = 0
         let modifiedAt: string | undefined
         for (const candidate of [tabDatabasePath(tab), legacyTabDatabasePath(tab)]) {
-          try {
-            const stats = statSync(candidate)
-            if (!stats.isFile()) continue
-            filePath = candidate
-            sizeBytes = stats.size
-            modifiedAt = stats.mtime.toISOString()
-            break
-          } catch {
-            // 文件还没写到新路径时继续尝试旧路径
-          }
+          const stats = cachedFileStats(candidate)
+          if (!stats) continue
+          filePath = candidate
+          sizeBytes = stats.sizeBytes
+          modifiedAt = stats.modifiedAt
+          break
         }
+        const collections = dataByTab.get(tab.id)
         return {
           id: tab.id,
           name: tab.name,
@@ -1198,8 +1196,8 @@ function registerIpc(): void {
           exists: Boolean(modifiedAt) || pendingNewDatabaseTabIds.has(tab.id),
           sizeBytes,
           modifiedAt,
-          accountCount: data.accounts.filter((account) => account.tabId === tab.id).length,
-          groupCount: data.groupDefinitions.filter((group) => group.tabId === tab.id).length,
+          accountCount: collections?.accounts.length ?? 0,
+          groupCount: collections?.groupDefinitions.length ?? 0,
           locked: lockedIds.has(tab.id)
         }
       })

@@ -1,3 +1,4 @@
+import { statSync } from 'node:fs'
 import type {
   AccountTab,
   DeletedAccountRecord,
@@ -7,6 +8,38 @@ import type {
   StoredAccount,
   VaultData
 } from '../shared/types'
+
+export interface CachedFileStats {
+  sizeBytes: number
+  modifiedAt?: string
+}
+
+const FILE_STAT_TTL_MS = 5000
+const fileStatCache = new Map<
+  string,
+  { stats: CachedFileStats | null; checkedAt: number }
+>()
+
+export function cachedFileStats(path: string): CachedFileStats | null {
+  const now = Date.now()
+  const cached = fileStatCache.get(path)
+  if (cached && now - cached.checkedAt < FILE_STAT_TTL_MS) return cached.stats
+  let stats: CachedFileStats | null = null
+  try {
+    const value = statSync(path)
+    if (value.isFile()) {
+      stats = { sizeBytes: value.size, modifiedAt: value.mtime.toISOString() }
+    }
+  } catch {
+    stats = null
+  }
+  fileStatCache.set(path, { stats, checkedAt: now })
+  return stats
+}
+
+export function clearCachedFileStats(): void {
+  fileStatCache.clear()
+}
 
 interface TabCollections {
   sites: Site[]

@@ -14,6 +14,7 @@ import {
 import type { Notify } from './Toast'
 import { createPortal } from 'react-dom'
 import {
+  Activity,
   ArrowUpRight,
   ArchiveRestore,
   BarChart3,
@@ -210,6 +211,8 @@ const ACCOUNT_COLUMN_SIZING_STORAGE_KEY = 'autologin.account.columnSizing'
 const ACCOUNT_COLUMN_WIDTH_STORAGE_KEY = 'autologin.account.columnWidths'
 const ACCOUNT_ACTIVE_TAB_STORAGE_KEY = 'autologin.account.activeTab'
 const BOOKMARK_ACTIVE_TAB_STORAGE_KEY = 'autologin.bookmark.activeTab'
+const LOGIN_STATUS_RAIL_OPEN_STORAGE_KEY = 'autologin.login-status.rail.open'
+const LOGIN_STATUS_RAIL_NARROW_QUERY = '(max-width: 1039px)'
 const SESSION_CLEAR_UI_TIMEOUT_MS = frontendTimeoutMs('login:clear-session')
 const ACCOUNT_COLUMN_DEFAULT_WIDTHS: Record<AccountColumnResizeKey, number> = {
   site: 250,
@@ -524,7 +527,7 @@ export function LibraryScreen({
   onRetryAccountLogin: (accountId: string) => Promise<void>
   onClearAccountManualHold: (accountId: string) => Promise<void>
 }): React.JSX.Element {
-  const { tr, language, formatDate } = useI18n()
+  const { tr, language, locale, formatDate } = useI18n()
   // PERF-09：行内「最后更新」格式化回调保持引用稳定，配合 AccountListRow 的 memo
   // 避免翻页/勾选时每一行都因为新函数引用而重渲染。
   const rowFormatLastUsed = useCallback(
@@ -809,6 +812,59 @@ export function LibraryScreen({
   const [trashPage, setTrashPage] = useState(1)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [accountPageSize, setAccountPageSize] = useState<AccountPageSize>(20)
+  // 登录状态面板 v3：展开态持久化；窗口 <1040px 时退化为覆盖抽屉。
+  const [loginRailOpen, setLoginRailOpen] = useState(() => {
+    try {
+      return (
+        window.localStorage.getItem(LOGIN_STATUS_RAIL_OPEN_STORAGE_KEY) === '1'
+      )
+    } catch {
+      return false
+    }
+  })
+  const [loginRailNarrow, setLoginRailNarrow] = useState(false)
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(
+        LOGIN_STATUS_RAIL_OPEN_STORAGE_KEY,
+        loginRailOpen ? '1' : '0'
+      )
+    } catch {
+      // 存储被禁用时只丢失记忆，不影响面板。
+    }
+  }, [loginRailOpen])
+
+  useEffect(() => {
+    const query = window.matchMedia?.(LOGIN_STATUS_RAIL_NARROW_QUERY)
+    if (!query) return
+    const sync = (): void => setLoginRailNarrow(query.matches)
+    sync()
+    query.addEventListener('change', sync)
+    return () => query.removeEventListener('change', sync)
+  }, [])
+
+  useEffect(() => {
+    if (view !== 'accounts') return
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (matchesKeyboardShortcut(event, 'Ctrl+J')) {
+        event.preventDefault()
+        setLoginRailOpen((current) => !current)
+        return
+      }
+      if (event.key === 'Escape') setLoginRailOpen(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [view])
+
+  const loginRailPendingCount = useMemo(
+    () =>
+      accountStatuses.filter(
+        (status) => status.state === 'failed' || status.state === 'needs_action'
+      ).length,
+    [accountStatuses]
+  )
   const accountSort: AccountSortKey = 'recent'
   const [exportOpen, setExportOpen] = useState(false)
   const [exportTargets, setExportTargets] = useState<string[] | null>(null)
@@ -1177,6 +1233,22 @@ export function LibraryScreen({
       filteredAccounts.filter((account) => selectedIds.has(account.id)).map((account) => account.id),
     [filteredAccounts, selectedIds]
   )
+
+  // 从登录状态面板「定位进行中」跳到账号列表里的同一行；行不在当前分页时先翻页。
+  function locateAccountFromStatusRail(accountId: string): void {
+    const index = filteredAccounts.findIndex((account) => account.id === accountId)
+    if (index >= 0) setAccountPage(Math.floor(index / accountPageSize) + 1)
+    window.requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
+        const row = accountListRef.current?.querySelector<HTMLElement>(
+          `.account-row[data-account-id="${accountId}"]`
+        )
+        if (!row) return
+        row.scrollIntoView({ block: 'center' })
+        row.focus({ preventScroll: true })
+      })
+    })
+  }
   const trashGroupOptions = useMemo(() => {
     const values = new Set<string>()
     for (const record of sectionDeletedAccounts) {
@@ -6711,6 +6783,34 @@ export function LibraryScreen({
                     className="library-header__divider"
                     aria-hidden="true"
                   />
+                  {view === 'accounts' ? (
+                    <button
+                      type="button"
+                      className={`library-header__status${
+                        loginRailOpen ? ' is-expanded' : ''
+                      }`}
+                      onClick={() => setLoginRailOpen((current) => !current)}
+                      aria-expanded={loginRailOpen}
+                      aria-controls="login-status-panel"
+                      aria-keyshortcuts="Control+J"
+                      aria-label={tr('登录状态', 'Login status', '登入狀態')}
+                      title={tr(
+                        '登录状态（Ctrl+J）',
+                        'Login status (Ctrl+J)',
+                        '登入狀態（Ctrl+J）'
+                      )}
+                    >
+                      <Activity size={15} aria-hidden="true" />
+                      <span className="library-header__status-label">
+                        {tr('登录状态', 'Login status', '登入狀態')}
+                      </span>
+                      {loginRailPendingCount > 0 ? (
+                        <span className="library-header__status-badge">
+                          {loginRailPendingCount > 99 ? '99+' : loginRailPendingCount}
+                        </span>
+                      ) : null}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     className="library-header__add"
@@ -7279,11 +7379,16 @@ export function LibraryScreen({
               </footer>
               </div>
               <LoginStatusRail
+                open={view === 'accounts' && loginRailOpen}
+                drawerMode={loginRailNarrow}
                 statuses={accountStatuses}
                 batchActive={Boolean(batchState?.active)}
                 tr={tr}
+                locale={locale}
+                onOpenChange={setLoginRailOpen}
                 onRetry={onRetryAccountLogin}
                 onClearManualHold={onClearAccountManualHold}
+                onLocate={locateAccountFromStatusRail}
               />
             </div>
             )}

@@ -361,6 +361,40 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
+    /// SEC-09：拒绝清单必须只覆盖摄像头/麦克风/定位/通知四类，其它种类不额外扩大拒绝范围。
+    #[cfg(windows)]
+    #[test]
+    fn denied_permission_kinds_cover_media_geo_and_notifications_only() {
+        use super::denied_permission_kind_name;
+        use webview2_com::Microsoft::Web::WebView2::Win32::{
+            COREWEBVIEW2_PERMISSION_KIND, COREWEBVIEW2_PERMISSION_KIND_CAMERA,
+            COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ, COREWEBVIEW2_PERMISSION_KIND_GEOLOCATION,
+            COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS,
+            COREWEBVIEW2_PERMISSION_KIND_UNKNOWN_PERMISSION,
+        };
+
+        for (kind, name) in [
+            (COREWEBVIEW2_PERMISSION_KIND_CAMERA, "camera"),
+            (COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, "microphone"),
+            (COREWEBVIEW2_PERMISSION_KIND_GEOLOCATION, "geolocation"),
+            (COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS, "notifications"),
+        ] {
+            assert_eq!(denied_permission_kind_name(kind), Some(name));
+        }
+
+        for kind in [
+            COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ,
+            COREWEBVIEW2_PERMISSION_KIND_UNKNOWN_PERMISSION,
+            COREWEBVIEW2_PERMISSION_KIND(999),
+        ] {
+            assert_eq!(
+                denied_permission_kind_name(kind),
+                None,
+                "清单外权限不得被拦截"
+            );
+        }
+    }
+
     #[test]
     #[ignore = "需要真实剪贴板会话；用 cargo test --lib clipboard -- --ignored 手动运行"]
     fn clipboard_roundtrip_clears_only_when_content_still_matches() {
@@ -533,69 +567,121 @@ fn open_url_in_system_browser(url: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// 被拒绝的权限种类 → 可读名称；不在拒绝清单内返回 `None`，继续走 WebView2 默认行为。
+///
+/// 单测覆盖四类命中与其它种类放行（见 `tests` 模块）。
+#[cfg(windows)]
+fn denied_permission_kind_name(
+    kind: webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_PERMISSION_KIND,
+) -> Option<&'static str> {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_PERMISSION_KIND_CAMERA, COREWEBVIEW2_PERMISSION_KIND_GEOLOCATION,
+        COREWEBVIEW2_PERMISSION_KIND_MICROPHONE, COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS,
+    };
+    if kind == COREWEBVIEW2_PERMISSION_KIND_CAMERA {
+        return Some("camera");
+    }
+    if kind == COREWEBVIEW2_PERMISSION_KIND_MICROPHONE {
+        return Some("microphone");
+    }
+    if kind == COREWEBVIEW2_PERMISSION_KIND_GEOLOCATION {
+        return Some("geolocation");
+    }
+    if kind == COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS {
+        return Some("notifications");
+    }
+    None
+}
+
+/// 摄像头、麦克风、定位、通知四类权限请求默认拒绝；其它种类保持 WebView2 默认行为。
+///
+/// 主窗口与内嵌子 webview 共用，`context` 用于在拒绝日志里区分来源（如 `embedded:<tabId>`）。
+#[cfg(windows)]
+fn install_permission_deny_policy(
+    core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
+    context: &str,
+) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_PERMISSION_KIND, COREWEBVIEW2_PERMISSION_STATE_DENY,
+    };
+    use webview2_com::PermissionRequestedEventHandler;
+
+    let context = context.to_string();
+    let permission_handler =
+        PermissionRequestedEventHandler::create(Box::new(move |_sender, arguments| {
+            let Some(arguments) = arguments else {
+                return Ok(());
+            };
+            unsafe {
+                let mut kind = COREWEBVIEW2_PERMISSION_KIND(0);
+                if arguments.PermissionKind(&mut kind).is_err() {
+                    return Ok(());
+                }
+                if let Some(denied) = denied_permission_kind_name(kind) {
+                    eprintln!("已拒绝 {context} 的 {denied} 权限请求");
+                    arguments.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY)?;
+                }
+            }
+            Ok(())
+        }));
+    let mut permission_token = 0;
+    let _ = unsafe { core.add_PermissionRequested(&permission_handler, &mut permission_token) };
+}
+
+/// 新窗口策略：`window.open`/`target=_blank` 先取消应用内新窗口，http/https 外链交系统浏览器。
+#[cfg(windows)]
+fn install_new_window_policy(
+    core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
+    context: &str,
+) {
+    use webview2_com::NewWindowRequestedEventHandler;
+    use webview2_com::take_pwstr;
+    use windows_core::PWSTR;
+
+    let context = context.to_string();
+    let new_window_handler =
+        NewWindowRequestedEventHandler::create(Box::new(move |_sender, arguments| {
+            let Some(arguments) = arguments else {
+                return Ok(());
+            };
+            let mut uri = PWSTR::null();
+            unsafe {
+                let target = match arguments.Uri(&mut uri) {
+                    Ok(()) => take_pwstr(uri),
+                    Err(_) => String::new(),
+                };
+                // 先取消应用内新窗口，再把 http/https 外链交给系统浏览器。
+                arguments.SetHandled(true)?;
+                if let Err(error) = open_url_in_system_browser(&target) {
+                    eprintln!("{context} 打开外部链接失败：{error}");
+                }
+            }
+            Ok(())
+        }));
+    let mut new_window_token = 0;
+    let _ = unsafe { core.add_NewWindowRequested(&new_window_handler, &mut new_window_token) };
+}
+
+/// 主窗口运行时策略 = 权限拒绝 + 新窗口接管。
+///
+/// 内嵌子 webview 只复用权限部分：它的新窗口已由 `WebviewBuilder::on_new_window` 拒绝并
+/// 上报渲染层，继续交给系统浏览器会改变内嵌自动化行为。
+#[cfg(windows)]
+fn apply_webview_runtime_policies(
+    core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2,
+    context: &str,
+) {
+    install_permission_deny_policy(core, context);
+    install_new_window_policy(core, context);
+}
+
 /// 主窗口兜底策略：`window.open`/`target=_blank` 不产生新窗口（外链交给系统浏览器），
 /// 摄像头、麦克风、定位、通知等权限请求默认拒绝。
 #[cfg(windows)]
 fn install_main_webview_policies(window: &tauri::WebviewWindow) -> tauri::Result<()> {
-    window.with_webview(|platform| {
-        use webview2_com::Microsoft::Web::WebView2::Win32::{
-            COREWEBVIEW2_PERMISSION_KIND, COREWEBVIEW2_PERMISSION_KIND_CAMERA,
-            COREWEBVIEW2_PERMISSION_KIND_GEOLOCATION, COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
-            COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS, COREWEBVIEW2_PERMISSION_STATE_DENY,
-        };
-        use webview2_com::{NewWindowRequestedEventHandler, PermissionRequestedEventHandler, take_pwstr};
-        use windows_core::PWSTR;
-
-        unsafe {
-            let Ok(core) = platform.controller().CoreWebView2() else {
-                return;
-            };
-
-            let permission_handler = PermissionRequestedEventHandler::create(Box::new(
-                |_sender, arguments| {
-                    let Some(arguments) = arguments else {
-                        return Ok(());
-                    };
-                    let mut kind = COREWEBVIEW2_PERMISSION_KIND(0);
-                    if arguments.PermissionKind(&mut kind).is_err() {
-                        return Ok(());
-                    }
-                    let denied = [
-                        COREWEBVIEW2_PERMISSION_KIND_CAMERA,
-                        COREWEBVIEW2_PERMISSION_KIND_MICROPHONE,
-                        COREWEBVIEW2_PERMISSION_KIND_GEOLOCATION,
-                        COREWEBVIEW2_PERMISSION_KIND_NOTIFICATIONS,
-                    ]
-                    .contains(&kind);
-                    if denied {
-                        arguments.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY)?;
-                    }
-                    Ok(())
-                },
-            ));
-            let mut permission_token = 0;
-            let _ = core.add_PermissionRequested(&permission_handler, &mut permission_token);
-
-            let new_window_handler = NewWindowRequestedEventHandler::create(Box::new(
-                |_sender, arguments| {
-                    let Some(arguments) = arguments else {
-                        return Ok(());
-                    };
-                    let mut uri = PWSTR::null();
-                    let target = match arguments.Uri(&mut uri) {
-                        Ok(()) => take_pwstr(uri),
-                        Err(_) => String::new(),
-                    };
-                    // 先取消应用内新窗口，再把 http/https 外链交给系统浏览器。
-                    arguments.SetHandled(true)?;
-                    if let Err(error) = open_url_in_system_browser(&target) {
-                        eprintln!("打开外部链接失败：{error}");
-                    }
-                    Ok(())
-                },
-            ));
-            let mut new_window_token = 0;
-            let _ = core.add_NewWindowRequested(&new_window_handler, &mut new_window_token);
+    window.with_webview(|platform| unsafe {
+        if let Ok(core) = platform.controller().CoreWebView2() {
+            apply_webview_runtime_policies(&core, "main");
         }
     })
 }
@@ -2155,6 +2241,16 @@ fn open_embedded_browser(app: &tauri::AppHandle, payload: &Value) -> Result<Valu
     {
         install_private_network_certificate_policy(&webview)
             .map_err(|error| format!("无法初始化页面安全策略：{error}"))?;
+        // SEC-09：内嵌子 webview 同样默认拒绝摄像头/麦克风/定位/通知权限请求；
+        // 新窗口仍由上面的 `on_new_window` 负责拒绝并上报，避免改变内嵌自动化行为。
+        let policy_context = format!("embedded:{tab_id}");
+        webview
+            .with_webview(move |platform| unsafe {
+                if let Ok(core) = platform.controller().CoreWebView2() {
+                    install_permission_deny_policy(&core, &policy_context);
+                }
+            })
+            .map_err(|error| format!("无法初始化页面权限策略：{error}"))?;
         webview
             .navigate(url)
             .map_err(|error| format!("无法打开页面：{error}"))?;

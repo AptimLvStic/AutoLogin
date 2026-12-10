@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { join, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -258,12 +258,30 @@ export async function recognizeCaptcha(
   return options.uppercase ? text.toUpperCase() : text.toLowerCase()
 }
 
-export function isCaptchaOcrAvailable(): boolean {
+const UNAVAILABLE_RECHECK_MS = 5_000
+let unavailableDirectory = ''
+let unavailableUntil = 0
+
+function fileReady(path: string): boolean {
   try {
-    readFileSync(join(ocrDirectory(), MODEL_FILE))
-    readFileSync(join(ocrDirectory(), ORT_FILE))
-    return true
+    return statSync(path).size > 0
   } catch {
     return false
   }
+}
+
+export function isCaptchaOcrAvailable(): boolean {
+  // 只 stat 不读内容：模型 13.6MB，验证码守望循环每 1.6 秒调用一次，
+  // 读整份文件会持续占用主进程事件循环。失败结果缓存 5 秒，
+  // 成功结果不缓存，删除/替换模型后下一次调用立刻能反映出来。
+  const directory = ocrDirectory()
+  const now = Date.now()
+  if (directory === unavailableDirectory && now < unavailableUntil) return false
+  const available =
+    fileReady(join(directory, MODEL_FILE)) && fileReady(join(directory, ORT_FILE))
+  if (!available) {
+    unavailableDirectory = directory
+    unavailableUntil = now + UNAVAILABLE_RECHECK_MS
+  }
+  return available
 }

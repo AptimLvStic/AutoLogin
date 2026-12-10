@@ -2230,7 +2230,7 @@ export class LoginSessionManager {
     ) {
       return
     }
-    if (this.captchaInFlight || !this.captchaOcrReady()) return
+    if (this.captchaInFlight) return
     // 连续两次识别失败就停手，避免反复刷新验证码打扰用户。
     if (this.challengeWatchFails >= 2) return
     this.challengeWatchBusy = true
@@ -2239,6 +2239,8 @@ export class LoginSessionManager {
       if (!probe?.detected) return
       // 用户已经手动输入内容时不再代填。
       if (probe.value && probe.value.trim()) return
+      // 确认页面真的出现验证码后再检查 OCR 环境，避免无验证码时每次 tick 都做探测。
+      if (!this.captchaOcrReady()) return
       const key = probe.imageKey ?? ''
       if (key && key === this.challengeWatchKey) return
       this.challengeWatchKey = key

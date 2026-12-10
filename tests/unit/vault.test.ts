@@ -6,6 +6,7 @@ import { VaultManager, VaultError, encryptBufferWithPassword } from '../../src/m
 import type { VaultData } from '@shared/types'
 
 const directories: string[] = []
+const managers: VaultManager[] = []
 const DATABASE_PASSWORD = 'correct horse battery staple'
 
 function createManager(): {
@@ -16,7 +17,9 @@ function createManager(): {
   const directory = mkdtempSync(join(tmpdir(), 'autologin-vault-'))
   directories.push(directory)
   const onLocked = vi.fn()
-  return { manager: new VaultManager(directory, onLocked), directory, onLocked }
+  const manager = new VaultManager(directory, onLocked)
+  managers.push(manager)
+  return { manager, directory, onLocked }
 }
 
 const DEMO_TAB = {
@@ -74,9 +77,18 @@ async function openDemoTab(manager: VaultManager): Promise<void> {
   await manager.unlockTab('local', DATABASE_PASSWORD)
 }
 
-afterEach(() => {
+afterEach(async () => {
+  // PERF-01 起外壳写盘是异步串行的：先等所有实例的队列落盘，再删临时目录，
+  // 否则 rename 可能落在 rmSync 之后，Windows 上表现为 ENOTEMPTY / 偶发红。
+  await Promise.all(managers.map((manager) => manager.flushShellWrite().catch(() => undefined)))
+  managers.length = 0
   while (directories.length > 0) {
-    rmSync(directories.pop()!, { recursive: true, force: true })
+    rmSync(directories.pop()!, {
+      recursive: true,
+      force: true,
+      maxRetries: 5,
+      retryDelay: 50
+    })
   }
 })
 
@@ -227,8 +239,10 @@ describe('VaultManager', () => {
     expect(manager.setHelloGate('local', false)).toBe(false)
     expect(manager.requiresHello('local')).toBe(false)
     expect(manager.status().helloGates).toEqual([])
+    await manager.flushShellWrite()
 
     const fresh = new VaultManager(directory, () => undefined)
+    managers.push(fresh)
     expect(fresh.requiresHello('local')).toBe(false)
 
     // 再打开就清掉例外。
@@ -258,6 +272,7 @@ describe('VaultManager', () => {
 
     // 测试环境没有本地命令通道，解封会被跳过：这时绝不能拿空列表去覆盖密文。
     const fresh = new VaultManager(directory, () => undefined)
+    managers.push(fresh)
     await fresh.loadSealedIdentities()
     fresh.requireData()
     fresh.save()
@@ -407,6 +422,7 @@ describe('VaultManager', () => {
     )
 
     const fresh = new VaultManager(directory, () => undefined)
+    managers.push(fresh)
     expect(fresh.status().legacyPasswordRequired).toBe(true)
     await expect(fresh.unlock('wrong password')).rejects.toBeInstanceOf(VaultError)
 
@@ -465,7 +481,8 @@ describe('VaultManager', () => {
       recordingDraftDirectory: '',
       groupOrder: [],
       groupOrders: {},
-      recentDatabases: []
+      recentDatabases: [],
+      trustedCertificateSpki: []
     })
   })
 
@@ -635,6 +652,7 @@ describe('VaultManager', () => {
     expect(readFileSync(join(directory, 'vault.json'), 'utf8')).toContain('"recoveredTabs"')
 
     const fresh = new VaultManager(directory, () => undefined)
+    managers.push(fresh)
     expect(fresh.tabRecovered('local')).toBe(true)
   })
 
@@ -707,6 +725,7 @@ describe('VaultManager', () => {
 
     // 保存后重启读回，确认只写一个库也没有丢数据。
     const fresh = new VaultManager(directory, () => undefined)
+    managers.push(fresh)
     await fresh.unlockTab('local', DATABASE_PASSWORD)
     expect(
       fresh.requireData().accounts.find((entry) => entry.id === 'account-1')?.label

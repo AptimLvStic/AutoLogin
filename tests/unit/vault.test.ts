@@ -88,6 +88,7 @@ describe('VaultManager', () => {
     await openDemoTab(manager)
     addDemoAccount(manager)
     manager.save()
+    await manager.flushShellWrite()
 
     const raw = readFileSync(manager.path, 'utf8')
     expect(raw).not.toContain('never-write-this-in-plaintext')
@@ -124,6 +125,7 @@ describe('VaultManager', () => {
       updatedAt: '2026-01-01T00:00:00.000Z'
     })
     manager.save()
+    await manager.flushShellWrite()
 
     // 站点与账号仍加密在库里，统一账号则落在外壳明文区：锁库后也读得到、改得了。
     const raw = readFileSync(manager.path, 'utf8')
@@ -243,6 +245,7 @@ describe('VaultManager', () => {
     const sealPath = join(directory, 'vault.identities.dpapi')
     const sealedBytes = Buffer.from([7, 8, 9, 10])
     writeFileSync(sealPath, sealedBytes)
+    await manager.flushShellWrite()
     const shell = JSON.parse(readFileSync(manager.path, 'utf8')) as Record<string, unknown>
     writeFileSync(
       manager.path,
@@ -281,6 +284,7 @@ describe('VaultManager', () => {
     await manager.adoptTabKey('imported', DATABASE_PASSWORD)
 
     expect(manager.status().tabs).toEqual([{ id: 'imported', locked: false }])
+    await manager.flushShellWrite()
     expect(readFileSync(manager.path, 'utf8')).toContain('"imported"')
 
     manager.lock()
@@ -503,6 +507,7 @@ describe('VaultManager', () => {
       parallelism: 1
     })
 
+    await manager.flushShellWrite()
     const raw = readFileSync(join(directory, 'vault.json'), 'utf8')
     expect(raw).toContain('chacha20-poly1305')
     expect(raw).not.toContain('never-write-this-in-plaintext')
@@ -539,6 +544,7 @@ describe('VaultManager', () => {
       iterations: 6,
       kdfPreset: 'maximum'
     })
+    await manager.flushShellWrite()
     expect(readFileSync(join(directory, 'vault.json'), 'utf8')).toContain('chacha20-poly1305')
 
     manager.lock()
@@ -552,7 +558,7 @@ describe('VaultManager', () => {
     await openDemoTab(manager)
     addDemoAccount(manager)
     const exported = join(directory, 'export.json')
-    manager.copyEncryptedTo(exported)
+    await manager.copyEncryptedTo(exported)
 
     const exportedRaw = readFileSync(exported, 'utf8')
     expect(exportedRaw).toContain('"tabBlobs"')
@@ -560,7 +566,7 @@ describe('VaultManager', () => {
 
     manager.requireData().accounts[0]!.username = 'changed@example.test'
     manager.save()
-    manager.restoreEncryptedFrom(exported)
+    await manager.restoreEncryptedFrom(exported)
     expect(manager.status().unlocked).toBe(false)
 
     await manager.unlockTab('local', DATABASE_PASSWORD)
@@ -597,6 +603,7 @@ describe('VaultManager', () => {
 
     await manager.unlockTab('local', DATABASE_PASSWORD)
     expect(manager.requireData().accounts[0]?.username).toBe('tester@example.test')
+    await manager.flushShellWrite()
     expect(readFileSync(join(directory, 'vault.json'), 'utf8')).not.toContain(
       'never-write-this-in-plaintext'
     )
@@ -624,9 +631,85 @@ describe('VaultManager', () => {
 
     await manager.adoptTabKey('local', DATABASE_PASSWORD)
     expect(manager.tabRecovered('local')).toBe(true)
+    await manager.flushShellWrite()
     expect(readFileSync(join(directory, 'vault.json'), 'utf8')).toContain('"recoveredTabs"')
 
     const fresh = new VaultManager(directory, () => undefined)
     expect(fresh.tabRecovered('local')).toBe(true)
+  })
+
+  it('only re-encrypts the database whose content changed', async () => {
+    const { manager, directory } = createManager()
+    await manager.create()
+    await openDemoTab(manager)
+    addDemoAccount(manager)
+
+    const data = manager.requireData()
+    data.tabs.push({
+      ...DEMO_TAB,
+      id: 'second',
+      name: '第二个库',
+      createdAt: '2026-01-02T00:00:00.000Z',
+      updatedAt: '2026-01-02T00:00:00.000Z'
+    })
+    data.sites.push({
+      id: 'site-2',
+      tabId: 'second',
+      name: 'Second',
+      startUrl: 'https://second.example.test/login',
+      allowedOrigins: ['https://second.example.test'],
+      autoSubmit: true,
+      createdAt: '2026-01-02T00:00:00.000Z',
+      updatedAt: '2026-01-02T00:00:00.000Z'
+    })
+    data.accounts.push({
+      id: 'account-2',
+      tabId: 'second',
+      siteId: 'site-2',
+      label: 'Second',
+      username: 'second@example.test',
+      password: 'second-secret',
+      favorite: false,
+      loginStrategy: 'auto',
+      loginBrowser: 'standalone',
+      createdAt: '2026-01-02T00:00:00.000Z',
+      updatedAt: '2026-01-02T00:00:00.000Z'
+    })
+    await manager.adoptTabKey('second', DATABASE_PASSWORD)
+    manager.save()
+    await manager.flushShellWrite()
+
+    const internals = manager as unknown as {
+      shell: {
+        tabBlobs: Record<string, string>
+        tabRevisions?: Record<string, number>
+      } | null
+    }
+    const shell = internals.shell!
+    const localBlobBefore = shell.tabBlobs.local
+    const secondBlobBefore = shell.tabBlobs.second
+    const secondRevisionBefore = shell.tabRevisions?.second ?? 0
+    expect(localBlobBefore).toBeTruthy()
+    expect(secondBlobBefore).toBeTruthy()
+
+    const account = manager
+      .requireData()
+      .accounts.find((entry) => entry.id === 'account-1')!
+    account.label = '只改这一个'
+    account.updatedAt = new Date().toISOString()
+    manager.save({ tabIds: ['local'] })
+    await manager.flushShellWrite()
+
+    const after = internals.shell!
+    expect(after.tabBlobs.local).not.toBe(localBlobBefore)
+    expect(after.tabBlobs.second).toBe(secondBlobBefore)
+    expect(after.tabRevisions?.second ?? 0).toBe(secondRevisionBefore)
+
+    // 保存后重启读回，确认只写一个库也没有丢数据。
+    const fresh = new VaultManager(directory, () => undefined)
+    await fresh.unlockTab('local', DATABASE_PASSWORD)
+    expect(
+      fresh.requireData().accounts.find((entry) => entry.id === 'account-1')?.label
+    ).toBe('只改这一个')
   })
 })

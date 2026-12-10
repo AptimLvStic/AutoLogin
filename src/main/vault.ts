@@ -120,6 +120,11 @@ interface VaultShell {
   favoriteGroups: string[]
   tabBlobs: Record<string, string>
   /**
+   * 每个库内容最近一次写盘时的版本号。保存时版本没变就沿用旧的加密载荷，
+   * 避免改一个账号把所有库重新加密一遍。
+   */
+  tabRevisions?: Record<string, number>
+  /**
    * 已经尝试过「从本地 KDBX 副本恢复」的库。恢复只做一次：
    * 否则用户把某个库清空后，每次解锁都会被副本重新填满。
    */
@@ -212,6 +217,12 @@ export class VaultManager {
   private pendingIdentityJson: string | null = null
   /** 解封结果共享给所有调用方，避免并发重复解密。 */
   private unsealRun: Promise<void> | null = null
+  /** 各库内容的版本号：只有显式标记为脏的库才会在下次保存时重新加密。 */
+  private tabRevisions: Record<string, number> = {}
+  /** 外壳文件按顺序异步落盘，避免 fsync 阻塞主进程事件循环。 */
+  private shellWriteQueue: Promise<void> = Promise.resolve()
+  /** 已转义过的库密文缓存：不变的库无需每次保存都重新 JSON 转义。 */
+  private tabBlobJson = new Map<string, { blob: string; json: string }>()
 
   constructor(userDataPath: string, private readonly onLocked: () => void) {
     mkdirSync(userDataPath, { recursive: true })
@@ -299,6 +310,7 @@ export class VaultManager {
                 : []
         }
       }
+      this.tabRevisions = { ...(raw.tabRevisions ?? {}) }
       this.assembleData()
       this.autoLockMinutes = this.shell.settings.autoLockMinutes
       return true
@@ -376,6 +388,7 @@ export class VaultManager {
     this.assembleData()
     this.autoLockMinutes = this.shell.settings.autoLockMinutes
     this.persistShell()
+    await this.flushShellWrite()
     this.scheduleLock()
     return this.status()
   }
@@ -424,14 +437,6 @@ export class VaultManager {
       plain: this.plainSlice(data)
     }
     this.writeShellFile(shell, false)
-    renameSync(this.legacyPath, this.legacyPath + '.migrated')
-    if (existsSync(this.legacyPath + '.bak')) {
-      try {
-        rmSync(this.legacyPath + '.bak', { force: true })
-      } catch {
-        // 旧备份删不掉不影响迁移，下次清扫再处理。
-      }
-    }
     this.shell = shell
     this.data = data
     this.tabKeys.clear()
@@ -445,6 +450,16 @@ export class VaultManager {
       })
     }
     this.autoLockMinutes = data.settings.autoLockMinutes
+    // 新格式外壳先落盘，再改旧文件的扩展名；顺序反了会在中途崩溃时丢库。
+    await this.flushShellWrite()
+    renameSync(this.legacyPath, this.legacyPath + '.migrated')
+    if (existsSync(this.legacyPath + '.bak')) {
+      try {
+        rmSync(this.legacyPath + '.bak', { force: true })
+      } catch {
+        // 旧备份删不掉不影响迁移，下次清扫再处理。
+      }
+    }
     this.scheduleLock()
     // 旧库迁移过来的统一账号也改走 DPAPI 封存。
     this.unsealRun = Promise.resolve()
@@ -694,7 +709,8 @@ export class VaultManager {
     data.settings = { ...data.settings, ...patch }
     if (this.shell) this.shell.settings = data.settings
     this.autoLockMinutes = data.settings.autoLockMinutes
-    this.save()
+    // 设置只写外壳，不碰任何库的密文与库文件。
+    this.save({ tabIds: [] })
     return data.settings
   }
 
@@ -711,16 +727,38 @@ export class VaultManager {
   save(options?: VaultSaveOptions): void {
     const data = this.requireData()
     this.beforeSaveListener?.(data)
+    // 全量保存（没传 tabIds）时所有库都视为脏的，保持旧行为；
+    // 传了 tabIds 就只重加密这些库，其余库沿用上一版密文。
+    if (options?.tabIds === undefined) {
+      for (const tab of data.tabs) this.markTabDirty(tab.id)
+    } else {
+      for (const tabId of options.tabIds) this.markTabDirty(tabId)
+    }
     this.persistShell()
     this.queueIdentitySeal()
     this.saveListener?.(data, options)
     this.touch()
   }
 
+  /** 库内容变了才自增版本号；persistShell 用它判断能否复用旧密文。 */
+  private markTabDirty(tabId: string): void {
+    this.tabRevisions[tabId] = (this.tabRevisions[tabId] ?? 0) + 1
+  }
+
+  private tabRevision(tabId: string): number {
+    return this.tabRevisions[tabId] ?? 0
+  }
+
+  /** 等外壳文件真正落盘（异步队列排空）。改完数据立刻要读盘/退出的路径调它。 */
+  async flushShellWrite(): Promise<void> {
+    await this.shellWriteQueue
+  }
+
   async saveAsync(options?: VaultSaveOptions): Promise<void> {
     markStage('vault.saveAsync 进入')
     this.save(options)
     markStage('vault.saveAsync 写盘完成')
+    await this.flushShellWrite()
     await fsPromises.access(this.shellPath)
   }
 
@@ -973,12 +1011,16 @@ export class VaultManager {
   private persistShell(): void {
     const shell = this.requireShell()
     const data = this.requireData()
+    const savedRevisions = shell.tabRevisions ?? {}
     const tabBlobs: Record<string, string> = {}
     for (const tab of data.tabs) {
       // 书签数据库没有密码，数据以明文保存在外壳的 plain 字段里。
       if (tab.source === 'bookmarks') continue
       const tabKey = this.tabKeys.get(tab.id)
-      if (tabKey) {
+      const existing = shell.tabBlobs[tab.id]
+      const unchanged =
+        existing !== undefined && savedRevisions[tab.id] === this.tabRevision(tab.id)
+      if (tabKey && !unchanged) {
         const slice = sliceForTab(data, tab.id)
         tabBlobs[tab.id] = JSON.stringify(
           buildEnvelopeFromKey(
@@ -990,9 +1032,8 @@ export class VaultManager {
             tabKey.kdf
           )
         )
-      } else {
-        const existing = shell.tabBlobs[tab.id]
-        if (existing) tabBlobs[tab.id] = existing
+      } else if (existing !== undefined) {
+        tabBlobs[tab.id] = existing
       }
     }
     const next: VaultShell = {
@@ -1001,6 +1042,7 @@ export class VaultManager {
       settings: data.settings,
       favoriteGroups: data.favoriteGroups,
       tabBlobs,
+      tabRevisions: { ...this.tabRevisions },
       recoveredTabs: shell.recoveredTabs,
       helloOptOut: this.helloOptOutSet(shell, data.tabs),
       plain: this.plainSlice(data)
@@ -1031,23 +1073,55 @@ export class VaultManager {
         identities: this.identitiesSealed ? [] : shell.plain.identities
       }
     }
-    const serialized = JSON.stringify(persisted, null, 2)
+    // 大部分库密文不会变：已转义过的 blob 直接复用，只有变化的那个库需要重新扫描。
+    // 否则每次保存都要对 15MB 的 base64 文本做一遍 JSON 转义，单次保存会卡在 50ms 上下。
+    const { tabBlobs, ...rest } = persisted
+    const blobParts: string[] = []
+    for (const [tabId, blob] of Object.entries(tabBlobs)) {
+      blobParts.push(`${JSON.stringify(tabId)}:${this.escapedTabBlob(tabId, blob)}`)
+    }
+    for (const cachedTabId of this.tabBlobJson.keys()) {
+      if (!(cachedTabId in tabBlobs)) this.tabBlobJson.delete(cachedTabId)
+    }
+    const head = JSON.stringify(rest)
+    const serialized = `${head.slice(0, -1)},"tabBlobs":{${blobParts.join(',')}}}`
+    this.shellWriteQueue = this.shellWriteQueue
+      .then(() => this.writeShellFileNow(serialized, keepBackup))
+      .catch((error) => {
+        // 一次写盘失败不能让后续写盘永远卡住，保留日志继续排队。
+        console.error('保险库外壳写盘失败', error)
+      })
+  }
+
+  /** 返回 blob 对应的 JSON 字符串字面量；同一份 blob 只转义一次。 */
+  private escapedTabBlob(tabId: string, blob: string): string {
+    const cached = this.tabBlobJson.get(tabId)
+    if (cached && cached.blob === blob) return cached.json
+    const json = JSON.stringify(blob)
+    this.tabBlobJson.set(tabId, { blob, json })
+    return json
+  }
+
+  private async writeShellFileNow(
+    serialized: string,
+    keepBackup: boolean
+  ): Promise<void> {
     if (keepBackup && existsSync(this.shellPath)) {
       try {
-        copyFileSync(this.shellPath, this.backupPath)
+        await fsPromises.copyFile(this.shellPath, this.backupPath)
       } catch {
         // 备份失败不影响主文件写入。
       }
     }
     const tempPath = this.shellPath + '.' + process.pid + '.tmp'
-    const file = openSync(tempPath, 'w', 0o600)
+    const file = await fsPromises.open(tempPath, 'w', 0o600)
     try {
-      writeSync(file, serialized)
-      fsyncSync(file)
+      await file.writeFile(serialized)
+      await file.sync()
     } finally {
-      closeSync(file)
+      await file.close()
     }
-    renameSync(tempPath, this.shellPath)
+    await fsPromises.rename(tempPath, this.shellPath)
   }
 
   async exportEncryptedTo(destination: string, password: string): Promise<void> {
@@ -1074,7 +1148,8 @@ export class VaultManager {
     writeSerializedEnvelope(destination, serialized)
   }
 
-  copyEncryptedTo(destination: string): void {
+  async copyEncryptedTo(destination: string): Promise<void> {
+    await this.flushShellWrite()
     copyFileSync(this.path, destination)
   }
 
@@ -1115,7 +1190,8 @@ export class VaultManager {
     this.writeTabSnapshot(destination, tabId, snapshot)
   }
 
-  restoreEncryptedFrom(sourcePath: string): void {
+  async restoreEncryptedFrom(sourcePath: string): Promise<void> {
+    await this.flushShellWrite()
     const text = readFileSync(sourcePath, 'utf8')
     let parsed: Partial<VaultShell> | null = null
     try {

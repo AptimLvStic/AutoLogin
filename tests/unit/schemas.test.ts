@@ -148,7 +148,8 @@ describe('shared input schemas', () => {
       databaseCrypto: { cipher: 'aes-256-gcm', kdf: 'standard' },
       groupOrder: [],
       groupOrders: {},
-      recentDatabases: []
+      recentDatabases: [],
+      trustedCertificateSpki: []
     })
   })
 

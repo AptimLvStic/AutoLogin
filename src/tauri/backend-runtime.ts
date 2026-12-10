@@ -188,6 +188,32 @@ export async function dispatchBackendRequest(
   args: unknown[],
   senderLabel?: string
 ): Promise<unknown> {
+  if (!isDedupedBackendChannel(channel)) {
+    return await performBackendRequest(channel, args, senderLabel)
+  }
+  const key = `${channel}\u0000${JSON.stringify(args)}`
+  const inFlight = inFlightBackendRequests.get(key)
+  if (inFlight) return await inFlight
+  const running = performBackendRequest(channel, args, senderLabel).finally(() => {
+    inFlightBackendRequests.delete(key)
+  })
+  inFlightBackendRequests.set(key, running)
+  return await running
+}
+
+/** 同一份数据在飞行中重复提交时复用同一个 Promise，避免写入两次。 */
+function isDedupedBackendChannel(channel: string): boolean {
+  return DEDUPE_CHANNELS.has(channel) || channel.startsWith('data:import-')
+}
+
+const DEDUPE_CHANNELS = new Set(['login:finish-recording', 'tabs:create'])
+const inFlightBackendRequests = new Map<string, Promise<unknown>>()
+
+async function performBackendRequest(
+  channel: string,
+  args: unknown[],
+  senderLabel?: string
+): Promise<unknown> {
   const handler = ipcHandlers.get(channel)
   if (handler) {
     return await handler(trustedEvent(senderLabel), ...args)

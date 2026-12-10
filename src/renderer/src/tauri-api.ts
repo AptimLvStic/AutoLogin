@@ -15,15 +15,13 @@ import type {
   LoginViewState,
   SiteInput
 } from '@shared/types'
+import { frontendTimeoutMs } from '@shared/timeouts'
 
 interface BackendEventEnvelope {
   channel: string
   payload: unknown
 }
 
-const DEFAULT_CALL_TIMEOUT_MS = 35_000
-const SESSION_CLEAR_TIMEOUT_MS = 15_000
-const LONG_CALL_TIMEOUT_MS = 10 * 60_000 + 5_000
 const CALL_LABELS: Record<string, string> = {
   'vault:create': '创建保险库',
   'vault:unlock': '解锁保险库',
@@ -83,37 +81,6 @@ const CALL_LABELS: Record<string, string> = {
 
 class CallTimeoutError extends Error {}
 
-function callTimeout(channel: string): number {
-  if (channel === 'login:finish-recording') {
-    return 20_000
-  }
-  if (channel === 'login:recording-save-status') {
-    return 5_000
-  }
-  if (channel === 'login:clear-session') {
-    return SESSION_CLEAR_TIMEOUT_MS
-  }
-  if (
-    channel.includes(':choose-') ||
-    channel === 'data:export-vault' ||
-    channel === 'data:export-csv-template' ||
-    channel === 'data:import-csv' ||
-    channel === 'data:import-database' ||
-    channel === 'data:import-kdbx' ||
-    channel === 'data:import-autologin' ||
-    channel === 'data:import-bookmarks' ||
-    // Windows Hello 会等用户在系统对话框里按指纹 / 输 PIN，不能用默认 35 秒。
-    channel === 'vault:tab-unlock' ||
-    channel === 'vault:hello-gate' ||
-    channel === 'tabs:create' ||
-    channel === 'app:reset-browser-profile' ||
-    channel === 'app:download-update'
-  ) {
-    return LONG_CALL_TIMEOUT_MS
-  }
-  return DEFAULT_CALL_TIMEOUT_MS
-}
-
 function operationLabel(channel: string): string {
   return CALL_LABELS[channel] ?? '操作'
 }
@@ -148,7 +115,7 @@ function withCallDeadline<T>(
 async function call<T>(channel: string, ...args: unknown[]): Promise<T> {
   const startedAt = Date.now()
   const label = operationLabel(channel)
-  const timeout = callTimeout(channel)
+  const timeout = frontendTimeoutMs(channel)
   try {
     const normalizedArgs = [...args]
     while (
@@ -173,7 +140,7 @@ async function call<T>(channel: string, ...args: unknown[]): Promise<T> {
         )
       }
       throw new Error(
-        `${normalized}。当前阶段可能仍在处理中，请关闭当前窗口后重新打开确认结果`
+        `${normalized}。操作可能仍在后台执行，请稍候再查看结果`
       )
     }
     throw new Error(

@@ -1,0 +1,22 @@
+{
+  "marginMs": 5000,
+  "defaultMs": 30000,
+  "channels": {
+    "login:finish-recording": 30000,
+    "vault:tab-unlock": 600000,
+    "vault:hello-gate": 600000,
+    "tabs:create": 600000,
+    "app:reset-browser-profile": 600000,
+    "app:download-update": 600000,
+    "data:export-vault": 600000,
+    "data:export-csv-template": 600000,
+    "data:import-csv": 600000,
+    "data:import-database": 600000,
+    "data:import-kdbx": 600000,
+    "data:import-autologin": 600000,
+    "data:import-bookmarks": 600000
+  },
+  "prefixes": {
+    ":choose-": 600000
+  }
+}

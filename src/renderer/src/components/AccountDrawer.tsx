@@ -90,6 +90,12 @@ import { PlatformMark, PLATFORM_TINT } from './PlatformMark'
 import { SiteMark } from './SiteMark'
 import { ThemedSelect } from './ThemedSelect'
 import { InfoTip } from './InfoTip'
+import { frontendTimeoutMs } from '@shared/timeouts'
+
+/** 界面在 Rust 截止前先核对后台状态，留 5 秒余量给状态查询。 */
+const RECORDING_FINISH_UI_TIMEOUT_MS =
+  frontendTimeoutMs('login:finish-recording') - 5_000
+const RECORDING_RETRY_COOLDOWN_MS = 30_000
 
 interface AccountDrawerProps {
   tabId: string
@@ -329,12 +335,22 @@ export function AccountDrawer({
   const [recordingError, setRecordingError] = useState('')
   const [recordingSaveStage, setRecordingSaveStage] = useState('')
   const [recordingSaveFailed, setRecordingSaveFailed] = useState(false)
+  const [recordingRetryBlocked, setRecordingRetryBlocked] = useState(false)
   const [iconBusy, setIconBusy] = useState(false)
   const [iconMenuOpen, setIconMenuOpen] = useState(false)
   const revealTimer = useRef<number | null>(null)
   const passwordEditedRef = useRef(false)
   const closedRef = useRef(false)
   const recordingSaveStageRef = useRef('')
+  const recordingRetryTimerRef = useRef<number | null>(null)
+  useEffect(() => {
+    return () => {
+      if (recordingRetryTimerRef.current !== null) {
+        window.clearTimeout(recordingRetryTimerRef.current)
+        recordingRetryTimerRef.current = null
+      }
+    }
+  }, [])
   const sitePickerRef = useRef<HTMLDivElement>(null)
   const groupPickerRef = useRef<HTMLDivElement>(null)
   const sitePickerTriggerRef = useRef<HTMLButtonElement>(null)
@@ -2029,6 +2045,74 @@ export function AccountDrawer({
     }
   }
 
+  async function queryRecordingSaveStatus(): Promise<void> {
+    const status = await readRecordingSaveStatus()
+    if (!status) {
+      notify(
+        'error',
+        tr(
+          '暂时无法查询后台保存状态，请稍后重试',
+          'Could not query the background save status. Try again later.',
+          '暫時無法查詢後台儲存狀態，請稍後重試'
+        )
+      )
+      return
+    }
+    if (status.state === 'saved' && status.result?.saved) {
+      notify(
+        'success',
+        tr(
+          '后台已保存该流程，可以关闭编辑页',
+          'The background save finished. You can close the editor.',
+          '後台已儲存此流程，可以關閉編輯頁'
+        )
+      )
+      return
+    }
+    if (status.state === 'draft_saved') {
+      notify(
+        'info',
+        tr(
+          '保险库暂未写入，录制草稿已保存；重启后会自动恢复',
+          'The vault write did not finish, but the recording draft is saved and will recover after restart.',
+          '保險庫暫未寫入，錄製草稿已儲存；重新啟動後會自動恢復'
+        )
+      )
+      return
+    }
+    if (status.state === 'saving') {
+      notify(
+        'info',
+        tr(
+          '保存仍在后台进行，请稍候再查询',
+          'The save is still running in the background. Check again shortly.',
+          '儲存仍在背景進行，請稍候再查詢'
+        )
+      )
+      return
+    }
+    if (status.state === 'failed') {
+      notify(
+        'error',
+        status.error ||
+          tr(
+            '后台保存失败，可以重新提交',
+            'The background save failed. You can submit again.',
+            '後台儲存失敗，可以重新提交'
+          )
+      )
+      return
+    }
+    notify(
+      'info',
+      tr(
+        '后台当前没有正在处理的保存请求，可以重新提交',
+        'No background save is in progress. You can submit again.',
+        '後台目前沒有正在處理的儲存請求，可以重新提交'
+      )
+    )
+  }
+
   async function finishRecording(): Promise<void> {
     if (!account || !recordingThisAccount || recordingAction) return
     if (recordingStepCount === 0) {
@@ -2065,17 +2149,28 @@ export function AccountDrawer({
     setRecordingAction('finish')
     setRecordingError('')
     setRecordingSaveFailed(false)
+    setRecordingRetryBlocked(false)
+    if (recordingRetryTimerRef.current !== null) {
+      window.clearTimeout(recordingRetryTimerRef.current)
+      recordingRetryTimerRef.current = null
+    }
     setRecordingSaveStage(initialStage)
     recordingSaveStageRef.current = initialStage
     let saveStatus: RecordingSaveStatus | null = null
     try {
       const result = await withUiTimeout(
         window.autologin.login.finishRecording(name),
-        21_000,
+        RECORDING_FINISH_UI_TIMEOUT_MS,
         tr(
-          '保存录制流程未完成（已等待 21 秒）',
-          'Saving the recorded flow did not finish within 21 seconds.',
-          '儲存錄製流程未完成（已等待 21 秒）'
+          `保存录制流程未完成（已等待 ${Math.round(
+            RECORDING_FINISH_UI_TIMEOUT_MS / 1000
+          )} 秒）`,
+          `Saving the recorded flow did not finish within ${Math.round(
+            RECORDING_FINISH_UI_TIMEOUT_MS / 1000
+          )} seconds.`,
+          `儲存錄製流程未完成（已等待 ${Math.round(
+            RECORDING_FINISH_UI_TIMEOUT_MS / 1000
+          )} 秒）`
         )
       )
       if (result.draftSaved && !result.saved) {
@@ -2118,6 +2213,7 @@ export function AccountDrawer({
         'The save request has not returned; checking the local write status...',
         '儲存請求尚未返回，正在核對本機寫入狀態…'
       )
+      let retryBlocked = false
       recordingSaveStageRef.current = checkingStage
       setRecordingSaveStage(checkingStage)
       saveStatus = await readRecordingSaveStatus()
@@ -2187,6 +2283,17 @@ export function AccountDrawer({
         recordingSaveStageRef.current = pendingStage
         setRecordingSaveStage(pendingStage)
       }
+      if (saveStatus?.state !== 'idle' && saveStatus?.state !== 'failed') {
+        retryBlocked = true
+        setRecordingRetryBlocked(true)
+        if (recordingRetryTimerRef.current !== null) {
+          window.clearTimeout(recordingRetryTimerRef.current)
+        }
+        recordingRetryTimerRef.current = window.setTimeout(() => {
+          recordingRetryTimerRef.current = null
+          setRecordingRetryBlocked(false)
+        }, RECORDING_RETRY_COOLDOWN_MS)
+      }
       const stage =
         recordingSaveStageRef.current ||
         tr('提交保存请求', 'Submitting the save request', '提交儲存請求')
@@ -2203,11 +2310,17 @@ export function AccountDrawer({
               'seconds. The save is still running in the background. Do not submit again; close the editor and confirm later from the top recording bar or notification.',
               '秒。儲存仍在背景進行，請勿重複點擊；可關閉編輯頁，稍後從頂部錄製浮條或通知確認結果。'
             )
-          : tr(
-              '秒。数据可能已写入，也可能尚未写入；可重试保存，或先关闭编辑页并从顶部录制浮条继续。',
-              'seconds. The data may or may not have been saved. Retry, or close the editor and continue from the top recording bar.',
-              '秒。資料可能已寫入，也可能尚未寫入；可重試儲存，或先關閉編輯頁並從頂部錄製浮條繼續。'
-            )
+          : retryBlocked
+            ? tr(
+                '秒。请等待 30 秒后再试，或先关闭编辑页并从顶部录制浮条继续。',
+                'seconds. Wait 30 seconds before retrying, or close the editor and continue from the top recording bar.',
+                '秒。請等待 30 秒後再試，或先關閉編輯頁並從頂部錄製浮條繼續。'
+              )
+            : tr(
+                '秒。当前没有正在进行的后台写入，可以重新提交，或先关闭编辑页并从顶部录制浮条继续。',
+                'seconds. No background write is running now. You can submit again, or close the editor and continue from the top recording bar.',
+                '秒。目前沒有正在進行的背景寫入，可以重新提交，或先關閉編輯頁並從頂部錄製浮條繼續。'
+              )
       }`
       setRecordingSaveFailed(true)
       setRecordingError(message)
@@ -4139,13 +4252,23 @@ export function AccountDrawer({
               {tr('继续录制', 'Continue recording', '繼續錄製')}
             </button>
             {recordingSaveFailed && (
-              <button
-                type="button"
-                className="button button--danger-ghost"
-                onClick={requestDrawerClose}
-              >
-                {tr('关闭编辑页', 'Close editor', '關閉編輯頁')}
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="button button--danger-ghost"
+                  onClick={() => void queryRecordingSaveStatus()}
+                  disabled={recordingAction !== null}
+                >
+                  {tr('查询保存状态', 'Check save status', '查詢儲存狀態')}
+                </button>
+                <button
+                  type="button"
+                  className="button button--danger-ghost"
+                  onClick={requestDrawerClose}
+                >
+                  {tr('关闭编辑页', 'Close editor', '關閉編輯頁')}
+                </button>
+              </>
             )}
             <button
               type="button"
@@ -4155,6 +4278,7 @@ export function AccountDrawer({
               onClick={() => void finishRecording()}
               disabled={
                 recordingAction !== null ||
+                recordingRetryBlocked ||
                 recordingStepCount === 0 ||
                 !recordingName.trim()
               }
@@ -4165,7 +4289,9 @@ export function AccountDrawer({
               )}
               {recordingAction === 'finish'
                 ? tr('正在保存…', 'Saving…', '正在儲存…')
-                : tr('完成录制', 'Finish recording', '完成錄製')}
+                : recordingRetryBlocked
+                  ? tr('请稍候…', 'Please wait…', '請稍候…')
+                  : tr('完成录制', 'Finish recording', '完成錄製')}
             </button>
           </div>
         </Modal>

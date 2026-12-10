@@ -95,6 +95,38 @@ mod tests {
     }
 
     #[test]
+    fn backend_timeout_table_is_shared_with_the_frontend() {
+        use super::{BACKEND_TIMEOUT_TABLE, backend_timeout};
+        use std::time::Duration as StdDuration;
+
+        assert_eq!(
+            backend_timeout("login:finish-recording"),
+            StdDuration::from_secs(30)
+        );
+        assert_eq!(
+            backend_timeout("app:download-update"),
+            StdDuration::from_secs(600)
+        );
+        assert_eq!(
+            backend_timeout("data:import-csv"),
+            StdDuration::from_secs(600)
+        );
+        assert_eq!(
+            backend_timeout("vault:tab-unlock"),
+            StdDuration::from_secs(600)
+        );
+        assert_eq!(
+            backend_timeout("app:choose-data-location"),
+            StdDuration::from_secs(600)
+        );
+        assert_eq!(
+            backend_timeout("unlisted:channel"),
+            StdDuration::from_secs(30)
+        );
+        assert!(BACKEND_TIMEOUT_TABLE.margin_ms >= 5_000);
+    }
+
+    #[test]
     fn update_installers_must_be_temp_directory_executables() {
         let target = writable_test_dir();
         let installer = target.join("autologin-installer-path-test.exe");
@@ -975,27 +1007,39 @@ impl Drop for BackendClient {
 
 struct BackendState(Arc<BackendClient>);
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BackendTimeoutTable {
+    /// 前端在 Rust 截止时间之上额外等待的余量；由 Node 侧 timeouts.ts 使用。
+    #[allow(dead_code)]
+    margin_ms: u64,
+    default_ms: u64,
+    channels: HashMap<String, u64>,
+    prefixes: HashMap<String, u64>,
+}
+
+/// 超时表的唯一数据源是 `src/shared/timeouts.json`，Node 与 Rust 都读这一份，
+/// 不允许任何一侧再手写超时数字。
+static BACKEND_TIMEOUT_TABLE: LazyLock<BackendTimeoutTable> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../src/shared/timeouts.json"))
+        .expect("src/shared/timeouts.json 必须是合法的超时表")
+});
+
 fn backend_timeout(channel: &str) -> Duration {
-    if channel.contains(":choose-")
-        || matches!(
-            channel,
-            "data:export-vault"
-                | "data:export-csv-template"
-                | "data:import-csv"
-                | "data:import-database"
-                | "data:import-kdbx"
-                | "data:import-autologin"
-                | "data:import-bookmarks"
-                // Windows Hello 的系统对话框要等用户按指纹 / 输入 PIN，30 秒不够。
-                | "vault:tab-unlock"
-                | "vault:hello-gate"
-                | "tabs:create"
-        )
-    {
-        Duration::from_secs(10 * 60)
-    } else {
-        Duration::from_secs(30)
-    }
+    let table = &*BACKEND_TIMEOUT_TABLE;
+    let milliseconds = table
+        .channels
+        .get(channel)
+        .copied()
+        .or_else(|| {
+            table
+                .prefixes
+                .iter()
+                .find(|(prefix, _)| channel.contains(prefix.as_str()))
+                .map(|(_, milliseconds)| *milliseconds)
+        })
+        .unwrap_or(table.default_ms);
+    Duration::from_millis(milliseconds)
 }
 
 fn backend_paths(app: &tauri::AppHandle) -> Result<(PathBuf, PathBuf, PathBuf), String> {

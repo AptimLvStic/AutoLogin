@@ -1534,8 +1534,8 @@ html[data-color-mode='dark'] .library-header .library-header__search:not(.is-exp
   border-radius: var(--radius-sm);
   color: inherit;}
 
-/* 收起态 hover/焦点底色统一由外层容器提供（与筛选按钮同为 accent-pale 单层），
-   按钮自身不再叠加第二层浅灰底，避免出现双层方块/双阴影。 */
+/* 收起态 hover/焦点底色统一由外层容器提供，按钮自身不再叠加第二层浅灰底，
+   避免出现双层方块/双阴影。 */
 .library-header .library-header__search:not(.is-expanded) .search-field__toggle:hover,
 .library-header .library-header__search:not(.is-expanded) .search-field__toggle:focus-visible {
   background: transparent;}
@@ -2468,6 +2468,50 @@ html[data-color-mode='dark'] .insights-unlock {
 .account-tabs .account-transfer-controls button:not(:disabled) {
   cursor: pointer;
 }
+/* 顶栏图标按钮统一：搜索收起态 / 筛选 / 刷新三者同为 32×32、同底色，
+   避免「搜索按钮偏左、悬停底色发紫而其余按钮是灰色」的不一致。 */
+.library-header .library-header__search:not(.is-expanded),
+.library-header .library-header__search:not(.is-expanded):hover,
+.library-header .library-header__search:not(.is-expanded):focus-within,
+.library-header .library-header__actions .account-status-filter__button:hover,
+.library-header .library-header__refresh:hover:not(:disabled) {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+}
+
+.library-header .library-header__search:not(.is-expanded):hover,
+.library-header .library-header__search:not(.is-expanded):focus-within,
+.library-header .library-header__actions .account-status-filter__button:hover,
+.library-header .library-header__refresh:hover:not(:disabled) {
+  background: var(--neutral-soft);
+  color: var(--ink);
+}
+
+.library-header .library-header__search:not(.is-expanded) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  min-height: 32px;
+  flex-basis: 32px;
+  padding: 0;
+  border-radius: var(--radius-md);}
+
+.library-header .library-header__search:not(.is-expanded) .search-field__toggle {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  padding: 0;
+  border-radius: var(--radius-md);}
+
+/* 键盘聚焦保留可见焦点环，但底色与筛选/刷新一致，不再单独发紫。 */
+.library-header .library-header__search:not(.is-expanded):focus-within {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 9%, transparent);}
+
 .account-tabs .account-transfer-controls button:disabled {
   cursor: not-allowed;
 }

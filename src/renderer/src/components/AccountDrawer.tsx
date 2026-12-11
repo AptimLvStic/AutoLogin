@@ -11,6 +11,7 @@ import {
   ArrowRight,
   Check,
   ChevronDown,
+  Circle,
   CircleDot,
   CirclePlay,
   Copy,
@@ -257,8 +258,6 @@ export function AccountDrawer({
     placement: 'below' | 'above'
     width: number
   } | null>(null)
-  // 需求：不再按功能折叠，所有分组默认全展开；识别方式与打开位置改为行式下拉。
-  const [loginConfigExpanded] = useState(true)
   const [credentialQuery, setCredentialQuery] = useState('')
   const [identities, setIdentities] = useState<ReusableIdentityView[]>([])
   const [identityChoice, setIdentityChoice] = useState<ReusableIdentityView | null>(null)
@@ -2464,6 +2463,23 @@ export function AccountDrawer({
       requestDrawerClose()
     }
   })
+  function relativeLastLogin(value: string): string {
+    const then = new Date(value).getTime()
+    if (!Number.isFinite(then)) return value
+    const minutes = Math.floor((Date.now() - then) / 60000)
+    if (minutes < 1) return tr('刚刚', 'just now', '剛剛')
+    if (minutes < 60) return tr(`${minutes} 分钟前`, `${minutes} min ago`, `${minutes} 分鐘前`)
+    const hours = Math.floor(minutes / 60)
+    if (hours < 24) return tr(`${hours} 小时前`, `${hours} h ago`, `${hours} 小時前`)
+    const days = Math.floor(hours / 24)
+    if (days < 30) return tr(`${days} 天前`, `${days} d ago`, `${days} 天前`)
+    return new Date(then).toLocaleDateString()
+  }
+
+  const profileComplete = Boolean(
+    username.trim() && (password.trim().length > 0 || Boolean(account?.id))
+  )
+
   return (
     <>
       {createPortal(
@@ -2608,6 +2624,63 @@ export function AccountDrawer({
             </button>
           </header>
 
+          <div
+            className="account-drawer__status"
+            aria-label={tr('账号状态', 'Account status', '帳號狀態')}
+          >
+            <span
+              className={
+                'account-drawer__status-chip' + (profileComplete ? ' is-on' : '')
+              }
+            >
+              {profileComplete ? (
+                <Check size={13} strokeWidth={2.4} aria-hidden="true" />
+              ) : (
+                <Circle size={11} strokeWidth={2.2} aria-hidden="true" />
+              )}
+              {profileComplete
+                ? tr('资料完整', 'Profile complete', '資料完整')
+                : tr('资料待补', 'Profile incomplete', '資料待補')}
+            </span>
+            <span
+              className={
+                'account-drawer__status-chip' + (otpCardStatus === 'enabled' ? ' is-on' : '')
+              }
+            >
+              {otpCardStatus === 'enabled' ? (
+                <Check size={13} strokeWidth={2.4} aria-hidden="true" />
+              ) : (
+                <Circle size={11} strokeWidth={2.2} aria-hidden="true" />
+              )}
+              {otpCardStatus === 'enabled'
+                ? tr('2FA 已启用', '2FA on', '2FA 已啟用')
+                : tr('2FA 未启用', '2FA off', '2FA 未啟用')}
+            </span>
+            <span
+              className={
+                'account-drawer__status-chip' + (recipes.length > 0 ? ' is-on' : '')
+              }
+            >
+              {recipes.length > 0 ? (
+                <Check size={13} strokeWidth={2.4} aria-hidden="true" />
+              ) : (
+                <Circle size={11} strokeWidth={2.2} aria-hidden="true" />
+              )}
+              {recipes.length > 0
+                ? tr(
+                    `已录制 ${recipes.length} 条流程`,
+                    `Flows recorded: ${recipes.length}`,
+                    `已錄製 ${recipes.length} 條流程`
+                  )
+                : tr('未录制流程', 'No flows yet', '尚未錄製流程')}
+            </span>
+            <span className="account-drawer__status-time">
+              {account?.lastUsedAt
+                ? tr('上次登录 ', 'Last sign-in ', '上次登入 ') +
+                  relativeLastLogin(account.lastUsedAt)
+                : tr('尚未登录过', 'Never signed in', '尚未登入過')}
+            </span>
+          </div>
 
           <form className="account-form account-drawer__form" onSubmit={submit}>
             <div className="account-drawer__body">
@@ -2987,25 +3060,6 @@ export function AccountDrawer({
                         {identityChoice && (
                           <span className="field__badge">{tr('只读', 'Read-only', '唯讀')}</span>
                         )}
-                        {identityChoice ? (
-                          <small>
-                            {tr(
-                              '由统一账号提供',
-                              'Provided by the unified account',
-                              '由統一帳號提供'
-                            )}
-                          </small>
-                        ) : mode === 'edit' ? (
-                          null
-                        ) : (
-                          <small>
-                            {tr(
-                              '可留空，保存后会标记为待补全',
-                              'Optional; saved as needs review when empty',
-                              '可留空，儲存後會標記為待補全'
-                            )}
-                          </small>
-                        )}
                       </span>
                       <span className="input-shell">
                         <KeyRound size={17} />
@@ -3157,9 +3211,9 @@ export function AccountDrawer({
                           maxLength={2000}
                           rows={3}
                           placeholder={tr(
-                            '支持 Markdown，例如：\n**用途**：工作邮箱\n- 绑定手机尾号 8899',
-                            'Markdown supported, e.g.\n**Use**: work mailbox\n- phone ending 8899',
-                            '支援 Markdown，例如：\n**用途**：工作信箱\n- 綁定手機末碼 8899'
+                            '记录用途、恢复方式等，最多 2000 字，支持 Markdown',
+                            'Usage hints, recovery notes, up to 2000 characters; Markdown supported',
+                            '記錄用途、復原方式等，最多 2000 字，支援 Markdown'
                           )}
                         />
                       )}
@@ -3284,10 +3338,9 @@ export function AccountDrawer({
 
               {!isBookmark && (
                 <section
-                  className={`account-form__section${loginConfigExpanded ? ' is-open' : ''}`}
+                  className="account-form__section is-open"
                   aria-label={tr('登录方式', 'Login method', '登入方式')}
                 >
-                  {loginConfigExpanded && (
                     <div className="account-form__section-body drawer-setting-rows-body">
                       <div className="drawer-setting-grid">
                         <div className="drawer-setting-cell">
@@ -3711,7 +3764,6 @@ export function AccountDrawer({
                         </section>
                       )}
                     </div>
-                  )}
                 </section>
               )}
             </div>

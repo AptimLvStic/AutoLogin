@@ -130,6 +130,44 @@
 .account-drawer__header > .icon-button {
   margin-top: 6px;}
 
+/* 头部下方的账号状态行（资料完整 / 2FA / 流程 / 上次登录） */
+
+.account-drawer__status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 24px 11px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+
+.account-drawer__status-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted-light);
+  white-space: nowrap;}
+
+.account-drawer__status-chip svg {
+  flex: 0 0 auto;}
+
+.account-drawer__status-chip.is-on {
+  color: var(--accent-strong);}
+
+.account-drawer__status-time {
+  margin-left: auto;
+  white-space: nowrap;}
+
+@media (max-width: 900px) {
+  .account-drawer__status {
+    gap: 10px 12px;
+    padding: 10px 18px;}
+
+  .account-drawer__status-time {
+    margin-left: 0;}
+}
+
 /* 备注：虚线按钮 ↔ 编辑器 */
 
 /* 备注：始终展示输入框，不再用「+ 添加备注」按钮折叠 */

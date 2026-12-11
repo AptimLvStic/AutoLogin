@@ -627,3 +627,19 @@
     overflow: visible;
   }
 }
+
+.recipe-details-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.recipe-details-actions__hint {
+  margin-right: auto;
+  color: var(--muted);
+  font-size: var(--text-caption);
+}

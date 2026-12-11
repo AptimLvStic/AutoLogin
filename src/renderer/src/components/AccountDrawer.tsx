@@ -1639,6 +1639,14 @@ export function AccountDrawer({
     }
   }
 
+  async function saveAndEnableRecipe(): Promise<void> {
+    const current = latestRecipeDetailsRef.current
+    if (!current) return
+    await persistRecipeSteps(current, current.recipe.steps)
+    await activateRecipe(current.id)
+    closeRecipeDetails()
+  }
+
   async function removeRecipe(): Promise<void> {
     if (!account || !confirmRecipeDelete) return
     setRecipeBusy(true)
@@ -4082,6 +4090,43 @@ export function AccountDrawer({
                   )
             }
           />
+          <div className="modal-actions recipe-details-actions">
+            <small className="recipe-details-actions__hint">
+              {recipeDetails.id === activeRecipeId
+                ? tr(
+                    '这条流程已是当前启用的流程。',
+                    'This is the active recorded flow.',
+                    '這條流程已是目前啟用的流程。'
+                  )
+                : tr(
+                    '启用后，批量登录会按这条流程回放。',
+                    'Once enabled, batch sign-in replays this flow.',
+                    '啟用後，批次登入會依這條流程回放。'
+                  )}
+            </small>
+            <button
+              type="button"
+              className="button button--primary"
+              onClick={() => void saveAndEnableRecipe()}
+              disabled={
+                recipeBusy ||
+                recipeDetails.id === activeRecipeId ||
+                recipeDetails.recipe.steps.length === 0
+              }
+            >
+              <Check size={14} />
+              {recipeDetails.id === activeRecipeId
+                ? tr('当前已启用', 'Active', '目前啟用')
+                : tr('保存并启用', 'Save and enable', '儲存並啟用')}
+            </button>
+            <button
+              type="button"
+              className="button button--ghost"
+              onClick={closeRecipeDetails}
+            >
+              {tr('关闭', 'Close', '關閉')}
+            </button>
+          </div>
         </Modal>
       )}
 

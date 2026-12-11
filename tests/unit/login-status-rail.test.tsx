@@ -7,6 +7,39 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AccountLoginStatus } from '../../src/shared/types'
 import { LoginStatusRail, LoginStatusToolbarButton } from '../../src/renderer/src/components/LoginStatusRail'
 
+// Node 26 在全局对象上预置了实验性的 `localStorage` getter：未提供
+// `--localstorage-file` 时它会返回 undefined。Vitest 4 的 jsdom 环境只把固定
+// 白名单内的键从 jsdom window 搬到 global（vitest/dist 的 getWindowKeys 对
+// 已存在于 global 的键只放行白名单项），`localStorage` 不在名单内，于是被
+// Node 的 getter 遮蔽，组件与测试读到的 `window.localStorage` 都是 undefined。
+// 文件级 jsdom docblock 本身已生效，这里补一个内存版 Storage 还原浏览器语义。
+function createMemoryStorage(): Storage {
+  const values = new Map<string, string>()
+  return {
+    get length() {
+      return values.size
+    },
+    clear: () => {
+      values.clear()
+    },
+    getItem: (key: string) => (values.has(key) ? values.get(key)! : null),
+    key: (index: number) => [...values.keys()][index] ?? null,
+    removeItem: (key: string) => {
+      values.delete(key)
+    },
+    setItem: (key: string, value: string) => {
+      values.set(String(key), String(value))
+    }
+  }
+}
+
+if (!window.localStorage) {
+  Object.defineProperty(window, 'localStorage', {
+    configurable: true,
+    value: createMemoryStorage()
+  })
+}
+
 const tr = (zhCN: string): string => zhCN
 
 interface SaveTextPayload {
@@ -43,8 +76,9 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  act(() => root.unmount())
-  container.remove()
+  // 前置失败时 root/container 可能尚未创建，清理必须容错，避免二次抛错吞掉原始失败。
+  act(() => root?.unmount())
+  container?.remove()
   Reflect.deleteProperty(window, 'autologin')
 })
 

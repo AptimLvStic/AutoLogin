@@ -35,6 +35,7 @@
     "src/renderer/src/components/Modal.tsx",
     "src/renderer/src/components/useFocusTrap.ts",
     "src/renderer/src/components/UpdateDialog.tsx",
+    "src/renderer/src/components/recorder/stepModel.ts",
     "tests/unit/**/*.ts"
   ]
 }

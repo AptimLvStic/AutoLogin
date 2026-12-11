@@ -23,6 +23,7 @@ import {
   PROXY_MODES,
   PROXY_PROTOCOLS
 } from './types'
+import type { RecipeStep } from './types'
 
 const httpUrl = z
   .string()
@@ -117,47 +118,58 @@ export const selectorSpecSchema = z.object({
   text: z.string().max(120).optional()
 })
 
-export const recipeStepSchema = z.discriminatedUnion('type', [
-  z.object({
-    id: z.string().min(1),
-    type: z.enum(['fillUsername', 'fillPassword']),
-    selector: selectorSpecSchema,
-    policy: z.enum(['must', 'continue']).optional()
-  }),
-  z.object({
-    id: z.string().min(1),
-    type: z.literal('click'),
-    selector: selectorSpecSchema,
-    navigationExpected: z.boolean().optional(),
-    policy: z.enum(['must', 'continue']).optional()
-  }),
-  z.object({
-    id: z.string().min(1),
-    type: z.literal('press'),
-    selector: selectorSpecSchema,
-    key: z.string().min(1).max(30),
-    policy: z.enum(['must', 'continue']).optional()
-  }),
-  z.object({
-    id: z.string().min(1),
-    type: z.literal('focusChallenge'),
-    selector: selectorSpecSchema.optional(),
-    policy: z.enum(['must', 'continue']).optional()
-  }),
-  z.object({
-    id: z.string().min(1),
-    type: z.literal('paste'),
-    selector: selectorSpecSchema,
-    source: z.enum(['username', 'password', 'literal']),
-    policy: z.enum(['must', 'continue']).optional()
-  }),
-  z.object({
-    id: z.string().min(1),
-    type: z.literal('acceptCertWarning'),
-    optional: z.literal(true),
-    policy: z.enum(['must', 'continue']).optional()
-  })
-])
+/** 智能合并时被折叠的原始步骤，最多保留 30 个（与流程步数上限一致）。 */
+const mergedFromSchema = z.array(z.lazy(() => recipeStepSchema)).max(30).optional()
+
+export const recipeStepSchema: z.ZodType<RecipeStep> = z.lazy(() =>
+  z.discriminatedUnion('type', [
+    z.object({
+      id: z.string().min(1),
+      type: z.enum(['fillUsername', 'fillPassword']),
+      selector: selectorSpecSchema,
+      policy: z.enum(['must', 'continue']).optional(),
+      mergedFrom: mergedFromSchema
+    }),
+    z.object({
+      id: z.string().min(1),
+      type: z.literal('click'),
+      selector: selectorSpecSchema,
+      navigationExpected: z.boolean().optional(),
+      policy: z.enum(['must', 'continue']).optional(),
+      mergedFrom: mergedFromSchema
+    }),
+    z.object({
+      id: z.string().min(1),
+      type: z.literal('press'),
+      selector: selectorSpecSchema,
+      key: z.string().min(1).max(30),
+      policy: z.enum(['must', 'continue']).optional(),
+      mergedFrom: mergedFromSchema
+    }),
+    z.object({
+      id: z.string().min(1),
+      type: z.literal('focusChallenge'),
+      selector: selectorSpecSchema.optional(),
+      policy: z.enum(['must', 'continue']).optional(),
+      mergedFrom: mergedFromSchema
+    }),
+    z.object({
+      id: z.string().min(1),
+      type: z.literal('paste'),
+      selector: selectorSpecSchema,
+      source: z.enum(['username', 'password', 'literal']),
+      policy: z.enum(['must', 'continue']).optional(),
+      mergedFrom: mergedFromSchema
+    }),
+    z.object({
+      id: z.string().min(1),
+      type: z.literal('acceptCertWarning'),
+      optional: z.literal(true),
+      policy: z.enum(['must', 'continue']).optional(),
+      mergedFrom: mergedFromSchema
+    })
+  ])
+)
 
 export const loginRecipeSchema = z.object({
   version: z.literal(1),
@@ -678,7 +690,9 @@ export const accountTabUpdateInputSchema = z
 
 export const loginStartSchema = z.object({
   accountId: idSchema,
-  mode: z.enum(['login', 'record'])
+  mode: z.enum(['login', 'record']),
+  /** 重新生成流程时传入：录制完成会替换这条原流程。 */
+  replaceRecipeId: idSchema.optional()
 })
 
 export const loginFinishRecordingSchema = z

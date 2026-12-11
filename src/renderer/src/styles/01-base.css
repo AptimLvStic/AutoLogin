@@ -646,6 +646,17 @@ html[lang='en'] .eyebrow {
 .confirm-dialog .modal-actions {
   padding: 24px 32px 32px;}
 
+/* 短确认框里的说明段落：和 modal-description 同缩进，多段之间留一点距离。 */
+.confirm-dialog .modal-note {
+  margin: 0;
+  padding: 0 32px;
+  color: var(--muted);
+  font-size: calc(var(--text-body) * var(--font-scale, 1));
+  line-height: var(--leading-body);}
+
+.confirm-dialog .modal-note + .modal-note {
+  margin-top: 10px;}
+
 .toast {
   position: fixed;
   z-index: 400;

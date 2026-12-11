@@ -36,9 +36,13 @@ import {
   manualStepPolicy,
   manualStepSelector,
   manualStepsAreComplete,
+  mergedSourceSteps,
+  mergedStepCount,
   nextManualStepType,
+  originalStepCount,
   selectorPlaceholderForAction,
   setManualStepPolicy,
+  undoMergedSteps,
   updateManualStepCandidate,
   updateManualStepSelector,
   type ManualStepAction
@@ -104,6 +108,7 @@ export function RecorderFlowEditor({
   const { tr } = useI18n()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [draggedStepId, setDraggedStepId] = useState<string | null>(null)
+  const [showOriginal, setShowOriginal] = useState(false)
 
   const activeStep = steps.find((step) => step.id === selectedId) ?? steps[0] ?? null
   const activeIndex = activeStep
@@ -261,6 +266,10 @@ export function RecorderFlowEditor({
     )
     return count + slots.length
   }, 0)
+  const mergedSteps = mergedStepCount(steps)
+  const mergedSources = steps.flatMap((step) => mergedSourceSteps(step))
+  const originalCount = originalStepCount(steps)
+  const activeMergedCount = activeStep ? mergedSourceSteps(activeStep).length : 0
   const recordedLabel = recordedAt
     ? new Date(recordedAt).toLocaleString()
     : null
@@ -482,6 +491,67 @@ export function RecorderFlowEditor({
 
       <div className="rec-editor__body">
         <div className="rec-editor__list" aria-label={tr('步骤列表', 'Step list', '步驟清單')}>
+          {mergedSteps > 0 && (
+            <div className="rec-merge-banner rec-merge-banner--active">
+              <ListChecks size={14} />
+              <span className="rec-merge-banner__text">
+                {tr(
+                  '智能合并：已把 ' + mergedSources.length + ' 个重复动作合并进流程，原始记录已保留',
+                  'Smart merge: ' + mergedSources.length + ' duplicate actions merged, originals kept',
+                  '智慧合併：已把 ' + mergedSources.length + ' 個重複動作併入流程，原始記錄已保留'
+                )}
+              </span>
+              <span className="rec-merge-banner__actions">
+                <button
+                  type="button"
+                  className="rec-merge-banner__action"
+                  aria-expanded={showOriginal}
+                  onClick={() => setShowOriginal((value) => !value)}
+                >
+                  {showOriginal
+                    ? tr('收起原始 ' + originalCount + ' 步', 'Hide original ' + originalCount + ' steps', '收起原始 ' + originalCount + ' 步')
+                    : tr('查看原始 ' + originalCount + ' 步', 'View original ' + originalCount + ' steps', '查看原始 ' + originalCount + ' 步')}
+                </button>
+                <button
+                  type="button"
+                  className="rec-merge-banner__action"
+                  onClick={() => {
+                    onChange(undoMergedSteps(steps))
+                    setShowOriginal(false)
+                  }}
+                >
+                  <RotateCcw size={11} />
+                  {tr('撤销合并', 'Undo merge', '撤銷合併')}
+                </button>
+              </span>
+            </div>
+          )}
+          {mergedSteps > 0 && showOriginal && (
+            <div className="rec-merge-originals">
+              <p className="rec-merge-originals__hint">
+                {tr(
+                  '合并前的原始动作（按录制顺序）：',
+                  'Original actions before merging (recording order):',
+                  '合併前的原始動作（依錄製順序）：'
+                )}
+              </p>
+              <ol className="rec-merge-originals__list">
+                {mergedSources.map((step, index) => (
+                  <li key={step.id} className="rec-merge-originals__item">
+                    <span className="rec-merge-originals__index">
+                      {String(index + 1).padStart(2, '0')}
+                    </span>
+                    <span className="rec-merge-originals__action">
+                      {manualStepActionLabel(step.type, tr)}
+                    </span>
+                    <code className="rec-merge-originals__selector" title={targetLabel(step)}>
+                      {targetLabel(step)}
+                    </code>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
           {fallbackCount > 0 && (
             <div className="rec-merge-banner">
               <ListChecks size={14} />
@@ -628,6 +698,15 @@ export function RecorderFlowEditor({
                   <strong className="rec-detail__title">
                     {manualStepActionLabel(activeStep.type, tr)}
                   </strong>
+                  {activeMergedCount > 0 && (
+                    <span className="rec-badge rec-badge--system">
+                      {tr(
+                        '合并 ' + activeMergedCount + ' 个动作',
+                        activeMergedCount + ' actions merged',
+                        '合併 ' + activeMergedCount + ' 個動作'
+                      )}
+                    </span>
+                  )}
                 </div>
                 <button
                   type="button"

@@ -594,11 +594,15 @@ export default function App(): React.JSX.Element {
     )
   }
 
-  async function openRecording(account: AccountWithSite): Promise<boolean> {
+  async function openRecording(
+    account: AccountWithSite,
+    options?: { replaceRecipeId?: string }
+  ): Promise<boolean> {
     try {
       const state = await window.autologin.login.start({
         accountId: account.id,
-        mode: 'record'
+        mode: 'record',
+        replaceRecipeId: options?.replaceRecipeId
       })
       setLoginState(state)
       notify(

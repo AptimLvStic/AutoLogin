@@ -423,6 +423,7 @@
 
 .rec-merge-banner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
   padding: var(--space-2);
@@ -432,6 +433,97 @@
   background: var(--neutral-soft-bg);
   border: 1px dashed var(--card-border);
   border-radius: var(--radius-control);
+}
+
+.rec-merge-banner--active {
+  background: var(--accent-bg);
+  border-style: solid;
+  border-color: var(--accent-border);
+}
+
+.rec-merge-banner__text {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.rec-merge-banner__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+
+.rec-merge-banner__action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  color: var(--accent);
+  font-size: inherit;
+  font-weight: 600;
+  line-height: 1.4;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+}
+
+.rec-merge-banner__action:hover {
+  background: var(--accent-bg);
+}
+
+.rec-merge-originals {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  background: var(--neutral-soft-bg);
+  border: 1px solid var(--card-border);
+  border-radius: var(--radius-control);
+}
+
+.rec-merge-originals__hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: calc(var(--text-badge) * var(--font-scale, 1));
+}
+
+.rec-merge-originals__list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rec-merge-originals__item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: calc(var(--text-badge) * var(--font-scale, 1));
+}
+
+.rec-merge-originals__index {
+  color: var(--muted-light);
+  font-variant-numeric: tabular-nums;
+}
+
+.rec-merge-originals__action {
+  flex: none;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.rec-merge-originals__selector {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ---------- 试跑结果面板 ---------- */

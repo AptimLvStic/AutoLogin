@@ -129,7 +129,7 @@ interface AccountDrawerProps {
   initialSiteId?: string
   onClose: () => void
   onSaved: (account: AccountWithSite, message: string) => void
-  onRecord?: () => Promise<boolean>
+  onRecord?: (options?: { replaceRecipeId?: string }) => Promise<boolean>
   onChanged: () => Promise<void>
   loginState: LoginViewState | null
   recordingFinishRequest: number
@@ -353,6 +353,8 @@ export function AccountDrawer({
     | null
   >(null)
   const [recordingFinishOpen, setRecordingFinishOpen] = useState(false)
+  const [replaceRecipeId, setReplaceRecipeId] = useState<string | null>(null)
+  const [regenerateRecipe, setRegenerateRecipe] = useState<AccountRecipe | null>(null)
   const [recordingName, setRecordingName] = useState('')
   const [recordingError, setRecordingError] = useState('')
   const [recordingSaveStage, setRecordingSaveStage] = useState('')
@@ -1931,7 +1933,7 @@ export function AccountDrawer({
     void persistRecipeSteps(updated, steps)
   }
 
-  async function startRecording(): Promise<void> {
+  async function startRecording(replaceRecipeId?: string): Promise<void> {
     if (!onRecord) return
     if (!pureBrowserMode) {
       notify(
@@ -1944,7 +1946,10 @@ export function AccountDrawer({
       )
       return
     }
-    if (recipes.length >= 3) {
+    const target = replaceRecipeId
+      ? recipes.find((entry) => entry.id === replaceRecipeId)
+      : undefined
+    if (!target && recipes.length >= 3) {
       notify(
         'info',
         tr(
@@ -1959,10 +1964,21 @@ export function AccountDrawer({
     setRecordingSaveFailed(false)
     setRecordingSaveStage('')
     recordingSaveStageRef.current = ''
-    const started = await onRecord()
+    const started = await onRecord({ replaceRecipeId: target?.id })
     if (started) {
       setRecordingNow(Date.now())
-      setRecordingName(defaultRecordingName(recipes.length, tr))
+      setReplaceRecipeId(target?.id ?? null)
+      setRecordingName(target?.name ?? defaultRecordingName(recipes.length, tr))
+      if (target) {
+        notify(
+          'info',
+          tr(
+            `录制完成后将替换「${target.name}」的原步骤`,
+            `Completing the recording will replace the steps of "${target.name}".`,
+            `錄製完成後將替換「${target.name}」的原步驟`
+          )
+        )
+      }
     }
   }
 
@@ -2039,6 +2055,7 @@ export function AccountDrawer({
           : tr('取消录制失败', 'Could not cancel recording.', '取消錄製失敗')
       )
     } finally {
+      setReplaceRecipeId(null)
       setRecordingAction(null)
     }
   }
@@ -2115,6 +2132,7 @@ export function AccountDrawer({
       recipe
     ])
     setActiveRecipeId(result.recipeId)
+    setReplaceRecipeId(null)
     setRecordingFinishOpen(false)
     setRecordingSaveFailed(false)
     setRecordingError('')
@@ -2235,7 +2253,7 @@ export function AccountDrawer({
       setRecordingError(tr('请填写流程名称', 'Enter a flow name.', '請填寫流程名稱'))
       return
     }
-    if (recipes.some((recipe) => recipe.name === name)) {
+    if (recipes.some((recipe) => recipe.id !== replaceRecipeId && recipe.name === name)) {
       setRecordingError(
         tr(
           '录制流程名称已存在，请换一个名称',
@@ -4091,6 +4109,7 @@ export function AccountDrawer({
             onTrialRun={(options) => void runRecipeTrial(options)}
             onTrialContinue={() => void continueRecipeTrial()}
             onTrialClose={() => setTrialReport(null)}
+            onRegenerate={() => setRegenerateRecipe(recipeDetails)}
             footerText={
               recipeBusy
                 ? tr('正在保存…', 'Saving…', '正在儲存…')
@@ -4179,6 +4198,51 @@ export function AccountDrawer({
         </Modal>
       )}
 
+      {regenerateRecipe && (
+        <Modal
+          title={tr('重新生成录制流程？', 'Regenerate the recorded flow?', '重新產生錄製流程？')}
+          eyebrow={tr('重新录制', 'RECORD AGAIN', '重新錄製')}
+          onClose={() => setRegenerateRecipe(null)}
+          width="520px"
+          className="confirm-dialog"
+        >
+          <p className="modal-note">
+            {tr(
+              `录制的步骤将替换「${regenerateRecipe.name}」现有的步骤，流程名称和编号保持不变。`,
+              `The new steps will replace the current steps of "${regenerateRecipe.name}"; its name and id stay the same.`,
+              `錄製的步驟將替換「${regenerateRecipe.name}」現有的步驟，流程名稱與編號保持不變。`
+            )}
+          </p>
+          <p className="modal-note">
+            {tr(
+              '录制开始后，浏览器会切换到前台；请按提示完成一次登录，再回到软件结束录制。',
+              'Recording opens the browser in the foreground. Complete one sign-in, then return to finish recording.',
+              '錄製開始後，瀏覽器會切換到前景；請依提示完成一次登入，再回到軟體結束錄製。'
+            )}
+          </p>
+          <div className="modal-actions">
+            <button
+              type="button"
+              className="button button--ghost"
+              onClick={() => setRegenerateRecipe(null)}
+            >
+              {tr('取消', 'Cancel', '取消')}
+            </button>
+            <button
+              type="button"
+              className="button button--primary"
+              onClick={() => {
+                const target = regenerateRecipe
+                setRegenerateRecipe(null)
+                void startRecording(target.id)
+              }}
+            >
+              {tr('开始重新录制', 'Start recording again', '開始重新錄製')}
+            </button>
+          </div>
+        </Modal>
+      )}
+
       {recordingFinishOpen && recordingThisAccount && (
         <Modal
           title={tr('保存录制流程', 'Save recorded flow', '儲存錄製流程')}
@@ -4248,11 +4312,19 @@ export function AccountDrawer({
               </span>
             </label>
             <p className="recording-summary__privacy">
-              {tr(
-                '摘要只展示步骤类型与定位信息，不包含账号、密码或页面输入的明文。',
-                'The summary only contains step types and selectors, never credentials or entered values.',
-                '摘要只顯示步驟類型與定位資訊，不包含帳號、密碼或頁面輸入的明文。'
-              )}
+              {replaceRecipeId
+                ? tr(
+                    `保存后会替换「${
+                      recipes.find((entry) => entry.id === replaceRecipeId)?.name ?? '原流程'
+                    }」的原步骤；流程名称仍用上面的输入。`,
+                    'Saving replaces the steps of the original flow; the name above is kept.',
+                    '儲存後會替換原流程的步驟；流程名稱仍用上面的輸入。'
+                  )
+                : tr(
+                    '摘要只展示步骤类型与定位信息，不包含账号、密码或页面输入的明文。',
+                    'The summary only contains step types and selectors, never credentials or entered values.',
+                    '摘要只顯示步驟類型與定位資訊，不包含帳號、密碼或頁面輸入的明文。'
+                  )}
             </p>
             {recordingAction === 'finish' && (
               <div className="recording-save-progress" role="status" aria-live="polite">

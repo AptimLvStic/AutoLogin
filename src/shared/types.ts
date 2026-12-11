@@ -345,6 +345,8 @@ export type RecipeStep =
       type: 'fillUsername' | 'fillPassword'
       selector: SelectorSpec
       policy?: RecipeStepPolicy
+      /** 被智能合并掉的原始步骤（撤销合并时恢复）。 */
+      mergedFrom?: RecipeStep[]
     }
   | {
       id: string
@@ -352,6 +354,7 @@ export type RecipeStep =
       selector: SelectorSpec
       navigationExpected?: boolean
       policy?: RecipeStepPolicy
+      mergedFrom?: RecipeStep[]
     }
   | {
       id: string
@@ -359,12 +362,14 @@ export type RecipeStep =
       selector: SelectorSpec
       key: string
       policy?: RecipeStepPolicy
+      mergedFrom?: RecipeStep[]
     }
   | {
       id: string
       type: 'focusChallenge'
       selector?: SelectorSpec
       policy?: RecipeStepPolicy
+      mergedFrom?: RecipeStep[]
     }
   | {
       id: string
@@ -372,12 +377,14 @@ export type RecipeStep =
       selector: SelectorSpec
       source: 'username' | 'password' | 'literal'
       policy?: RecipeStepPolicy
+      mergedFrom?: RecipeStep[]
     }
   | {
       id: string
       type: 'acceptCertWarning'
       optional: true
       policy?: RecipeStepPolicy
+      mergedFrom?: RecipeStep[]
     }
 
 export interface RecordingStepSummary {
@@ -802,6 +809,8 @@ export interface GroupRenameInput {
 export interface LoginStartInput {
   accountId: string
   mode: LoginMode
+  /** 重新生成流程时传入：录制完成会替换这条原流程。 */
+  replaceRecipeId?: string
 }
 
 export interface EmbeddedBrowserBounds {

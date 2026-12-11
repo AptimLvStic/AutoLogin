@@ -571,7 +571,10 @@ export function LibraryScreen({
   onLockTab: (tabId: string) => Promise<void>
   onVaultStatusChange: () => Promise<void>
   onStartBatch: (accountIds: string[]) => Promise<boolean>
-  onRecord: (account: AccountWithSite) => Promise<boolean>
+  onRecord: (
+    account: AccountWithSite,
+    options?: { replaceRecipeId?: string }
+  ) => Promise<boolean>
   onRecordingFinishHandled: () => void
   onDownloadUpdate: () => Promise<void>
   onCancelUpdate: () => Promise<void>
@@ -8116,7 +8119,11 @@ export function LibraryScreen({
               initialSiteId={drawer.mode === 'create' ? drawer.siteId : undefined}
               onClose={closeAccountDrawer}
               onSaved={handleSaved}
-              onRecord={drawerAccount ? () => onRecord(drawerAccount) : undefined}
+              onRecord={
+                drawerAccount
+                  ? (options) => onRecord(drawerAccount, options)
+                  : undefined
+              }
               onChanged={refreshAll}
               loginState={loginState}
               recordingFinishRequest={recordingFinishRequest}

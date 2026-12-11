@@ -217,6 +217,32 @@ export function setManualStepPolicy(
   return { ...step, policy } as RecipeStep
 }
 
+/** 被智能合并折叠掉的原始步骤；没有合并记录时为空数组。 */
+export function mergedSourceSteps(step: RecipeStep): RecipeStep[] {
+  return step.mergedFrom ?? []
+}
+
+/** 当前列表里有多少个步骤带合并记录。 */
+export function mergedStepCount(steps: RecipeStep[]): number {
+  return steps.filter((step) => mergedSourceSteps(step).length > 0).length
+}
+
+/** 合并前的原始步数：当前步数 + 被折叠掉的步骤数。 */
+export function originalStepCount(steps: RecipeStep[]): number {
+  return (
+    steps.length +
+    steps.reduce((count, step) => count + mergedSourceSteps(step).length, 0)
+  )
+}
+
+/** 撤销智能合并：每个带合并记录的步骤还原成被折叠的原始步骤。 */
+export function undoMergedSteps(steps: RecipeStep[]): RecipeStep[] {
+  return steps.flatMap((step) => {
+    const sources = mergedSourceSteps(step)
+    return sources.length > 0 ? sources : [step]
+  })
+}
+
 export function selectorTestFieldForAction(
   action: RecipeStep['type']
 ): SelectorTestField {

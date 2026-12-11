@@ -2099,7 +2099,11 @@ function registerIpc(): void {
     if (!loginManager) {
       throw new Error('登录窗口尚未准备好')
     }
-    return loginManager.start(parsed.data.accountId, parsed.data.mode as LoginMode)
+    return loginManager.start(
+      parsed.data.accountId,
+      parsed.data.mode as LoginMode,
+      parsed.data.replaceRecipeId
+    )
   })
   ipcMain.handle('login:start-batch', async (event, payload: unknown): Promise<LoginBatchState> => {
     assertTrustedSender(event)

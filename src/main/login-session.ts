@@ -116,6 +116,8 @@ export class LoginSessionManager {
   private account: StoredAccount | null = null
   private site: Site | null = null
   private mode: LoginMode = 'login'
+  /** 重新生成流程时指向要替换的原流程；普通录制为 null。 */
+  private replaceRecipeId: string | null = null
   private pageGeneration = 0
   private handledGeneration = -1
   private pageRunTimer: NodeJS.Timeout | null = null
@@ -240,13 +242,24 @@ export class LoginSessionManager {
     return this.embeddedLabel
   }
 
-  async start(accountId: string, mode: LoginMode): Promise<LoginViewState> {
+  async start(
+    accountId: string,
+    mode: LoginMode,
+    replaceRecipeId?: string
+  ): Promise<LoginViewState> {
     await this.dispose()
     const token = ++this.sessionToken
     const data = this.vault.requireData()
     const account = data.accounts.find((entry) => entry.id === accountId)
     if (!account) {
       throw new Error('账号不存在')
+    }
+    if (
+      mode === 'record' &&
+      replaceRecipeId &&
+      !(account.recipes ?? []).some((entry) => entry.id === replaceRecipeId)
+    ) {
+      throw new Error('要重新生成的录制流程不存在，可能已被删除')
     }
     const site = data.sites.find((entry) => entry.id === account.siteId)
     if (!site) {
@@ -282,6 +295,7 @@ export class LoginSessionManager {
     this.account = account
     this.site = site
     this.mode = mode
+    this.replaceRecipeId = mode === 'record' ? replaceRecipeId?.trim() || null : null
     if (mode === 'record') {
       this.lastFinish = null
       this.lastFinishError = null
@@ -606,13 +620,24 @@ export class LoginSessionManager {
 
     // 先用内存里已有的步骤落一份草稿副本。
     // capture-login-form 只是补全，不是必需；这样即使后续步骤卡死，录制结果也不会丢。
-    const pendingRecipeId = randomUUID()
+    const replaceTarget = this.replaceRecipeId
+      ? (recordedAccount.recipes ?? []).find((entry) => entry.id === this.replaceRecipeId)
+      : undefined
+    const pendingRecipeId = replaceTarget?.id ?? randomUUID()
     if (this.recordingSteps.length > 0) {
-      this.writePendingRecipe(recordedAccount.id, recordedSite.id, {
-        id: pendingRecipeId,
-        name: requestedName?.trim() || `录制流程 ${(recordedAccount.recipes?.length ?? 0) + 1}`,
-        recipe: this.buildRecipeFromSteps(recordedSite.startUrl, this.recordingSteps)
-      })
+      this.writePendingRecipe(
+        recordedAccount.id,
+        recordedSite.id,
+        {
+          id: pendingRecipeId,
+          name:
+            requestedName?.trim() ||
+            replaceTarget?.name ||
+            `录制流程 ${(recordedAccount.recipes?.length ?? 0) + 1}`,
+          recipe: this.buildRecipeFromSteps(recordedSite.startUrl, this.recordingSteps)
+        },
+        Boolean(replaceTarget)
+      )
     }
 
     this.finishStage = '整理录制步骤'
@@ -684,11 +709,14 @@ export class LoginSessionManager {
       throw new Error('站点不存在')
     }
     const recipes = account.recipes ?? []
-    if (recipes.length >= 3) {
+    const targetRecipe = this.replaceRecipeId
+      ? recipes.find((entry) => entry.id === this.replaceRecipeId)
+      : undefined
+    if (!targetRecipe && recipes.length >= 3) {
       throw new Error('每个账号最多保存三个录制流程，请先删除旧流程')
     }
     const trimmedName = requestedName?.trim()
-    let recipeName = trimmedName ?? ''
+    let recipeName = trimmedName || targetRecipe?.name || ''
     if (!recipeName) {
       let sequence = recipes.length + 1
       while (recipes.some((entry) => entry.name === `录制流程 ${sequence}`)) {
@@ -696,11 +724,13 @@ export class LoginSessionManager {
       }
       recipeName = `录制流程 ${sequence}`
     }
-    if (recipes.some((entry) => entry.name === recipeName)) {
+    if (
+      recipes.some((entry) => entry.id !== targetRecipe?.id && entry.name === recipeName)
+    ) {
       throw new Error('录制流程名称已存在，请换一个名称')
     }
     const accountRecipe = {
-      id: pendingRecipeId,
+      id: targetRecipe?.id ?? pendingRecipeId,
       name: recipeName,
       recipe
     }
@@ -709,7 +739,9 @@ export class LoginSessionManager {
     const previousAccountUpdatedAt = account.updatedAt
     const previousAllowedOrigins = [...site.allowedOrigins]
     const previousSiteUpdatedAt = site.updatedAt
-    account.recipes = [...recipes, accountRecipe]
+    account.recipes = targetRecipe
+      ? recipes.map((entry) => (entry.id === targetRecipe.id ? accountRecipe : entry))
+      : [...recipes, accountRecipe]
     account.activeRecipeId = accountRecipe.id
     account.updatedAt = now
     site.allowedOrigins = [...new Set([...site.allowedOrigins, ...recipe.allowedOrigins])]
@@ -718,7 +750,12 @@ export class LoginSessionManager {
     // 下次启动也能自动合并，录制结果不会丢。
     this.finishStage = '写入保险库（同步快照与备份）'
     markStage('写入保险库（同步快照与备份）')
-    const pendingRecipeSaved = this.writePendingRecipe(account.id, site.id, accountRecipe)
+    const pendingRecipeSaved = this.writePendingRecipe(
+      account.id,
+      site.id,
+      accountRecipe,
+      Boolean(targetRecipe)
+    )
     this.emit({ message: '正在写入录制流程…' })
     const saveStartedAt = Date.now()
     appendAppLog(this.userDataPath, {
@@ -1077,7 +1114,8 @@ export class LoginSessionManager {
   private writePendingRecipe(
     accountId: string,
     siteId: string,
-    accountRecipe: AccountRecipe
+    accountRecipe: AccountRecipe,
+    replace = false
   ): boolean {
     try {
       const directory = resolveRecordingDraftDirectory(
@@ -1091,7 +1129,8 @@ export class LoginSessionManager {
         recipeId: accountRecipe.id,
         name: accountRecipe.name,
         recipe: accountRecipe.recipe,
-        createdAt: new Date().toISOString()
+        createdAt: new Date().toISOString(),
+        replace
       }
       writeFileSync(join(directory, `${accountRecipe.id}.json`), JSON.stringify(payload), {
         encoding: 'utf8',
@@ -2728,6 +2767,7 @@ function addRecordedStep(
   step: RecipeStep
 ): RecipeStep[] {
   let next = steps
+  const mergedAway: RecipeStep[] = []
   if (step.type === 'paste' && step.source !== 'literal') {
     const selectorKey =
       step.selector.candidates[0] ??
@@ -2735,14 +2775,20 @@ function addRecordedStep(
       ''
     const replacedType =
       step.source === 'password' ? 'fillPassword' : 'fillUsername'
-    next = next.filter(
-      (existing) =>
-        existing.type !== replacedType ||
-        !('selector' in existing) ||
-        existing.selector?.candidates[0] !== selectorKey
-    )
+    next = next.filter((existing) => {
+      const replaced =
+        existing.type === replacedType &&
+        'selector' in existing &&
+        existing.selector?.candidates[0] === selectorKey
+      if (replaced) mergedAway.push(existing)
+      return !replaced
+    })
   }
-  return [...next, step]
+  if (mergedAway.length === 0) return [...next, step]
+  return [
+    ...next,
+    { ...step, mergedFrom: [...(step.mergedFrom ?? []), ...mergedAway] }
+  ]
 }
 
 interface PendingRecipeFile {
@@ -2752,6 +2798,8 @@ interface PendingRecipeFile {
   name: string
   recipe: LoginRecipe
   createdAt: string
+  /** 重新生成流程时写入：合并时按 recipeId 覆盖原流程而不是新增。 */
+  replace?: boolean
 }
 
 function parsePendingRecipeFile(source: string): PendingRecipeFile | null {
@@ -2961,6 +3009,22 @@ export async function mergePendingRecipes(
           continue
         }
         const recipes = account.recipes ?? []
+        const replaceTarget = payload.replace
+          ? recipes.find((item) => item.id === payload.recipeId)
+          : undefined
+        if (replaceTarget) {
+          account.recipes = recipes.map((item) =>
+            item.id === replaceTarget.id
+              ? { id: replaceTarget.id, name: payload.name, recipe: payload.recipe }
+              : item
+          )
+          account.activeRecipeId = replaceTarget.id
+          account.updatedAt = new Date().toISOString()
+          await vault.saveAsync({ tabIds: [account.tabId] })
+          await rm(file, { force: true })
+          merged += 1
+          continue
+        }
         if (
           recipes.some((item) => item.id === payload.recipeId || item.name === payload.name)
         ) {

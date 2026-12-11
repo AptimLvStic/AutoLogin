@@ -92,6 +92,37 @@ describe('shared input schemas', () => {
     ).toBe(false)
   })
 
+  it('keeps merged original steps for undo-merge provenance', () => {
+    const merged = recipeStepSchema.parse({
+      id: 'paste-1',
+      type: 'paste',
+      selector: { candidates: ['#password'] },
+      source: 'password',
+      mergedFrom: [
+        {
+          id: 'fill-1',
+          type: 'fillPassword',
+          selector: { candidates: ['#password'] }
+        }
+      ]
+    })
+    expect(merged).toMatchObject({
+      id: 'paste-1',
+      mergedFrom: [
+        { id: 'fill-1', type: 'fillPassword', selector: { candidates: ['#password'] } }
+      ]
+    })
+    expect(
+      recipeStepSchema.safeParse({
+        id: 'paste-2',
+        type: 'paste',
+        selector: { candidates: ['#password'] },
+        source: 'password',
+        mergedFrom: [{ id: 'broken', type: 'paste' }]
+      }).success
+    ).toBe(false)
+  })
+
   it('requires a meaningful master password and delegates credential checks to the target tab', () => {
     expect(masterPasswordSchema.safeParse('short').success).toBe(false)
     expect(masterPasswordSchema.safeParse('long enough password').success).toBe(true)

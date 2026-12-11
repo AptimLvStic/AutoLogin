@@ -3,6 +3,7 @@ import type { Notify } from './Toast'
 import {
   ArchiveRestore,
   Check,
+  ChevronRight,
   CircleDot,
   Database,
   Download,
@@ -90,6 +91,8 @@ export type SettingsModule =
   | 'data'
   | 'about'
 
+type SettingsSection = 'browser' | 'floating' | 'captcha' | 'appearance' | 'auto-lock'
+
 type SettingSavePhase = 'saving' | 'saved' | 'error'
 
 export function SettingsPage({
@@ -128,6 +131,7 @@ export function SettingsPage({
   notify: Notify
 }): React.JSX.Element {
   const { tr } = useI18n()
+  const [section, setSection] = useState<SettingsSection>('browser')
 
   const [autoLock, setAutoLock] = useState<AutoLockMinutes>(settings.autoLockMinutes)
   const [browserInfo, setBrowserInfo] = useState<DefaultBrowserInfo | null>(null)
@@ -1075,6 +1079,17 @@ export function SettingsPage({
     ['data', tr('数据与备份', 'Data & backups', '資料與備份')],
     ['about', tr('关于与更新', 'About & updates', '關於與更新')]
   ]
+  const settingsSections: Array<[SettingsSection, string]> = [
+    ['browser', tr('浏览器', 'Browser', '瀏覽器')],
+    ['floating', tr('悬浮球', 'Floating badge', '懸浮球')],
+    ['captcha', tr('验证码', 'Captchas', '驗證碼')],
+    ['appearance', tr('外观', 'Appearance', '外觀')],
+    ['auto-lock', tr('自动锁定', 'Auto-lock', '自動鎖定')]
+  ]
+  const activeModuleLabel =
+    settingsModules.find(([value]) => value === module)?.[1] ?? ''
+  const activeSectionLabel =
+    settingsSections.find(([value]) => value === section)?.[1] ?? ''
   return (
     <>
       <section className="page-section settings-page settings-page--controlled settings-page--sidebar">
@@ -1101,6 +1116,44 @@ export function SettingsPage({
         </aside>
 
         <div className="settings-workspace">
+        <header className="settings-toolbar">
+          <nav
+            className="settings-breadcrumb"
+            aria-label={tr('当前位置', 'Location', '目前位置')}
+          >
+            <span>{tr('设置', 'Settings', '設定')}</span>
+            <ChevronRight size={12} aria-hidden="true" />
+            <strong>{activeModuleLabel}</strong>
+            {module === 'general' && (
+              <>
+                <ChevronRight size={12} aria-hidden="true" />
+                <span>{activeSectionLabel}</span>
+              </>
+            )}
+          </nav>
+          <div className="settings-toolbar__actions">
+            <span className="settings-autosave-note">
+              <Check size={13} aria-hidden="true" />
+              {tr('改动即时保存', 'Saved as you go', '變更即時儲存')}
+            </span>
+            <SettingsSearch onModuleChange={onModuleChange} />
+            <button
+              type="button"
+              className="settings-reset-button"
+              onClick={() => void resetAllSettings()}
+              disabled={resettingSettings}
+            >
+              {resettingSettings ? (
+                <LoaderCircle size={14} className="spin" />
+              ) : (
+                <RotateCcw size={14} />
+              )}
+              {resettingSettings
+                ? tr('正在恢复…', 'Restoring…', '正在恢復…')
+                : tr('恢复默认', 'Restore defaults', '恢復預設')}
+            </button>
+          </div>
+        </header>
         <div className="settings-page__body">
         {module === 'general' && (
           <SettingsPanel
@@ -1112,6 +1165,26 @@ export function SettingsPage({
               '控制瀏覽器、外觀、快速鍵和網路代理等全域預設設定。'
             )}
           >
+            <nav
+              className="settings-subtabs"
+              aria-label={tr('常规分区', 'General sections', '一般設定分區')}
+            >
+              {settingsSections.map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  className={
+                    'settings-subtabs__item' + (section === value ? ' is-active' : '')
+                  }
+                  aria-current={section === value ? 'page' : undefined}
+                  onClick={() => setSection(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            </nav>
+
+            {section === 'browser' && (
             <SettingsDomainCard
               icon={<Monitor size={16} />}
               title={tr('浏览器', 'Browser', '瀏覽器')}
@@ -1269,7 +1342,9 @@ export function SettingsPage({
               </SettingsRow>
 
             </SettingsDomainCard>
+            )}
 
+            {section === 'floating' && (
             <SettingsDomainCard
               icon={<CircleDot size={16} />}
               title={tr('悬浮球', 'Floating badge', '懸浮球')}
@@ -1360,7 +1435,9 @@ export function SettingsPage({
                 </label>
               </SettingsRow>
             </SettingsDomainCard>
+            )}
 
+            {section === 'captcha' && (
             <SettingsDomainCard
               icon={<ScanText size={16} />}
               title={tr('验证码', 'Captchas', '驗證碼')}
@@ -1392,7 +1469,9 @@ export function SettingsPage({
               </SettingsRow>
 
             </SettingsDomainCard>
+            )}
 
+            {section === 'appearance' && (
             <SettingsDomainCard
               icon={<Sun size={16} />}
               title={tr('外观', 'Appearance', '外觀')}
@@ -1526,7 +1605,9 @@ export function SettingsPage({
                 </button>
               </SettingsRow>
             </SettingsDomainCard>
+            )}
 
+            {section === 'appearance' && (
             <SettingsDomainCard
               icon={<Keyboard size={16} />}
               title={tr('快捷键', 'Keyboard shortcuts', '快速鍵')}
@@ -1581,7 +1662,9 @@ export function SettingsPage({
                 />
               </SettingsRow>
             </SettingsDomainCard>
+            )}
 
+            {section === 'browser' && (
             <section className="settings-card settings-card--domain proxy-card">
               <SettingsCardHeading
                 icon={<Network size={16} />}
@@ -1763,7 +1846,10 @@ export function SettingsPage({
                 </div>
               </div>
             </section>
-            <SettingsDomainCard
+            )}
+
+            {section === 'auto-lock' && (
+            <SettingsDomainCard
               icon={<ShieldCheck size={16} />}
               title={tr('安全', 'Security', '安全')}
               description={tr(
@@ -1871,7 +1957,7 @@ export function SettingsPage({
                 )}
               </p>
             </SettingsDomainCard>
-
+            )}
 
             <div className="settings-card settings-card--split">
               <div>
@@ -2615,8 +2701,6 @@ export function SettingsPage({
         </div>
 
       </section>
-
-      <SettingsSearch onModuleChange={onModuleChange} />
 
       {locationConflict && (
         <Modal

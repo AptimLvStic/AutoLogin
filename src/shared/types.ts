@@ -1466,6 +1466,10 @@ export interface AutologinApi {
     retryAccount: (accountId: string) => Promise<LoginBatchState>
     /** 只清除人工处理标记（人工已处理，不立刻重试）。 */
     clearManualHold: (accountId: string) => Promise<AccountLoginStatus[]>
+    /** 移除一条登录状态记录（只清展示，不发起登录）。 */
+    dismissAccountStatus: (accountId: string) => Promise<AccountLoginStatus[]>
+    /** 清理已结束的登录状态记录（保留排队/进行中），返回被清理的条数。 */
+    dismissFinishedAccountStatuses: () => Promise<number>
   }
   browser: {
     /** 当前前台浏览器窗口打开的页面；没有可识别的浏览器窗口时返回 null。 */

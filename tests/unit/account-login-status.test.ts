@@ -129,4 +129,57 @@ describe('AccountLoginStatusStore', () => {
     store.recordOutcome({ ...input(), outcome: 'success', message: '登录成功' })
     expect(snapshots).toEqual([1, 1])
   })
+
+  it('dismiss 只移除指定记录并落盘，其他记录不受影响', () => {
+    const directory = makeDirectory()
+    const store = new AccountLoginStatusStore(directory)
+    store.recordOutcome({ ...input('account-ok'), outcome: 'success', message: '登录成功' })
+    store.recordOutcome({ ...input('account-failed'), outcome: 'failed', message: '登录失败' })
+
+    const remaining = store.dismiss('account-ok')
+    expect(remaining.map((item) => item.accountId)).toEqual(['account-failed'])
+    expect(store.get('account-ok')).toBeNull()
+
+    const persisted = JSON.parse(
+      readFileSync(join(directory, 'login-account-status.json'), 'utf8')
+    ) as { accounts: Record<string, unknown> }
+    expect(persisted.accounts['account-ok']).toBeUndefined()
+    expect(persisted.accounts['account-failed']).toBeDefined()
+  })
+
+  it('dismissFinished 清理已结束的记录，保留排队与进行中', () => {
+    const directory = makeDirectory()
+    const store = new AccountLoginStatusStore(directory)
+    store.recordOutcome({ ...input('account-ok'), outcome: 'success', message: '登录成功' })
+    store.recordOutcome({ ...input('account-failed'), outcome: 'failed', message: '登录失败' })
+    for (let index = 0; index < MANUAL_HOLD_THRESHOLD; index += 1) {
+      store.recordOutcome({ ...input('account-held'), outcome: 'failed', message: '登录失败' })
+    }
+    store.recordRunning({ ...input('account-queued'), state: 'queued' })
+    store.recordRunning({ ...input('account-running'), state: 'filling' })
+
+    const removed = store.dismissFinished()
+    expect(removed).toBe(3)
+    expect(store.list().map((item) => item.accountId).sort()).toEqual([
+      'account-queued',
+      'account-running'
+    ])
+
+    // 重复清理没有可移除的记录，也不应再触发通知。
+    let notifications = 0
+    store.onChange(() => {
+      notifications += 1
+    })
+    expect(store.dismissFinished()).toBe(0)
+    expect(notifications).toBe(0)
+
+    // 重新打开后这些记录与人工标记都不再存在。
+    const reopened = new AccountLoginStatusStore(directory)
+    expect(reopened.get('account-held')).toBeNull()
+    expect(reopened.isHeld('account-held')).toBe(false)
+    expect(reopened.list().map((item) => item.accountId).sort()).toEqual([
+      'account-queued',
+      'account-running'
+    ])
+  })
 })

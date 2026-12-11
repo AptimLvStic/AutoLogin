@@ -49,6 +49,9 @@ const CALL_LABELS: Record<string, string> = {
   'login:cancel-recording': '停止录制',
   'login:clear-session': '清除网站会话',
   'login:close': '关闭登录页面',
+  'login:clear-manual-hold': '恢复账号自动登录',
+  'login:dismiss-account-status': '移除登录状态记录',
+  'login:dismiss-finished-statuses': '清理登录状态记录',
   'browser:current-page': '读取浏览器地址',
   'browser:open-url': '打开站点',
   'settings:update': '保存设置',
@@ -335,6 +338,8 @@ const api: AutologinApi = {
     getAccountStatuses: () => call('login:get-account-statuses'),
     retryAccount: (accountId) => call('login:retry-account', accountId),
     clearManualHold: (accountId) => call('login:clear-manual-hold', accountId),
+    dismissAccountStatus: (accountId) => call('login:dismiss-account-status', accountId),
+    dismissFinishedAccountStatuses: () => call('login:dismiss-finished-statuses'),
     trialStart: (options): Promise<TrialReport> => call('login:trial-start', options),
     trialContinue: (): Promise<TrialReport> => call('login:trial-continue')
   },

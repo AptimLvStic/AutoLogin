@@ -34,6 +34,14 @@ interface PersistedStatusFile {
   accounts: Record<string, AccountLoginStatus>
 }
 
+/** 可以清理的终态：排队/进行中的记录不属于这一类。 */
+const DISMISSABLE_STATES: ReadonlySet<AccountLoginState> = new Set([
+  'authenticated',
+  'failed',
+  'needs_action',
+  'idle'
+])
+
 const STATE_PRIORITY: Record<AccountLoginState, number> = {
   queued: 0,
   opening: 1,
@@ -148,9 +156,34 @@ export class AccountLoginStatusStore {
     return structuredClone(next)
   }
 
-  private write(entry: AccountLoginStatus): void {
-    this.accounts.set(entry.accountId, entry)
-    this.persist()
+  /** 移除一条登录状态记录（只清展示，不发起登录）。返回清理后的列表。 */
+  dismiss(accountId: string): AccountLoginStatus[] {
+    if (this.accounts.delete(accountId)) {
+      this.persist()
+      this.notify()
+    }
+    return this.list()
+  }
+
+  /**
+   * 清理所有已结束的记录（已登录 / 失败 / 需人工 / 尚未登录），
+   * 排队中与进行中的记录保留。返回被清理的条数。
+   */
+  dismissFinished(): number {
+    let removed = 0
+    for (const [accountId, entry] of this.accounts) {
+      if (!DISMISSABLE_STATES.has(entry.state)) continue
+      this.accounts.delete(accountId)
+      removed += 1
+    }
+    if (removed > 0) {
+      this.persist()
+      this.notify()
+    }
+    return removed
+  }
+
+  private notify(): void {
     const snapshot = this.list()
     for (const listener of this.listeners) {
       try {
@@ -159,6 +192,12 @@ export class AccountLoginStatusStore {
         // 通知订阅者失败不能影响登录主流程。
       }
     }
+  }
+
+  private write(entry: AccountLoginStatus): void {
+    this.accounts.set(entry.accountId, entry)
+    this.persist()
+    this.notify()
   }
 
   private load(): void {

@@ -552,7 +552,9 @@ export function LibraryScreen({
   notify,
   accountStatuses,
   onRetryAccountLogin,
-  onClearAccountManualHold
+  onClearAccountManualHold,
+  onDismissAccountStatus,
+  onDismissFinishedAccountStatuses
 }: {
   accounts: AccountWithSite[]
   sites: Site[]
@@ -579,6 +581,8 @@ export function LibraryScreen({
   accountStatuses: AccountLoginStatus[]
   onRetryAccountLogin: (accountId: string) => Promise<void>
   onClearAccountManualHold: (accountId: string) => Promise<void>
+  onDismissAccountStatus: (accountId: string) => Promise<void>
+  onDismissFinishedAccountStatuses: () => Promise<void>
 }): React.JSX.Element {
   const { tr, language, locale, formatDate } = useI18n()
   // PERF-09：行内「最后更新」格式化回调保持引用稳定，配合 AccountListRow 的 memo
@@ -7452,6 +7456,8 @@ export function LibraryScreen({
                 onOpenChange={setLoginRailOpen}
                 onRetry={onRetryAccountLogin}
                 onClearManualHold={onClearAccountManualHold}
+                onDismissStatus={onDismissAccountStatus}
+                onDismissFinished={onDismissFinishedAccountStatuses}
                 onLocate={locateAccountFromStatusRail}
               />
             </div>

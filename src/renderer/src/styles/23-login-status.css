@@ -742,6 +742,36 @@
   cursor: default;
 }
 
+/* 单条移除：图标按钮，仅在已结束的记录上出现。 */
+.login-status-rail__dismiss {
+  display: inline-flex;
+  width: 20px;
+  height: 20px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--muted-light);
+  cursor: pointer;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease,
+    color 150ms ease;
+}
+
+.login-status-rail__dismiss:hover:not(:disabled) {
+  border-color: var(--danger-bg);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.login-status-rail__dismiss:disabled {
+  opacity: var(--state-disabled-opacity);
+  cursor: default;
+}
+
 .login-status-rail__spinner {
   animation: login-status-rail-spin 1.1s linear infinite;
 }

@@ -2157,6 +2157,15 @@ function registerIpc(): void {
     store.clearManualHold(accountId)
     return store.list()
   })
+  ipcMain.handle('login:dismiss-account-status', (event, payload: unknown) => {
+    assertTrustedSender(event)
+    const accountId = requireId(payload)
+    return ensureAccountStatuses().dismiss(accountId)
+  })
+  ipcMain.handle('login:dismiss-finished-statuses', (event) => {
+    assertTrustedSender(event)
+    return ensureAccountStatuses().dismissFinished()
+  })
   ipcMain.handle('login:retry-account', async (event, payload: unknown) => {
     assertTrustedSender(event)
     const accountId = requireId(payload)

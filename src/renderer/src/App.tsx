@@ -704,6 +704,52 @@ export default function App(): React.JSX.Element {
     }
   }
 
+  async function dismissAccountStatus(accountId: string): Promise<void> {
+    try {
+      setAccountStatuses(await window.autologin.login.dismissAccountStatus(accountId))
+    } catch (error) {
+      notify(
+        'error',
+        error instanceof Error
+          ? error.message
+          : translate(
+              settings.language,
+              '移除登录状态记录失败',
+              'Could not remove the login status record',
+              '移除登入狀態記錄失敗'
+            )
+      )
+    }
+  }
+
+  async function dismissFinishedAccountStatuses(): Promise<void> {
+    try {
+      const removed = await window.autologin.login.dismissFinishedAccountStatuses()
+      setAccountStatuses(await window.autologin.login.getAccountStatuses())
+      notify(
+        'success',
+        translate(
+          settings.language,
+          `已清理 ${removed} 条登录状态记录（进行中的记录保留）`,
+          `Cleared ${removed} login status record(s); in-progress records are kept`,
+          `已清理 ${removed} 條登入狀態記錄（進行中的記錄保留）`
+        )
+      )
+    } catch (error) {
+      notify(
+        'error',
+        error instanceof Error
+          ? error.message
+          : translate(
+              settings.language,
+              '清理登录状态记录失败',
+              'Could not clear the login status records',
+              '清理登入狀態記錄失敗'
+            )
+      )
+    }
+  }
+
   async function downloadUpdate(): Promise<void> {
     try {
       setUpdateState(await window.autologin.app.downloadUpdate())
@@ -836,6 +882,8 @@ export default function App(): React.JSX.Element {
             accountStatuses={accountStatuses}
             onRetryAccountLogin={retryAccountLogin}
             onClearAccountManualHold={clearAccountManualHold}
+            onDismissAccountStatus={dismissAccountStatus}
+            onDismissFinishedAccountStatuses={dismissFinishedAccountStatuses}
             loginState={loginState}
             recordingFinishRequest={recordingFinishRequest}
             onRecordingFinishHandled={() => setRecordingFinishRequest(0)}

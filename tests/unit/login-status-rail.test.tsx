@@ -85,6 +85,8 @@ afterEach(() => {
 interface RailHandlers {
   retry?: (id: string) => Promise<void>
   clear?: (id: string) => Promise<void>
+  dismiss?: (id: string) => Promise<void>
+  dismissFinished?: () => Promise<void>
   locate?: (id: string) => void
   openChange?: (open: boolean) => void
 }
@@ -106,6 +108,8 @@ function renderRail(
         onOpenChange={handlers.openChange ?? (() => undefined)}
         onRetry={handlers.retry ?? (async () => undefined)}
         onClearManualHold={handlers.clear ?? (async () => undefined)}
+        onDismissStatus={handlers.dismiss}
+        onDismissFinished={handlers.dismissFinished}
         onLocate={handlers.locate}
       />
     )
@@ -386,6 +390,54 @@ describe('LoginStatusRail', () => {
     expect(clear).toBeTruthy()
     fireEvent.click(clear as HTMLButtonElement)
     expect(rows()).toHaveLength(1)
+  })
+
+  it('头部清理按钮汇总已结束记录，并在汇总为 0 时禁用', async () => {
+    const dismissFinished = vi.fn(async () => undefined)
+    renderRail(
+      [
+        status({ accountId: 'a1', state: 'authenticated' }),
+        status({ accountId: 'a2', state: 'failed' }),
+        status({ accountId: 'a3', state: 'filling' })
+      ],
+      { dismissFinished }
+    )
+
+    const clear = buttonByLabel('清理已结束的记录')
+    expect(clear?.disabled).toBe(false)
+    await act(async () => {
+      fireEvent.click(clear as HTMLButtonElement)
+    })
+    expect(dismissFinished).toHaveBeenCalledTimes(1)
+  })
+
+  it('只给已结束的记录提供移除按钮，进行中的记录不能移除', async () => {
+    const dismiss = vi.fn(async () => undefined)
+    renderRail(
+      [
+        status({ accountId: 'a1', state: 'authenticated' }),
+        status({ accountId: 'a2', state: 'failed' }),
+        status({ accountId: 'a3', state: 'filling' })
+      ],
+      { dismiss }
+    )
+
+    expect(container.querySelectorAll('[aria-label="移除这条登录状态记录"]')).toHaveLength(2)
+    const runningRow = rows().find((row) => row.dataset.accountId === 'a3')
+    expect(runningRow?.querySelector('.login-status-rail__dismiss')).toBeNull()
+
+    const failedRow = rows().find((row) => row.dataset.accountId === 'a2')
+    await act(async () => {
+      fireEvent.click(failedRow?.querySelector('.login-status-rail__dismiss') as HTMLButtonElement)
+    })
+    expect(dismiss).toHaveBeenCalledWith('a2')
+    expect(dismiss).toHaveBeenCalledTimes(1)
+  })
+
+  it('未提供清理回调时不渲染移除按钮，清理按钮保持禁用', () => {
+    renderRail([status({ accountId: 'a1', state: 'failed' })])
+    expect(container.querySelector('.login-status-rail__dismiss')).toBeNull()
+    expect(buttonByLabel('清理已结束的记录')?.disabled).toBe(true)
   })
 })
 

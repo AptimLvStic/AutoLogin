@@ -10,6 +10,7 @@ import {
   CircleDashed,
   Crosshair,
   Download,
+  Eraser,
   LayoutPanelLeft,
   LoaderCircle,
   RotateCcw,
@@ -38,6 +39,10 @@ interface LoginStatusRailProps {
   onOpenChange: (open: boolean) => void
   onRetry: (accountId: string) => Promise<void>
   onClearManualHold: (accountId: string) => Promise<void>
+  /** 移除单条登录状态记录（不发起登录）。 */
+  onDismissStatus?: (accountId: string) => Promise<void>
+  /** 清理所有已结束的登录状态记录（保留进行中）。 */
+  onDismissFinished?: () => Promise<void>
   onLocate?: (accountId: string) => void
 }
 
@@ -203,6 +208,8 @@ export function LoginStatusRail({
   onOpenChange,
   onRetry,
   onClearManualHold,
+  onDismissStatus,
+  onDismissFinished,
   onLocate
 }: LoginStatusRailProps): React.JSX.Element | null {
   const [density, setDensity] = useState<RailDensity>(readStoredDensity)
@@ -215,6 +222,8 @@ export function LoginStatusRail({
   const [flashId, setFlashId] = useState<string | null>(null)
   const [bulkBusy, setBulkBusy] = useState(false)
   const [exportBusy, setExportBusy] = useState(false)
+  const [clearingFinished, setClearingFinished] = useState(false)
+  const [dismissingId, setDismissingId] = useState<string | null>(null)
   const [outsideUpdates, setOutsideUpdates] = useState(0)
   const flashTimerRef = useRef<number | null>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
@@ -541,6 +550,70 @@ export function LoginStatusRail({
     )
   }
 
+  /** 已结束的记录数量：头部「清理」按钮可用状态与提示都基于它。 */
+  const dismissableCount = counts.ok + counts.failed + counts.manual + counts.idle
+
+  const handleDismissFinished = useCallback(async () => {
+    if (!onDismissFinished || clearingFinished) return
+    setClearingFinished(true)
+    try {
+      await onDismissFinished()
+    } finally {
+      setClearingFinished(false)
+    }
+  }, [clearingFinished, onDismissFinished])
+
+  const dismissOne = useCallback(
+    async (accountId: string) => {
+      if (!onDismissStatus || dismissingId === accountId) return
+      setDismissingId(accountId)
+      try {
+        await onDismissStatus(accountId)
+      } finally {
+        setDismissingId(null)
+      }
+    },
+    [dismissingId, onDismissStatus]
+  )
+
+  const canDismissRow = (bucket: RailBucket): boolean =>
+    Boolean(onDismissStatus) &&
+    (bucket === 'ok' || bucket === 'failed' || bucket === 'manual' || bucket === 'idle')
+
+  const renderDismissButton = (
+    row: (typeof rows)[number]
+  ): React.JSX.Element | null => {
+    if (!canDismissRow(row.bucket)) return null
+    const busy = dismissingId === row.accountId
+    return (
+      <button
+        type="button"
+        className="login-status-rail__dismiss"
+        disabled={busy}
+        onClick={(event) => {
+          event.stopPropagation()
+          void dismissOne(row.accountId)
+        }}
+        title={tr(
+          '移除这条登录状态记录（不影响账号本身）',
+          'Remove this login status record (the account itself is untouched)',
+          '移除這條登入狀態記錄（不影響帳號本身）'
+        )}
+        aria-label={tr(
+          '移除这条登录状态记录',
+          'Remove this login status record',
+          '移除這條登入狀態記錄'
+        )}
+      >
+        {busy ? (
+          <LoaderCircle size={11} className="login-status-rail__spinner" aria-hidden="true" />
+        ) : (
+          <X size={11} aria-hidden="true" />
+        )}
+      </button>
+    )
+  }
+
   const renderRow = (row: (typeof rows)[number]): React.JSX.Element => {
     const label = tr(...BUCKET_LABEL[row.bucket])
     const site = row.siteName || tr('未命名站点', 'Unnamed site', '未命名站點')
@@ -585,6 +658,7 @@ export function LoginStatusRail({
           {row.bucket === 'manual' || row.bucket === 'failed'
             ? renderRetryButton(row)
             : null}
+          {renderDismissButton(row)}
         </li>
       )
     }
@@ -617,7 +691,10 @@ export function LoginStatusRail({
             </span>
           ) : null}
           {density === 'comfy' &&
-          (hasStreak || row.bucket === 'manual' || row.bucket === 'failed') ? (
+          (hasStreak ||
+            row.bucket === 'manual' ||
+            row.bucket === 'failed' ||
+            canDismissRow(row.bucket)) ? (
             <span className="login-status-rail__row-footer">
               {hasStreak ? (
                 <span className="login-status-rail__streak">
@@ -639,12 +716,15 @@ export function LoginStatusRail({
               ) : (
                 <span aria-hidden="true" />
               )}
-              {row.bucket === 'manual' || row.bucket === 'failed' ? (
-                <span className="login-status-rail__row-actions">
-                  {renderRetryButton(row)}
-                  {renderHandledButton(row)}
-                </span>
-              ) : null}
+              <span className="login-status-rail__row-actions">
+                {row.bucket === 'manual' || row.bucket === 'failed' ? (
+                  <>
+                    {renderRetryButton(row)}
+                    {renderHandledButton(row)}
+                  </>
+                ) : null}
+                {renderDismissButton(row)}
+              </span>
             </span>
           ) : null}
         </div>
@@ -653,10 +733,17 @@ export function LoginStatusRail({
             {time}
           </time>
           {density !== 'comfy' &&
-          (row.bucket === 'manual' || row.bucket === 'failed') ? (
+          (row.bucket === 'manual' ||
+            row.bucket === 'failed' ||
+            canDismissRow(row.bucket)) ? (
             <span className="login-status-rail__row-actions">
-              {renderRetryButton(row)}
-              {renderHandledButton(row)}
+              {row.bucket === 'manual' || row.bucket === 'failed' ? (
+                <>
+                  {renderRetryButton(row)}
+                  {renderHandledButton(row)}
+                </>
+              ) : null}
+              {renderDismissButton(row)}
             </span>
           ) : null}
         </div>
@@ -728,6 +815,38 @@ export function LoginStatusRail({
               <div className="login-status-rail__head-row">
                 <h2>{tr('登录状态', 'Login status', '登入狀態')}</h2>
                 <div className="login-status-rail__head-tools">
+                  <button
+                    type="button"
+                    className="login-status-rail__icon-button"
+                    onClick={() => void handleDismissFinished()}
+                    disabled={
+                      !onDismissFinished || dismissableCount === 0 || clearingFinished
+                    }
+                    title={
+                      onDismissFinished
+                        ? tr(
+                            '清理已结束的记录（保留排队与进行中）',
+                            'Clear finished records (queued and running are kept)',
+                            '清理已結束的記錄（保留排隊與進行中）'
+                          )
+                        : tr('清理已结束的记录', 'Clear finished records', '清理已結束的記錄')
+                    }
+                    aria-label={tr(
+                      '清理已结束的记录',
+                      'Clear finished records',
+                      '清理已結束的記錄'
+                    )}
+                  >
+                    {clearingFinished ? (
+                      <LoaderCircle
+                        size={14}
+                        className="login-status-rail__spinner"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Eraser size={14} aria-hidden="true" />
+                    )}
+                  </button>
                   <button
                     type="button"
                     className="login-status-rail__icon-button"

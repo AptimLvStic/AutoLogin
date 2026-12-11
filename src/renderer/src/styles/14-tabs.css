@@ -1562,16 +1562,17 @@ html[data-color-mode='dark'] .library-header .library-header__search:not(.is-exp
   background: var(--accent-pale);
   color: var(--accent-strong);}
 .account-tabs__tool.account-tabs__create {
-  width: 36px;
-  min-width: 36px;
-  height: 36px;
-  flex-basis: 36px;
+  width: 34px;
+  min-width: 34px;
+  height: 34px;
+  flex-basis: 34px;
   padding: 0;
   justify-content: center;
   gap: 0;
   border: 0;
   background: transparent;
-  color: var(--muted);}
+  color: var(--muted);
+  transform: translateY(1px);}
 
 /* 路 the new-database control is an icon-only button without a frame */
 
@@ -1678,11 +1679,6 @@ html[data-color-mode='dark'] .library-header .library-header__search {
 /* 路 moved header search keeps the exact tab-strip look it had before relocation */
 
 @media (max-width: 1180px) {
-  .account-tabs__tool.account-tabs__create {
-    width: 32px;
-    min-width: 32px;
-    flex-basis: 32px;
-    padding: 0;}
     .account-tabs__create-label {
       display:none;}}
 
@@ -2384,11 +2380,21 @@ html[data-color-mode='dark'] .insights-unlock {
   transform: translateY(1px);
 }
 
+/* v1.0.19：标签条上的「+」与「…」悬停统一为同一层中性底色（ink 5%），
+   与新建数据库按钮的既有悬停一致，不再出现一个有色块、一个只有文字变深。 */
 .account-tabs > .account-tabs__tool:hover:not(:disabled),
 .account-tabs > .account-tabs__tool[aria-expanded='true'],
 .account-tabs .account-tabs__tool-group > .account-tabs__tool:hover:not(:disabled),
 .account-tabs .account-tabs__tool-group > .account-tabs__tool[aria-expanded='true'] {
-  background: transparent;
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  color: var(--ink);
+}
+
+html[data-color-mode='dark'] .account-tabs > .account-tabs__tool:hover:not(:disabled),
+html[data-color-mode='dark'] .account-tabs > .account-tabs__tool[aria-expanded='true'],
+html[data-color-mode='dark'] .account-tabs .account-tabs__tool-group > .account-tabs__tool:hover:not(:disabled),
+html[data-color-mode='dark'] .account-tabs .account-tabs__tool-group > .account-tabs__tool[aria-expanded='true'] {
+  background: rgba(255, 255, 255, 0.07);
   color: var(--ink);
 }
 

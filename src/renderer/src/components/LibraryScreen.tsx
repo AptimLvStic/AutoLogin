@@ -315,7 +315,10 @@ const ACCOUNT_COLUMN_TRACKS = {
     site: 'minmax(190px, 1.45fr)',
     username: 'minmax(110px, 0.9fr)',
     group: 'minmax(82px, 0.62fr)',
-    updated: '96px',
+    // 「最后更新」是整列最短的可读单元：14px 字号下中文约 97px、120% 字号中文约
+    // 117px、英文约 121px、"2023-12-10 15:30" 约 110px。给 128px 下限并允许随实际
+    // 文本增长（max-content），「适应窗口」模式下不再截断日期。
+    updated: 'minmax(128px, max-content)',
     url: 'minmax(120px, 0.9fr)',
     actions: 'max-content'
   },
@@ -324,7 +327,7 @@ const ACCOUNT_COLUMN_TRACKS = {
     site: 'minmax(150px, 1.35fr)',
     username: 'minmax(92px, 0.88fr)',
     group: 'minmax(72px, 0.62fr)',
-    updated: '86px',
+    updated: 'minmax(128px, max-content)',
     url: 'minmax(104px, 0.85fr)',
     actions: 'max-content'
   },
@@ -333,7 +336,7 @@ const ACCOUNT_COLUMN_TRACKS = {
     site: 'minmax(132px, 1.25fr)',
     username: 'minmax(72px, 0.78fr)',
     group: 'minmax(56px, 0.58fr)',
-    updated: '68px',
+    updated: 'minmax(128px, max-content)',
     url: 'minmax(90px, 0.78fr)',
     actions: 'max-content'
   },
@@ -342,7 +345,7 @@ const ACCOUNT_COLUMN_TRACKS = {
     site: 'minmax(110px, 1.2fr)',
     username: 'minmax(62px, 0.72fr)',
     group: 'minmax(48px, 0.52fr)',
-    updated: '58px',
+    updated: 'minmax(128px, max-content)',
     url: 'minmax(70px, 0.72fr)',
     actions: 'max-content'
   }

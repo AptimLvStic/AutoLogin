@@ -37,6 +37,7 @@ import {
   ShieldCheck,
   ShieldOff,
   SlidersHorizontal,
+  Square,
   StickyNote,
   Trash2,
   Undo2,
@@ -3669,6 +3670,11 @@ export function AccountDrawer({
                                 className="drawer-recording-action"
                                 onClick={() => void toggleRecordingPause()}
                                 disabled={recordingAction !== null}
+                                title={
+                                  loginState?.recordingPaused
+                                    ? tr('继续录制', 'Resume recording', '繼續錄製')
+                                    : tr('暂停录制', 'Pause recording', '暫停錄製')
+                                }
                               >
                                 {loginState?.recordingPaused ? <Play size={13} /> : <Pause size={13} />}
                                 <span className="drawer-recording-action__label">
@@ -3682,6 +3688,7 @@ export function AccountDrawer({
                                 className="drawer-recording-action"
                                 onClick={() => void copyRecordingCredential('username')}
                                 disabled={recordingAction !== null}
+                                title={tr('复制账号', 'Copy username', '複製帳號')}
                               >
                                 {recordingAction === 'username' ? (
                                   <LoaderCircle size={13} className="spin" />
@@ -3695,6 +3702,7 @@ export function AccountDrawer({
                                 className="drawer-recording-action"
                                 onClick={() => void copyRecordingCredential('password')}
                                 disabled={recordingAction !== null}
+                                title={tr('复制密码', 'Copy password', '複製密碼')}
                               >
                                 {recordingAction === 'password' ? (
                                   <LoaderCircle size={13} className="spin" />
@@ -3708,6 +3716,7 @@ export function AccountDrawer({
                                 className="drawer-recording-action"
                                 onClick={() => void undoRecordingStep()}
                                 disabled={recordingAction !== null || recordingStepCount === 0}
+                                title={tr('撤销上一步', 'Undo last step', '撤銷上一步')}
                               >
                                 {recordingAction === 'undo' ? (
                                   <LoaderCircle size={13} className="spin" />
@@ -3736,7 +3745,9 @@ export function AccountDrawer({
                                 className="drawer-recording-action drawer-recording-action--finish"
                                 onClick={openRecordingSummary}
                                 disabled={recordingAction !== null}
+                                title={tr('完成录制并预览步骤', 'Finish recording', '完成錄製')}
                               >
+                                <Square size={11} aria-hidden="true" />
                                 <span className="drawer-recording-action__label">{tr('完成录制', 'Finish recording', '完成錄製')}</span>
                               </button>
                               </div>

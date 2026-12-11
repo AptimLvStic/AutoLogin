@@ -494,14 +494,16 @@
   justify-content: flex-end;
   gap: 6px;
   margin-left: auto;}
-.account-drawer.account-editor-page .drawer-recording-action {
+/* 左侧工具按钮保持纯图标（悬停有 title 提示）；「取消 / 完成录制」必须带文字和图标，
+   避免 28px 的方块按钮连功能都读不出来。 */
+.account-drawer.account-editor-page .drawer-recording__actions-main .drawer-recording-action {
   width: 28px;
   height: 28px;
   min-height: 28px;
   padding: 0;
   justify-content: center;
   gap: 0;}
-.account-drawer.account-editor-page .drawer-recording-action__label {
+.account-drawer.account-editor-page .drawer-recording__actions-main .drawer-recording-action__label {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -511,6 +513,19 @@
   clip: rect(0 0 0 0);
   white-space: nowrap;
   border: 0;}
+
+/* 「取消录制 / 完成录制」保留可见文字，宽度随内容。 */
+.account-drawer.account-editor-page .drawer-recording__actions-end .drawer-recording-action {
+  gap: 6px;
+  padding: 0 10px;}
+.account-drawer.account-editor-page .drawer-recording__actions-end .drawer-recording-action__label {
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0;
+  overflow: visible;
+  clip: auto;
+  white-space: nowrap;}
 
 /* 与上方表单同宽：两列铺满整行，不再收窄居中。 */
 .account-drawer.account-editor-page .drawer-setting-grid {

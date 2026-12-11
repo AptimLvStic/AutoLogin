@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Search } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 import { useI18n } from '../i18n'
 import '../settings-search.css'
 
@@ -89,9 +89,12 @@ function findSearchTarget(
 }
 
 export function SettingsSearch({
-  onModuleChange
+  onModuleChange,
+  inline = false
 }: {
   onModuleChange: (module: SettingsSearchModule) => void
+  /** 顶栏内联模式：不挂到 body，直接渲染在设置页工具栏里。 */
+  inline?: boolean
 }): React.JSX.Element {
   const { tr } = useI18n()
   const [open, setOpen] = useState(false)
@@ -358,6 +361,12 @@ export function SettingsSearch({
       // 有别的对话框压在上面时让给它，别抢焦点。
       if (document.querySelector('.modal-backdrop')) return
       event.preventDefault()
+      if (inline) {
+        setOpen(true)
+        inputRef.current?.focus()
+        inputRef.current?.select()
+        return
+      }
       setOpen((value) => {
         if (value) restoreFocus.current = true
         return !value
@@ -365,24 +374,25 @@ export function SettingsSearch({
     }
     document.addEventListener('keydown', onKeyDown, true)
     return () => document.removeEventListener('keydown', onKeyDown, true)
-  }, [])
+  }, [inline])
 
   // 键盘关闭后把焦点交还悬浮按钮，别掉到 body 上。
   useEffect(() => {
     if (open) return
     if (!restoreFocus.current) return
     restoreFocus.current = false
-    triggerRef.current?.focus({ preventScroll: true })
-  }, [open])
+    if (inline) inputRef.current?.focus({ preventScroll: true })
+    else triggerRef.current?.focus({ preventScroll: true })
+  }, [open, inline])
 
-  // 打开就把焦点放到输入框，直接能打字。
+  // 悬浮面板打开就把焦点放到输入框，直接能打字；顶栏内联的输入框本来就可聚焦。
   useEffect(() => {
-    if (!open) return
+    if (!open || inline) return
     const input = inputRef.current
     if (!input) return
     input.focus()
     input.select()
-  }, [open])
+  }, [open, inline])
 
   useEffect(() => {
     if (!open) return
@@ -467,7 +477,122 @@ export function SettingsSearch({
     return isMac ? '⌘ K' : 'Ctrl K'
   }, [])
 
-  return createPortal(
+  const resultsList =
+    results.length === 0 ? (
+      <p className="settings-search__empty" role="status">
+        {tr('没有匹配的设置', 'No settings match', '沒有符合的設定')}
+      </p>
+    ) : (
+      <ul
+        className="settings-search__results"
+        id="settings-search-results"
+        role="listbox"
+        aria-label={tr('设置项', 'Settings', '設定項')}
+        ref={listRef}
+      >
+        {results.map((entry, index) => (
+          <li
+            key={entry.id}
+            id={`settings-search-option-${entry.id}`}
+            className={
+              'settings-search__result' + (index === activeIndex ? ' is-active' : '')
+            }
+            role="option"
+            aria-selected={index === activeIndex}
+            onPointerMove={() => {
+              // 鼠标只是指到某一行就把它标成当前项，但不跟着滚列表：
+              // 一滚，指针下的行就换人，会连锁往下滑。
+              if (activeIndex !== index) {
+                pointerActive.current = true
+                setActiveIndex(index)
+              }
+            }}
+            onPointerLeave={() => {
+              pointerActive.current = false
+            }}
+            onClick={() => choose(entry)}
+          >
+            <span className="settings-search__result-label">{entry.label}</span>
+            <span className="settings-search__result-module">
+              {moduleLabel(entry.module)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    )
+
+  const resultsFooter = (
+    <div className="settings-search__footer" aria-hidden="true">
+      <span>↑↓ {tr('选择', 'navigate', '選擇')}</span>
+      <span>Enter {tr('打开', 'open', '開啟')}</span>
+      <span>Esc {tr('关闭', 'close', '關閉')}</span>
+    </div>
+  )
+
+  // 顶栏内联模式：输入框就是搜索框本身，边打字边出结果，不再弹第二层输入框。
+  if (inline) {
+    return (
+      <div className="settings-search settings-search--inline" ref={rootRef}>
+        <div className="settings-search__field settings-search__field--inline">
+          <Search size={15} aria-hidden="true" />
+          <input
+            ref={inputRef}
+            className="settings-search__input"
+            type="text"
+            value={query}
+            placeholder={label}
+            aria-label={label}
+            role="combobox"
+            aria-autocomplete="list"
+            aria-haspopup="listbox"
+            aria-expanded={open && normalizedQuery.length > 0}
+            aria-controls="settings-search-results"
+            aria-activedescendant={
+              activeEntry ? `settings-search-option-${activeEntry.id}` : undefined
+            }
+            autoComplete="off"
+            spellCheck={false}
+            onFocus={() => setOpen(true)}
+            onChange={(event) => {
+              setQuery(event.target.value)
+              setActiveIndex(0)
+              setOpen(true)
+            }}
+            onKeyDown={onInputKeyDown}
+          />
+          {query.length > 0 ? (
+            <button
+              type="button"
+              className="settings-search__clear"
+              aria-label={tr('清除', 'Clear', '清除')}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                setQuery('')
+                setActiveIndex(0)
+                setOpen(true)
+                inputRef.current?.focus()
+              }}
+            >
+              <X size={13} aria-hidden="true" />
+            </button>
+          ) : (
+            <span className="settings-search__trigger-key" aria-hidden="true">
+              {shortcutHint}
+            </span>
+          )}
+        </div>
+
+        {open && normalizedQuery.length > 0 ? (
+          <div className="settings-search__panel settings-search__panel--inline" role="dialog" aria-label={label}>
+            {resultsList}
+            {resultsFooter}
+          </div>
+        ) : null}
+      </div>
+    )
+  }
+
+  const content = (
     <div className="settings-search" ref={rootRef}>
       {open ? (
         <div
@@ -505,55 +630,8 @@ export function SettingsSearch({
             </span>
           </div>
 
-          {results.length === 0 ? (
-            <p className="settings-search__empty" role="status">
-              {tr('没有匹配的设置', 'No settings match', '沒有符合的設定')}
-            </p>
-          ) : (
-            <ul
-              className="settings-search__results"
-              id="settings-search-results"
-              role="listbox"
-              aria-label={tr('设置项', 'Settings', '設定項')}
-              ref={listRef}
-            >
-              {results.map((entry, index) => (
-                <li
-                  key={entry.id}
-                  id={`settings-search-option-${entry.id}`}
-                  className={
-                    'settings-search__result' +
-                    (index === activeIndex ? ' is-active' : '')
-                  }
-                  role="option"
-                  aria-selected={index === activeIndex}
-                  onPointerMove={() => {
-                    // 鼠标只是指到某一行就把它标成当前项，但不跟着滚列表：
-                    // 一滚，指针下的行就换人，会连锁往下滑。
-                    if (activeIndex !== index) {
-                      pointerActive.current = true
-                      setActiveIndex(index)
-                    }
-                  }}
-                  onPointerLeave={() => {
-                    pointerActive.current = false
-                  }}
-                  onClick={() => choose(entry)}
-                >
-                  <span className="settings-search__result-label">{entry.label}</span>
-                  <span className="settings-search__result-module">
-                    {moduleLabel(entry.module)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          <div className="settings-search__footer" aria-hidden="true">
-            <span>↑↓ {tr('选择', 'navigate', '選擇')}</span>
-            <span>Enter {tr('打开', 'open', '開啟')}</span>
-            <span>Esc {tr('关闭', 'close', '關閉')}</span>
-          </div>
+          {resultsList}
+          {resultsFooter}
         </div>
       ) : null}
 
@@ -571,7 +649,7 @@ export function SettingsSearch({
           {shortcutHint}
         </span>
       </button>
-    </div>,
-    document.body
+    </div>
   )
+  return createPortal(content, document.body)
 }

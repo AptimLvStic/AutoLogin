@@ -1,6 +1,91 @@
 /* 设置页右下角的悬浮搜索：胶囊按钮 + 向上弹出的搜索面板。
    颜色、圆角、字号全部走全局变量，跟着主题和字号缩放走。 */
 
+/* 内联在设置页顶栏时：输入框直接放在工具条中央，边打字边在下方出结果。 */
+.settings-search.settings-search--inline {
+  position: relative;
+  right: auto;
+  bottom: auto;
+  z-index: 80;
+  max-width: none;
+  display: flex;
+  align-items: stretch;
+}
+
+.settings-search--inline .settings-search__field--inline {
+  width: 240px;
+  height: 32px;
+  gap: 7px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--muted);
+  transition: border-color 0.15s ease, background-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.settings-search--inline .settings-search__field--inline:focus-within {
+  border-color: var(--accent);
+  background: var(--card);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 10%, transparent);
+}
+
+.settings-search--inline .settings-search__input {
+  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+}
+
+.settings-search--inline .settings-search__input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.settings-search--inline .settings-search__trigger-key {
+  padding: 0 5px;
+  line-height: 18px;
+}
+
+.settings-search--inline .settings-search__clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.settings-search--inline .settings-search__clear:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+
+.settings-search--inline .settings-search__panel--inline {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: auto;
+  width: min(360px, 70vw);
+  z-index: 90;
+  transform: none;
+  animation-name: settings-search-inline-in;
+}
+
+@keyframes settings-search-inline-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
 .settings-search {
   position: fixed;
   right: 22px;

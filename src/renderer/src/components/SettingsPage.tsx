@@ -93,6 +93,27 @@ export type SettingsModule =
 
 type SettingsSection = 'browser' | 'floating' | 'captcha' | 'appearance' | 'auto-lock'
 
+const GENERAL_SECTION_STORAGE_KEY = 'autologin.settings.general-section'
+
+/** 记住上次停留的常规分区，关闭再打开设置页时接着看。 */
+function initialGeneralSection(): SettingsSection {
+  try {
+    const stored = window.localStorage.getItem(GENERAL_SECTION_STORAGE_KEY)
+    if (
+      stored === 'browser' ||
+      stored === 'floating' ||
+      stored === 'captcha' ||
+      stored === 'appearance' ||
+      stored === 'auto-lock'
+    ) {
+      return stored
+    }
+  } catch {
+    // localStorage 不可用时退回默认分区。
+  }
+  return 'browser'
+}
+
 type SettingSavePhase = 'saving' | 'saved' | 'error'
 
 export function SettingsPage({
@@ -131,7 +152,16 @@ export function SettingsPage({
   notify: Notify
 }): React.JSX.Element {
   const { tr } = useI18n()
-  const [section, setSection] = useState<SettingsSection>('browser')
+  const [section, setSection] = useState<SettingsSection>(initialGeneralSection)
+
+  function selectSection(next: SettingsSection): void {
+    setSection(next)
+    try {
+      window.localStorage.setItem(GENERAL_SECTION_STORAGE_KEY, next)
+    } catch {
+      // 忽略无法持久化的环境。
+    }
+  }
 
   const [autoLock, setAutoLock] = useState<AutoLockMinutes>(settings.autoLockMinutes)
   const [browserInfo, setBrowserInfo] = useState<DefaultBrowserInfo | null>(null)
@@ -1131,12 +1161,12 @@ export function SettingsPage({
               </>
             )}
           </nav>
+          <SettingsSearch onModuleChange={onModuleChange} inline />
           <div className="settings-toolbar__actions">
             <span className="settings-autosave-note">
               <Check size={13} aria-hidden="true" />
               {tr('改动即时保存', 'Saved as you go', '變更即時儲存')}
             </span>
-            <SettingsSearch onModuleChange={onModuleChange} />
             <button
               type="button"
               className="settings-reset-button"
@@ -1177,7 +1207,7 @@ export function SettingsPage({
                     'settings-subtabs__item' + (section === value ? ' is-active' : '')
                   }
                   aria-current={section === value ? 'page' : undefined}
-                  onClick={() => setSection(value)}
+                  onClick={() => selectSection(value)}
                 >
                   {label}
                 </button>

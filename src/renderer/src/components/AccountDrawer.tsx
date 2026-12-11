@@ -205,6 +205,10 @@ export function AccountDrawer({
   // Google 身份验证器的导出码里可能一次带多个令牌，先列出来让用户挑一个载入。
   // 账号引用了带 2FA 的统一账号时，卡片上的动态码来自那个统一账号，账号自己不改密钥。
 
+  // 粘贴处理函数是函数声明，每次渲染引用都会变；用 ref 保存最新实现，监听只随面板开关重挂。
+  const otpPasteActions = useRef({ importOtpImage, importOtpQrText, tr, notify })
+  otpPasteActions.current = { importOtpImage, importOtpQrText, tr, notify }
+
   // 验证器截图直接 Ctrl+V：焦点不在输入框里时粘贴事件只会落在 window 上。
   useEffect(() => {
     if (!otpExpanded || !otpEditing) return
@@ -219,28 +223,31 @@ export function AccountDrawer({
         null
       if (image) {
         event.preventDefault()
-        void importOtpImage(image)
+        void otpPasteActions.current.importOtpImage(image)
         return
       }
       const plain = data.getData('text/plain').trim()
       if (/^otpauth(-migration)?:\/\//i.test(plain)) {
         event.preventDefault()
         try {
-          importOtpQrText(plain)
+          otpPasteActions.current.importOtpQrText(plain)
         } catch (reason) {
           const message =
             reason instanceof Error
               ? reason.message
-              : tr('无法读取二维码', 'Could not read the QR code.', '無法讀取 QR code')
+              : otpPasteActions.current.tr(
+                  '无法读取二维码',
+                  'Could not read the QR code.',
+                  '無法讀取 QR code'
+                )
           setOtpError(message)
-          notify('error', message)
+          otpPasteActions.current.notify('error', message)
         }
       }
     }
     window.addEventListener('paste', onPaste)
     return () => window.removeEventListener('paste', onPaste)
-    // importOtpImage / importOtpQrText 是函数声明，重渲染时引用会变；这里只按面板开关挂一次。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // 回调都从 ref 取最新实现，effect 只随面板开关重挂。
   }, [otpExpanded, otpEditing])
   // 「复用统一账号」收成用户名输入框里的一个小按钮，点开才是浮层，不再占表单一行。
   const [reuseOpen, setReuseOpen] = useState(false)

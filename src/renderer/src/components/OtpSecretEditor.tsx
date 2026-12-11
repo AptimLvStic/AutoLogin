@@ -289,6 +289,10 @@ export const OtpSecretEditor = forwardRef<
 
   useImperativeHandle(ref, () => ({ importFile }))
 
+  // 粘贴处理函数是函数声明，每次渲染引用都会变；用 ref 取最新实现，监听只挂一次。
+  const pasteActions = useRef({ importImage, importDecoded, reportError, tr })
+  pasteActions.current = { importImage, importDecoded, reportError, tr }
+
   // 直接 Ctrl+V 验证器截图或 otpauth 链接：编辑器展开时挂一次就够。
   useEffect(() => {
     const onPaste = (event: ClipboardEvent): void => {
@@ -302,23 +306,29 @@ export const OtpSecretEditor = forwardRef<
         null
       if (image) {
         event.preventDefault()
-        void importImage(image)
+        void pasteActions.current.importImage(image)
         return
       }
       const plain = data.getData('text/plain').trim()
       if (/^otpauth(-migration)?:\/\//i.test(plain)) {
         event.preventDefault()
         try {
-          importDecoded(plain)
+          pasteActions.current.importDecoded(plain)
         } catch (reason) {
-          reportError(reason, tr('无法读取二维码', 'Could not read the QR code.', '無法讀取 QR code'))
+          pasteActions.current.reportError(
+            reason,
+            pasteActions.current.tr(
+              '无法读取二维码',
+              'Could not read the QR code.',
+              '無法讀取 QR code'
+            )
+          )
         }
       }
     }
     window.addEventListener('paste', onPaste)
     return () => window.removeEventListener('paste', onPaste)
-    // 表单值通过 latestValue 取最新的，effect 只需挂一次。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // 回调从 ref 取最新实现，效应只挂一次。
   }, [])
 
 

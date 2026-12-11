@@ -52,16 +52,21 @@ export function CollectionFilterSelect({
       option.label.toLocaleLowerCase().includes(search)
     )
   }, [options, query])
+  // 打开时只解析一次初始高亮；options/value/searchable 随渲染变化，用 ref 取最新值，
+  // 避免 effect 重跑把高亮和焦点抢回去。
+  const latestOpenState = useRef({ filteredOptions, value, searchable })
+  latestOpenState.current = { filteredOptions, value, searchable }
 
   useEffect(() => {
     if (!open) return
+    const latest = latestOpenState.current
     const nextIndex = Math.max(
       0,
-      filteredOptions.findIndex((option) => option.value === value)
+      latest.filteredOptions.findIndex((option) => option.value === latest.value)
     )
     setActiveIndex(nextIndex)
     const frame = window.requestAnimationFrame(() => {
-      if (searchable) searchRef.current?.focus()
+      if (latest.searchable) searchRef.current?.focus()
       else optionRefs.current[nextIndex]?.focus()
     })
     const closeOnPointer = (event: PointerEvent): void => {
@@ -83,8 +88,6 @@ export function CollectionFilterSelect({
       window.removeEventListener('blur', close)
       window.removeEventListener('resize', close)
     }
-    // Resolve the active option when opening; option labels may be rebuilt each render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
   function selectOption(option: CollectionFilterOption): void {

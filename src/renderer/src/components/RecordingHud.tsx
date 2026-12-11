@@ -371,15 +371,22 @@ function RecordingHudContent({
   )
   const hasOtp = account?.hasOtp === true
 
+  // 快捷键订阅只注册一次；回调通过 ref 取最新实现，账号与忙碌状态在触发时读取。
+  const shortcutActions = useRef({ copyCredential, copyOtp })
+  shortcutActions.current = { copyCredential, copyOtp }
+
   useEffect(() => {
     if (!isTauri()) return
     let disposed = false
     let unlisten: (() => void) | null = null
     void listen<ShortcutPayload>('autologin://recording-shortcut', (event) => {
       if (disposed) return
-      if (event.payload.action === 'copy-username') void copyCredential('username')
-      if (event.payload.action === 'copy-password') void copyCredential('password')
-      if (event.payload.action === 'copy-otp') void copyOtp()
+      if (event.payload.action === 'copy-username')
+        void shortcutActions.current.copyCredential('username')
+      if (event.payload.action === 'copy-password')
+        void shortcutActions.current.copyCredential('password')
+      if (event.payload.action === 'copy-otp')
+        void shortcutActions.current.copyOtp()
     }).then((dispose) => {
       if (disposed) dispose()
       else unlisten = dispose
@@ -388,9 +395,8 @@ function RecordingHudContent({
       disposed = true
       unlisten?.()
     }
-    // 快捷键回调只认最新的账号，accountId 变了重新登记一次。
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accountId])
+    // 回调都从 ref 取最新实现，无需随账号变化重新登记。
+  }, [])
 
   // 菜单里的验证码要跟着倒计时走：打开时取一次，之后定期刷新剩余秒数。
   useEffect(() => {

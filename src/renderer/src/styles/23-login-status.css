@@ -1037,3 +1037,21 @@
     animation: none;
   }
 }
+
+/* 登录状态展开时，列表卡与状态面板拼成同一张卡：
+ * 去掉中间的 16px 间隙和重复的直角/阴影，只在两者之间留一条分隔线。 */
+.library-view-layout--accounts:has(> .login-status-rail-shell.is-open) > .library-view-main {
+  margin-right: 0;
+  border-radius: var(--radius-card) 0 0 var(--radius-card);
+}
+
+.library-view-layout--accounts:has(> .login-status-rail-shell.is-open)
+  > .login-status-rail-shell
+  .login-status-rail {
+  position: relative;
+  z-index: 41;
+  margin: 16px 16px 16px 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0 var(--radius-card) var(--radius-card) 0;
+  box-shadow: none;
+}

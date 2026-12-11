@@ -7,7 +7,7 @@ import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { ProxyAgent, fetch as undiciFetch } from 'undici'
+import { ProxyAgent, fetch as undiciFetch, type Response as UndiciResponse } from 'undici'
 
 declare global {
   namespace NodeJS {
@@ -920,7 +920,7 @@ class BackendSession {
     return Promise.resolve()
   }
 
-  async fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  async fetch(input: RequestInfo | URL, init?: RequestInit): Promise<UndiciResponse> {
     const proxyUrl =
       this.proxy.mode === 'fixed_servers'
         ? this.proxy.proxyRules
@@ -928,10 +928,10 @@ class BackendSession {
           ? await readWindowsSystemProxy()
           : null
     const dispatcher = proxyDispatcher(proxyUrl ?? null)
-    return (await undiciFetch(input as Parameters<typeof undiciFetch>[0], {
+    return undiciFetch(input as Parameters<typeof undiciFetch>[0], {
       ...(init as Parameters<typeof undiciFetch>[1]),
       ...(dispatcher ? { dispatcher } : {})
-    })) as unknown as Response
+    })
   }
 }
 
@@ -944,7 +944,7 @@ export const session = {
 
 export const net = {
   // 与 session.defaultSession 共用同一套代理解析与 dispatcher 缓存。
-  fetch: async (input: string | URL | Request, init?: RequestInit): Promise<Response> =>
+  fetch: async (input: string | URL | Request, init?: RequestInit): Promise<UndiciResponse> =>
     defaultSession.fetch(input, init)
 }
 

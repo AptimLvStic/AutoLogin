@@ -66,6 +66,7 @@ import {
   kdbxSelectionImportSchema,
   loginBatchStartSchema,
   loginFinishRecordingSchema,
+  loginTrialStartSchema,
   loginLogDeleteSchema,
   loginLogQuerySchema,
   loginStartSchema,
@@ -893,6 +894,10 @@ function ensureLoginManagers(): void {
       null,
       embeddedBrowserController
     )
+  }
+  if (loginManager && !loginManager.onTrialProgress) {
+    loginManager.onTrialProgress = (progress) =>
+      sendToRenderer('login:trial-progress', progress)
   }
   if (!identityVerifier) {
     identityVerifier = new IdentityVerifier(
@@ -2143,6 +2148,26 @@ function registerIpc(): void {
       message: `批量登录已启动，共 ${state.total} 个账号`
     })
     return state
+  })
+  ipcMain.handle('login:trial-start', async (event, payload: unknown) => {
+    assertTrustedSender(event)
+    const parsed = loginTrialStartSchema.safeParse(payload ?? {})
+    if (!parsed.success) {
+      throw new Error(firstIssue(parsed.error))
+    }
+    ensureLoginManagers()
+    if (!loginManager) {
+      throw new Error('登录窗口尚未准备好')
+    }
+    return loginManager.trialStart(parsed.data)
+  })
+  ipcMain.handle('login:trial-continue', async (event) => {
+    assertTrustedSender(event)
+    ensureLoginManagers()
+    if (!loginManager) {
+      throw new Error('登录窗口尚未准备好')
+    }
+    return loginManager.trialContinue()
   })
   ipcMain.handle('login:get-batch-state', (event) => {
     assertTrustedSender(event)

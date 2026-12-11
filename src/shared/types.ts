@@ -338,39 +338,48 @@ export interface SelectorSpec {
   text?: string
 }
 
+/** 试跑时的容错策略：必须成功才继续，或失败也继续后续步骤。 */
+export type RecipeStepPolicy = 'must' | 'continue'
+
 export type RecipeStep =
   | {
       id: string
       type: 'fillUsername' | 'fillPassword'
       selector: SelectorSpec
+      policy?: RecipeStepPolicy
     }
   | {
       id: string
       type: 'click'
       selector: SelectorSpec
       navigationExpected?: boolean
+      policy?: RecipeStepPolicy
     }
   | {
       id: string
       type: 'press'
       selector: SelectorSpec
       key: string
+      policy?: RecipeStepPolicy
     }
   | {
       id: string
       type: 'focusChallenge'
       selector?: SelectorSpec
+      policy?: RecipeStepPolicy
     }
   | {
       id: string
       type: 'paste'
       selector: SelectorSpec
       source: 'username' | 'password' | 'literal'
+      policy?: RecipeStepPolicy
     }
   | {
       id: string
       type: 'acceptCertWarning'
       optional: true
+      policy?: RecipeStepPolicy
     }
 
 export interface RecordingStepSummary {
@@ -908,6 +917,53 @@ export interface LoginBatchState {
   finishedAt?: string
 }
 
+export type TrialPhase = 'precheck' | 'running' | 'paused' | 'finished'
+
+export type TrialStepStatus =
+  | 'pending'
+  | 'running'
+  | 'success'
+  | 'failed'
+  | 'manual'
+  | 'skipped'
+
+export interface TrialStepReport {
+  index: number
+  type: RecipeStep['type']
+  label: string
+  status: TrialStepStatus
+  detail?: string
+  /** 最近一次状态变化的时间戳（毫秒）。 */
+  at?: number
+}
+
+export interface TrialSuccessCheckResult {
+  matched: boolean
+  expectedPrefix?: string
+  currentUrl: string
+}
+
+export interface TrialReport {
+  phase: TrialPhase
+  ok: boolean
+  startedAt: number
+  finishedAt?: number
+  startUrl: string
+  currentUrl: string
+  openTargetNeeded?: boolean
+  blockedReason?: string
+  failedIndex?: number
+  failureReason?: string
+  successCheck?: TrialSuccessCheckResult
+  steps: TrialStepReport[]
+  log: string[]
+}
+
+export interface TrialProgress {
+  report: TrialReport
+  running: boolean
+}
+
 /**
  * 账号页右侧「登录状态」栏的状态。跨批次保留：登录成功清零连续失败次数，
  * 同一账号连续 3 次未成功（失败或需人工）后转为人工处理并暂停自动重试。
@@ -1400,6 +1456,8 @@ export interface AutologinApi {
     pauseRecording: () => Promise<LoginViewState>
     resumeRecording: () => Promise<LoginViewState>
     testSelector: (input: SelectorTestInput) => Promise<SelectorTestResult>
+    trialStart: (options?: { openTarget?: boolean }) => Promise<TrialReport>
+    trialContinue: () => Promise<TrialReport>
     clearSession: (accountId: string) => Promise<void>
     getState: () => Promise<LoginViewState>
     setEmbeddedBounds: (bounds: EmbeddedBrowserBounds) => Promise<void>
@@ -1527,6 +1585,7 @@ export interface AutologinApi {
     onVaultLocked: (callback: () => void) => () => void
     onLoginState: (callback: (state: LoginViewState) => void) => () => void
     onLoginBatchState: (callback: (state: LoginBatchState) => void) => () => void
+    onTrialProgress: (callback: (progress: TrialProgress) => void) => () => void
     onAccountLoginStatuses: (
       callback: (statuses: AccountLoginStatus[]) => void
     ) => () => void

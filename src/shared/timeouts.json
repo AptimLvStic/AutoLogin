@@ -3,6 +3,8 @@
   "defaultMs": 30000,
   "channels": {
     "login:finish-recording": 30000,
+    "login:trial-start": 300000,
+    "login:trial-continue": 300000,
     "vault:tab-unlock": 600000,
     "vault:hello-gate": 600000,
     "tabs:create": 600000,

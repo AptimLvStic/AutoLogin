@@ -72,6 +72,10 @@ export type BrowserAgentCommand =
       password: string
       acceptAgreements?: boolean
     }
+  | {
+      type: 'highlight'
+      step: RecipeStep
+    }
 
 export interface CaptchaRect {
   x: number
@@ -687,6 +691,7 @@ export class ExternalBrowserPage {
     }
     if (
       command.type === 'run-step' ||
+      command.type === 'highlight' ||
       command.type === 'fill-generic' ||
       command.type === 'fill-manual' ||
       command.type === 'test-selector' ||

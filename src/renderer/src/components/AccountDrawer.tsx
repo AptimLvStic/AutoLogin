@@ -59,7 +59,8 @@ import type {
   RecordingStepSummary,
   ReusableIdentityView,
   SelectorTestResult,
-  Site
+  Site,
+  TrialReport
 } from '@shared/types'
 import { DEFAULT_OTP_CONFIG } from '@shared/types'
 import { parseOtpBackup, serializeOtpBackup } from '@shared/otp-backup'
@@ -91,6 +92,7 @@ import { PlatformMark, PLATFORM_TINT } from './PlatformMark'
 import { SiteMark } from './SiteMark'
 import { ThemedSelect } from './ThemedSelect'
 import { InfoTip } from './InfoTip'
+import { RecorderFlowEditor } from './recorder/RecorderFlowEditor'
 import { frontendTimeoutMs } from '@shared/timeouts'
 
 /** 界面在 Rust 截止前先核对后台状态，留 5 秒余量给状态查询。 */
@@ -335,6 +337,8 @@ export function AccountDrawer({
     Record<string, SelectorTestResult>
   >({})
   const [recipeStepTesting, setRecipeStepTesting] = useState<string | null>(null)
+  const [trialReport, setTrialReport] = useState<TrialReport | null>(null)
+  const [trialRunning, setTrialRunning] = useState(false)
   const [recordingNow, setRecordingNow] = useState(Date.now())
   const [recordingAction, setRecordingAction] = useState<
     | 'pause'
@@ -792,6 +796,18 @@ export function AccountDrawer({
     recordingThisAccount,
     tr
   ])
+
+  useEffect(() => {
+    const events = window.autologin?.events
+    if (!events?.onTrialProgress) return
+    const unsubscribe = events.onTrialProgress((progress) => {
+      setTrialReport(progress.report)
+      setTrialRunning(progress.running)
+    })
+    return () => {
+      unsubscribe()
+    }
+  }, [])
 
   function hideRevealedPassword(): void {
     if (revealTimer.current) {
@@ -1656,6 +1672,8 @@ export function AccountDrawer({
     setRecipeStepTests({})
     setRecipeStepTesting(null)
     setDraggedRecipeStepId(null)
+    setTrialReport(null)
+    setTrialRunning(false)
   }
 
   function closeRecipeDetails(): void {
@@ -1664,6 +1682,8 @@ export function AccountDrawer({
     setRecipeDetails(null)
     setRecipeStepTests({})
     setRecipeStepTesting(null)
+    setTrialReport(null)
+    setTrialRunning(false)
   }
 
   function applyRecipeDetails(recipe: AccountRecipe): void {
@@ -1676,6 +1696,65 @@ export function AccountDrawer({
     const current = latestRecipeDetailsRef.current
     if (!current) return
     void persistRecipeSteps(current, current.recipe.steps, { notifySuccess })
+  }
+
+  /** 流程编辑器回传整组步骤：先落本地草稿，再走既有的串行保存队列。 */
+  function applyRecipeSteps(steps: RecipeStep[], invalidatedStepId?: string): void {
+    const current = latestRecipeDetailsRef.current
+    if (!current) return
+    const next: AccountRecipe = {
+      ...current,
+      recipe: { ...current.recipe, steps }
+    }
+    recipeDetailsVersionRef.current += 1
+    latestRecipeDetailsRef.current = next
+    setRecipeDetails(next)
+    if (invalidatedStepId) {
+      setRecipeStepTests((prev) => {
+        if (!(invalidatedStepId in prev)) return prev
+        const copy = { ...prev }
+        delete copy[invalidatedStepId]
+        return copy
+      })
+    }
+    void persistRecipeSteps(next, steps)
+  }
+
+  async function runRecipeTrial(options: { openTarget?: boolean } = {}): Promise<void> {
+    if (!recipeDetails || trialRunning) return
+    setTrialReport(null)
+    setTrialRunning(true)
+    try {
+      const report = await window.autologin.login.trialStart(options)
+      setTrialReport(report)
+    } catch (reason) {
+      notify(
+        'error',
+        reason instanceof Error
+          ? reason.message
+          : tr('试跑登录流程失败', 'Could not test the recorded flow.', '試跑登入流程失敗')
+      )
+    } finally {
+      setTrialRunning(false)
+    }
+  }
+
+  async function continueRecipeTrial(): Promise<void> {
+    if (!trialReport || trialRunning) return
+    setTrialRunning(true)
+    try {
+      const report = await window.autologin.login.trialContinue()
+      setTrialReport(report)
+    } catch (reason) {
+      notify(
+        'error',
+        reason instanceof Error
+          ? reason.message
+          : tr('继续试跑失败', 'Could not continue the test run.', '繼續試跑失敗')
+      )
+    } finally {
+      setTrialRunning(false)
+    }
   }
 
   function persistRecipeSteps(
@@ -3977,201 +4056,32 @@ export function AccountDrawer({
           title={recipeDetails.name}
           eyebrow={tr('录制流程详情', 'RECORDED FLOW', '錄製流程詳情')}
           onClose={closeRecipeDetails}
-          width="780px"
-          className="recipe-details-modal"
+          width="960px"
+          className="recipe-details-modal rec-details-modal"
         >
-          <div className="recipe-details-meta">
-            <span>
-              {recipeDetails.recipe.steps.length} {tr('个步骤', 'steps', '個步驟')}
-            </span>
-            <span>
-              {safeHostname(recipeDetails.recipe.startUrl) ||
-                tr('地址未设置', 'Address not set', '位址未設定')}
-            </span>
-            {recipeDetails.id === activeRecipeId && (
-              <strong>{tr('当前启用', 'Active', '目前啟用')}</strong>
-            )}
-          </div>
-          <div className="recipe-details-steps" role="list">
-            {recipeDetails.recipe.steps.length === 0 && (
-              <div className="manual-step-empty">
-                <ListChecks size={18} />
-                <span>
-                  {tr(
-                    '这个流程还没有步骤。点击下方按钮添加第一条步骤。',
-                    'This flow has no steps yet. Add one below.',
-                    '這個流程還沒有步驟。點擊下方按鈕新增第一個步驟。'
-                  )}
-                </span>
-              </div>
-            )}
-            {recipeDetails.recipe.steps.map((step, index) => {
-              const result = recipeStepTests[step.id]
-              return (
-                <div
-                  className={`manual-step-row recipe-details-step-row${
-                    draggedRecipeStepId === step.id ? ' is-dragging' : ''
-                  }`}
-                  key={step.id}
-                  role="listitem"
-                  onDragOver={(event) => {
-                    if (!draggedRecipeStepId) return
-                    event.preventDefault()
-                    event.dataTransfer.dropEffect = 'move'
-                  }}
-                  onDrop={(event) => {
-                    event.preventDefault()
-                    if (draggedRecipeStepId) {
-                      moveRecipeStep(draggedRecipeStepId, step.id)
-                    }
-                    setDraggedRecipeStepId(null)
-                  }}
-                >
-                  <span
-                    className="manual-step-row__handle"
-                    draggable
-                    onDragStart={(event) => {
-                      event.dataTransfer.effectAllowed = 'move'
-                      event.dataTransfer.setData('text/plain', step.id)
-                      setDraggedRecipeStepId(step.id)
-                    }}
-                    onDragEnd={() => setDraggedRecipeStepId(null)}
-                    aria-label={tr(
-                      `拖拽步骤 ${index + 1}`,
-                      `Drag step ${index + 1}`,
-                      `拖曳步驟 ${index + 1}`
-                    )}
-                    title={tr('拖拽排序', 'Drag to reorder', '拖曳排序')}
-                  >
-                    <GripVertical size={14} />
-                  </span>
-                  <ThemedSelect
-                    className="filter-control manual-step-row__action"
-                    ariaLabel={tr(
-                      `步骤 ${index + 1} 动作类型`,
-                      `Step ${index + 1} action`,
-                      `步驟 ${index + 1} 動作類型`
-                    )}
-                    value={step.type}
-                    options={MANUAL_STEP_ACTIONS.map((action) => ({
-                      value: action,
-                      label: manualStepActionLabel(action, tr)
-                    }))}
-                    onChange={(value) =>
-                      changeRecipeStepType(step.id, value as ManualStepAction)
-                    }
-                  />
-                  <span className="manual-step-row__selector-cell">
-                    <span className="input-shell">
-                      <SlidersHorizontal size={15} />
-                      <input
-                        aria-label={tr(
-                          `步骤 ${index + 1} Selector`,
-                          `Step ${index + 1} selector`,
-                          `步驟 ${index + 1} Selector`
-                        )}
-                        value={manualStepSelector(step)}
-                        onChange={(event) =>
-                          updateRecipeStepSelector(step.id, event.target.value)
-                        }
-                        onBlur={() => persistCurrentRecipeDetails(false)}
-                        placeholder={selectorPlaceholderForAction(step.type)}
-                        spellCheck={false}
-                        autoComplete="off"
-                      />
-                    </span>
-                    {step.type === 'press' && (
-                      <span className="input-shell manual-step-row__key-field">
-                        <KeyRound size={15} />
-                        <input
-                          aria-label={tr(
-                            `步骤 ${index + 1} 按键`,
-                            `Step ${index + 1} key`,
-                            `步驟 ${index + 1} 按鍵`
-                          )}
-                          value={step.key}
-                          onChange={(event) =>
-                            updateRecipeStepKey(step.id, event.target.value)
-                          }
-                          onBlur={() => persistCurrentRecipeDetails(false)}
-                          placeholder="Enter"
-                          spellCheck={false}
-                          autoComplete="off"
-                        />
-                      </span>
-                    )}
-                    {result && (
-                      <small
-                        className={`selector-config-row__result${
-                          result.found ? ' is-success' : ' is-error'
-                        }`}
-                      >
-                        {result.message}
-                      </small>
-                    )}
-                  </span>
-                  <button
-                    type="button"
-                    className="button button--ghost button--small"
-                    onClick={() => void testRecipeStep(step)}
-                    disabled={
-                      recipeStepTesting !== null ||
-                      recipeBusy ||
-                      !manualStepSelector(step).trim()
-                    }
-                  >
-                    {recipeStepTesting === step.id ? (
-                      <LoaderCircle size={13} className="spin" />
-                    ) : (
-                      <RefreshCw size={13} />
-                    )}
-                    {tr('测试', 'Test', '測試')}
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-button icon-button--small manual-step-row__delete"
-                    onClick={() => removeRecipeStep(step.id)}
-                    disabled={recipeBusy}
-                    aria-label={tr(
-                      `删除步骤 ${index + 1}`,
-                      `Delete step ${index + 1}`,
-                      `刪除步驟 ${index + 1}`
-                    )}
-                    title={tr('删除步骤', 'Delete step', '刪除步驟')}
-                  >
-                    <Trash2 size={14} />
-                  </button>
-                </div>
-              )
-            })}
-          </div>
-          <footer className="manual-selector-panel__footer recipe-details-modal__footer">
-            <button
-              type="button"
-              className="button button--ghost button--small"
-              onClick={addRecipeStep}
-              disabled={recipeBusy || recipeDetails.recipe.steps.length >= 30}
-            >
-              <Plus size={13} />
-              {tr('添加新步骤', 'Add new step', '新增步驟')}
-            </button>
-            <small>
-              {recipeBusy
+          <RecorderFlowEditor
+            steps={recipeDetails.recipe.steps}
+            onChange={applyRecipeSteps}
+            selectorTests={recipeStepTests}
+            selectorTesting={recipeStepTesting}
+            onTest={(step) => void testRecipeStep(step)}
+            disabled={recipeBusy}
+            recordedAt={recipeDetails.recipe.createdAt}
+            trialReport={trialReport}
+            trialRunning={trialRunning}
+            onTrialRun={(options) => void runRecipeTrial(options)}
+            onTrialContinue={() => void continueRecipeTrial()}
+            onTrialClose={() => setTrialReport(null)}
+            footerText={
+              recipeBusy
                 ? tr('正在保存…', 'Saving…', '正在儲存…')
                 : tr(
-                    '修改后自动保存，可拖拽调整执行顺序',
-                    'Changes save automatically. Drag to reorder.',
-                    '修改後會自動儲存，可拖曳調整執行順序'
-                  )}
-            </small>
-          </footer>
-          <p className="modal-description">
-            {tr(
-              '这里只展示步骤类型与稳定选择器，不包含账号、密码、验证码或页面输入的真实内容。',
-              'Only step types and stable selectors are shown. Credentials, verification codes and real page input are excluded.',
-              '這裡只顯示步驟類型與穩定選擇器，不包含帳號、密碼、驗證碼或頁面輸入的真實內容。'
-            )}
-          </p>
+                    '修改后自动保存，可拖拽调整执行顺序；试跑会按当前步骤逐项回放。',
+                    'Changes save automatically. Drag to reorder; the test run replays the current steps.',
+                    '修改後會自動儲存，可拖曳調整執行順序；試跑會依目前步驟逐項回放。'
+                  )
+            }
+          />
         </Modal>
       )}
 

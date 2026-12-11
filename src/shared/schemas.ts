@@ -121,35 +121,41 @@ export const recipeStepSchema = z.discriminatedUnion('type', [
   z.object({
     id: z.string().min(1),
     type: z.enum(['fillUsername', 'fillPassword']),
-    selector: selectorSpecSchema
+    selector: selectorSpecSchema,
+    policy: z.enum(['must', 'continue']).optional()
   }),
   z.object({
     id: z.string().min(1),
     type: z.literal('click'),
     selector: selectorSpecSchema,
-    navigationExpected: z.boolean().optional()
+    navigationExpected: z.boolean().optional(),
+    policy: z.enum(['must', 'continue']).optional()
   }),
   z.object({
     id: z.string().min(1),
     type: z.literal('press'),
     selector: selectorSpecSchema,
-    key: z.string().min(1).max(30)
+    key: z.string().min(1).max(30),
+    policy: z.enum(['must', 'continue']).optional()
   }),
   z.object({
     id: z.string().min(1),
     type: z.literal('focusChallenge'),
-    selector: selectorSpecSchema.optional()
+    selector: selectorSpecSchema.optional(),
+    policy: z.enum(['must', 'continue']).optional()
   }),
   z.object({
     id: z.string().min(1),
     type: z.literal('paste'),
     selector: selectorSpecSchema,
-    source: z.enum(['username', 'password', 'literal'])
+    source: z.enum(['username', 'password', 'literal']),
+    policy: z.enum(['must', 'continue']).optional()
   }),
   z.object({
     id: z.string().min(1),
     type: z.literal('acceptCertWarning'),
-    optional: z.literal(true)
+    optional: z.literal(true),
+    policy: z.enum(['must', 'continue']).optional()
   })
 ])
 
@@ -683,6 +689,12 @@ export const loginFinishRecordingSchema = z
   .optional()
 
 export const loginBatchStartSchema = z.array(idSchema).min(1).max(500)
+
+export const loginTrialStartSchema = z
+  .object({
+    openTarget: z.boolean().optional()
+  })
+  .strict()
 
 export const embeddedBrowserBoundsSchema = z
   .object({

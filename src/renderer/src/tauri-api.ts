@@ -13,7 +13,9 @@ import type {
   LoginBatchState,
   LoginStartInput,
   LoginViewState,
-  SiteInput
+  SiteInput,
+  TrialProgress,
+  TrialReport
 } from '@shared/types'
 import { frontendTimeoutMs } from '@shared/timeouts'
 
@@ -334,7 +336,9 @@ const api: AutologinApi = {
     closeEmbeddedTabs: () => call('login:close-embedded-tabs'),
     getAccountStatuses: () => call('login:get-account-statuses'),
     retryAccount: (accountId) => call('login:retry-account', accountId),
-    clearManualHold: (accountId) => call('login:clear-manual-hold', accountId)
+    clearManualHold: (accountId) => call('login:clear-manual-hold', accountId),
+    trialStart: (options): Promise<TrialReport> => call('login:trial-start', options),
+    trialContinue: (): Promise<TrialReport> => call('login:trial-continue')
   },
   browser: {
     currentPage: () => call('browser:current-page'),
@@ -442,6 +446,8 @@ const api: AutologinApi = {
       subscribe('login:batch-state', callback),
     onAccountLoginStatuses: (callback: (statuses: AccountLoginStatus[]) => void) =>
       subscribe('login:account-statuses', callback),
+    onTrialProgress: (callback: (progress: TrialProgress) => void) =>
+      subscribe('login:trial-progress', callback),
     onBrowserTabs: (callback: (tabs: EmbeddedBrowserTab[]) => void) =>
       subscribe('browser:tabs', callback),
     onBrowserNewWindow: (

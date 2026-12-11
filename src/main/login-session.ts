@@ -21,7 +21,10 @@ import type {
   RecordingSaveStatus,
   RecordingStepSummary,
   Site,
-  StoredAccount
+  StoredAccount,
+  TrialProgress,
+  TrialReport,
+  TrialStepReport
 } from '@shared/types'
 import type { EmbeddedBrowserBounds } from '@shared/types'
 import { isHttpUrl, isOriginAllowed, safeOrigin, stripQuery } from '@shared/url'
@@ -91,6 +94,9 @@ const RECORDING_STATE_TIMEOUT_MS = 800
 const RECORDING_STOP_TIMEOUT_MS = 500
 const RECORDING_CLEANUP_TIMEOUT_MS = 3_500
 const RECORDING_FINISH_CACHE_MS = 5 * 60_000
+/** 试跑慢动作：每步之间的停顿，以及高亮后留出的观察时间。 */
+const TRIAL_STEP_DELAY_MS = 620
+const TRIAL_HIGHLIGHT_MS = 520
 
 export function resolveRecordingDraftDirectory(
   userDataPath: string,
@@ -117,6 +123,13 @@ export class LoginSessionManager {
   private stepIndex = 0
   private manualStepIndex = 0
   private recipeRunning = false
+  private trialRun: {
+    report: TrialReport
+    stepIndex: number
+    busy: boolean
+  } | null = null
+  /** 试跑进度回调：主进程接到后转发给渲染层，渲染层据此画实时日志。 */
+  onTrialProgress: ((progress: TrialProgress) => void) | null = null
   private hadSubmission = false
   private challengeSeen = false
   private captchaAttempt = 0
@@ -293,6 +306,7 @@ export class LoginSessionManager {
     this.pageGeneration = 0
     this.handledGeneration = -1
     this.recipeRunning = false
+    this.trialRun = null
     this.navigationPending = false
     this.embeddedLabel = null
     this.challengeWatchKey = ''
@@ -1750,6 +1764,273 @@ export class LoginSessionManager {
     }
   }
 
+  /** 需求九：试跑整条录制流程（预检 → 高亮慢动作回放 → 断言报告）。 */
+  async trialStart(options: { openTarget?: boolean } = {}): Promise<TrialReport> {
+    if (this.state.recording) {
+      throw new Error('正在录制登录流程，请先结束录制再试跑')
+    }
+    if (this.recipeRunning) {
+      throw new Error('登录流程正在自动回放，请稍后再试跑')
+    }
+    const recipe = this.currentRecipe()
+    if (!recipe || recipe.steps.length === 0) {
+      throw new Error('这个账号还没有可试跑的录制流程')
+    }
+    if (!this.account) {
+      throw new Error('登录会话尚未就绪，请重新打开账号')
+    }
+    if (!this.account.username.trim()) {
+      throw new Error('账号缺少用户名，无法试跑')
+    }
+    if (!this.account.password) {
+      throw new Error('账号缺少密码，无法试跑')
+    }
+    if (!this.browser) {
+      throw new Error('请先在浏览器中打开登录页，再开始试跑')
+    }
+    const startedAt = Date.now()
+    const report = this.createTrialReport(recipe, startedAt)
+    this.trialRun = { report, stepIndex: 0, busy: false }
+    const currentUrl = this.browser.getSnapshot().url || this.state.currentUrl
+    report.currentUrl = currentUrl
+    if (!isTrialStartPage(currentUrl, recipe.startUrl)) {
+      report.phase = 'precheck'
+      report.openTargetNeeded = true
+      report.blockedReason = '当前页面不是目标登录页'
+      report.log.push(`[${trialClock(startedAt)}] 预检：当前地址与流程起始页不一致`)
+      if (!options.openTarget) {
+        this.emitTrial()
+        return report
+      }
+      report.log.push(`[${trialClock(Date.now())}] 预检：正在打开目标登录页…`)
+      try {
+        await this.browser.navigate(recipe.startUrl)
+        await this.browser.waitForLoad(15_000)
+      } catch {
+        report.phase = 'finished'
+        report.finishedAt = Date.now()
+        report.blockedReason = '打开目标登录页失败，请检查流程起始地址'
+        report.failureReason = report.blockedReason
+        report.log.push(`[${trialClock(Date.now())}] 预检：打开目标登录页失败`)
+        this.emitTrial()
+        return report
+      }
+      report.openTargetNeeded = false
+      report.blockedReason = undefined
+      report.currentUrl = this.browser.getSnapshot().url || recipe.startUrl
+      report.log.push(`[${trialClock(Date.now())}] 预检：已打开目标登录页`)
+    } else {
+      report.log.push(`[${trialClock(startedAt)}] 预检：当前页面就是目标登录页`)
+    }
+    this.emitTrial()
+    return this.advanceTrial()
+  }
+
+  /** 人工完成验证码/二次验证后继续试跑。 */
+  async trialContinue(): Promise<TrialReport> {
+    const run = this.trialRun
+    if (!run) {
+      throw new Error('没有正在进行的试跑')
+    }
+    if (run.busy || run.report.phase !== 'paused') {
+      return run.report
+    }
+    run.report.phase = 'running'
+    run.report.log.push(`[${trialClock(Date.now())}] 继续试跑`)
+    return this.advanceTrial()
+  }
+
+  private async advanceTrial(): Promise<TrialReport> {
+    const run = this.trialRun
+    if (!run) {
+      throw new Error('没有正在进行的试跑')
+    }
+    const recipe = this.currentRecipe()
+    if (!recipe || !this.account || !this.browser) {
+      run.report.phase = 'finished'
+      run.report.finishedAt = Date.now()
+      run.report.failureReason = '登录会话已关闭，试跑中断'
+      this.emitTrial()
+      throw new Error('登录会话已关闭，试跑中断')
+    }
+    run.busy = true
+    // 试跑期间不让页面事件再触发自动回放，避免两套流程抢同一个页面。
+    this.recipeRunning = true
+    let paused = false
+    try {
+      while (run.stepIndex < recipe.steps.length) {
+        const index = run.stepIndex
+        const step = recipe.steps[index]
+        if (!step) break
+        if (step.type === 'acceptCertWarning') {
+          run.stepIndex += 1
+          this.updateTrialStep(run, index, 'skipped', '证书提示步骤，试跑中跳过')
+          continue
+        }
+        const pageUrl = this.browser.getSnapshot().url || run.report.currentUrl
+        const origin = safeOrigin(pageUrl)
+        if (!this.site || !isOriginTrusted(this.site, origin, recipe)) {
+          run.report.failedIndex = index
+          run.report.failureReason = `当前域名 ${origin || '未知'} 未被信任，试跑已停止`
+          this.updateTrialStep(run, index, 'failed', '当前域名未信任')
+          break
+        }
+        this.updateTrialStep(run, index, 'running', '正在执行')
+        await delay(TRIAL_STEP_DELAY_MS)
+        await this.runAgentCommand({ type: 'highlight', step }).catch(() => null)
+        await delay(TRIAL_HIGHLIGHT_MS)
+        if (!this.browser) {
+          throw new Error('浏览器已关闭，试跑中断')
+        }
+        const beforeUrl = this.browser.getSnapshot().url
+        const beforeGeneration = this.pageGeneration
+        const result = requireStepResult(
+          await this.runAgentCommand({
+            type: 'run-step',
+            step,
+            username: this.loginUsername(),
+            password: this.account.password,
+            acceptAgreements: this.shouldAcceptAgreements()
+          })
+        )
+        if (
+          result.manualRequired ||
+          result.challengeDetected ||
+          step.type === 'focusChallenge'
+        ) {
+          this.updateTrialStep(run, index, 'manual', '等待人工完成验证码/二次验证')
+          run.report.phase = 'paused'
+          paused = true
+          return run.report
+        }
+        if (!result.found) {
+          run.report.failedIndex = index
+          run.report.failureReason = '找不到匹配元素（选择器未匹配到页面元素）'
+          this.updateTrialStep(run, index, 'failed', '找不到匹配元素')
+          break
+        }
+        run.stepIndex += 1
+        this.updateTrialStep(
+          run,
+          index,
+          'success',
+          result.clicked ? '已点击匹配元素' : '已执行'
+        )
+        if (step.type === 'click' || step.type === 'press') {
+          const navigated = await this.waitForNavigationChange(
+            beforeUrl,
+            beforeGeneration,
+            step.type === 'click' && step.navigationExpected === false ? 400 : 2_500
+          )
+          if (navigated) {
+            this.handledGeneration = -1
+          }
+          await delay(160)
+        } else {
+          await delay(180)
+        }
+      }
+      await delay(700)
+      if (!this.browser) {
+        throw new Error('浏览器已关闭，试跑中断')
+      }
+      if (typeof run.report.failedIndex === 'number') {
+        run.report.phase = 'finished'
+        run.report.ok = false
+        run.report.finishedAt = Date.now()
+        run.report.log.push(
+          `[${trialClock(Date.now())}] 试跑失败：${run.report.failureReason ?? '步骤执行失败'}`
+        )
+        return run.report
+      }
+      const currentUrl = this.browser.getSnapshot().url || run.report.currentUrl
+      const expectedPrefix = recipe.successCheck?.urlPrefix
+      const matched = expectedPrefix
+        ? stripQuery(currentUrl).startsWith(expectedPrefix)
+        : this.state.status === 'authenticated'
+      run.report.currentUrl = currentUrl
+      run.report.successCheck = { matched, expectedPrefix, currentUrl }
+      if (matched) {
+        run.report.ok = true
+        run.report.log.push(`[${trialClock(Date.now())}] 校验登录结果：通过`)
+      } else {
+        run.report.ok = false
+        run.report.failureReason =
+          run.report.failureReason ??
+          (expectedPrefix
+            ? '校验登录结果失败：当前地址不在成功页前缀内'
+            : '校验登录结果失败：没有进入登录成功页面')
+        run.report.failedIndex = run.report.failedIndex ?? recipe.steps.length
+        run.report.log.push(`[${trialClock(Date.now())}] 校验登录结果：未通过`)
+      }
+      run.report.phase = 'finished'
+      run.report.finishedAt = Date.now()
+      return run.report
+    } catch (error) {
+      run.report.phase = 'finished'
+      run.report.ok = false
+      run.report.finishedAt = Date.now()
+      run.report.failureReason =
+        error instanceof Error ? error.message : '试跑过程中出现未知错误'
+      run.report.log.push(`[${trialClock(Date.now())}] 试跑中断：${run.report.failureReason}`)
+      return run.report
+    } finally {
+      run.busy = false
+      if (!paused) {
+        this.recipeRunning = false
+      }
+      this.emitTrial()
+    }
+  }
+
+  private createTrialReport(recipe: LoginRecipe, startedAt: number): TrialReport {
+    return {
+      phase: 'running',
+      ok: false,
+      startedAt,
+      startUrl: recipe.startUrl,
+      currentUrl: this.browser?.getSnapshot().url ?? this.state.currentUrl,
+      steps: recipe.steps.map((step, index) => ({
+        index,
+        type: step.type,
+        label: trialStepLabel(step),
+        status: 'pending' as const,
+        at: startedAt
+      })),
+      log: []
+    }
+  }
+
+  private updateTrialStep(
+    run: { report: TrialReport; stepIndex: number; busy: boolean },
+    index: number,
+    status: TrialStepReport['status'],
+    detail: string
+  ): void {
+    const entry = run.report.steps[index]
+    if (!entry) return
+    entry.status = status
+    entry.detail = detail
+    entry.at = Date.now()
+    run.report.log.push(`[${trialClock(entry.at)}] 步骤${index + 1}：${detail}`)
+    if (run.report.log.length > 200) {
+      run.report.log.splice(0, run.report.log.length - 200)
+    }
+    run.report.currentUrl = this.browser?.getSnapshot().url || run.report.currentUrl
+    this.emitTrial()
+  }
+
+  private emitTrial(): void {
+    const run = this.trialRun
+    const listener = this.onTrialProgress
+    if (!run || !listener) return
+    try {
+      listener({ report: structuredClone(run.report), running: run.busy })
+    } catch {
+      // 进度只是辅助展示，失败不影响试跑本身。
+    }
+  }
+
   private async waitForNavigationChange(
     beforeUrl: string,
     beforeGeneration: number,
@@ -2374,6 +2655,41 @@ export async function clearManagedSessionDirectoriesWithRetry(
 
 function delay(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds))
+}
+
+/** 试跑日志的时间戳（本地 HH:MM:SS），让用户能把日志和画面动作对上。 */
+function trialClock(at: number): string {
+  const date = new Date(at)
+  const pad = (value: number): string => String(value).padStart(2, '0')
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
+}
+
+function trialStepLabel(step: RecipeStep): string {
+  switch (step.type) {
+    case 'fillUsername':
+      return '填充用户名'
+    case 'fillPassword':
+      return '填充密码'
+    case 'click':
+      return '点击元素'
+    case 'press':
+      return '按键'
+    case 'paste':
+      return '粘贴文本'
+    case 'focusChallenge':
+      return '聚焦验证码/二次验证'
+    case 'acceptCertWarning':
+      return '接受证书提示'
+    default:
+      return '执行步骤'
+  }
+}
+
+function isTrialStartPage(current: string, start: string): boolean {
+  const currentUrl = stripQuery(current)
+  const startUrl = stripQuery(start)
+  if (!currentUrl || !startUrl) return false
+  return currentUrl === startUrl || currentUrl.startsWith(startUrl)
 }
 
 async function withTimeout<T>(

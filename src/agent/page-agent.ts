@@ -63,6 +63,7 @@ type AgentCommand =
       password: string
       acceptAgreements?: boolean
     }
+  | { type: 'highlight'; step: RecipeStep }
 
 interface AgentBridge {
   handleCommand: (command: AgentCommand) => Promise<unknown>
@@ -405,7 +406,66 @@ if (!window.__autologinAgent) {
       })
     }
 
+    if (command.type === 'highlight') {
+      const found = highlightStep(command.step)
+      return { found, highlighted: found }
+    }
+
     return null
+  }
+
+  /** 试跑慢动作回放：给即将操作的输入框/按钮描边闪烁，便于用户看清每一步。 */
+  function highlightStep(step: RecipeStep): boolean {
+    if (step.type === 'acceptCertWarning') {
+      return false
+    }
+    const selector = 'selector' in step ? step.selector : undefined
+    if (!selector) {
+      return false
+    }
+    let target: Element | null = null
+    for (const candidate of selector.candidates) {
+      try {
+        target = document.querySelector(candidate)
+      } catch {
+        target = null
+      }
+      if (target) break
+    }
+    if (!target && selector.text) {
+      const wanted = selector.text.trim()
+      if (wanted) {
+        const clickable = Array.from(
+          document.querySelectorAll('button, a, input, label, [role="button"], [contenteditable="true"]')
+        )
+        target =
+          clickable.find((element) => (element.textContent ?? '').trim() === wanted) ?? null
+      }
+    }
+    if (!(target instanceof HTMLElement) && !(target instanceof SVGElement)) {
+      return false
+    }
+    const element = target as HTMLElement
+    element.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    const previousOutline = element.style.outline
+    const previousOffset = element.style.outlineOffset
+    const previousTransition = element.style.transition
+    element.style.transition = 'outline-color 120ms ease'
+    // 闪烁两下，比单纯描边更容易被眼睛捕捉到。
+    const pulse = (on: boolean): void => {
+      element.style.outline = on ? '3px solid #4A55E0' : '3px solid transparent'
+      element.style.outlineOffset = on ? '3px' : '0px'
+    }
+    pulse(true)
+    window.setTimeout(() => pulse(false), 340)
+    window.setTimeout(() => pulse(true), 680)
+    window.setTimeout(() => pulse(false), 1020)
+    window.setTimeout(() => {
+      element.style.outline = previousOutline
+      element.style.outlineOffset = previousOffset
+      element.style.transition = previousTransition
+    }, 1500)
+    return true
   }
 
   function attachRecordingListeners(): void {

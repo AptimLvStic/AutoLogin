@@ -1534,6 +1534,12 @@ html[data-color-mode='dark'] .library-header .library-header__search:not(.is-exp
   border-radius: var(--radius-sm);
   color: inherit;}
 
+/* 收起态 hover/焦点底色统一由外层容器提供（与筛选按钮同为 accent-pale 单层），
+   按钮自身不再叠加第二层浅灰底，避免出现双层方块/双阴影。 */
+.library-header .library-header__search:not(.is-expanded) .search-field__toggle:hover,
+.library-header .library-header__search:not(.is-expanded) .search-field__toggle:focus-visible {
+  background: transparent;}
+
 .library-header .library-header__search:not(.is-expanded) {
   border: 1px solid var(--line);
   border-radius: var(--radius-md);

@@ -236,26 +236,21 @@ export class VaultManager {
     this.identitiesSealPath = join(userDataPath, 'vault.identities.dpapi')
   }
 
-  /** 备份/覆盖安装只认这一个路径：新格式是 vault.json，迁移前是 vault.enc。 */
+  /** 备份/覆盖安装只认这一个路径：外壳文件 vault.json。 */
   get path(): string {
-    return existsSync(this.shellPath) ? this.shellPath : this.legacyPath
+    return this.shellPath
   }
 
   get backup(): string {
     return this.backupPath
   }
 
-  get legacyPasswordRequired(): boolean {
-    return !existsSync(this.shellPath) && existsSync(this.legacyPath)
-  }
-
   status(): VaultStatus {
     this.initShell()
     return {
-      initialized: existsSync(this.shellPath) || existsSync(this.legacyPath),
+      initialized: existsSync(this.shellPath),
       unlocked: this.tabKeys.size > 0,
       autoLockMinutes: this.autoLockMinutes,
-      legacyPasswordRequired: this.legacyPasswordRequired,
       // 默认全部开启：这里返回的是「需要 Hello 的库」，界面按它显示徽标。
       helloGates: (this.shell?.tabs ?? [])
         .filter((tab) => tab.source !== 'bookmarks' && !this.shell?.helloOptOut?.[tab.id])
@@ -369,7 +364,7 @@ export class VaultManager {
   }
 
   async create(): Promise<VaultStatus> {
-    if (existsSync(this.shellPath) || existsSync(this.legacyPath)) {
+    if (existsSync(this.shellPath)) {
       throw new VaultError('保险库已存在', 'EXISTS')
     }
     this.shell = {
@@ -394,82 +389,6 @@ export class VaultManager {
     this.persistShell()
     await this.flushShellWrite()
     this.scheduleLock()
-    return this.status()
-  }
-
-  /** 旧版单一主密码保险库：迁移成「每个库各自密码」，一次输入即可全部打开。 */
-  async unlock(password: string): Promise<VaultStatus> {
-    return this.unlockLegacy(password)
-  }
-
-  async unlockLegacy(password: string): Promise<VaultStatus> {
-    if (!existsSync(this.legacyPath)) {
-      throw new VaultError('保险库尚未创建', 'INVALID')
-    }
-    const text = readFileSync(this.legacyPath, 'utf8')
-    const envelope = parseEnvelope(text, 'autologin-vault')
-    const decrypted = await decryptEnvelope(envelope, password)
-    const parsed = vaultDataSchema.safeParse(decrypted.data)
-    if (!parsed.success) {
-      decrypted.key.fill(0)
-      throw new VaultError('保险库文件已损坏', 'CORRUPTED')
-    }
-    const data = parsed.data
-    const salt = Buffer.from(envelope.kdf.salt, 'base64')
-    const tabBlobs: Record<string, string> = {}
-    for (const tab of data.tabs) {
-      if (tab.source === 'bookmarks') continue
-      const slice = sliceForTab(data, tab.id)
-      tabBlobs[tab.id] = JSON.stringify(
-        buildEnvelopeFromKey(
-          Buffer.from(JSON.stringify(slice), 'utf8'),
-          decrypted.key,
-          salt,
-          'autologin-vault',
-          envelope.cipher.name,
-          envelopeKdf(envelope)
-        )
-      )
-    }
-    const shell: VaultShell = {
-      schemaVersion: 2,
-      tabs: data.tabs,
-      settings: data.settings,
-      favoriteGroups: data.favoriteGroups,
-      tabBlobs,
-      recoveredTabs: {},
-      plain: this.plainSlice(data)
-    }
-    this.writeShellFile(shell, false)
-    this.shell = shell
-    this.data = data
-    this.wipeTabKeys()
-    for (const tab of data.tabs) {
-      if (tab.source === 'bookmarks') continue
-      this.tabKeys.set(tab.id, {
-        key: Buffer.from(decrypted.key),
-        salt: Buffer.from(salt),
-        cipher: envelope.cipher.name,
-        kdf: envelopeKdf(envelope)
-      })
-    }
-    // 临时解出的明文密钥已复制进上面的常驻项，这里把原 Buffer 清零。
-    decrypted.key.fill(0)
-    this.autoLockMinutes = data.settings.autoLockMinutes
-    // 新格式外壳先落盘，再改旧文件的扩展名；顺序反了会在中途崩溃时丢库。
-    await this.flushShellWrite()
-    renameSync(this.legacyPath, this.legacyPath + '.migrated')
-    if (existsSync(this.legacyPath + '.bak')) {
-      try {
-        rmSync(this.legacyPath + '.bak', { force: true })
-      } catch {
-        // 旧备份删不掉不影响迁移，下次清扫再处理。
-      }
-    }
-    this.scheduleLock()
-    // 旧库迁移过来的统一账号也改走 DPAPI 封存。
-    this.unsealRun = Promise.resolve()
-    this.queueIdentitySeal()
     return this.status()
   }
 

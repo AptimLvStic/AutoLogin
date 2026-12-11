@@ -582,20 +582,7 @@
 @media (max-height: 700px) {
   .account-drawer__body {
     padding-bottom: 24px;}
-    .auth-form-heading h2 {
-      font-size:calc(var(--text-display) * var(--font-scale, 1));
-      line-height:1.25;}
-    .auth-form-heading {
-      margin-bottom:24px;}
-    .auth-panel {
-      padding-top:32px;}
-    .auth-story__content h1 {
-      font-size:calc(var(--text-hero) * var(--font-scale, 1));
-      line-height:1.25;}
-    .auth-story__content {
-      padding-top:32px;
-      padding-bottom:70px;}
-    .settings-notice, .settings-update-status {
+  .settings-notice, .settings-update-status {
       margin-left:0;}
     .modal-panel {
       max-height:calc(100vh - 32px);}
@@ -2897,34 +2884,6 @@ body.is-resizing-account-column {
 
 .account-subnav-collapse-toggle:focus-visible {
   outline: none;}
-
-.auth-orbit__ring--one {
-  animation: auth-orbit-spin 28s linear infinite;}
-
-.auth-orbit__ring--two {
-  animation: auth-orbit-spin-reverse 20s linear infinite;}
-
-.auth-orbit__ring--three {
-  animation: auth-orbit-pulse 4.8s ease-in-out infinite;}
-
-.auth-orbit__core {
-  animation: auth-core-float 5.6s ease-in-out infinite;}
-
-.auth-orbit__dot--one {
-  animation: auth-dot-pulse 3.6s ease-in-out infinite;}
-
-.auth-orbit__dot--two {
-  animation: auth-dot-pulse 3.6s 1.2s ease-in-out infinite;}
-
-@keyframes auth-orbit-spin {
-  to {
-    transform: rotate(360deg);}}
-
-@media (prefers-reduced-motion: reduce) {
-  .auth-orbit__ring, .auth-orbit__core, .auth-orbit__dot {
-    animation: none;}
-    .library-view-layout--accounts,.account-subnav__add-group {
-      transition-duration:.01ms;}}
 
 /* Layout polish, themed pagination and draggable password generator. */
 .account-workspace > .account-tabs {

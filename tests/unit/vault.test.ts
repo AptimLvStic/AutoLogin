@@ -1,8 +1,8 @@
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { VaultManager, VaultError, encryptBufferWithPassword, zeroizeTabKeys } from '../../src/main/vault'
+import { VaultManager, VaultError, zeroizeTabKeys } from '../../src/main/vault'
 import type { VaultData } from '@shared/types'
 
 const directories: string[] = []
@@ -379,82 +379,6 @@ describe('VaultManager', () => {
       expect.objectContaining({ id: 'local', name: '本地数据库', source: 'local' })
     ])
     expect(manager.status().tabs).toEqual([{ id: 'local', locked: true }])
-  })
-
-  it('migrates a legacy single-password vault into per-database blobs', async () => {
-    const { manager, directory } = createManager()
-    const now = '2026-01-01T00:00:00.000Z'
-    const legacy: VaultData = {
-      schemaVersion: 1,
-      tabs: [
-        {
-          id: 'local',
-          name: '本地数据库',
-          color: '#5C6BFF',
-          source: 'local',
-          hidden: false,
-          createdAt: now,
-          updatedAt: now
-        }
-      ],
-      sites: [
-        {
-          id: 'site-1',
-          tabId: 'local',
-          name: 'Fixture',
-          startUrl: 'https://example.test/login',
-          allowedOrigins: ['https://example.test'],
-          autoSubmit: true,
-          createdAt: now,
-          updatedAt: now
-        }
-      ],
-      accounts: [
-        {
-          id: 'account-1',
-          tabId: 'local',
-          siteId: 'site-1',
-          label: 'Main',
-          username: 'tester@example.test',
-          password: 'legacy-secret',
-          favorite: false,
-          loginStrategy: 'auto',
-          loginBrowser: 'standalone',
-          createdAt: now,
-          updatedAt: now
-        }
-      ],
-      groupDefinitions: [],
-      deletedAccounts: [],
-      identities: [],
-      favoriteGroups: [],
-      settings: manager.getSettings()
-    }
-    writeFileSync(
-      join(directory, 'vault.enc'),
-      await encryptBufferWithPassword(
-        Buffer.from(JSON.stringify(legacy), 'utf8'),
-        'old master password',
-        'autologin-vault'
-      ),
-      'utf8'
-    )
-
-    const fresh = new VaultManager(directory, () => undefined)
-    managers.push(fresh)
-    expect(fresh.status().legacyPasswordRequired).toBe(true)
-    await expect(fresh.unlock('wrong password')).rejects.toBeInstanceOf(VaultError)
-
-    await fresh.unlock('old master password')
-    expect(fresh.status().legacyPasswordRequired).toBe(false)
-    expect(fresh.status().tabs).toEqual([{ id: 'local', locked: false }])
-    expect(fresh.requireData().accounts[0]?.password).toBe('legacy-secret')
-    expect(existsSync(join(directory, 'vault.json'))).toBe(true)
-    expect(readFileSync(join(directory, 'vault.json'), 'utf8')).not.toContain('legacy-secret')
-
-    fresh.lock()
-    await fresh.unlockTab('local', 'old master password')
-    expect(fresh.requireData().accounts[0]?.password).toBe('legacy-secret')
   })
 
   it('merges scale updates without overwriting unrelated settings', async () => {

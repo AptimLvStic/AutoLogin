@@ -20,9 +20,7 @@ import {
   resolveThemeColors
 } from '@shared/theme'
 import logoUrl from './assets/app-logo.png'
-import { UnlockScreen } from './components/AuthScreens'
 import { BrandMark } from './components/Brand'
-import { ConfirmDialog } from './components/Modal'
 import { Toast, type Notify, type ToastKind, type ToastState } from './components/Toast'
 import { TooltipLayer } from './components/TooltipLayer'
 import { UpdateDialog } from './components/UpdateDialog'
@@ -37,7 +35,7 @@ const RecordingHud = lazy(() =>
   import('./components/RecordingHud').then((module) => ({ default: module.RecordingHud }))
 )
 
-type AuthState = 'boot' | 'setup' | 'unlock' | 'ready'
+type AuthState = 'boot' | 'ready'
 
 // 悬浮球常驻：只要设置里开着它就一直待在屏幕上，站点识别交给浮条自己轮询。
 
@@ -112,8 +110,6 @@ export default function App(): React.JSX.Element {
   )
   const [dismissedUpdateVersion, setDismissedUpdateVersion] = useState<string | null>(null)
   const [toast, setToast] = useState<ToastState | null>(null)
-  const [resetOpen, setResetOpen] = useState(false)
-  const [resetBusy, setResetBusy] = useState(false)
   const toastTimer = useRef<number | null>(null)
   // 悬浮球当前是不是已经显示在桌面上，避免重复调用显示/隐藏。
   // 初值用 null：挂载后第一次一定要真的调一次，把上一次运行留下的窗口状态纠正过来。
@@ -223,10 +219,6 @@ export default function App(): React.JSX.Element {
     setSettings((current) => ({ ...current, autoLockMinutes: status.autoLockMinutes }))
     const next = status.initialized ? status : await window.autologin.vault.create()
     setVaultStatus(next)
-    if (next.legacyPasswordRequired) {
-      setAuthState('unlock')
-      return
-    }
     await loadData()
     setBatchState(await window.autologin.login.getBatchState())
     setAccountStatuses(await window.autologin.login.getAccountStatuses())
@@ -560,26 +552,6 @@ export default function App(): React.JSX.Element {
     setAuthState('ready')
   }
 
-  // 旧版单一主密码保险库 → 每库独立密码。迁移时输入一次旧主密码，迁移后所有库直接打开。
-  async function unlockVault(password: string): Promise<void> {
-    const status = await window.autologin.vault.unlock(password)
-    setVaultStatus(status)
-    setSettings((current) => ({ ...current, autoLockMinutes: status.autoLockMinutes }))
-    await loadData()
-    setBatchState(await window.autologin.login.getBatchState())
-    setAccountStatuses(await window.autologin.login.getAccountStatuses())
-    setAuthState('ready')
-    notify(
-      'success',
-      translate(
-        settings.language,
-        '旧版保险库已迁移：现在每个数据库使用自己的密码',
-        'Legacy vault migrated. Each database now uses its own password.',
-        '舊版保險庫已遷移：現在每個資料庫使用自己的密碼'
-      )
-    )
-  }
-
   async function lockVault(): Promise<void> {
     const status = await window.autologin.vault.lock()
     setVaultStatus(status)
@@ -620,38 +592,6 @@ export default function App(): React.JSX.Element {
       'success',
       translate(settings.language, '数据库已锁定', 'Database locked.', '資料庫已鎖定')
     )
-  }
-
-  async function resetVault(): Promise<void> {
-    setResetBusy(true)
-    try {
-      await window.autologin.app.clearAllData()
-      setAccounts([])
-      setSites([])
-      setLoginState(null)
-      setBatchState(null)
-      setResetOpen(false)
-      // 清除后立刻重建一个空外壳，直接回到主界面的「没有打开的数据库」空态。
-      await recreateVault()
-      notify(
-        'success',
-        translate(
-          settings.language,
-          '本地数据已清除，可以重新创建数据库',
-          'Local data cleared. You can create a new database.',
-          '本機資料已清除，可以重新建立資料庫'
-        )
-      )
-    } catch (error) {
-      notify(
-        'error',
-        error instanceof Error
-          ? error.message
-          : translate(settings.language, '清除数据失败', 'Failed to clear data', '清除資料失敗')
-      )
-    } finally {
-      setResetBusy(false)
-    }
   }
 
   async function openRecording(account: AccountWithSite): Promise<boolean> {
@@ -870,23 +810,6 @@ export default function App(): React.JSX.Element {
             <span>{tr('正在准备本地保险库', 'Preparing your local vault', '正在準備本機保險庫')}</span>
           </div>
         </main>
-      )}
-
-      {authState === 'unlock' && (
-        <>
-          <UnlockScreen onUnlock={unlockVault} onForgot={() => setResetOpen(true)} />
-          {resetOpen && (
-            <ConfirmDialog
-              title="无法找回主密码"
-              description="主密码不会以任何形式保存在可恢复的位置。继续将永久删除本机保险库、账号密码和网站会话。"
-              confirmLabel="清除并重新开始"
-              danger
-              busy={resetBusy}
-              onConfirm={() => void resetVault()}
-              onClose={() => setResetOpen(false)}
-            />
-          )}
-        </>
       )}
 
       {authState === 'ready' && (

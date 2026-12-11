@@ -1115,9 +1115,6 @@
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));
   text-align: center;}
 
-.auth-shell {
-    grid-template-columns: 65% 35%;}
-
 /* Account credential history */
 .account-password-input::-ms-reveal,
 .account-password-input::-ms-clear {

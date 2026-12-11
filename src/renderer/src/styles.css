@@ -5,7 +5,6 @@
 
 @import './styles/00-tokens.css';
 @import './styles/01-base.css';
-@import './styles/02-auth.css';
 @import './styles/03-shell.css';
 @import './styles/04-drawer-form.css';
 @import './styles/05-settings.css';

@@ -390,18 +390,7 @@
     gap: 12px;}
 
   .search-field {
-    width: min(420px, 72%);}
-
-  .auth-shell {
-    grid-template-columns: minmax(460px, 1.1fr) minmax(400px, 0.9fr);}
-
-  .auth-story {
-    padding-right: 32px;
-    padding-left: 32px;}
-
-  .auth-panel {
-    padding-right: 32px;
-    padding-left: 32px;}}
+    width: min(420px, 72%);}}
 
 @media (max-height: 700px) {
   .modal-layer {
@@ -411,25 +400,7 @@
     max-height: calc(100vh - 32px);}
 
   .settings-notice, .settings-update-status {
-    margin-left: 0;}
-
-  .auth-story__content {
-    padding-top: 32px;
-    padding-bottom: 70px;}
-
-  .auth-story__content h1 {
-    font-size: calc(var(--text-hero) * var(--font-scale, 1));
-      line-height: 1.25;}
-
-  .auth-panel {
-    padding-top: 32px;}
-
-  .auth-form-heading {
-    margin-bottom: 24px;}
-
-  .auth-form-heading h2 {
-    font-size: calc(var(--text-display) * var(--font-scale, 1));
-      line-height: 1.25;}}
+    margin-left: 0;}}
 
 @media (prefers-reduced-motion: reduce) {
   *,
@@ -1164,20 +1135,6 @@
   font-weight: var(--weight-semi);}
 
 
-html[data-color-mode='light'] .auth-story .brand-copy strong,
-html[data-color-mode='light'] .auth-story__content h1 {
-  color: var(--ink);}
-
-html[data-color-mode='light'] .auth-story .brand-mark {
-  background: var(--card);
-  box-shadow:
-    0 1px 3px rgba(17, 20, 24, 0.12),
-    0 0 0 1px var(--card-border);}
-
-html[data-color-mode='light'] .auth-story__content p {
-  color: var(--muted);}
-
-
 @media (max-height: 700px) {
 
   .manual-selector-panel {
@@ -1258,11 +1215,11 @@ body {
   letter-spacing: 0.12em;
   text-transform: uppercase;}
 
-.app-shell, .auth-shell, .boot-screen {
+.app-shell, .boot-screen {
   height: calc(100% - 40px);
   margin-top: 40px;}
 
-.app-shell, .auth-shell, .library-main, .library-content-scroll {
+.app-shell, .library-main, .library-content-scroll {
   background: var(--canvas);}
 
 .app-shell {
@@ -1915,68 +1872,10 @@ html[data-color-mode='dark'] .settings-card {
 .modal-description, .log-detail-reason p, .settings-update-status small {
   color: var(--muted);}
 
-html[data-color-mode='light'] .auth-story {
-  background:
-    radial-gradient(circle at 78% 68%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 31%),
-    linear-gradient(
-      145deg,
-      color-mix(in srgb, var(--surface) 76%, var(--sidebar-bg)) 0%,
-      var(--sidebar-bg) 52%,
-      var(--canvas) 100%
-    );
-  color: var(--ink);}
-
-html[data-color-mode='light'] .auth-story::before {
-  background-image:
-    linear-gradient(color-mix(in srgb, var(--ink) 3.5%, transparent) 1px, transparent 1px),
-    linear-gradient(90deg, color-mix(in srgb, var(--ink) 3.5%, transparent) 1px, transparent 1px);}
-
-html[data-color-mode='light'] .auth-story::after {
-  border-color: color-mix(in srgb, var(--accent) 13%, transparent);}
-
-html[data-color-mode='light'] .auth-story .brand-copy strong {
-  color: var(--ink);}
-
-html[data-color-mode='light'] .auth-story .brand-copy small {
-  color: var(--muted);}
-
-html[data-color-mode='light'] .auth-story .auth-story__content h1 {
-  color: var(--ink);}
-
-html[data-color-mode='light'] .auth-story .auth-story__content p {
-  color: var(--muted);}
-
-html[data-color-mode='light'] .auth-story .eyebrow--light {
-  color: var(--accent-strong);}
-
-html[data-color-mode='light'] .auth-orbit__ring {
-  border-color: color-mix(in srgb, var(--accent) 14%, transparent);}
-
-html[data-color-mode='light'] .auth-orbit__ring--two {
-  border-color: color-mix(in srgb, var(--ink) 9%, transparent);}
-
-html[data-color-mode='light'] .auth-orbit__ring--three {
-  border-color: color-mix(in srgb, var(--accent) 20%, transparent);}
-
-html[data-color-mode='light'] .auth-orbit__core {
-  border-color: color-mix(in srgb, var(--accent) 22%, transparent);
-  background: color-mix(in srgb, var(--surface) 78%, transparent);
-  color: var(--accent);
-  box-shadow: 0 18px 54px color-mix(in srgb, var(--accent) 12%, transparent);}
-
-html[data-color-mode='light'] .auth-orbit__dot {
-  background: var(--accent);
-  box-shadow: 0 0 0 5px color-mix(in srgb, var(--accent) 11%, transparent);}
-
 html[data-color-mode='light'] .boot-screen {
   background:
     radial-gradient(circle at 50% 42%, rgba(92, 107, 255, 0.07), transparent 28%),
     #ffffff;}
-
-html[data-color-mode='dark'] .auth-story {
-  background:
-    radial-gradient(circle at 82% 70%, rgba(141, 152, 255, 0.17), transparent 30%),
-    linear-gradient(145deg, #20222a 0%, #181a20 48%, #111216 100%);}
 
 html[data-color-mode='dark'] .boot-screen {
   background:

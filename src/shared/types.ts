@@ -303,8 +303,6 @@ export interface VaultStatus {
   initialized: boolean
   unlocked: boolean
   autoLockMinutes: AutoLockMinutes
-  /** 旧版（主密码）保险库尚未迁移到数据库级密码。 */
-  legacyPasswordRequired: boolean
   /** 解锁前必须先通过 Windows Hello 的库。 */
   helloGates: string[]
   tabs: VaultTabState[]
@@ -1345,7 +1343,6 @@ export interface AutologinApi {
   vault: {
     status: () => Promise<VaultStatus>
     create: () => Promise<VaultStatus>
-    unlock: (masterPassword: string) => Promise<VaultStatus>
     lock: () => Promise<VaultStatus>
     unlockTab: (input: VaultTabUnlockInput) => Promise<VaultStatus>
     lockTab: (tabId: string) => Promise<VaultStatus>

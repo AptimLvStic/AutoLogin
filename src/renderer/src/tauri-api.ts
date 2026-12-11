@@ -26,7 +26,6 @@ interface BackendEventEnvelope {
 
 const CALL_LABELS: Record<string, string> = {
   'vault:create': '创建保险库',
-  'vault:unlock': '解锁保险库',
   'vault:tab-unlock': '解锁数据库',
   'vault:tab-lock': '锁定数据库',
   'vault:tab-password': '更新数据库密码',
@@ -207,7 +206,6 @@ const api: AutologinApi = {
   vault: {
     status: () => call('vault:status'),
     create: () => call('vault:create'),
-    unlock: (masterPassword) => call('vault:unlock', masterPassword),
     lock: () => call('vault:lock'),
     unlockTab: (input) => call('vault:tab-unlock', input),
     lockTab: (tabId) => call('vault:tab-lock', tabId),

@@ -888,220 +888,6 @@ html[data-color-mode='dark'] .browser-workspace__tab.is-active {
 .browser-workspace__empty-actions .button {
   margin-top: 0;}
 
-/* 2026 authentication split: narrative and focused vault form. */
-.auth-shell {
-  grid-template-columns: minmax(320px, 40%) minmax(0, 60%);}
-
-.auth-story {
-  min-width: 0;
-  padding: clamp(32px, 4vw, 58px);
-  border-right: 0;
-  background: #f7f8fa;
-  color: var(--ink);}
-
-.auth-story::before,
-.auth-story::after {
-  display: none;}
-
-.auth-story__content {
-  max-width: 650px;
-  margin: clamp(52px, 9vh, 96px) 0 auto;
-  padding: 0;}
-
-.auth-story__content .eyebrow {
-  display: none;}
-
-.auth-story__content h1 {
-  max-width: 620px;
-  margin: 0;
-  color: var(--ink);
-  font-family: var(--font-ui);
-  font-size: clamp(
-    calc(38px * var(--font-scale, 1)),
-    calc(3.1vw * var(--font-scale, 1)),
-    calc(54px * var(--font-scale, 1))
-  );
-  font-weight: var(--weight-bold);
-  letter-spacing: -0.055em;
-  line-height: var(--leading-title);}
-
-.auth-story__content p {
-  max-width: 600px;
-  margin-top: 24px;
-  color: var(--muted);
-  font-family: var(--font-ui);
-  font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-  line-height: var(--leading-body);}
-
-.auth-orbit {
-  right: auto;
-  bottom: 78px;
-  left: 50%;
-  width: clamp(250px, 25vw, 390px);
-  height: clamp(250px, 25vw, 390px);
-  transform: translateX(-50%);}
-
-.auth-orbit__ring {
-  border-color: color-mix(in srgb, var(--line-strong) 22%, transparent);}
-
-.auth-orbit__ring--two {
-  border-color: color-mix(in srgb, var(--line-strong) 28%, transparent);}
-
-.auth-orbit__ring--three {
-  border-color: color-mix(in srgb, var(--accent) 18%, transparent);}
-
-.auth-orbit__core {
-  width: 78px;
-  height: 78px;
-  border-color: color-mix(in srgb, var(--accent) 16%, var(--line));
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--accent) 5%, white);
-  color: var(--accent);
-  box-shadow: none;
-  backdrop-filter: none;}
-
-.auth-orbit__dot {
-  background: var(--accent);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 8%, transparent);}
-
-/* 2026 auth orbit motion: 鐜舰鍛煎惛銆佸厜鐐规參閫熷叕杞€侀攣鑺剦鍔ㄣ€?   浠呬綔鐢ㄤ簬鐧诲綍/寤哄簱椤靛乏渚у彊浜嬪尯锛屽噺灏戝姩鏁堝亸濂界敱鍏ㄥ眬 reduced-motion 瑙勫垯缁熶竴鏀舵暃銆?*/
-.auth-orbit {
-  --orbit-size: clamp(250px, 25vw, 390px);}
-
-.auth-orbit__ring {
-  animation: auth-orbit-breathe 9s ease-in-out infinite;}
-
-.auth-orbit__ring--two {
-  animation-delay: 1.4s;}
-
-.auth-orbit__ring--three {
-  animation-delay: 2.8s;}
-
-.auth-orbit__dot {
-  top: 50%;
-  left: 50%;
-  right: auto;
-  bottom: auto;
-  margin: -3.5px 0 0 -3.5px;
-  animation: auth-orbit-spin 26s linear infinite;}
-
-.auth-orbit__dot--one {
-  animation-delay: -4s;}
-
-.auth-orbit__dot--two {
-  width: 4px;
-  height: 4px;
-  margin: -2px 0 0 -2px;
-  animation-name: auth-orbit-spin-inner;
-  animation-duration: 34s;
-  animation-direction: reverse;}
-
-.auth-orbit__core {
-  animation: auth-orbit-core 6.5s ease-in-out infinite;}
-
-html[data-color-mode='light'] .auth-story {
-  background:
-    radial-gradient(
-      118% 94% at 72% 76%,
-      color-mix(in srgb, var(--accent) 20%, transparent),
-      transparent 64%
-    ),
-    radial-gradient(
-      70% 60% at 18% 8%,
-      color-mix(in srgb, var(--accent) 6%, transparent),
-      transparent 70%
-    ),
-    linear-gradient(158deg, #fbfbfe 0%, #f5f6fa 58%, #f0f1f8 100%);}
-
-@keyframes auth-orbit-breathe {
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 0.72;}
-
-  50% {
-    transform: scale(1.024);
-    opacity: 1;}}
-
-@keyframes auth-orbit-spin {
-  from {
-    transform: rotate(0deg) translateX(calc(var(--orbit-size) * 0.445));}
-
-  to {
-    transform: rotate(360deg) translateX(calc(var(--orbit-size) * 0.445));}}
-
-@keyframes auth-orbit-spin-inner {
-  from {
-    transform: rotate(0deg) translateX(calc(var(--orbit-size) * 0.312));}
-
-  to {
-    transform: rotate(360deg) translateX(calc(var(--orbit-size) * 0.312));}}
-
-@keyframes auth-orbit-core {
-  0%,
-  100% {
-    transform: translate(-50%, -50%) scale(1);
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent);}
-
-  50% {
-    transform: translate(-50%, -50%) scale(1.035);
-    box-shadow: 0 0 40px 8px color-mix(in srgb, var(--accent) 15%, transparent);}}
-
-.auth-trust-row {
-  position: relative;
-  z-index: 3;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;}
-
-.auth-trust-row > span {
-  display: inline-flex;
-  min-height: 30px;
-  align-items: center;
-  padding: 0 12px;
-  border: 1px solid color-mix(in srgb, var(--line) 90%, transparent);
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--card) 84%, transparent);
-  color: var(--muted);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  font-weight: var(--weight-medium);}
-
-.auth-panel {
-  min-width: 0;
-  padding: clamp(32px, 5vw, 72px);
-  background: var(--card);}
-
-.auth-panel::before,
-.auth-panel::after {
-  display: none;}
-
-.auth-panel__inner {
-  width: min(100%, 480px);}
-
-.auth-form-heading {
-  margin-bottom: 32px;}
-
-.auth-form-heading .eyebrow {
-  display: none;}
-
-.auth-form-heading h2 {
-  margin-top: 0;
-  color: var(--ink);
-  font-family: var(--font-ui);
-  font-size: calc(var(--text-display) * var(--font-scale, 1));
-  font-weight: var(--weight-bold);
-  letter-spacing: -0.045em;
-  line-height: var(--leading-title);}
-
-.auth-form-heading p {
-  margin-top: 12px;
-  color: var(--muted);
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: var(--leading-body);}
-
-.auth-form {
-  gap: 16px;}
-
 .field {
   gap: 8px;}
 
@@ -1135,10 +921,6 @@ html[data-color-mode='light'] .auth-story {
 .input-shell input::placeholder {
   color: var(--muted-light);}
 
-.auth-form input[type='password']::-ms-reveal,
-.auth-form input[type='password']::-ms-clear {
-  display: none;}
-
 .input-text-action {
   display: inline-flex;
   min-width: 36px;
@@ -1155,39 +937,6 @@ html[data-color-mode='light'] .auth-story {
 .input-text-action:hover {
   background: transparent;
   color: var(--ink);}
-
-.auth-form .button--primary {
-  min-height: 46px;
-  border-radius: var(--radius-md);
-  background: var(--accent);
-  color: var(--accent-contrast);
-  box-shadow: none;
-  font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-    line-height: var(--leading-label);
-  font-weight: var(--weight-bold);}
-
-.auth-form .button--primary:hover:not(:disabled) {
-  background: var(--accent-strong);
-  box-shadow: none;}
-
-.auth-submit {
-  margin-top: 2px;}
-
-.auth-forgot {
-  display: flex;
-  gap: 8px;
-  margin: 24px auto 0;
-  color: var(--muted);
-  font-size: calc(var(--text-body) * var(--font-scale, 1));}
-
-.auth-forgot strong {
-  color: var(--accent-strong);
-  font-weight: var(--weight-semi);}
-
-.auth-warning {
-  border-color: color-mix(in srgb, var(--line) 86%, transparent);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--warning-soft) 52%, var(--card));}
 
 html[data-color-mode='dark']
   .account-workspace
@@ -1220,20 +969,6 @@ html[data-color-mode='dark'] .account-subnav__search-bar,
 html[data-color-mode='dark'] .library-header__refresh {
   border-color: rgba(255, 255, 255, 0.12);
   background: var(--card);}
-
-html[data-color-mode='dark'] .auth-story {
-  border-color: rgba(255, 255, 255, 0.08);
-  background: #1b1d22;}
-
-html[data-color-mode='dark'] .auth-panel {
-  border-color: rgba(255, 255, 255, 0.08);}
-
-html[data-color-mode='dark'] .auth-orbit__core {
-  background: color-mix(in srgb, var(--accent) 13%, var(--card));}
-
-html[data-color-mode='dark'] .auth-trust-row > span {
-  border-color: rgba(255, 255, 255, 0.09);
-  background: rgba(255, 255, 255, 0.035);}
 
 @media (max-width: 1280px) {
   .app-shell {
@@ -1880,17 +1615,6 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   border-color: rgba(255, 255, 255, 0.14);
   background: color-mix(in srgb, var(--card) 86%, white 14%);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.24);}
-
-/* Final shell and sidebar alignment: the page itself is the auth container. */
-.auth-shell {
-  gap: 0;
-  padding: 0;
-  background: var(--card);}
-
-.auth-story,
-.auth-panel {
-  border: 0;
-  border-radius: 0;}
 
 .account-workspace .account-subnav-shell .account-subnav {
   padding-bottom: 16px;}

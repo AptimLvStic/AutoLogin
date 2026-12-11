@@ -759,12 +759,7 @@ html[data-color-mode='dark'] .db-shelf__search:focus-within {
 @media (max-width: 1040px) {
   .account-drawer.account-editor-page {
     --drawer-pad-x: 22px;}
-    .auth-story,.auth-panel {
-      padding-right:32px;
-      padding-left:32px;}
-    .auth-shell {
-      grid-template-columns:minmax(460px,1.1fr) minmax(400px,.9fr);}
-    .search-field {
+  .search-field {
       width:min(420px,72%);}
     .library-header__actions {
       width:100%;

@@ -70,7 +70,6 @@ import {
   loginLogDeleteSchema,
   loginLogQuerySchema,
   loginStartSchema,
-  masterPasswordSchema,
   proxyTestInputSchema,
   selectorTestInputSchema,
   siteIconFetchInputSchema,
@@ -973,32 +972,6 @@ function registerIpc(): void {
     applyInterfaceScale(vault.getSettings().interfaceScale)
     await applySystemProxy(vault.getSettings().proxy)
     reconcileTabDatabaseFiles()
-    return status
-  })
-  ipcMain.handle('vault:unlock', async (event, password: unknown) => {
-    assertTrustedSender(event)
-    const parsed = masterPasswordSchema.safeParse(password)
-    if (!parsed.success) {
-      throw new Error(firstIssue(parsed.error))
-    }
-    const status = await vault.unlock(parsed.data)
-    appendAppLog(dataDirectory, {
-      level: 'success',
-      category: 'vault',
-      message: '旧版保险库已迁移为数据库独立密码'
-    })
-    sessionIndex.replace(vault.requireData().accounts.map((account) => account.id))
-    ensureLoginManagers()
-    applyInterfaceScale(vault.getSettings().interfaceScale)
-    await applySystemProxy(vault.getSettings().proxy)
-    await syncTrustedCertificateSpki(vault.getSettings())
-    await syncOpenRoots(vault.getSettings())
-    reconcileTabDatabaseFiles()
-    await mergePendingRecipes(
-      dataDirectory,
-      vault,
-      vault.getSettings().recordingDraftDirectory
-    )
     return status
   })
   ipcMain.handle('vault:lock', (event) => {

@@ -203,6 +203,8 @@ type AccountPageSize = 10 | 20 | 50 | 100 | 200
 const ACCOUNT_COLUMN_KEYS = ['username', 'group', 'updated', 'url'] as const
 const ACCOUNT_PAGE_SIZES: AccountPageSize[] = [10, 20, 50, 100, 200]
 type AccountColumnKey = (typeof ACCOUNT_COLUMN_KEYS)[number]
+// 窗口变窄时按此顺序收起可选列，始终保留「站点」与「操作」两列。
+const ACCOUNT_COLUMN_FIT_PRIORITY: AccountColumnKey[] = ['url', 'group', 'updated', 'username']
 type AccountColumnResizeKey = 'site' | AccountColumnKey | 'actions'
 const ACCOUNT_COLUMN_STORAGE_KEY = 'autologin.account.visibleColumns'
 const ACCOUNT_COLUMN_ORDER_STORAGE_KEY = 'autologin.account.columnOrder'
@@ -350,6 +352,55 @@ const ACCOUNT_COLUMN_TRACKS = {
     actions: 'max-content'
   }
 } as const
+
+type AccountColumnTrackKey = keyof (typeof ACCOUNT_COLUMN_TRACKS)['wide']
+
+function accountColumnDensityForWidth(
+  width: number
+): keyof typeof ACCOUNT_COLUMN_TRACKS {
+  if (width >= 1180) return 'wide'
+  if (width >= 1040) return 'medium'
+  if (width >= 620) return 'compact'
+  return 'narrow'
+}
+
+function accountColumnTrackMinimum(track: string): number {
+  if (track === 'max-content') return 0
+  const minmax = /minmax\(\s*(\d+(?:\.\d+)?)px/i.exec(track)
+  if (minmax) return Number(minmax[1])
+  const fixed = /^(\d+(?:\.\d+)?)px$/i.exec(track.trim())
+  return fixed ? Number(fixed[1]) : 0
+}
+
+function fittedAccountColumns(
+  visibleColumns: Set<AccountColumnKey>,
+  availableWidth: number
+): Set<AccountColumnKey> {
+  const columns = new Set(visibleColumns)
+  if (!Number.isFinite(availableWidth) || availableWidth <= 0) return columns
+  const tracks = ACCOUNT_COLUMN_TRACKS[accountColumnDensityForWidth(availableWidth)]
+  const requiredWidth = (keys: Set<AccountColumnKey>): number => {
+    const cells: AccountColumnTrackKey[] = [
+      'checkbox',
+      'site',
+      ...keys,
+      'actions'
+    ]
+    const minimum = cells.reduce((total, key) => {
+      if (key === 'checkbox') return total + Number.parseFloat(tracks.checkbox)
+      if (key === 'actions') return total + ACCOUNT_COLUMN_MIN_WIDTHS.actions
+      return total + accountColumnTrackMinimum(tracks[key])
+    }, 0)
+    // 左右内边距 32px + 安全余量 24px（表头右缩进与滚动条占位）+ 列间距 12px。
+    return minimum + 32 + 24 + 12 * (cells.length - 1)
+  }
+  while (columns.size > 0 && requiredWidth(columns) > availableWidth) {
+    const drop = ACCOUNT_COLUMN_FIT_PRIORITY.find((key) => columns.has(key))
+    if (!drop) break
+    columns.delete(drop)
+  }
+  return columns
+}
 type Translate = (
   zhCN: string,
   en: string,
@@ -644,7 +695,6 @@ export function LibraryScreen({
     }
   })
   const availableAccountColumnKeys = ACCOUNT_COLUMN_KEYS
-  const effectiveVisibleAccountColumns = visibleAccountColumns
   const [accountColumnOrder, setAccountColumnOrder] = useState<AccountColumnKey[]>(
     () => {
       try {
@@ -688,6 +738,15 @@ export function LibraryScreen({
     useState<AccountColumnSizing>(() => {
       return 'window'
     })
+  const [accountTableWidth, setAccountTableWidth] = useState(0)
+  const [accountTableFrame, setAccountTableFrame] = useState<HTMLDivElement | null>(null)
+  const effectiveVisibleAccountColumns = useMemo(
+    () =>
+      accountColumnSizing === 'window'
+        ? fittedAccountColumns(visibleAccountColumns, accountTableWidth)
+        : visibleAccountColumns,
+    [accountColumnSizing, accountTableWidth, visibleAccountColumns]
+  )
   const [columnMenuOpen, setColumnMenuOpen] = useState(false)
   const [columnMenuPosition, setColumnMenuPosition] = useState({ left: 0, top: 0 })
   const [draggedColumnKey, setDraggedColumnKey] = useState<AccountColumnKey | null>(
@@ -1388,6 +1447,18 @@ export function LibraryScreen({
       effectiveVisibleAccountColumns
     ]
   )
+
+  useEffect(() => {
+    if (!accountTableFrame || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver((entries) => {
+      const width = entries[0]?.contentRect.width ?? 0
+      setAccountTableWidth((current) =>
+        Math.abs(current - width) < 1 ? current : width
+      )
+    })
+    observer.observe(accountTableFrame)
+    return () => observer.disconnect()
+  }, [accountTableFrame])
 
   useEffect(() => {
     let cancelled = false
@@ -6879,7 +6950,7 @@ export function LibraryScreen({
                 </div>
               )}
 
-              <div className="account-table-frame" style={accountGridStyle}>
+              <div className="account-table-frame" style={accountGridStyle} ref={setAccountTableFrame}>
                   <div
                     className="account-list__header accounts-table__header"
                     onContextMenu={openColumnMenu}

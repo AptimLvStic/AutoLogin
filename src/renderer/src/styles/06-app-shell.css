@@ -364,12 +364,7 @@
     grid-template-columns: 232px minmax(0, 1fr);}
 
   .library-content-scroll {
-    padding: 24px 16px 32px 32px;}
-
-  .account-list__header,
-  .account-row {
-    grid-template-columns: 22px minmax(170px, 1.4fr) minmax(110px, 1fr) 88px 168px;
-    gap: 12px;}}
+    padding: 24px 16px 32px 32px;}}
 
 @media (max-width: 1040px) {
   .app-shell {
@@ -392,12 +387,7 @@
 
   .account-list__header,
   .account-row {
-    grid-template-columns: 22px minmax(160px, 1.4fr) minmax(100px, 1fr) 160px;
     gap: 12px;}
-
-  .account-list__header > span:nth-child(4),
-  .account-row > div:nth-child(4) {
-    display: none;}
 
   .search-field {
     width: min(420px, 72%);}

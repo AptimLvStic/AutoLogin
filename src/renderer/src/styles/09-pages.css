@@ -1437,9 +1437,7 @@ html[data-color-mode='dark'] .account-row.is-selected:hover {
 @container account-main (max-width: 620px) {
   .account-row > .account-actions,
   .accounts-table__header > .account-col--actions {
-    min-width: 76px;}
-    .account-list__header,.account-row {
-      grid-template-columns:20px minmax(80px,1.15fr) minmax(54px,.72fr) minmax(38px,.48fr) 48px minmax(178px,auto);}}
+    min-width: 76px;}}
 
 /* Make the group tree legible and expose bulk expansion controls. */
 .account-subnav__groups-heading {

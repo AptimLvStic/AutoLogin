@@ -783,12 +783,6 @@ body.is-resizing-account-subnav .library-view-layout--accounts {
   cursor: not-allowed;
   opacity: var(--state-disabled-opacity);}
 
-@container account-main (max-width: 620px) {
-  .account-list__header, .account-row {
-    grid-template-columns:
-      20px minmax(80px, 1.15fr) minmax(54px, 0.72fr) minmax(38px, 0.48fr)
-      48px minmax(178px, auto);}}
-
 .account-subnav__group-row.is-drag-ghost {
   opacity: 0.36;}
 
@@ -4013,13 +4007,9 @@ body.is-resizing-table-column {
 
 @media (max-width: 1040px) {
     .account-list__header,.account-row {
-      grid-template-columns:var(--account-columns-medium);
-      gap:4px;
-      padding-right:8px;
-      padding-left:8px;}}
-
-    .account-list__header,.account-row {
-      grid-template-columns:var(--account-columns-narrow);}
+      gap:8px;
+      padding-right:12px;
+      padding-left:12px;}}
 
 .account-subnav__group-row.is-dragging {
   background: color-mix(in srgb, var(--accent) 8%, transparent);
@@ -4930,6 +4920,17 @@ body.is-dragging-account-column {
   border-top-color: var(--line);
   color: var(--muted-light);
   font-size: calc(var(--text-body-s) * var(--font-scale, 1));}
+
+.account-pagination {
+  flex-wrap: wrap;
+  row-gap: 8px;}
+
+.account-pagination > span {
+  white-space: nowrap;}
+
+.account-pagination__controls {
+  flex-wrap: wrap;
+  row-gap: 6px;}
 
 .account-pagination__size select {
   border-color: var(--line);

@@ -296,7 +296,25 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   display: flex;
   flex: 1 1 auto;
   min-height: 0;
-  flex-direction: column;}
+  flex-direction: column;
+  container-name: account-table;
+  container-type: inline-size;}
+
+/* 列模板按表格实际可用宽度分档，始终与渲染出的格数一一对应（列数由 JS 按宽度收起）。 */
+@container account-table (max-width: 1180px) {
+  .account-list__header,
+  .account-row {
+    grid-template-columns: var(--account-columns-medium);}}
+
+@container account-table (max-width: 1040px) {
+  .account-list__header,
+  .account-row {
+    grid-template-columns: var(--account-columns-compact);}}
+
+@container account-table (max-width: 620px) {
+  .account-list__header,
+  .account-row {
+    grid-template-columns: var(--account-columns-narrow);}}
 
 .account-table-frame > .account-list__header {
   flex: 0 0 auto;

@@ -267,7 +267,9 @@
 .account-list__header,
 .account-row {
   display: grid;
-  grid-template-columns: 22px minmax(190px, 1.4fr) minmax(120px, 1fr) 96px 190px;
+  grid-template-columns:
+    var(--account-columns-wide, 22px minmax(190px, 1.4fr) minmax(120px, 1fr)
+      96px 190px);
   align-items: center;
   gap: 16px;}
 

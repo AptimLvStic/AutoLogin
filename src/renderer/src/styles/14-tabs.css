@@ -1366,10 +1366,7 @@ html[data-color-mode='dark'] .settings-db-settings__badge.is-missing {
     .app-shell {
       grid-template-columns:232px minmax(0,1fr);}
     .library-content-scroll {
-      padding:24px 16px 32px 32px;}
-    .account-list__header,.account-row {
-      grid-template-columns:22px minmax(170px,1.4fr) minmax(110px,1fr) 88px 168px;
-      gap:12px;}}
+      padding:24px 16px 32px 32px;}}
 
 .insights-jump__icon {
   display: inline-flex;

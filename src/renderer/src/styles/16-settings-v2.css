@@ -766,11 +766,6 @@ html[data-color-mode='dark'] .db-shelf__search:focus-within {
       grid-template-columns:minmax(460px,1.1fr) minmax(400px,.9fr);}
     .search-field {
       width:min(420px,72%);}
-    .account-list__header>span:nth-child(4),.account-row>div:nth-child(4) {
-      display:none;}
-    .account-list__header,.account-row {
-      grid-template-columns:22px minmax(160px,1.4fr) minmax(100px,1fr) 160px;
-      gap:12px;}
     .library-header__actions {
       width:100%;
       justify-content:flex-start;}

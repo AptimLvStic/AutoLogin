@@ -50,7 +50,8 @@
 }
 
 .login-status-rail-shell.is-open {
-  width: 320px;
+  /* 320 卡片 + 16 右侧留白，撑满后右侧外边距与上下、左侧一致。 */
+  width: 336px;
 }
 
 /* 面板本体：与列表卡同高的右侧卡片。 */
@@ -60,7 +61,7 @@
   min-width: 320px;
   flex-direction: column;
   height: calc(100% - 32px);
-  max-height: calc(100vh - 96px);
+  max-height: none;
   margin: 16px 16px 16px 0;
   overflow: hidden;
   border: 1px solid var(--line);
@@ -1043,6 +1044,41 @@
 .library-view-layout--accounts:has(> .login-status-rail-shell.is-open) > .library-view-main {
   margin-right: 0;
   border-radius: var(--radius-card) 0 0 var(--radius-card);
+  box-shadow: none;
+}
+
+/* 两半合成一张卡后，阴影只能有一个轮廓：
+ * 两半自身都不投影，由布局伪元素按「合并后的外轮廓」投一次。
+ * 伪元素位于两张卡之下（卡片 z-index 40/41），只有卡片以外的部分可见，
+ * 因此外框阴影连续，接缝处不会出现两段阴影，也不需要任何裁切。 */
+.library-view-layout--accounts:has(> .login-status-rail-shell.is-open) {
+  position: relative;
+}
+
+.library-view-layout--accounts:has(> .login-status-rail-shell.is-open)::after {
+  content: '';
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  bottom: 16px;
+  left: calc(var(--account-subnav-width, 184px) + 16px);
+  z-index: 39;
+  border-radius: var(--radius-card);
+  box-shadow:
+    0 2px 10px rgba(15, 23, 42, 0.07),
+    0 10px 32px rgba(15, 23, 42, 0.08);
+  pointer-events: none;
+}
+
+.library-view-layout--accounts.is-account-subnav-hidden:has(> .login-status-rail-shell.is-open)::after {
+  left: 16px;
+}
+
+html[data-color-mode='dark']
+  .library-view-layout--accounts:has(> .login-status-rail-shell.is-open)::after {
+  box-shadow:
+    0 2px 10px rgba(0, 0, 0, 0.4),
+    0 12px 34px rgba(0, 0, 0, 0.38);
 }
 
 .library-view-layout--accounts:has(> .login-status-rail-shell.is-open)
@@ -1051,6 +1087,9 @@
   position: relative;
   z-index: 41;
   margin: 16px 16px 16px 0;
+  /* 只保留中间那条分隔线，外沿不再画自己的描边与阴影：
+   * 两半的轮廓都只呈现「白底→画布」的同一种过渡，由布局统一投影。 */
+  border: 0;
   border-left: 1px solid var(--line);
   border-radius: 0 var(--radius-card) var(--radius-card) 0;
   box-shadow: none;

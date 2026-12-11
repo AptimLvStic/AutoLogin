@@ -911,3 +911,17 @@ html[data-color-mode='dark'] .insights-main {
 .account-workspace .account-subnav__group-toggle:focus-visible {
   color: var(--accent-strong);
   background: transparent;}
+
+/* 「未分组」等没有箭头的行：用等宽占位撑住箭头槽位，文字与一级分组严格同列。 */
+.account-subnav__group-toggle-slot {
+  position: absolute;
+  z-index: 0;
+  top: 50%;
+  left: calc(2px + var(--group-depth, 0) * 12px);
+  width: var(--space-6);
+  height: var(--space-6);
+  transform: translateY(-50%);
+  pointer-events: none;}
+
+.account-subnav__group-row--ungrouped .account-subnav__item--group {
+  padding-left: calc(32px + var(--group-depth, 0) * 12px);}

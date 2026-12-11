@@ -1493,7 +1493,9 @@ html[data-color-mode='dark'] .account-row.is-selected:hover {
   z-index: 0;
   top: 0;
   bottom: 0;
-  left: calc(17px + var(--group-depth, 0) * 18px - 18px);
+  /* 竖线与本行展开箭头错开：箭头槽位从 2px + depth*12px 开始、宽 24px，
+     这里固定在槽位左侧留 4px 间隙，避免压住箭头。 */
+  left: calc(12px * var(--group-depth, 0) - 2px);
   width: 1px;
   background: color-mix(in srgb, var(--line-strong) 50%, transparent);
   content: '';
@@ -1505,12 +1507,18 @@ html[data-color-mode='dark'] .account-row.is-selected:hover {
   position: absolute;
   z-index: 0;
   top: 50%;
-  left: calc(17px + var(--group-depth, 0) * 18px - 18px);
+  left: calc(12px * var(--group-depth, 0) - 2px);
   width: 15px;
   height: 1px;
   background: color-mix(in srgb, var(--line-strong) 50%, transparent);
   content: '';
   pointer-events: none;}
+
+/* 有子分组的嵌套行：横向引导线只连到箭头左缘，不穿过箭头。 */
+.account-subnav__group-row.has-children[data-group-level]:not(
+    [data-group-level='1']
+  ):not(.is-drop-before):not(.is-drop-after)::after {
+  width: 4px;}
 
 .account-subnav__group-row > .account-subnav__item--group {
   position: relative;

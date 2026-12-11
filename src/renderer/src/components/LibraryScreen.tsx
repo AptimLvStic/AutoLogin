@@ -6295,6 +6295,12 @@ export function LibraryScreen({
                                       } as React.CSSProperties)
                                 }
                               >
+                                {isUngrouped && (
+                                  <span
+                                    className="account-subnav__group-toggle-slot"
+                                    aria-hidden="true"
+                                  />
+                                )}
                                 {!isUngrouped && !hasChildren && group.level <= 1 && (
                                   <span
                                     className="account-subnav__group-grip"

@@ -1,7 +1,7 @@
 /* ==========================================================================
    账号编辑抽屉 v3：参考图版式（最后加载，特异性对齐后靠顺序覆盖 16-settings-v2 / 07 / 11）
    ========================================================================== */
-.account-drawer.account-editor-page { background: var(--card); }
+.account-drawer.account-editor-page { background: var(--al-bg-surface); }
 
 .account-drawer.account-editor-page .account-form__section {
   border: 0;
@@ -27,7 +27,7 @@
 .account-drawer.account-editor-page .account-form__section + .account-form__section {
   margin-top: 8px;
   padding-top: 16px;
-  border-top: 1px solid var(--line);}
+  border-top: 1px solid var(--al-border-default);}
 
 .account-drawer.account-editor-page .account-form__section-head {
   padding: 0;}
@@ -40,14 +40,14 @@
 
 .account-drawer.account-editor-page .account-form__section-head--plain .account-form__section-title {
   padding: 0;
-  font-size: calc(var(--text-body-l) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
+  font-size: calc(var(--text-body-l) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
   letter-spacing: -0.01em;}
 
 .account-form__section-meta {
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-regular);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-regular);
   white-space: nowrap;}
 
 .account-drawer.account-editor-page .account-form__section-head--divider {
@@ -59,13 +59,13 @@
 .account-drawer.account-editor-page .account-form__section-head--divider .account-form__section-title {
   flex: 0 0 auto;
   padding: 0;
-  font-size: calc(var(--text-body-l) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);}
+  font-size: calc(var(--text-body-l) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);}
 
 .account-form__section-rule {
   flex: 1 1 auto;
   height: 1px;
-  background: var(--line);}
+  background: var(--al-border-default);}
 
 .account-drawer.account-editor-page .account-form__section-body {
   gap: 0;
@@ -81,51 +81,51 @@
   gap: 6px;}
 
 .account-drawer.account-editor-page .account-form .field__label {
-  color: var(--ink-soft);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  font-weight: var(--weight-medium);}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-medium);}
 
 .account-drawer.account-editor-page .account-form .field__label small {
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-regular);}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-regular);}
 
 .account-drawer.account-editor-page .account-form .input-shell {
   min-height: 42px;
-  border-radius: var(--radius-md);
-  background: var(--card);}
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-surface);}
 
 .account-drawer.account-editor-page .account-form .input-shell input {
   height: 40px;}
 
 .account-drawer.account-editor-page .account-form .site-picker__trigger {
   min-height: 42px;
-  border-radius: var(--radius-md);
-  background: var(--card);}
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-surface);}
 
 /* 头部 */
 
 .account-drawer__header.details-header {
   padding: 20px 24px 16px;
-  border-bottom: 1px solid var(--line);}
+  border-bottom: 1px solid var(--al-border-default);}
 
 .account-drawer__header .details-identity {
   align-items: flex-start;
   gap: 14px;}
 
 .account-drawer__header .eyebrow {
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
   letter-spacing: 0.1em;}
 
 .account-drawer__header h2 {
   margin-top: 3px;
-  font-size: calc(var(--text-title-l) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
+  font-size: calc(var(--al-text-2xl) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
   letter-spacing: -0.02em;}
 
 .account-drawer__header .domain-label {
   margin-top: 5px;
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));}
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));}
 
 .account-drawer__header > .icon-button {
   margin-top: 6px;}
@@ -138,22 +138,22 @@
   align-items: center;
   gap: 14px;
   padding: 10px 24px 11px;
-  border-bottom: 1px solid var(--line);
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+  border-bottom: 1px solid var(--al-border-default);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
 
 .account-drawer__status-chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--muted-light);
+  color: var(--al-fg-tertiary);
   white-space: nowrap;}
 
 .account-drawer__status-chip svg {
   flex: 0 0 auto;}
 
 .account-drawer__status-chip.is-on {
-  color: var(--accent-strong);}
+  color: var(--al-accent-hover);}
 
 .account-drawer__status-time {
   margin-left: auto;
@@ -184,19 +184,19 @@
   width: 100%;
   min-height: 96px;
   padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control, 8px);
-  background: var(--card);
-  color: var(--ink);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-control, 8px);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-primary);
   font-family: inherit;
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: var(--leading-body);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-base);
   resize: vertical;}
 
 .account-note-input:focus-visible {
-  border-color: var(--accent);
+  border-color: var(--al-accent);
   outline: 0;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent);}
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--al-accent) 16%, transparent);}
 
 .account-drawer.account-editor-page .drawer-setting-rows-body {
   padding: 0;}
@@ -209,10 +209,10 @@
   padding: 10px 0;}
 
 .account-drawer.account-editor-page .drawer-setting-row + .drawer-setting-row {
-  border-top: 1px solid var(--line);}
+  border-top: 1px solid var(--al-border-default);}
 
 .account-drawer.account-editor-page .drawer-setting-row__label {
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));}
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));}
 
 .account-drawer.account-editor-page .drawer-setting-row .themed-select {
   flex: 0 0 auto;
@@ -220,8 +220,8 @@
 
 .account-drawer.account-editor-page .themed-select__trigger {
   min-height: 38px;
-  border-radius: var(--radius-md);
-  background: var(--card);}
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-surface);}
 
 /* 两步验证：标题行 + 虚线卡片 */
 
@@ -242,18 +242,18 @@
   display: none;}
 
 .account-drawer__body .otp-card__titles strong {
-  font-size: calc(var(--text-body-l) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);}
+  font-size: calc(var(--text-body-l) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);}
 
 .account-drawer__body .otp-card__body {
   padding: 16px;
-  border: 1px dashed var(--line-strong);
-  border-radius: var(--radius-card);
-  background: color-mix(in srgb, var(--neutral-soft) 55%, var(--card));}
+  border: 1px dashed var(--al-border-strong);
+  border-radius: var(--al-radius-card);
+  background: color-mix(in srgb, var(--al-bg-subtle) 55%, var(--al-bg-surface));}
 
 .account-drawer__body .otp-card.is-open .otp-card__body {
   border-style: solid;
-  border-color: var(--line);}
+  border-color: var(--al-border-default);}
 
 /* 登录流程：灰底卡片 */
 
@@ -261,11 +261,11 @@
   gap: 8px;
   padding: 12px 14px;
   border: 0;
-  border-radius: var(--radius-card);
-  background: var(--neutral-soft);}
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-subtle);}
 
 .account-drawer__body .drawer-recipes__header strong {
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));}
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));}
 
 /* 底部 */
 
@@ -276,26 +276,26 @@
   min-height: 64px;
   gap: 16px;
   padding: 14px 24px;
-  border-top: 1px solid var(--line);
-  background: var(--card);}
+  border-top: 1px solid var(--al-border-default);
+  background: var(--al-bg-surface);}
 
 .account-drawer__dirty {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
 
 .account-drawer__dirty-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: var(--warning, #d97706);}
+  background: var(--al-warning, #d97706);}
 
 .account-drawer__actions {
   margin-left: auto;}
 .account-drawer.account-editor-page .account-drawer__body {
-  background: var(--card);
+  background: var(--al-bg-surface);
 }
 
 
@@ -315,9 +315,9 @@
   gap: 6px;}
 
 .drawer-setting-cell__label {
-  color: var(--ink);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  font-weight: var(--weight-medium);}
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-medium);}
 
 .drawer-setting-cell__row {
   display: flex;
@@ -341,35 +341,35 @@
 .account-note__toggle {
   padding: 2px 6px;
   border: 0;
-  border-radius: var(--radius-xs);
+  border-radius: var(--al-radius-chip);
   background: transparent;
-  color: var(--accent);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-medium);
+  color: var(--al-accent);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-medium);
   cursor: pointer;}
 
 .account-note__toggle:hover {
-  background: color-mix(in srgb, var(--accent) 8%, transparent);}
+  background: color-mix(in srgb, var(--al-accent) 8%, transparent);}
 
 .account-note__preview {
   min-height: 96px;
   padding: 10px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control, 8px);
-  background: var(--card);}
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-control, 8px);
+  background: var(--al-bg-surface);}
 
 .account-note__empty {
   margin: 0;
-  color: var(--muted);}
+  color: var(--al-fg-secondary);}
 
 /* 统一抽屉内卡片底色，避免灰白割裂（两步验证不要边框，直接融入抽屉） */
 .account-drawer.account-editor-page .otp-card {
   border: 0;
-  background: var(--card);}
+  background: var(--al-bg-surface);}
 
 .account-drawer.account-editor-page .drawer-recipes {
-  border: 1px solid var(--line);
-  background: var(--card);}
+  border: 1px solid var(--al-border-default);
+  background: var(--al-bg-surface);}
 
 /* 设置网格里的开关：隐藏原生 input，只保留自绘开关（原规则只覆盖 .drawer-setting-row）。 */
 .account-drawer.account-editor-page .drawer-setting-cell .switch-row__hit input {
@@ -386,11 +386,11 @@
   width: 100%;
   min-height: 42px;
   padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md, 10px);
-  background: var(--card);
-  color: var(--ink);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));}
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card, 10px);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));}
 
 /* 两步验证卡片：标题行与信息图标需要内边距，避免贴边。 */
 
@@ -410,7 +410,7 @@
   min-height: 0;}
 .account-drawer.account-editor-page .otp-panel__import {
   margin-top: 2px;
-  border-top: 1px dashed var(--line);}
+  border-top: 1px dashed var(--al-border-default);}
 
 /* 一页内显示：压缩纵向节奏（不改字号，只收紧间距与卡片留白）。 */
 .account-drawer.account-editor-page .account-form__section-head--plain {
@@ -443,11 +443,11 @@
 
 /* 录制中的「取消录制」：弱化的危险动作，紧挨「完成录制」左侧，不抢主按钮。 */
 .account-drawer.account-editor-page .drawer-recording-action--cancel {
-  border-color: color-mix(in srgb, var(--danger) 24%, var(--line));
-  color: var(--danger);}
+  border-color: color-mix(in srgb, var(--al-danger) 24%, var(--al-border-default));
+  color: var(--al-danger);}
 .account-drawer.account-editor-page .drawer-recording-action--cancel:hover:not(:disabled) {
-  border-color: var(--danger);
-  background: color-mix(in srgb, var(--danger) 8%, var(--card));}
+  border-color: var(--al-danger);
+  background: color-mix(in srgb, var(--al-danger) 8%, var(--al-bg-surface));}
 
 /* 录制操作行：左侧工具组 + 右侧「取消 / 完成」操作组，保持单行。 */
 .account-drawer.account-editor-page .drawer-recording__actions {
@@ -539,5 +539,5 @@
 .drawer-setting-cell__label {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--al-space-4);
   min-width: 0;}

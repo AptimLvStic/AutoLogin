@@ -18,8 +18,8 @@
 /* 1.0.9 · inline credential reuse */
 /* 1.0.9 · inline credential reuse */
 .reuse-trigger.is-active {
-  color: var(--accent);
-  background: var(--accent-pale);}
+  color: var(--al-accent);
+  background: var(--al-accent-subtle);}
 
 .reuse-pop {
   position: fixed;
@@ -29,9 +29,9 @@
   flex-direction: column;
   gap: 8px;
   padding: 12px;
-  border: 1px solid var(--card-border);
-  border-radius: var(--radius-md);
-  background: var(--card);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-surface);
   box-shadow: 0 18px 44px rgba(17, 22, 32, .18);
   animation: popover-in 150ms ease both;}
 
@@ -47,17 +47,17 @@ html[data-color-mode='dark'] .reuse-pop {
   flex-wrap: wrap;
   gap: 3px 8px;
   padding: 1px 4px 3px;
-  color: var(--muted);}
+  color: var(--al-fg-secondary);}
 
 .reuse-pop__head strong {
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
-  color: var(--ink-soft);}
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
+  color: var(--al-fg-secondary);}
 
 
 .reuse-pop .reuse-panel__search {
   min-height: 32px;
-  border-radius: var(--radius-md);}
+  border-radius: var(--al-radius-card);}
 
 .reuse-pop .reuse-panel__list {
   display: flex;
@@ -70,8 +70,8 @@ html[data-color-mode='dark'] .reuse-pop {
 
 .reuse-panel__empty {
   margin: 4px 8px;
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  color: var(--ink-muted);}
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  color: var(--al-fg-secondary);}
 
 
 /* 1.0.9 · identity-first insights */
@@ -88,23 +88,23 @@ html[data-color-mode='dark'] .reuse-pop {
   gap: 2px;
   padding: 2px 8px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
-  color: var(--ink-soft);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
+  background: color-mix(in srgb, var(--al-fg-primary) 5%, transparent);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
   white-space: nowrap;}
 .insights-badge.is-warning {
-  background: color-mix(in srgb, var(--warning) 13%, var(--surface));
-  color: var(--warning);}
+  background: color-mix(in srgb, var(--al-warning) 13%, var(--al-bg-surface));
+  color: var(--al-warning);}
 .insights-badge.is-muted {
-  color: var(--ink-muted);}
+  color: var(--al-fg-secondary);}
 .insights-badge.is-quiet {
   background: transparent;
-  color: var(--ink-muted);}
+  color: var(--al-fg-secondary);}
 .account-insights__note {
   margin: 2px 0 0;
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  color: var(--ink-muted);}
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  color: var(--al-fg-secondary);}
 
 /* 头部按内容左对齐收拢：标题、状态徽标、展开箭头与 ⓘ 说明连成一簇，
    而不是让徽标被推到卡片右缘、说明图标孤零零落在最右侧。 */
@@ -118,34 +118,34 @@ html[data-color-mode='dark'] .reuse-pop {
 .account-note__toggle {
   margin-left: auto;
   padding: 3px 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface);
-  color: var(--ink-soft);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: var(--leading-aux);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-base);
   cursor: pointer;}
 .account-note__toggle:hover,
 .account-note__toggle.is-active {
-  border-color: color-mix(in srgb, var(--accent) 36%, var(--line));
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
-  color: var(--accent-strong);}
+  border-color: color-mix(in srgb, var(--al-accent) 36%, var(--al-border-default));
+  background: color-mix(in srgb, var(--al-accent) 8%, var(--al-bg-surface));
+  color: var(--al-accent-hover);}
 .account-note__preview {
   min-height: 84px;
   padding: 12px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-2, var(--surface));
-  color: var(--ink);
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: var(--leading-body);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);
+  background: var(--surface-2, var(--al-bg-surface));
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-base);
   overflow-wrap: anywhere;}
 .account-note__preview > .markdown-content > :first-child {
   margin-top: 0;}
 .account-note__preview > .markdown-content > :last-child {
   margin-bottom: 0;}
 .account-note__preview strong {
-  font-weight: var(--weight-semi);}
+  font-weight: var(--al-weight-semibold);}
 .account-note__preview p,
 .account-note__preview ul,
 .account-note__preview ol,
@@ -155,48 +155,48 @@ html[data-color-mode='dark'] .reuse-pop {
 .account-note__preview h3,
 .account-note__preview h4 {
   margin: 8px 0 4px;
-  font-size: calc(var(--text-body) * var(--font-scale, 1));}
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));}
 .account-note__preview ul,
 .account-note__preview ol {
   padding-left: 16px;}
 .account-note__preview blockquote {
   padding-left: 8px;
-  border-left: 2px solid var(--line-strong, var(--line));
-  color: var(--ink-soft);}
+  border-left: 2px solid var(--al-border-strong, var(--al-border-default));
+  color: var(--al-fg-secondary);}
 .account-note__preview code {
   padding: 1px 4px;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
-  font-family: var(--font-mono);
+  border-radius: var(--al-radius-control);
+  background: color-mix(in srgb, var(--al-fg-primary) 7%, transparent);
+  font-family: var(--al-font-mono);
   font-size: 0.94em;}
 .account-note__preview pre {
   padding: 8px 12px;
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  border-radius: var(--al-radius-card);
+  background: color-mix(in srgb, var(--al-fg-primary) 6%, transparent);
   overflow-x: auto;}
 .account-note__preview pre code {
   padding: 0;
   background: none;}
 .account-note__preview a {
-  color: var(--accent-strong);
+  color: var(--al-accent-hover);
   text-decoration: underline;
   text-underline-offset: 2px;}
 .account-note__empty {
   margin: 0;
-  color: var(--ink-muted, var(--ink-soft));}
+  color: var(--al-fg-secondary, var(--al-fg-secondary));}
 
 .account-otp__chip:hover,
 .account-otp__chip:focus-visible {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
-  color: var(--accent-strong);
+  border-color: color-mix(in srgb, var(--al-accent) 45%, var(--al-border-default));
+  background: color-mix(in srgb, var(--al-accent) 8%, var(--al-bg-surface));
+  color: var(--al-accent-hover);
   outline: none;}
 
 .account-otp-section.is-dragging {
-  border-radius: var(--radius-md);
-  outline: 2px dashed color-mix(in srgb, var(--accent) 60%, transparent);
+  border-radius: var(--al-radius-card);
+  outline: 2px dashed color-mix(in srgb, var(--al-accent) 60%, transparent);
   outline-offset: -4px;
-  background: color-mix(in srgb, var(--accent) 5%, transparent);}
+  background: color-mix(in srgb, var(--al-accent) 5%, transparent);}
 
 .account-otp-badge {
   display: inline-flex;
@@ -204,19 +204,19 @@ html[data-color-mode='dark'] .reuse-pop {
   gap: 3px;
   height: 18px;
   padding: 0 8px;
-  border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+  border: 1px solid color-mix(in srgb, var(--al-accent) 24%, transparent);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-  color: var(--accent-strong);
-  font-family: var(--font-mono);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
+  background: color-mix(in srgb, var(--al-accent) 8%, transparent);
+  color: var(--al-accent-hover);
+  font-family: var(--al-font-mono);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
   letter-spacing: 0.02em;
   cursor: pointer;
   transition: background 140ms ease, border-color 140ms ease;}
 
 .account-otp-badge:hover,
 .account-otp-badge:focus-visible {
-  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--al-accent) 55%, transparent);
+  background: color-mix(in srgb, var(--al-accent) 14%, transparent);
   outline: none;}

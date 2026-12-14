@@ -21,16 +21,16 @@
   flex: 0 0 auto;
   height: 16px;
   padding: 0 6px;
-  font-size: calc(var(--text-badge) * var(--font-scale, 1));}
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
 
 .otp-card {
   display: flex;
   min-width: 0;
   flex: 0 0 auto;
   flex-direction: column;
-  border: 1px solid color-mix(in srgb, var(--line) 90%, transparent);
-  border-radius: var(--radius-md);
-  background: var(--card);}
+  border: 1px solid color-mix(in srgb, var(--al-border-default) 90%, transparent);
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-surface);}
 
 .otp-card__head {
   display: flex;
@@ -48,24 +48,24 @@
   padding: 10px 0 10px 14px;
   border: 0;
   background: transparent;
-  color: var(--ink);
+  color: var(--al-fg-primary);
   font: inherit;
   text-align: left;
   cursor: pointer;}
 
 .otp-card__toggle:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--al-accent);
   outline-offset: -2px;
-  border-radius: var(--radius-md);}
+  border-radius: var(--al-radius-card);}
 
 .otp-card__mark {
   display: grid;
   place-items: center;
   width: 26px;
   height: 26px;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
-  color: var(--accent-strong);}
+  border-radius: var(--al-radius-control);
+  background: color-mix(in srgb, var(--al-accent) 10%, transparent);
+  color: var(--al-accent-hover);}
 
 .otp-card__titles {
   display: flex;
@@ -74,18 +74,18 @@
   gap: 1px;}
 
 .otp-card__titles strong {
-  color: var(--ink);
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
   letter-spacing: -0.01em;}
 
 .otp-card__titles small {
   min-width: 0;
   overflow: hidden;
-  color: var(--muted-light);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-regular);
-  line-height: var(--leading-card);
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-regular);
+  line-height: var(--al-leading-snug);
   text-overflow: ellipsis;
   white-space: nowrap;}
 
@@ -95,7 +95,7 @@
   justify-content: center;
   width: 20px;
   height: 20px;
-  color: var(--muted-light);
+  color: var(--al-fg-tertiary);
   cursor: help;}
 
 .otp-card__badge {
@@ -103,27 +103,27 @@
   align-items: center;
   height: 22px;
   padding: 0 9px;
-  border-radius: var(--radius-pill);
-  background: var(--neutral-soft);
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-medium);
+  border-radius: var(--al-radius-pill);
+  background: var(--al-bg-subtle);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-medium);
   white-space: nowrap;}
 
 .otp-card__badge.is-enabled {
-  background: var(--success-soft);
-  color: var(--success-strong);}
+  background: var(--al-success-bg);
+  color: var(--al-success-strong);}
 
 .otp-card__badge.is-pending {
-  background: var(--warning-soft);
-  color: var(--warning);}
+  background: var(--al-warning-bg);
+  color: var(--al-warning);}
 
 .otp-card__badge.is-unset {
-  background: var(--neutral-soft);
-  color: var(--muted-light);}
+  background: var(--al-bg-subtle);
+  color: var(--al-fg-tertiary);}
 
 .otp-card__chevron {
-  color: var(--muted);
+  color: var(--al-fg-secondary);
   transition: transform 160ms ease;}
 
 .otp-card.is-open .otp-card__chevron {
@@ -137,14 +137,14 @@
   width: 26px;
   height: 26px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--al-radius-control);
   background: transparent;
-  color: var(--muted);
+  color: var(--al-fg-secondary);
   cursor: pointer;}
 
 .otp-card__copy:hover {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-  color: var(--ink);}
+  background: color-mix(in srgb, var(--al-fg-primary) 6%, transparent);
+  color: var(--al-fg-primary);}
 
 .otp-card__body {
   display: flex;
@@ -170,13 +170,13 @@
   height: 34px;
   place-items: center;
   padding: 0 3px;
-  border: 1px solid color-mix(in srgb, var(--line) 90%, transparent);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--surface-raised) 70%, transparent);
-  color: var(--ink);
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: calc(var(--text-title-m) * var(--font-scale, 1));
-  font-weight: var(--weight-bold);
+  border: 1px solid color-mix(in srgb, var(--al-border-default) 90%, transparent);
+  border-radius: var(--al-radius-control);
+  background: color-mix(in srgb, var(--al-bg-overlay) 70%, transparent);
+  color: var(--al-fg-primary);
+  font-family: var(--al-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: calc(var(--al-text-xl) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-bold);
   font-variant-numeric: tabular-nums;
   line-height: 1;}
 
@@ -185,10 +185,10 @@
   height: 34px;
   border: 0;
   background: transparent;
-  color: var(--muted);
+  color: var(--al-fg-secondary);
   font-family: inherit;
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-regular);}
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-regular);}
 
 .otp-card__countdown {
   position: relative;
@@ -196,9 +196,9 @@
   place-items: center;
   width: 28px;
   height: 28px;
-  color: var(--accent-strong);
-  font-size: calc(var(--text-badge) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
+  color: var(--al-accent-hover);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
   font-variant-numeric: tabular-nums;}
 
 .otp-card__countdown svg {
@@ -206,20 +206,20 @@
   inset: 0;}
 
 .otp-card__countdown.is-expiring {
-  color: var(--danger);}
+  color: var(--al-danger);}
 
 .otp-card__params {
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
 
 .otp-card__params.is-manual {
-  color: var(--warning);}
+  color: var(--al-warning);}
 
 .otp-card__secret {
   min-width: 0;
   flex-wrap: wrap;
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
 
 .otp-card__secret-label {
   flex: 0 0 auto;}
@@ -227,25 +227,25 @@
 .otp-card__secret-box {
   min-width: 0;
   overflow: hidden;
-  color: var(--ink-soft);
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  color: var(--al-fg-secondary);
+  font-family: var(--al-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
   letter-spacing: 0.08em;
   text-overflow: ellipsis;
   white-space: nowrap;
   user-select: all;}
 
 .otp-card__secret small {
-  color: var(--muted-light);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
 
 .otp-card__link {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--accent-strong);
+  color: var(--al-accent-hover);
   font: inherit;
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
   text-decoration: underline;
   text-underline-offset: 2px;
   cursor: pointer;}
@@ -261,14 +261,14 @@
   width: 22px;
   height: 22px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--al-radius-control);
   background: transparent;
-  color: var(--muted);
+  color: var(--al-fg-secondary);
   cursor: pointer;}
 
 .otp-card__icon:hover {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-  color: var(--ink);}
+  background: color-mix(in srgb, var(--al-fg-primary) 6%, transparent);
+  color: var(--al-fg-primary);}
 
 .otp-card__actions {
   display: flex;
@@ -282,16 +282,16 @@
   gap: 8px;
   margin: 0;
   padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--accent) 5%, transparent);
-  color: var(--ink-soft);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: var(--leading-snug);}
+  border-radius: var(--al-radius-control);
+  background: color-mix(in srgb, var(--al-accent) 5%, transparent);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);}
 
 .otp-card .account-otp__inherited svg {
   flex: 0 0 auto;
   margin-top: 2px;
-  color: var(--accent-strong);}
+  color: var(--al-accent-hover);}
 
 .otp-card__backup {
   display: flex;
@@ -300,7 +300,7 @@
   justify-content: flex-end;
   gap: 6px 8px;
   padding: 10px 14px 14px;
-  border-top: 1px dashed var(--line);}
+  border-top: 1px dashed var(--al-border-default);}
 
 .otp-card__backup .account-otp__backup-button,
 .otp-panel .account-otp__backup-button {
@@ -309,19 +309,19 @@
   gap: 6px;
   min-height: 30px;
   padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--card);
-  color: var(--ink-soft);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-secondary);
   font-family: inherit;
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-medium);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-medium);
   cursor: pointer;}
 
 .otp-card__backup .account-otp__backup-button:hover:not(:disabled),
 .otp-panel .account-otp__backup-button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ink) 5%, var(--card));
-  color: var(--ink);}
+  background: color-mix(in srgb, var(--al-fg-primary) 5%, var(--al-bg-surface));
+  color: var(--al-fg-primary);}
 
 .otp-card__backup .account-otp__backup-button:disabled,
 .otp-panel .account-otp__backup-button:disabled {
@@ -332,9 +332,9 @@
 .otp-panel .account-otp__backup-note {
   flex: 1 0 100%;
   margin: 0;
-  color: var(--ink-soft);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: var(--leading-snug);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);
   text-align: right;}
 
 .otp-panel .account-otp__backup {
@@ -345,7 +345,7 @@
   gap: 6px 8px;
   margin-top: 0;
   padding-top: 12px;
-  border-top: 1px dashed var(--line);}
+  border-top: 1px dashed var(--al-border-default);}
 
 .otp-panel__field {
   height: 40px;
@@ -355,7 +355,7 @@
 
 .otp-panel__field > svg {
   flex: 0 0 auto;
-  color: var(--muted-light);}
+  color: var(--al-fg-tertiary);}
 
 .otp-panel__field input {
   height: 36px;}
@@ -368,8 +368,8 @@
   min-width: 28px;
   height: 34px;
   padding: 0 3px;
-  font-size: calc(var(--text-title-m) * var(--font-scale, 1));
-  font-weight: var(--weight-bold);}
+  font-size: calc(var(--al-text-xl) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-bold);}
 
 .otp-panel__digits .otp-panel__digits-placeholder {
   display: block;
@@ -378,11 +378,11 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--muted-light);
+  color: var(--al-fg-tertiary);
   font-family: inherit;
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-regular);
-  line-height: var(--leading-snug);}
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-regular);
+  line-height: var(--al-leading-snug);}
 
 .otp-panel__more {
   display: flex;
@@ -397,26 +397,26 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--ink-soft);
+  color: var(--al-fg-secondary);
   font: inherit;
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  font-weight: var(--weight-medium);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-medium);
   text-align: left;
   cursor: pointer;}
 
 .otp-panel__more-toggle small {
   min-width: 0;
   overflow: hidden;
-  color: var(--muted-light);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-regular);
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-regular);
   text-overflow: ellipsis;
   white-space: nowrap;}
 
 .otp-panel__more-chevron {
   flex: 0 0 auto;
   margin-left: auto;
-  color: var(--muted);
+  color: var(--al-fg-secondary);
   transition: transform 160ms ease;}
 
 .otp-panel__more-toggle[aria-expanded='true'] .otp-panel__more-chevron {
@@ -436,23 +436,23 @@
   gap: 6px;
   min-height: 32px;
   padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--card);
-  color: var(--muted);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-secondary);
   font: inherit;
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
   cursor: pointer;}
 
 .otp-param__button:hover {
-  background: color-mix(in srgb, var(--ink) 5%, var(--card));}
+  background: color-mix(in srgb, var(--al-fg-primary) 5%, var(--al-bg-surface));}
 
 .otp-param__button strong {
-  color: var(--ink);
-  font-weight: var(--weight-semi);}
+  color: var(--al-fg-primary);
+  font-weight: var(--al-weight-semibold);}
 
 .otp-param__button svg {
-  color: var(--muted-light);}
+  color: var(--al-fg-tertiary);}
 
 .otp-param__menu {
   position: absolute;
@@ -464,9 +464,9 @@
   flex-direction: column;
   gap: 2px;
   padding: 4px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--card);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-surface);
   box-shadow: 0 10px 24px rgb(20 22 28 / 12%);}
 
 .otp-param__option {
@@ -476,32 +476,32 @@
   min-height: 30px;
   padding: 0 8px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--al-radius-control);
   background: none;
-  color: var(--ink-soft);
+  color: var(--al-fg-secondary);
   font: inherit;
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
   text-align: left;
   cursor: pointer;}
 
 .otp-param__option:hover {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
-  color: var(--ink);}
+  background: color-mix(in srgb, var(--al-fg-primary) 5%, transparent);
+  color: var(--al-fg-primary);}
 
 .otp-param__option.is-active {
-  color: var(--accent-strong);
-  font-weight: var(--weight-medium);}
+  color: var(--al-accent-hover);
+  font-weight: var(--al-weight-medium);}
 
 .otp-param__tick {
   margin-left: auto;
-  color: var(--accent-strong);}
+  color: var(--al-accent-hover);}
 
 html[data-color-mode='dark'] .otp-param__menu {
   box-shadow: 0 12px 28px rgb(0 0 0 / 46%);}
 
 .identity-form-dialog .modal-header h2 {
   margin-top: 4px;
-  font-size: calc(var(--text-title-m) * var(--font-scale, 1));}
+  font-size: calc(var(--al-text-xl) * var(--al-font-scale, 1));}
 
 .identity-form-dialog .field {
   gap: 6px;}
@@ -555,15 +555,15 @@ html[data-color-mode='dark'] .otp-param__menu {
   flex: 0 0 auto;
   border: 0;
   background: transparent;
-  color: var(--muted);
-  font-family: var(--font-ui);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  color: var(--al-fg-secondary);
+  font-family: var(--al-font-ui);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
   cursor: pointer;
   padding: 0 2px;
-  border-radius: var(--radius-sm);}
+  border-radius: var(--al-radius-control);}
 
 .otp-panel__cancel:hover {
-  color: var(--ink);}
+  color: var(--al-fg-primary);}
 
 .identity-form-dialog .modal-header {
   padding: 12px 28px 8px;}
@@ -608,8 +608,8 @@ html[data-color-mode='dark'] .otp-param__menu {
 .otp-panel__name .field__label {
   display: block;
   min-height: 0;
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
 
 .otp-panel__name .input-shell {
   height: 38px;
@@ -681,9 +681,9 @@ html[data-color-mode='dark'] .otp-param__menu {
   align-items: flex-start;
   gap: 6px;
   margin: 0;
-  color: var(--muted-light);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: var(--leading-snug);}
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);}
 
 .otp-card__subtitle > span:first-child {
   flex: 1 1 auto;
@@ -703,13 +703,13 @@ html[data-color-mode='dark'] .otp-param__menu {
   gap: 2px 8px;}
 
 .otp-card__secret-label {
-  color: var(--muted);}
+  color: var(--al-fg-secondary);}
 
 .otp-card__secret-hint {
   grid-column: 1 / -1;
-  color: var(--muted-light);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: var(--leading-snug);}
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);}
 
 .otp-panel__code {
   flex-wrap: wrap;}
@@ -743,7 +743,7 @@ html[data-color-mode='dark'] .otp-param__menu {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  line-height: var(--leading-snug);}
+  line-height: var(--al-leading-snug);}
 
 .identity-form-dialog .identity-form__aside .otp-card__digits > span {
   min-width: 26px;
@@ -759,11 +759,11 @@ html[data-color-mode='dark'] .otp-param__menu {
   text-align: left;}
 
 .otp-card__actions .button--danger-ghost {
-  border-color: color-mix(in srgb, var(--danger) 26%, transparent);
+  border-color: color-mix(in srgb, var(--al-danger) 26%, transparent);
   background: transparent;}
 
 .otp-card__actions .button--danger-ghost:hover:not(:disabled) {
-  background: var(--danger-soft);}
+  background: var(--al-danger-bg);}
 
 .account-otp__issues {
   display: grid;
@@ -771,9 +771,9 @@ html[data-color-mode='dark'] .otp-param__menu {
   margin: 8px 0 0;
   padding: 0;
   list-style: none;
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: var(--leading-snug);}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);}
 
 .account-otp__issues li {
   position: relative;
@@ -787,48 +787,48 @@ html[data-color-mode='dark'] .otp-param__menu {
   width: 4px;
   height: 4px;
   border-radius: 999px;
-  background: var(--warning);}
+  background: var(--al-warning);}
 
 .settings-db-settings__badge.is-hello {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  background: color-mix(in srgb, var(--success) 14%, transparent);
-  color: var(--success-strong);}
+  background: color-mix(in srgb, var(--al-success) 14%, transparent);
+  color: var(--al-success-strong);}
 
 html[data-color-mode='dark'] .settings-db-settings__badge.is-hello {
-  color: var(--success);}
+  color: var(--al-success);}
 
 .hello-gate-hint {
   display: flex;
   align-items: flex-start;
   gap: 6px;
   margin: 0;
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: var(--leading-snug);}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);}
 
 .hello-gate-hint svg {
   flex: 0 0 auto;
   margin-top: 1px;
-  color: var(--accent);}
+  color: var(--al-accent);}
 
 .library-database-locked-state > p.library-database-locked-state__hello {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--neutral-soft);
-  color: var(--ink-soft);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: var(--leading-snug);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-subtle);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);
   text-wrap: pretty;}
 
 .library-database-locked-state__hello svg {
   flex: 0 0 auto;
-  color: var(--accent);}
+  color: var(--al-accent);}
 /* 2026-12-03 · 锁定态 Windows Hello 提示条：和上面的说明留一点呼吸，
    和下面的密码表单保持一组，别让中间那块空白比上下都大。 */
 .library-database-locked-state > p.library-database-locked-state__hello {

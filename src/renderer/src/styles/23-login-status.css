@@ -64,10 +64,10 @@
   max-height: none;
   margin: 16px 16px 16px 0;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-card);
-  background: var(--card);
-  box-shadow: var(--shadow-sm);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-surface);
+  box-shadow: var(--al-shadow-1);
 }
 
 /* ── 工具条入口 ──────────────────────────────────────────────── */
@@ -79,12 +79,12 @@
   align-items: center;
   gap: 6px;
   padding: 0 9px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--card);
-  color: var(--muted);
-  font-family: var(--font-ui);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-secondary);
+  font-family: var(--al-font-ui);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
@@ -95,19 +95,19 @@
 }
 
 .library-header__status:hover {
-  border-color: var(--line-strong);
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
-  color: var(--ink);
+  border-color: var(--al-border-strong);
+  background: color-mix(in srgb, var(--al-fg-primary) 5%, transparent);
+  color: var(--al-fg-primary);
 }
 
 .library-header__status.is-expanded {
-  border-color: var(--accent-border);
-  background: var(--accent-bg);
-  color: var(--accent-fg);
+  border-color: var(--al-accent-border);
+  background: var(--al-accent-subtle);
+  color: var(--al-accent);
 }
 
 .library-header__status:focus-visible {
-  outline: 2px solid var(--accent-border);
+  outline: 2px solid var(--al-accent-border);
   outline-offset: 2px;
 }
 
@@ -123,11 +123,11 @@
   align-items: center;
   justify-content: center;
   padding: 0 4px;
-  border-radius: var(--radius-pill);
-  background: var(--danger-fg);
+  border-radius: var(--al-radius-pill);
+  background: var(--al-danger);
   color: #fff;
-  font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-family: var(--al-font-mono);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
   font-weight: 700;
   line-height: 16px;
 }
@@ -156,7 +156,7 @@
   flex-direction: column;
   gap: 8px;
   padding: 12px 12px 10px;
-  border-bottom: 1px solid var(--content-divider);
+  border-bottom: 1px solid var(--al-border-subtle);
 }
 
 .login-status-rail__head-row {
@@ -170,8 +170,8 @@
   flex: 1 1 auto;
   margin: 0;
   overflow: hidden;
-  color: var(--ink);
-  font-family: var(--font-ui);
+  color: var(--al-fg-primary);
+  font-family: var(--al-font-ui);
   font-size: 13.5px;
   font-weight: 650;
   letter-spacing: -0.01em;
@@ -194,9 +194,9 @@
   justify-content: center;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: var(--radius-control);
+  border-radius: var(--al-radius-control);
   background: transparent;
-  color: var(--muted);
+  color: var(--al-fg-secondary);
   cursor: pointer;
   transition:
     background-color 150ms ease,
@@ -205,9 +205,9 @@
 }
 
 .login-status-rail__icon-button:hover:not(:disabled) {
-  border-color: var(--line);
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
-  color: var(--ink);
+  border-color: var(--al-border-default);
+  background: color-mix(in srgb, var(--al-fg-primary) 5%, transparent);
+  color: var(--al-fg-primary);
 }
 
 .login-status-rail__icon-button:disabled {
@@ -216,7 +216,7 @@
 }
 
 .login-status-rail__icon-button:focus-visible {
-  outline: 2px solid var(--accent-border);
+  outline: 2px solid var(--al-accent-border);
   outline-offset: 1px;
 }
 
@@ -226,41 +226,41 @@
   gap: 4px;
   margin: 0;
   overflow: hidden;
-  color: var(--muted);
+  color: var(--al-fg-secondary);
   font-size: 11px;
-  line-height: var(--leading-label);
+  line-height: var(--al-leading-snug);
   white-space: nowrap;
 }
 
 .login-status-rail__kpi b {
-  color: var(--ink);
-  font-family: var(--font-mono);
+  color: var(--al-fg-primary);
+  font-family: var(--al-font-mono);
   font-size: 19px;
   font-weight: 650;
   line-height: 1;
 }
 
 .login-status-rail__kpi b.is-attention {
-  color: var(--danger-fg);
+  color: var(--al-danger);
 }
 
 .login-status-rail__kpi strong {
-  color: var(--accent-fg);
-  font-family: var(--font-mono);
+  color: var(--al-accent);
+  font-family: var(--al-font-mono);
   font-weight: 650;
 }
 
 .login-status-rail__kpi i {
-  color: var(--muted-light);
+  color: var(--al-fg-tertiary);
   font-style: normal;
 }
 
 .login-status-rail__stamp {
   margin-left: auto;
   overflow: hidden;
-  color: var(--muted-light);
-  font-family: var(--font-mono);
-  font-size: 10px;
+  color: var(--al-fg-tertiary);
+  font-family: var(--al-font-mono);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
   text-overflow: ellipsis;
 }
 
@@ -269,35 +269,35 @@
   height: 5px;
   gap: 2px;
   overflow: hidden;
-  border-radius: var(--radius-pill);
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  border-radius: var(--al-radius-pill);
+  background: color-mix(in srgb, var(--al-fg-primary) 6%, transparent);
 }
 
 .login-status-rail__bar-seg {
   flex: 0 0 0;
   min-width: 3px;
-  border-radius: var(--radius-pill);
-  background: var(--neutral-soft-fg);
+  border-radius: var(--al-radius-pill);
+  background: var(--al-fg-secondary);
 }
 
 .login-status-rail__bar-seg.is-ok {
-  background: var(--success-fg);
+  background: var(--al-success);
 }
 
 .login-status-rail__bar-seg.is-running {
-  background: var(--accent-fg);
+  background: var(--al-accent);
 }
 
 .login-status-rail__bar-seg.is-queued {
-  background: var(--neutral-soft-fg);
+  background: var(--al-fg-secondary);
 }
 
 .login-status-rail__bar-seg.is-manual {
-  background: var(--warning-fg);
+  background: var(--al-warning);
 }
 
 .login-status-rail__bar-seg.is-failed {
-  background: var(--danger-fg);
+  background: var(--al-danger);
 }
 
 /* ── 搜索与筛选 ──────────────────────────────────────────────── */
@@ -310,18 +310,18 @@
   gap: 7px;
   margin: 10px 12px 6px;
   padding: 0 9px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--card);
-  color: var(--muted);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-secondary);
   transition:
     border-color 150ms ease,
     box-shadow 150ms ease;
 }
 
 .login-status-rail__search:focus-within {
-  border-color: var(--accent-border);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-border) 24%, transparent);
+  border-color: var(--al-accent-border);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--al-accent-border) 24%, transparent);
 }
 
 .login-status-rail__search input {
@@ -330,14 +330,14 @@
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--ink);
-  font-family: var(--font-ui);
+  color: var(--al-fg-primary);
+  font-family: var(--al-font-ui);
   font-size: 12px;
   outline: none;
 }
 
 .login-status-rail__search input::placeholder {
-  color: var(--muted-light);
+  color: var(--al-fg-tertiary);
 }
 
 .login-status-rail__search-clear {
@@ -350,8 +350,8 @@
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
-  color: var(--muted);
+  background: color-mix(in srgb, var(--al-fg-primary) 8%, transparent);
+  color: var(--al-fg-secondary);
   cursor: pointer;
 }
 
@@ -368,12 +368,12 @@
   align-items: center;
   gap: 4px;
   padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-pill);
-  background: var(--card);
-  color: var(--muted);
-  font-family: var(--font-ui);
-  font-size: 10.5px;
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-pill);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-secondary);
+  font-family: var(--al-font-ui);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
   line-height: 1;
   white-space: nowrap;
   cursor: pointer;
@@ -384,14 +384,14 @@
 }
 
 .login-status-rail__chip:hover {
-  border-color: var(--line-strong);
-  color: var(--ink);
+  border-color: var(--al-border-strong);
+  color: var(--al-fg-primary);
 }
 
 .login-status-rail__chip.is-active {
-  border-color: var(--accent-border);
-  background: var(--accent-bg);
-  color: var(--accent-fg);
+  border-color: var(--al-accent-border);
+  background: var(--al-accent-subtle);
+  color: var(--al-accent);
   font-weight: 600;
 }
 
@@ -400,33 +400,33 @@
   height: 5px;
   flex: 0 0 5px;
   border-radius: 50%;
-  background: var(--neutral-soft-fg);
+  background: var(--al-fg-secondary);
 }
 
 .login-status-rail__chip .dot.is-manual {
-  background: var(--warning-fg);
+  background: var(--al-warning);
 }
 
 .login-status-rail__chip .dot.is-failed {
-  background: var(--danger-fg);
+  background: var(--al-danger);
 }
 
 .login-status-rail__chip .dot.is-running {
-  background: var(--accent-fg);
+  background: var(--al-accent);
 }
 
 .login-status-rail__chip .dot.is-queued {
-  background: var(--neutral-soft-fg);
+  background: var(--al-fg-secondary);
 }
 
 .login-status-rail__chip .dot.is-ok {
-  background: var(--success-fg);
+  background: var(--al-success);
 }
 
 .login-status-rail__chip .n {
-  color: var(--muted-light);
-  font-family: var(--font-mono);
-  font-size: 9.5px;
+  color: var(--al-fg-tertiary);
+  font-family: var(--al-font-mono);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
 }
 
 .login-status-rail__chip.is-active .n {
@@ -449,7 +449,7 @@
 }
 
 .login-status-rail__row {
-  --st: var(--neutral-soft-fg);
+  --st: var(--al-fg-secondary);
   position: relative;
   display: flex;
   flex: 0 0 auto;
@@ -458,32 +458,32 @@
   margin: 1px 0;
   padding: 6px 8px;
   border-left: 3px solid var(--st);
-  border-radius: var(--radius-control);
+  border-radius: var(--al-radius-control);
   transition: background-color 140ms ease;
 }
 
 .login-status-rail__row:hover {
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
+  background: color-mix(in srgb, var(--al-fg-primary) 4%, transparent);
 }
 
 .login-status-rail__row.is-ok {
-  --st: var(--success-fg);
+  --st: var(--al-success);
 }
 
 .login-status-rail__row.is-running {
-  --st: var(--accent-fg);
+  --st: var(--al-accent);
 }
 
 .login-status-rail__row.is-queued {
-  --st: var(--neutral-soft-fg);
+  --st: var(--al-fg-secondary);
 }
 
 .login-status-rail__row.is-manual {
-  --st: var(--warning-fg);
+  --st: var(--al-warning);
 }
 
 .login-status-rail__row.is-failed {
-  --st: var(--danger-fg);
+  --st: var(--al-danger);
 }
 
 /* 「定位进行中」：翻到目标页后整行闪一下，1.4s 后恢复。 */
@@ -493,7 +493,7 @@
 
 @keyframes login-status-rail-flash {
   from {
-    background: var(--accent-bg);
+    background: var(--al-accent-subtle);
   }
 
   to {
@@ -531,8 +531,8 @@
 .login-status-rail__row-site {
   min-width: 0;
   overflow: hidden;
-  color: var(--ink);
-  font-family: var(--font-ui);
+  color: var(--al-fg-primary);
+  font-family: var(--al-font-ui);
   font-size: 12px;
   font-weight: 600;
   text-overflow: ellipsis;
@@ -543,6 +543,20 @@
   flex: 1 1 auto;
 }
 
+/* 紧凑密度也保留「站点 + 账号」两行，避免看不出是哪个账号。 */
+.login-status-rail__row-body--compact {
+  gap: 1px;
+}
+
+.login-status-rail__row--compact .login-status-rail__row-body--compact .login-status-rail__row-site {
+  flex: 0 0 auto;
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+}
+
+.login-status-rail__row--compact .login-status-rail__row-body--compact .login-status-rail__row-meta {
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+}
+
 .login-status-rail__avatar {
   display: inline-flex;
   width: 24px;
@@ -550,11 +564,11 @@
   flex: 0 0 24px;
   align-items: center;
   justify-content: center;
-  border: 1px solid color-mix(in srgb, var(--st) 30%, var(--line));
-  border-radius: var(--radius-control);
+  border: 1px solid color-mix(in srgb, var(--st) 30%, var(--al-border-default));
+  border-radius: var(--al-radius-control);
   background: color-mix(in srgb, var(--st) 10%, transparent);
   color: var(--st);
-  font-family: var(--font-ui);
+  font-family: var(--al-font-ui);
   font-size: 11px;
   font-weight: 650;
 }
@@ -583,9 +597,9 @@
 
 .login-status-rail__row-meta {
   overflow: hidden;
-  color: var(--muted);
-  font-size: 10.5px;
-  line-height: var(--leading-card);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -593,24 +607,90 @@
 .login-status-rail__reason {
   display: -webkit-box;
   overflow: hidden;
-  color: var(--muted);
-  font-size: 10.5px;
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
   line-height: 1.4;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
 
-/* 标准密度只给原因一行，宽松密度才展开两行。 */
+/* 标准密度把原因展到两行：失败/需人工时要能直接读出为什么。 */
 .login-status-rail__row--normal .login-status-rail__reason {
-  -webkit-line-clamp: 1;
-  line-clamp: 1;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
 .login-status-rail__streak {
-  color: var(--warning-fg);
-  font-size: 10px;
-  line-height: var(--leading-card);
+  color: var(--al-warning);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);
+}
+
+/* ── 已结束折叠行 ──────────────────────────────────────────── */
+
+.login-status-rail__group {
+  display: flex;
+  flex: 0 0 auto;
+  margin: 3px 0 1px;
+}
+
+.login-status-rail__group-toggle {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border: 1px dashed var(--al-border-default);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-secondary);
+  font-family: var(--al-font-ui);
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.login-status-rail__group-toggle:hover {
+  border-color: var(--al-border-strong);
+  background: color-mix(in srgb, var(--al-fg-primary) 3%, transparent);
+  color: var(--al-fg-primary);
+}
+
+.login-status-rail__group-chevron {
+  flex: 0 0 13px;
+  transition: transform 160ms ease;
+}
+
+.login-status-rail__group-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.login-status-rail__group-title {
+  flex: 0 0 auto;
+  color: var(--al-fg-primary);
+  white-space: nowrap;
+}
+
+.login-status-rail__group-summary {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.login-status-rail__group-action {
+  flex: 0 0 auto;
+  color: var(--al-accent);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: 600;
 }
 
 /* 宽松密度把连续失败与操作合并到底部一行，控制行高。 */
@@ -635,56 +715,56 @@
 
 .login-status-rail__pill {
   display: inline-flex;
-  height: 18px;
+  min-height: 18px;
   flex: 0 0 auto;
   align-items: center;
   gap: 4px;
   padding: 0 6px;
   border: 1px solid transparent;
-  border-radius: var(--radius-pill);
-  font-family: var(--font-ui);
-  font-size: 9.5px;
+  border-radius: var(--al-radius-pill);
+  font-family: var(--al-font-ui);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
   font-weight: 600;
   line-height: 1;
   white-space: nowrap;
 }
 
 .login-status-rail__pill.is-ok {
-  border-color: var(--success-border);
-  background: var(--success-bg);
-  color: var(--success-fg);
+  border-color: var(--al-success-border);
+  background: var(--al-success-bg);
+  color: var(--al-success);
 }
 
 .login-status-rail__pill.is-failed {
-  border-color: var(--danger-border);
-  background: var(--danger-bg);
-  color: var(--danger-fg);
+  border-color: var(--al-danger-border);
+  background: var(--al-danger-bg);
+  color: var(--al-danger);
 }
 
 .login-status-rail__pill.is-manual {
-  border-color: var(--warning-border);
-  background: var(--warning-bg);
-  color: var(--warning-fg);
+  border-color: var(--al-warning-border);
+  background: var(--al-warning-bg);
+  color: var(--al-warning);
 }
 
 .login-status-rail__pill.is-running {
-  border-color: var(--accent-border);
-  background: var(--accent-bg);
-  color: var(--accent-fg);
+  border-color: var(--al-accent-border);
+  background: var(--al-accent-subtle);
+  color: var(--al-accent);
 }
 
 .login-status-rail__pill.is-queued,
 .login-status-rail__pill.is-idle {
-  border-color: var(--line);
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
-  color: var(--neutral-soft-fg);
+  border-color: var(--al-border-default);
+  background: color-mix(in srgb, var(--al-fg-primary) 4%, transparent);
+  color: var(--al-fg-secondary);
 }
 
 .login-status-rail__time {
   flex: 0 0 auto;
-  color: var(--muted-light);
-  font-family: var(--font-mono);
-  font-size: 9.5px;
+  color: var(--al-fg-tertiary);
+  font-family: var(--al-font-mono);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
   white-space: nowrap;
 }
 
@@ -706,17 +786,17 @@
 .login-status-rail__retry,
 .login-status-rail__handled {
   display: inline-flex;
-  height: 20px;
+  min-height: var(--al-tap-min);
   align-items: center;
   justify-content: center;
   gap: 3px;
   padding: 0 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--card);
-  color: var(--muted);
-  font-family: var(--font-ui);
-  font-size: 10px;
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-secondary);
+  font-family: var(--al-font-ui);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
   white-space: nowrap;
   cursor: pointer;
   transition:
@@ -732,9 +812,9 @@
 
 .login-status-rail__retry:hover:not(:disabled),
 .login-status-rail__handled:hover:not(:disabled) {
-  border-color: var(--accent-border);
-  background: var(--accent-bg);
-  color: var(--accent-fg);
+  border-color: var(--al-accent-border);
+  background: var(--al-accent-subtle);
+  color: var(--al-accent);
 }
 
 .login-status-rail__retry:disabled,
@@ -746,15 +826,15 @@
 /* 单条移除：图标按钮，仅在已结束的记录上出现。 */
 .login-status-rail__dismiss {
   display: inline-flex;
-  width: 20px;
-  height: 20px;
+  min-width: var(--al-tap-min);
+  min-height: var(--al-tap-min);
   align-items: center;
   justify-content: center;
   padding: 0;
   border: 1px solid transparent;
-  border-radius: var(--radius-control);
+  border-radius: var(--al-radius-control);
   background: transparent;
-  color: var(--muted-light);
+  color: var(--al-fg-tertiary);
   cursor: pointer;
   transition:
     border-color 150ms ease,
@@ -763,9 +843,9 @@
 }
 
 .login-status-rail__dismiss:hover:not(:disabled) {
-  border-color: var(--danger-bg);
-  background: var(--danger-bg);
-  color: var(--danger);
+  border-color: var(--al-danger-bg);
+  background: var(--al-danger-bg);
+  color: var(--al-danger);
 }
 
 .login-status-rail__dismiss:disabled {
@@ -794,117 +874,37 @@
   justify-content: center;
   gap: 8px;
   padding: 24px 20px;
-  color: var(--muted-light);
+  color: var(--al-fg-tertiary);
   text-align: center;
 }
 
 .login-status-rail__empty p {
   margin: 0;
-  color: var(--muted);
-  font-size: 11.5px;
-  line-height: var(--leading-body);
-}
-
-.login-status-rail__jump {
-  position: absolute;
-  right: 16px;
-  bottom: 118px;
-  left: 16px;
-  display: inline-flex;
-  height: 26px;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  border: 1px solid var(--accent-border);
-  border-radius: var(--radius-pill);
-  background: var(--accent-bg);
-  box-shadow: var(--shadow-sm);
-  color: var(--accent-fg);
-  font-family: var(--font-ui);
-  font-size: 10.5px;
-  font-weight: 600;
-  cursor: pointer;
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-base);
 }
 
 .login-status-rail {
   position: relative;
 }
 
-/* ── 底部：分页 + 批量重试 + 导出 ─────────────────────────────── */
+/* ── 底部：批量重试 + 导出（分页与每页条数已移除） ──────────── */
 
 .login-status-rail__footer {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
+  flex-direction: row;
+  align-items: center;
   padding: 8px 12px 10px;
-  border-top: 1px solid var(--content-divider);
-  background: var(--card);
-}
-
-.login-status-rail__pager {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.login-status-rail__pager-total {
-  min-width: 0;
-  flex: 1 1 auto;
-  overflow: hidden;
-  color: var(--muted-light);
-  font-size: 10px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.login-status-rail__pager-button {
-  display: inline-flex;
-  width: 24px;
-  height: 24px;
-  flex: 0 0 24px;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--card);
-  color: var(--muted);
-  cursor: pointer;
-}
-
-.login-status-rail__pager-button:hover:not(:disabled) {
-  border-color: var(--line-strong);
-  color: var(--ink);
-}
-
-.login-status-rail__pager-button:disabled {
-  opacity: var(--state-disabled-opacity);
-  cursor: default;
-}
-
-.login-status-rail__pager-ind {
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  white-space: nowrap;
-}
-
-.login-status-rail__page-size {
-  height: 24px;
-  padding: 0 4px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-control);
-  background: var(--card);
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: 10px;
-  cursor: pointer;
+  border-top: 1px solid var(--al-border-subtle);
+  background: var(--al-bg-surface);
 }
 
 .login-status-rail__footer-actions {
   display: flex;
+  width: 100%;
   align-items: center;
-  gap: 4px;
+  gap: 8px;
 }
 
 .login-status-rail__retry-all {
@@ -917,12 +917,12 @@
   gap: 5px;
   padding: 0 8px;
   overflow: hidden;
-  border: 1px solid var(--accent-border);
-  border-radius: var(--radius-control);
-  background: var(--accent-bg);
-  color: var(--accent-fg);
-  font-family: var(--font-ui);
-  font-size: 10.5px;
+  border: 1px solid var(--al-accent-border);
+  border-radius: var(--al-radius-control);
+  background: var(--al-accent-subtle);
+  color: var(--al-accent);
+  font-family: var(--al-font-ui);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -930,23 +930,44 @@
 }
 
 .login-status-rail__retry-all:hover:not(:disabled) {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent-bg) 70%, var(--accent-pale));
+  border-color: var(--al-accent);
+  background: color-mix(in srgb, var(--al-accent-subtle) 70%, var(--al-accent-subtle));
 }
 
 .login-status-rail__retry-all:disabled {
-  border-color: var(--line);
-  background: color-mix(in srgb, var(--ink) 4%, transparent);
-  color: var(--muted-light);
+  border-color: var(--al-border-default);
+  background: color-mix(in srgb, var(--al-fg-primary) 4%, transparent);
+  color: var(--al-fg-tertiary);
   cursor: default;
 }
 
-.login-status-rail__hint {
-  margin: 0;
-  color: var(--muted-light);
-  font-size: 9.5px;
-  line-height: 1.4;
-  text-align: center;
+.login-status-rail__export {
+  display: inline-flex;
+  height: 28px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 10px;
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-secondary);
+  font-family: var(--al-font-ui);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.login-status-rail__export:hover:not(:disabled) {
+  border-color: var(--al-border-strong);
+  color: var(--al-fg-primary);
+}
+
+.login-status-rail__export:disabled {
+  opacity: var(--state-disabled-opacity);
+  cursor: default;
 }
 
 /* ── 遮罩与抽屉降级（<1040px）────────────────────────────────── */
@@ -970,7 +991,7 @@
   height: auto;
   max-height: none;
   margin: 0;
-  box-shadow: var(--shadow-md);
+  box-shadow: var(--al-shadow-2);
   animation: login-status-rail-slide-in 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -1031,7 +1052,7 @@
 
   .login-status-rail__row.is-flash {
     animation: none;
-    background: var(--accent-bg);
+    background: var(--al-accent-subtle);
   }
 
   .login-status-rail.is-drawer {
@@ -1043,7 +1064,7 @@
  * 去掉中间的 16px 间隙和重复的直角/阴影，只在两者之间留一条分隔线。 */
 .library-view-layout--accounts:has(> .login-status-rail-shell.is-open) > .library-view-main {
   margin-right: 0;
-  border-radius: var(--radius-card) 0 0 var(--radius-card);
+  border-radius: var(--al-radius-card) 0 0 var(--al-radius-card);
   box-shadow: none;
 }
 
@@ -1063,7 +1084,7 @@
   bottom: 16px;
   left: calc(var(--account-subnav-width, 184px) + 16px);
   z-index: 39;
-  border-radius: var(--radius-card);
+  border-radius: var(--al-radius-card);
   box-shadow:
     0 2px 10px rgba(15, 23, 42, 0.07),
     0 10px 32px rgba(15, 23, 42, 0.08);
@@ -1090,7 +1111,7 @@ html[data-color-mode='dark']
   /* 只保留中间那条分隔线，外沿不再画自己的描边与阴影：
    * 两半的轮廓都只呈现「白底→画布」的同一种过渡，由布局统一投影。 */
   border: 0;
-  border-left: 1px solid var(--line);
-  border-radius: 0 var(--radius-card) var(--radius-card) 0;
+  border-left: 1px solid var(--al-border-default);
+  border-radius: 0 var(--al-radius-card) var(--al-radius-card) 0;
   box-shadow: none;
 }

@@ -17,15 +17,15 @@
   align-items: flex-start;
   gap: 12px;
   padding: 12px 16px;
-  border: 1px solid color-mix(in srgb, var(--accent) 22%, var(--line));
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--accent) 6%, var(--card));
-  color: var(--ink-soft);}
+  border: 1px solid color-mix(in srgb, var(--al-accent) 22%, var(--al-border-default));
+  border-radius: var(--al-radius-card);
+  background: color-mix(in srgb, var(--al-accent) 6%, var(--al-bg-surface));
+  color: var(--al-fg-secondary);}
 
 .recording-save-progress > svg {
   flex: 0 0 auto;
   margin-top: 2px;
-  color: var(--accent);}
+  color: var(--al-accent);}
 
 .recording-save-progress > span {
   display: flex;
@@ -34,26 +34,26 @@
   gap: 3px;}
 
 .recording-save-progress strong {
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);}
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);}
 
 .recording-save-progress small {
-  color: var(--muted);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: var(--leading-body);}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-base);}
 
 .recording-summary-dialog > .modal-actions {
   flex-wrap: wrap;}
 
 .group-context-menu, .account-import-menu, .account-context-menu, .account-tab-menu, .account-more-menu {
-  gap: var(--menu-gap);
-  padding: var(--menu-pad);
-  border-radius: var(--menu-radius);}
+  gap: var(--al-space-2);
+  padding: var(--al-space-6);
+  border-radius: var(--al-radius-card);}
 
 .group-context-menu button, .account-import-menu > button, .account-context-menu button, .account-tab-menu > button, .account-more-menu > button {
-  min-height: var(--menu-item-h);
+  min-height: var(--al-control-h-md);
   padding: 0 8px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--al-radius-control);
   font-size: var(--menu-text);}
 
 .account-import-menu__label, .account-import-menu small, .account-tab-menu__colors > span {
@@ -76,8 +76,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  color: var(--muted);
-  font-size: calc(var(--text-body) * var(--font-scale, 1));}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));}
 
 .import-preview-dialog__file {
   display: flex;
@@ -100,26 +100,26 @@
   flex-direction: column;
   gap: 2px;
   padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--accent-pale);}
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);
+  background: var(--al-accent-subtle);}
 
 .import-preview-dialog__kpis strong {
-  font-size: calc(var(--text-title-m) * var(--font-scale, 1));
-  line-height: var(--leading-title);}
+  font-size: calc(var(--al-text-xl) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-tight);}
 
 .import-preview-dialog__kpis span {
-  color: var(--muted);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));}
 
 .import-preview-dialog__kpis .is-ready strong {
-  color: var(--success);}
+  color: var(--al-success);}
 
 .import-preview-dialog__kpis .is-selectable strong {
-  color: var(--warning);}
+  color: var(--al-warning);}
 
 .import-preview-dialog__kpis .is-blocked strong {
-  color: var(--danger);}
+  color: var(--al-danger);}
 
 .import-preview-dialog__scroll {
   display: flex;
@@ -130,11 +130,11 @@
   padding-right: 8px;}
 
 .import-preview-group {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);}
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);}
 
 .import-preview-group.is-selectable {
-  border-color: color-mix(in srgb, var(--warning) 35%, var(--line));}
+  border-color: color-mix(in srgb, var(--al-warning) 35%, var(--al-border-default));}
 
 .import-preview-group__header {
   position: sticky;
@@ -144,27 +144,27 @@
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  background: var(--accent-pale);
-  border-bottom: 1px solid var(--line);
-  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  background: var(--al-accent-subtle);
+  border-bottom: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card) var(--al-radius-card) 0 0;
   cursor: pointer;}
 
 .import-preview-group.is-selectable .import-preview-group__header {
-  background: var(--warning-soft);}
+  background: var(--al-warning-bg);}
 
 .import-preview-group__header input,
 .import-preview-row input {
   width: 15px;
   height: 15px;
-  accent-color: var(--accent);}
+  accent-color: var(--al-accent);}
 
 .import-preview-group__header strong {
-  font-size: calc(var(--text-body) * var(--font-scale, 1));}
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));}
 
 .import-preview-group__header span {
   margin-left: auto;
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
 
 .import-preview-group__rows {
   display: flex;
@@ -175,20 +175,20 @@
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--al-border-default);
   cursor: pointer;}
 
 .import-preview-row:last-child {
   border-bottom: 0;}
 
 .import-preview-row:hover {
-  background: color-mix(in srgb, var(--accent) 5%, var(--surface-raised));}
+  background: color-mix(in srgb, var(--al-accent) 5%, var(--al-bg-overlay));}
 
 .import-preview-row__number {
   flex: 0 0 auto;
-  color: var(--muted-light);
-  font-family: var(--font-mono);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+  color: var(--al-fg-tertiary);
+  font-family: var(--al-font-mono);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
 
 .import-preview-row__identity {
   display: flex;
@@ -204,11 +204,11 @@
   white-space: nowrap;}
 
 .import-preview-row__identity strong {
-  font-size: calc(var(--text-body) * var(--font-scale, 1));}
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));}
 
 .import-preview-row__identity small {
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
 
 .import-preview-row__missing {
   display: flex;
@@ -219,12 +219,12 @@
 
 .import-preview-row__missing i {
   padding: 2px 8px;
-  border-radius: var(--radius-sm);
-  background: var(--warning-soft);
-  color: var(--warning);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  border-radius: var(--al-radius-control);
+  background: var(--al-warning-bg);
+  color: var(--al-warning);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
   font-style: normal;
-  font-weight: var(--weight-semi);
+  font-weight: var(--al-weight-semibold);
   white-space: nowrap;}
 
 .import-preview-dialog__notice {
@@ -232,22 +232,22 @@
   align-items: flex-start;
   gap: 8px;
   padding: 12px 12px;
-  border: 1px solid color-mix(in srgb, var(--warning) 30%, var(--line));
-  border-radius: var(--radius-md);
-  background: var(--warning-soft);
-  color: var(--warning);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: var(--leading-body);}
+  border: 1px solid color-mix(in srgb, var(--al-warning) 30%, var(--al-border-default));
+  border-radius: var(--al-radius-card);
+  background: var(--al-warning-bg);
+  color: var(--al-warning);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-base);}
 
 .import-preview-dialog__notice svg {
   flex: 0 0 auto;
   margin-top: 1px;}
 
 .import-preview-dialog__blocked {
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--al-border-default);
   padding-top: 8px;
-  color: var(--muted);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));}
 
 .import-preview-dialog__blocked summary {
   cursor: pointer;}
@@ -267,8 +267,8 @@
 
 .import-preview-dialog__blocked p span {
   flex: 0 0 auto;
-  color: var(--muted-light);
-  font-family: var(--font-mono);}
+  color: var(--al-fg-tertiary);
+  font-family: var(--al-font-mono);}
 
 .import-preview-dialog__blocked p strong {
   flex: 0 1 auto;
@@ -279,36 +279,36 @@
 
 .import-preview-dialog__blocked p small {
   margin-left: auto;
-  color: var(--danger);}
+  color: var(--al-danger);}
 
 .account-needs-badge {
   display: inline-flex;
   align-items: center;
   height: 18px;
   padding: 0 8px;
-  border-radius: var(--radius-sm);
-  background: var(--warning-soft);
-  color: var(--warning);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-bold);
+  border-radius: var(--al-radius-control);
+  background: var(--al-warning-bg);
+  color: var(--al-warning);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-bold);
   white-space: nowrap;}
 
 .account-needs-badge.is-secret {
-  background: var(--danger-soft);
-  color: var(--danger);}
+  background: var(--al-danger-bg);
+  color: var(--al-danger);}
 
 .account-needs-badge.is-recorded {
   gap: 3px;
-  background: color-mix(in srgb, var(--success) 11%, var(--card));
-  color: color-mix(in srgb, var(--success) 78%, var(--ink));
-  font-weight: var(--weight-semi);}
+  background: color-mix(in srgb, var(--al-success) 11%, var(--al-bg-surface));
+  color: color-mix(in srgb, var(--al-success) 78%, var(--al-fg-primary));
+  font-weight: var(--al-weight-semibold);}
 
 .account-row.needs-review .account-name-line > strong {
-  color: var(--warning);}
+  color: var(--al-warning);}
 
 .account-username strong.is-placeholder {
-  color: var(--muted-light);
-  font-weight: var(--weight-medium);}
+  color: var(--al-fg-tertiary);
+  font-weight: var(--al-weight-medium);}
 
 /* account completion badges, status filter and aligned group controls. */
 .account-status-filter {
@@ -323,43 +323,43 @@
   align-items: center;
   gap: 8px;
   padding: 0 8px 0 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--card);
-  color: var(--muted);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);}
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);}
 
 .account-status-filter__button:hover {
-  border-color: var(--line-strong);
-  color: var(--ink);}
+  border-color: var(--al-border-strong);
+  color: var(--al-fg-primary);}
 
 .account-status-filter__button.is-attention {
-  border-color: color-mix(in srgb, var(--warning) 42%, var(--line));
-  background: var(--warning-soft);
-  color: var(--warning);}
+  border-color: color-mix(in srgb, var(--al-warning) 42%, var(--al-border-default));
+  background: var(--al-warning-bg);
+  color: var(--al-warning);}
 
 .account-status-filter__button.is-active {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-contrast);}
+  border-color: var(--al-accent);
+  background: var(--al-accent);
+  color: var(--al-accent-on);}
 
 .account-status-filter__panel {
   position: fixed;
   z-index: 260;
   width: 252px;
   padding: 8px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-raised);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-overlay);
   box-shadow: 0 18px 42px rgba(20, 24, 35, 0.18);}
 
 .account-status-filter__group {
   display: block;
   padding: 8px 8px 3px;
-  color: var(--muted-light);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-bold);
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-bold);
   letter-spacing: 0.06em;
   text-transform: uppercase;}
 
@@ -369,14 +369,14 @@
   justify-content: space-between;
   gap: 8px;
   padding: 2px 4px 8px;
-  color: var(--ink-soft);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);}
 
 .account-status-filter__heading small {
-  color: var(--muted-light);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-medium);}
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-medium);}
 
 .account-status-filter__options {
   display: flex;
@@ -391,23 +391,23 @@
   gap: 8px;
   padding: 0 8px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--al-radius-control);
   background: transparent;
-  color: var(--ink-soft);
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
   text-align: left;}
 
 .account-status-filter__option:hover,
 .account-status-filter__option:focus-visible {
-  background: color-mix(in srgb, var(--accent) 7%, transparent);}
+  background: color-mix(in srgb, var(--al-accent) 7%, transparent);}
 
 .account-status-filter__option.is-zero {
-  color: var(--muted-light);
+  color: var(--al-fg-tertiary);
   opacity: 0.55;}
 
 .account-status-filter__option small {
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
   font-variant-numeric: tabular-nums;}
 
 .account-status-filter__check {
@@ -415,14 +415,14 @@
   width: 13px;
   height: 13px;
   place-items: center;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-sm);
-  background: var(--card);
+  border: 1px solid var(--al-border-strong);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-surface);
   color: #fff;}
 
 .account-status-filter__option.is-checked .account-status-filter__check {
-  border-color: var(--accent);
-  background: var(--accent);}
+  border-color: var(--al-accent);
+  background: var(--al-accent);}
 
 .account-status-filter__footer {
   display: flex;
@@ -431,19 +431,19 @@
   gap: 8px;
   margin-top: 8px;
   padding: 8px 4px 1px;
-  border-top: 1px solid var(--line);
-  color: var(--muted-light);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+  border-top: 1px solid var(--al-border-default);
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
 
 .account-status-filter__footer button {
   border: 0;
   background: transparent;
-  color: var(--accent);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);}
+  color: var(--al-accent);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);}
 
 .account-status-filter__footer button:disabled {
-  color: var(--muted-light);
+  color: var(--al-fg-tertiary);
   opacity: var(--state-disabled-opacity);}
 
 .account-status-filter-bar {
@@ -456,9 +456,9 @@
   padding: 0 2px;}
 
 .account-status-filter-bar__label {
-  color: var(--muted-light);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
   white-space: nowrap;}
 
 .account-status-filter-bar__chips {
@@ -473,33 +473,33 @@
   align-items: center;
   gap: 4px;
   padding: 0 8px;
-  border: 1px solid color-mix(in srgb, var(--accent) 24%, var(--line));
+  border: 1px solid color-mix(in srgb, var(--al-accent) 24%, var(--al-border-default));
   border-radius: 999px;
-  background: var(--accent-pale);
-  color: var(--accent-strong);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
+  background: var(--al-accent-subtle);
+  color: var(--al-accent-hover);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
   white-space: nowrap;}
 
 .account-status-filter-bar__chip.is-recording {
-  border-color: color-mix(in srgb, var(--success) 26%, var(--line));
-  background: color-mix(in srgb, var(--success) 10%, var(--card));
-  color: color-mix(in srgb, var(--success) 76%, var(--ink));}
+  border-color: color-mix(in srgb, var(--al-success) 26%, var(--al-border-default));
+  background: color-mix(in srgb, var(--al-success) 10%, var(--al-bg-surface));
+  color: color-mix(in srgb, var(--al-success) 76%, var(--al-fg-primary));}
 
 .account-status-filter-bar__chip:hover {
-  border-color: var(--accent);}
+  border-color: var(--al-accent);}
 
 .account-status-filter-bar__count {
-  color: var(--ink-soft);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
   font-variant-numeric: tabular-nums;
-  font-weight: var(--weight-semi);
+  font-weight: var(--al-weight-semibold);
   white-space: nowrap;}
 
 .account-status-filter-bar__hint {
   overflow: hidden;
-  color: var(--muted-light);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
   text-overflow: ellipsis;
   white-space: nowrap;}
 
@@ -507,9 +507,9 @@
   margin-left: auto;
   border: 0;
   background: transparent;
-  color: var(--accent);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
+  color: var(--al-accent);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
   white-space: nowrap;}
 
 .library-database-empty-state__actions .button {
@@ -546,27 +546,27 @@
   border: 0;
   border-radius: 50%;
   background: transparent;
-  color: var(--muted-light);}
+  color: var(--al-fg-tertiary);}
 
 .info-tip__trigger:hover,
 .info-tip__trigger:focus-visible,
 .info-tip__trigger[aria-expanded='true'] {
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
-  color: var(--accent);}
+  background: color-mix(in srgb, var(--al-accent) 9%, transparent);
+  color: var(--al-accent);}
 
 /* 2026-11-26 气泡视觉 token 由设置页 InfoTip 与全局 tooltip 层共用，改这里两处一起变。
    颜色跟随主题：浅色下是白卡片 + 深字，暗色下是深卡片 + 浅字，不再是固定深色气泡。 */
 .info-tip__bubble,
 .app-tooltip {
   padding: 8px 12px;
-  border: 1px solid color-mix(in srgb, var(--line-strong) 62%, transparent);
-  border-radius: var(--radius-md);
-  background: var(--surface-raised);
-  color: var(--ink);
+  border: 1px solid color-mix(in srgb, var(--al-border-strong) 62%, transparent);
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-overlay);
+  color: var(--al-fg-primary);
   box-shadow: 0 10px 26px rgba(17, 22, 32, 0.18);
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  font-weight: var(--weight-regular);
-  line-height: var(--leading-body);
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-regular);
+  line-height: var(--al-leading-base);
   white-space: normal;}
 
 /* 2026-11-27 气泡改挂到 body（portal + fixed）：设置页每张卡片都有 transform，

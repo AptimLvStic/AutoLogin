@@ -747,13 +747,6 @@ export function LibraryScreen({
     })
   const [accountTableWidth, setAccountTableWidth] = useState(0)
   const [accountTableFrame, setAccountTableFrame] = useState<HTMLDivElement | null>(null)
-  const effectiveVisibleAccountColumns = useMemo(
-    () =>
-      accountColumnSizing === 'window'
-        ? fittedAccountColumns(visibleAccountColumns, accountTableWidth)
-        : visibleAccountColumns,
-    [accountColumnSizing, accountTableWidth, visibleAccountColumns]
-  )
   const [columnMenuOpen, setColumnMenuOpen] = useState(false)
   const [columnMenuPosition, setColumnMenuPosition] = useState({ left: 0, top: 0 })
   const [draggedColumnKey, setDraggedColumnKey] = useState<AccountColumnKey | null>(
@@ -891,6 +884,21 @@ export function LibraryScreen({
     }
   })
   const [loginRailNarrow, setLoginRailNarrow] = useState(false)
+  const effectiveVisibleAccountColumns = useMemo(
+    () =>
+      accountColumnSizing === 'window' &&
+      !(loginRailOpen && !loginRailNarrow && view === 'accounts')
+        ? fittedAccountColumns(visibleAccountColumns, accountTableWidth)
+        : visibleAccountColumns,
+    [
+      accountColumnSizing,
+      accountTableWidth,
+      loginRailNarrow,
+      loginRailOpen,
+      view,
+      visibleAccountColumns
+    ]
+  )
 
   useEffect(() => {
     try {
@@ -6959,6 +6967,24 @@ export function LibraryScreen({
 
               <div className="account-table-frame" style={accountGridStyle} ref={setAccountTableFrame}>
                   <div
+                    ref={accountTableScrollRef}
+                    className={`account-table-scroll${
+                      accountColumnSizing === 'content' ? ' is-fit-content' : ''
+                    }`}
+                    onClick={handleTableBackgroundClick}
+                    onScroll={(event) => {
+                      const element = event.currentTarget
+                      element.classList.add('is-scrolling')
+                      if (accountTableScrollTimerRef.current !== null) {
+                        window.clearTimeout(accountTableScrollTimerRef.current)
+                      }
+                      accountTableScrollTimerRef.current = window.setTimeout(() => {
+                        element.classList.remove('is-scrolling')
+                        accountTableScrollTimerRef.current = null
+                      }, 900)
+                    }}
+                  >
+                  <div
                     className="account-list__header accounts-table__header"
                     onContextMenu={openColumnMenu}
                   >
@@ -7181,24 +7207,6 @@ export function LibraryScreen({
                   </div>
                 </div>
 
-                  <div
-                    ref={accountTableScrollRef}
-                    className={`account-table-scroll${
-                      accountColumnSizing === 'content' ? ' is-fit-content' : ''
-                    }`}
-                    onClick={handleTableBackgroundClick}
-                    onScroll={(event) => {
-                      const element = event.currentTarget
-                      element.classList.add('is-scrolling')
-                      if (accountTableScrollTimerRef.current !== null) {
-                        window.clearTimeout(accountTableScrollTimerRef.current)
-                      }
-                      accountTableScrollTimerRef.current = window.setTimeout(() => {
-                        element.classList.remove('is-scrolling')
-                        accountTableScrollTimerRef.current = null
-                      }, 900)
-                    }}
-                  >
                     <section
                       ref={accountListRef}
                       className={`account-list${

@@ -15,18 +15,18 @@ body,
 html {
   overflow: clip;
   overscroll-behavior: none;
-  background: var(--canvas);}
+  background: var(--al-bg-surface);}
 
 body {
   margin: 0;
   overflow: clip;
   background:
-    radial-gradient(circle at 78% 2%, color-mix(in srgb, var(--surface) 76%, transparent), transparent 34%),
-    linear-gradient(135deg, var(--canvas) 0%, var(--canvas-deep) 52%, color-mix(in srgb, var(--canvas) 84%, var(--surface)) 100%);
-  color: var(--ink);
-  font-family: var(--font-ui);
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: var(--leading-normal);
+    radial-gradient(circle at 78% 2%, color-mix(in srgb, var(--al-bg-surface) 76%, transparent), transparent 34%),
+    linear-gradient(135deg, var(--al-bg-surface) 0%, var(--canvas-deep) 52%, color-mix(in srgb, var(--al-bg-surface) 84%, var(--al-bg-surface)) 100%);
+  color: var(--al-fg-primary);
+  font-family: var(--al-font-ui);
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-base);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;}
 
@@ -53,10 +53,10 @@ a {
   color: inherit;}
 
 ::selection {
-  background: color-mix(in srgb, var(--accent) 20%, transparent);}
+  background: color-mix(in srgb, var(--al-accent) 20%, transparent);}
 
 :focus-visible {
-  outline: 2px solid var(--focus-ring);
+  outline: 2px solid var(--al-focus-color);
   outline-offset: 2px;}
 
 h1,
@@ -70,13 +70,13 @@ p {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: var(--accent);
-  font-family: var(--font-ui);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
+  color: var(--al-accent);
+  font-family: var(--al-font-ui);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
   /* 中文小标题不拉开字距、也不做全大写；英文界面才走下面的覆盖。 */
   letter-spacing: 0.04em;
-  line-height: var(--leading-label);
+  line-height: var(--al-leading-snug);
   text-transform: none;}
 
 html[lang='en'] .eyebrow {
@@ -97,8 +97,8 @@ html[lang='en'] .eyebrow {
   width: 36px;
   height: 36px;
   overflow: hidden;
-  border-radius: var(--radius-md);
-  background: var(--accent);
+  border-radius: var(--al-radius-card);
+  background: var(--al-accent);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);}
 
 .brand-mark--image {
@@ -129,18 +129,18 @@ html[lang='en'] .eyebrow {
   gap: 1px;}
 
 .brand-copy strong {
-  color: var(--ink);
-  font-family: var(--font-ui);
-  font-size: calc(var(--text-title-m) * var(--font-scale, 1));
-  font-weight: var(--weight-bold);
+  color: var(--al-fg-primary);
+  font-family: var(--al-font-ui);
+  font-size: calc(var(--al-text-xl) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-bold);
   letter-spacing: -0.04em;
-  line-height: var(--leading-title);}
+  line-height: var(--al-leading-tight);}
 
 .brand-copy small {
-  color: var(--muted);
-  font-family: var(--font-ui);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-bold);
+  color: var(--al-fg-secondary);
+  font-family: var(--al-font-ui);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-bold);
   letter-spacing: 0.17em;}
 
 .button {
@@ -148,22 +148,22 @@ html[lang='en'] .eyebrow {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  min-height: 40px;
+  min-height: max(var(--al-control-h-lg), var(--al-tap-min));
   padding: 0 16px;
   border: 1px solid transparent;
-  border-radius: var(--radius-sm);
+  border-radius: var(--al-radius-control);
   background: transparent;
-  color: var(--ink);
-  font-family: var(--font-ui);
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
+  color: var(--al-fg-primary);
+  font-family: var(--al-font-ui);
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
   letter-spacing: -0.01em;
   transition:
-    background 180ms ease,
-    border-color 180ms ease,
-    color 180ms ease,
-    transform 180ms ease,
-    box-shadow 180ms ease;}
+    background var(--al-duration-base) var(--al-ease-standard),
+    border-color var(--al-duration-base) var(--al-ease-standard),
+    color var(--al-duration-base) var(--al-ease-standard),
+    transform var(--al-duration-base) var(--al-ease-standard),
+    box-shadow var(--al-duration-base) var(--al-ease-standard);}
 
 
 .button:active:not(:disabled) {
@@ -177,63 +177,63 @@ html[lang='en'] .eyebrow {
    主按钮会变成"淡紫底 + 半透明白字"，看起来像坏了，也容易和别的变体混淆。
    禁用就是禁用——统一成描边 + 灰字，正在进行的按钮靠 aria-busy 保持满色。 */
 .button:disabled:not([aria-busy='true']):not(.is-loading) {
-  border-color: var(--line);
+  border-color: var(--al-border-default);
   background: transparent;
-  color: var(--muted-light);
+  color: var(--al-fg-disabled);
   box-shadow: none;}
 
 .button--primary {
-  background: var(--accent);
-  color: #fffdf8;
+  background: var(--al-accent);
+  color: var(--al-accent-on);
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.18) inset,
     0 8px 20px rgba(14, 117, 103, 0.17);}
 
 .button--primary:hover:not(:disabled) {
-  background: var(--accent-strong);
+  background: var(--al-accent-hover);
   box-shadow: none;}
 
 .button--ghost {
-  border-color: var(--line);
-  background: color-mix(in srgb, var(--surface-raised) 62%, transparent);}
+  border-color: var(--al-border-default);
+  background: color-mix(in srgb, var(--al-bg-overlay) 62%, transparent);}
 
 .button--ghost:hover:not(:disabled) {
-  border-color: var(--line-strong);
-  background: var(--surface-raised);}
+  border-color: var(--al-border-strong);
+  background: var(--al-bg-overlay);}
 
 .button--soft {
   border-color: rgba(14, 117, 103, 0.12);
-  background: var(--accent-pale);
-  color: var(--accent-strong);}
+  background: var(--al-accent-subtle);
+  color: var(--al-accent-hover);}
 
 .button--soft:hover:not(:disabled) {
   border-color: rgba(14, 117, 103, 0.22);
-  background: var(--success-soft);}
+  background: var(--al-success-bg);}
 
 .button--danger {
-  background: var(--danger);
+  background: var(--al-danger);
   color: #fff;}
 
 .button--danger-ghost {
   border-color: rgba(180, 74, 63, 0.22);
   background: rgba(246, 228, 224, 0.5);
-  color: var(--danger);}
+  color: var(--al-danger);}
 
 .button--danger-ghost:hover:not(:disabled) {
-  background: var(--danger-soft);}
+  background: var(--al-danger-bg);}
 
 .button--large {
   min-height: 50px;
   padding: 0 24px;
-  border-radius: var(--radius-md);
-  font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-    line-height: var(--leading-label);}
+  border-radius: var(--al-radius-card);
+  font-size: calc(var(--al-text-lg) * var(--al-font-scale, 1));
+    line-height: var(--al-leading-snug);}
 
 .button--small {
   min-height: 32px;
   padding: 0 12px;
-  border-radius: var(--radius-md);
-  font-size: calc(var(--text-body) * var(--font-scale, 1));}
+  border-radius: var(--al-radius-card);
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));}
 
 .icon-button {
   display: inline-flex;
@@ -243,18 +243,18 @@ html[lang='en'] .eyebrow {
   height: 36px;
   flex: 0 0 auto;
   border: 1px solid transparent;
-  border-radius: var(--radius-md);
+  border-radius: var(--al-radius-card);
   background: transparent;
-  color: var(--muted);
+  color: var(--al-fg-secondary);
   transition:
     background 160ms ease,
     border-color 160ms ease,
     color 160ms ease;}
 
 .icon-button:hover:not(:disabled) {
-  border-color: var(--line);
-  background: color-mix(in srgb, var(--surface-raised) 76%, transparent);
-  color: var(--ink);}
+  border-color: var(--al-border-default);
+  background: color-mix(in srgb, var(--al-bg-overlay) 76%, transparent);
+  color: var(--al-fg-primary);}
 
 .icon-button:disabled {
   opacity: var(--state-disabled-opacity);}
@@ -262,10 +262,10 @@ html[lang='en'] .eyebrow {
 .icon-button--small {
   width: 30px;
   height: 30px;
-  border-radius: var(--radius-md);}
+  border-radius: var(--al-radius-card);}
 
 .icon-button.is-active {
-  color: var(--accent);}
+  color: var(--al-accent);}
 
 .text-button {
   display: inline-flex;
@@ -273,12 +273,12 @@ html[lang='en'] .eyebrow {
   gap: 8px;
   padding: 4px;
   background: transparent;
-  color: var(--muted);
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);}
 
 .text-button:hover {
-  color: var(--accent);}
+  color: var(--al-accent);}
 
 .reset-setting-button {
   display: inline-flex;
@@ -289,22 +289,22 @@ html[lang='en'] .eyebrow {
   margin-left: auto;
   padding: 0 8px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--al-radius-control);
   background: transparent;
-  color: var(--muted);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
   white-space: nowrap;
   transition:
     background-color 160ms ease,
     color 160ms ease;}
 
 .reset-setting-button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
-  color: var(--ink);}
+  background: color-mix(in srgb, var(--al-fg-primary) 5%, transparent);
+  color: var(--al-fg-primary);}
 
 .reset-setting-button:focus-visible {
-  outline: 2px solid color-mix(in srgb, var(--accent) 58%, transparent);
+  outline: 2px solid color-mix(in srgb, var(--al-accent) 58%, transparent);
   outline-offset: 2px;}
 
 .reset-setting-button:disabled {
@@ -320,14 +320,14 @@ html[lang='en'] .eyebrow {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  color: var(--ink-soft);
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);}
 
 .field__label small {
-  color: var(--muted-light);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  font-weight: var(--weight-medium);}
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-medium);}
 
 .input-shell,
 .select-shell {
@@ -336,10 +336,10 @@ html[lang='en'] .eyebrow {
   min-height: 44px;
   gap: 12px;
   padding: 0 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--surface-raised) 72%, transparent);
-  color: var(--muted);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-control);
+  background: color-mix(in srgb, var(--al-bg-overlay) 72%, transparent);
+  color: var(--al-fg-secondary);
   transition:
     border-color 160ms ease,
     box-shadow 160ms ease,
@@ -348,12 +348,12 @@ html[lang='en'] .eyebrow {
 .input-shell:focus-within,
 .select-shell:focus-within {
   border-color: rgba(14, 117, 103, 0.5);
-  background: var(--surface-raised);
+  background: var(--al-bg-overlay);
   box-shadow: 0 0 0 3px rgba(14, 117, 103, 0.08);}
 
 .input-shell--large {
   min-height: 52px;
-  border-radius: var(--radius-md);}
+  border-radius: var(--al-radius-card);}
 
 .input-shell input,
 .select-shell select {
@@ -362,11 +362,11 @@ html[lang='en'] .eyebrow {
   border: 0;
   outline: 0;
   background: transparent;
-  color: var(--ink);
-  font-size: calc(var(--text-body) * var(--font-scale, 1));}
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));}
 
 .input-shell input::placeholder {
-  color: var(--muted-light);}
+  color: var(--al-fg-tertiary);}
 
 .select-shell select {
   appearance: none;
@@ -379,28 +379,28 @@ html[lang='en'] .eyebrow {
   width: 28px;
   height: 28px;
   flex: 0 0 auto;
-  border-radius: var(--radius-sm);
+  border-radius: var(--al-radius-control);
   background: transparent;
-  color: var(--muted);}
+  color: var(--al-fg-secondary);}
 
 .input-action:hover {
-  background: var(--accent-pale);
-  color: var(--accent);}
+  background: var(--al-accent-subtle);
+  color: var(--al-accent);}
 
 .protocol-mark {
-  color: var(--muted-light);
-  font-family: var(--font-ui);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-bold);
+  color: var(--al-fg-tertiary);
+  font-family: var(--al-font-ui);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-bold);
   letter-spacing: 0.04em;}
 
 .form-error {
   padding: 8px 12px;
   border: 1px solid rgba(180, 74, 63, 0.18);
-  border-radius: var(--radius-md);
+  border-radius: var(--al-radius-card);
   background: rgba(246, 228, 224, 0.6);
   color: #8f3b32;
-  font-size: calc(var(--text-body) * var(--font-scale, 1));}
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));}
 
 .segmented-control {
   display: grid;
@@ -408,43 +408,43 @@ html[lang='en'] .eyebrow {
   grid-auto-columns: 1fr;
   gap: 3px;
   padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--surface-raised) 55%, var(--canvas));}
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);
+  background: color-mix(in srgb, var(--al-bg-overlay) 55%, var(--al-bg-surface));}
 
 .segmented-control button {
   min-height: 34px;
   padding: 0 12px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--al-radius-control);
   background: transparent;
-  color: var(--muted);
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
   transition:
     background 160ms ease,
     color 160ms ease,
     box-shadow 160ms ease;}
 
 .segmented-control button:hover:not(:disabled) {
-  color: var(--ink);}
+  color: var(--al-fg-primary);}
 
 .segmented-control button.is-active {
-  background: var(--accent);
-  color: var(--accent-contrast, #fff);
+  background: var(--al-accent);
+  color: var(--al-accent-on, #fff);
   box-shadow: 0 1px 2px rgba(16, 39, 33, 0.22);
-  font-weight: var(--weight-semi);}
+  font-weight: var(--al-weight-semibold);}
 
 .segmented-control button.is-active:hover:not(:disabled) {
-  background: var(--accent-strong);
-  color: var(--accent-contrast, #fff);}
+  background: var(--al-accent-hover);
+  color: var(--al-accent-on, #fff);}
 
 .segmented-control button.is-active:focus-visible {
-  outline: 2px solid var(--focus-ring);
+  outline: 2px solid var(--al-focus-color);
   outline-offset: 2px;}
 
 .segmented-control button:not(.is-active):hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
-  color: var(--ink-soft);}
+  background: color-mix(in srgb, var(--al-fg-primary) 5%, transparent);
+  color: var(--al-fg-secondary);}
 
 .segmented-control button:disabled {
   opacity: var(--state-disabled-opacity);}
@@ -464,12 +464,12 @@ html[lang='en'] .eyebrow {
   gap: 2px;}
 
 .switch-row strong {
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);}
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);}
 
 .switch-row small {
-  color: var(--muted);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));}
 
 .switch-row input {
   position: absolute;
@@ -486,7 +486,7 @@ html[lang='en'] .eyebrow {
   height: 21px;
   flex: 0 0 auto;
   border-radius: 999px;
-  background: var(--line-strong);
+  background: var(--al-border-strong);
   transition: background 180ms ease;}
 
 .switch::after {
@@ -502,7 +502,7 @@ html[lang='en'] .eyebrow {
   transition: transform 180ms ease;}
 
 .switch-row input:checked + .switch {
-  background: var(--accent);}
+  background: var(--al-accent);}
 
 .switch-row input:checked + .switch::after {
   transform: translateX(15px);}
@@ -523,18 +523,18 @@ html[lang='en'] .eyebrow {
 
 .password-strength__bars span {
   height: 3px;
-  border-radius: var(--radius-lg);
-  background: var(--line);}
+  border-radius: var(--al-radius-sheet);
+  background: var(--al-border-default);}
 
 .password-strength__bars .is-filled.strength-1 {
-  background: var(--danger);}
+  background: var(--al-danger);}
 
 .password-strength__bars .is-filled.strength-2 {
-  background: var(--warning);}
+  background: var(--al-warning);}
 
 .password-strength__bars .is-filled.strength-3,
 .password-strength__bars .is-filled.strength-4 {
-  background: var(--accent);}
+  background: var(--al-accent);}
 
 .password-strength__meta {
   display: flex;
@@ -543,12 +543,12 @@ html[lang='en'] .eyebrow {
   gap: 12px;}
 
 .password-strength__meta strong {
-  color: var(--ink-soft);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));}
 
 .password-strength__meta span {
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
 
 .monogram {
   display: inline-flex;
@@ -557,19 +557,19 @@ html[lang='en'] .eyebrow {
   width: 40px;
   height: 40px;
   flex: 0 0 auto;
-  border-radius: var(--radius-md);
+  border-radius: var(--al-radius-card);
   background: #e6e4dc;
   color: #38443e;
-  font-family: var(--font-ui);
-  font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-    line-height: var(--leading-label);
-  font-weight: var(--weight-bold);
+  font-family: var(--al-font-ui);
+  font-size: calc(var(--al-text-lg) * var(--al-font-scale, 1));
+    line-height: var(--al-leading-snug);
+  font-weight: var(--al-weight-bold);
   letter-spacing: -0.04em;}
 
 .monogram--image {
   overflow: hidden;
   padding: 0;
-  background: var(--card);}
+  background: var(--al-bg-surface);}
 
 .monogram--image img {
   display: block;
@@ -604,10 +604,10 @@ html[lang='en'] .eyebrow {
   max-height: calc(100vh - 56px);
   overflow: auto;
   scrollbar-gutter: stable;
-  border: 1px solid color-mix(in srgb, var(--line-strong) 70%, transparent);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-  box-shadow: var(--shadow-lg);
+  border: 1px solid color-mix(in srgb, var(--al-border-strong) 70%, transparent);
+  border-radius: var(--al-radius-sheet);
+  background: var(--al-bg-surface);
+  box-shadow: var(--al-shadow-3);
   animation: modal-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;}
 
 .modal-header {
@@ -619,18 +619,18 @@ html[lang='en'] .eyebrow {
 
 .modal-header h2 {
   margin-top: 8px;
-  color: var(--ink);
-  font-family: var(--font-ui);
-  font-size: calc(var(--text-title-l) * var(--font-scale, 1));
+  color: var(--al-fg-primary);
+  font-family: var(--al-font-ui);
+  font-size: calc(var(--al-text-2xl) * var(--al-font-scale, 1));
     line-height: 1.25;
-  font-weight: var(--weight-semi);
+  font-weight: var(--al-weight-semibold);
   letter-spacing: -0.035em;}
 
 .modal-description {
   padding: 0 32px;
-  color: var(--muted);
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: var(--leading-body);}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-base);}
 
 .modal-actions {
   display: flex;
@@ -650,9 +650,9 @@ html[lang='en'] .eyebrow {
 .confirm-dialog .modal-note {
   margin: 0;
   padding: 0 32px;
-  color: var(--muted);
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: var(--leading-body);}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-base);}
 
 .confirm-dialog .modal-note + .modal-note {
   margin-top: 10px;}
@@ -668,12 +668,12 @@ html[lang='en'] .eyebrow {
   max-width: 420px;
   min-height: 46px;
   padding: 8px 8px 8px 12px;
-  border: 1px solid var(--card-border);
-  border-radius: var(--radius-md);
-  background: var(--card);
-  color: var(--ink);
-  box-shadow: var(--card-shadow);
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-primary);
+  box-shadow: var(--al-shadow-1);
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
   pointer-events: none;
   translate: -50% 0;
   animation: toast-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;}
@@ -684,27 +684,27 @@ html[lang='en'] .eyebrow {
   justify-content: center;
   width: 25px;
   height: 25px;
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--success) 12%, transparent);
-  color: var(--success);}
+  border-radius: var(--al-radius-control);
+  background: color-mix(in srgb, var(--al-success) 12%, transparent);
+  color: var(--al-success);}
 
 .toast--error .toast__icon {
-  background: color-mix(in srgb, var(--danger) 12%, transparent);
-  color: var(--danger);}
+  background: color-mix(in srgb, var(--al-danger) 12%, transparent);
+  color: var(--al-danger);}
 
 .toast--info .toast__icon {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--accent);}
+  background: color-mix(in srgb, var(--al-accent) 12%, transparent);
+  color: var(--al-accent);}
 
 .toast .icon-button {
   margin-left: auto;
-  color: var(--muted);
+  color: var(--al-fg-secondary);
   pointer-events: auto;}
 
 .toast .icon-button:hover {
-  border-color: var(--card-border);
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
-  color: var(--ink);}
+  border-color: var(--al-border-default);
+  background: color-mix(in srgb, var(--al-fg-primary) 5%, transparent);
+  color: var(--al-fg-primary);}
 
 /* 统一确认弹窗外壳：移入回收站 / 关闭两步验证等共用，保证结构、间距、按钮与快捷键提示一致。 */
 .confirm-layer {
@@ -734,11 +734,11 @@ html[data-color-mode='dark'] .confirm-backdrop {
   width: min(var(--confirm-width, 432px), calc(100vw - 48px));
   max-height: calc(100vh - 48px);
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--card);
-  box-shadow: var(--shadow-md);
-  color: var(--ink);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-sheet);
+  background: var(--al-bg-surface);
+  box-shadow: var(--al-shadow-2);
+  color: var(--al-fg-primary);
   animation: modal-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;}
 
 .confirm-panel__header {
@@ -754,13 +754,13 @@ html[data-color-mode='dark'] .confirm-backdrop {
   justify-content: center;
   width: 36px;
   height: 36px;
-  border-radius: var(--radius-md);
-  background: var(--accent-soft);
-  color: var(--accent);}
+  border-radius: var(--al-radius-card);
+  background: var(--al-accent-subtle);
+  color: var(--al-accent);}
 
 .confirm-panel__badge.is-danger {
-  background: var(--danger-soft);
-  color: var(--danger);}
+  background: var(--al-danger-bg);
+  color: var(--al-danger);}
 
 .confirm-panel__heading {
   display: flex;
@@ -771,16 +771,16 @@ html[data-color-mode='dark'] .confirm-backdrop {
 
 .confirm-panel__title {
   margin: 0;
-  color: var(--ink);
+  color: var(--al-fg-primary);
   font-size: 15px;
   font-weight: 600;
-  line-height: var(--leading-tight);}
+  line-height: var(--al-leading-tight);}
 
 .confirm-panel__subtitle {
   margin: 0;
-  color: var(--muted);
+  color: var(--al-fg-secondary);
   font-size: 12px;
-  line-height: var(--leading-snug);}
+  line-height: var(--al-leading-snug);}
 
 .confirm-panel__close {
   flex: 0 0 auto;}
@@ -796,9 +796,9 @@ html[data-color-mode='dark'] .confirm-backdrop {
 .confirm-panel__description {
   margin: 0;
   padding: 0 24px 20px;
-  color: var(--muted);
+  color: var(--al-fg-secondary);
   font-size: 13px;
-  line-height: var(--leading-body);}
+  line-height: var(--al-leading-base);}
 
 .confirm-panel__footer {
   display: flex;
@@ -806,24 +806,24 @@ html[data-color-mode='dark'] .confirm-backdrop {
   justify-content: space-between;
   gap: 16px;
   padding: 16px 24px;
-  border-top: 1px solid var(--line);
-  background: var(--neutral-soft);}
+  border-top: 1px solid var(--al-border-default);
+  background: var(--al-bg-subtle);}
 
 .confirm-panel__hint {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--muted);
+  color: var(--al-fg-secondary);
   font-size: 11px;
-  line-height: var(--leading-tight);
+  line-height: var(--al-leading-tight);
   white-space: nowrap;}
 
 .confirm-panel__hint kbd {
   padding: 1px 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--card);
-  color: var(--ink);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-primary);
   font-family: inherit;
   font-size: 11px;}
 
@@ -835,13 +835,13 @@ html[data-color-mode='dark'] .confirm-backdrop {
 .confirm-panel__actions .button {
   min-height: 36px;
   padding: 0 16px;
-  border-radius: var(--radius-control);
+  border-radius: var(--al-radius-control);
   font-size: 13px;
   font-weight: 600;}
 
 .confirm-panel__close:focus-visible,
 .confirm-panel__actions .button:focus-visible {
-  box-shadow: var(--state-focus-ring);}
+  box-shadow: var(--al-focus-ring);}
 
 @media (max-width: 520px) {
   .confirm-panel__footer {

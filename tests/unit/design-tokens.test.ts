@@ -15,39 +15,36 @@ const declarations = (property: string): string[] => {
 }
 
 /**
- * 设计系统（2026-12-02）要求：字号/行高/圆角/间距只能走令牌，语义色必须带 fg/bg/border 三件套。
+ * 共享设计令牌约定。
  * 这些断言防止后续改动把裸数值加回来。
  */
 describe('design tokens', () => {
   it('defines the type scale used by the UI', () => {
     for (const token of [
-      '--text-badge: 10px',
-      '--text-caption: 12px',
-      '--text-body-s: 13px',
-      '--text-body: 14px',
-      '--text-title-s: 16px',
-      '--text-title-m: 20px',
-      '--text-title-l: 26px',
-      '--text-display: 32px',
-      '--text-hero: 40px'
+      '--al-text-2xs: 11px',
+      '--al-text-xs: 12px',
+      '--al-text-sm: 13px',
+      '--al-text-base: 14px',
+      '--al-text-lg: 16px',
+      '--al-text-xl: 20px',
+      '--al-text-2xl: 26px',
+      '--al-text-3xl: 32px',
+      '--al-text-4xl: 40px'
     ]) {
       expect(css).toContain(token)
     }
   })
 
-  it('keeps line heights on the six-step scale', () => {
+  it('keeps line heights on the shared scale', () => {
     const allowed = new Set(['1', '1.25', '1.3', '1.4', '1.45', '1.5', '1.55'])
     const raw = declarations('line-height').filter((value) => /^[\d.]+$/.test(value))
     expect(raw.filter((value) => !allowed.has(value))).toEqual([])
-    for (const token of ['--leading-title: 1.25', '--leading-block: 1.3', '--leading-card: 1.4']) {
-      expect(css).toContain(token)
-    }
-    for (const token of ['--leading-body: 1.55', '--leading-aux: 1.5', '--leading-label: 1.45']) {
+    for (const token of ['--al-leading-tight: 1.2', '--al-leading-snug: 1.4', '--al-leading-base: 1.55', '--al-leading-loose: 1.7']) {
       expect(css).toContain(token)
     }
   })
 
-  it('keeps radii on the four-step scale', () => {
+  it('keeps radii on the shared scale', () => {
     const raw = declarations('border-radius')
     const offenders = raw.filter((value) =>
       value
@@ -57,37 +54,30 @@ describe('design tokens', () => {
     expect(offenders).toEqual([])
   })
 
-  it('defines the 4pt spacing grid and density heights', () => {
-    for (const token of [
-      '--space-1: 4px',
-      '--space-2: 8px',
-      '--space-3: 12px',
-      '--space-4: 16px',
-      '--space-6: 24px',
-      '--space-8: 32px',
-      '--space-12: 48px',
-      '--density-compact: 40px',
-      '--density-regular: 48px',
-      '--density-loose: 56px'
-    ]) {
-      expect(css).toContain(token)
+  it('defines the spacing scale and density heights', () => {
+    for (const size of [2, 4, 6, 8, 12, 16, 24, 32, 48]) {
+      expect(css).toContain(`--al-space-${size}: ${size}px`)
     }
+    expect(css).toContain('--al-row-h-compact: 40px')
+    expect(css).toContain('--al-row-h-regular: 48px')
+    expect(css).toContain('--al-row-h-loose: 56px')
   })
 
-  it('gives every semantic colour a fg / bg / border triplet', () => {
-    for (const name of ['danger', 'success', 'warning', 'accent', 'neutral-soft']) {
-      for (const suffix of ['fg', 'bg', 'border']) {
-        expect(css).toContain(`--${name}-${suffix}:`)
+  it('defines complete semantic color roles for light and dark', () => {
+    for (const name of ['danger', 'success', 'warning', 'info']) {
+      for (const suffix of ['', '-bg', '-border', '-strong', '-on']) {
+        const definitions = css.match(new RegExp(`--al-${name}${suffix}:`, 'g'))
+        expect(definitions).toHaveLength(2)
       }
     }
   })
 
   it('defines the shared state recipes once', () => {
     for (const token of [
-      '--state-hover-bg: color-mix(in srgb, var(--ink) 5%, transparent)',
-      '--state-pressed-bg: color-mix(in srgb, var(--ink) 9%, transparent)',
-      '--state-selected-bg: color-mix(in srgb, var(--accent) 8%, transparent)',
-      '--state-selected-bar: inset 2px 0 0 var(--accent)',
+      '--al-bg-hover: rgba(16, 24, 40, 0.04)',
+      '--al-bg-active: rgba(16, 24, 40, 0.07)',
+      '--al-accent-subtle: #EEF0FF',
+      '--state-selected-bar: inset 2px 0 0 var(--al-accent)',
       '--state-disabled-opacity: 0.4'
     ]) {
       expect(css).toContain(token)

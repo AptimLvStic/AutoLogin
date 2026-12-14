@@ -233,20 +233,15 @@ describe('LoginStatusRail', () => {
     expect(rows().every((row) => row.dataset.state === 'failed')).toBe(true)
   })
 
-  it('分页支持 10/20/50，并记住每页条数', () => {
-    window.localStorage.setItem('autologin.login-status-rail.page-size', '10')
-    renderRail(
-      Array.from({ length: 15 }, (_, index) =>
-        status({ accountId: `a${index}`, accountLabel: `账号 ${index}` })
-      )
-    )
-
-    expect(rows()).toHaveLength(10)
-    expect(container.querySelector('.login-status-rail__pager-ind')?.textContent).toContain('1 / 2')
-
-    fireEvent.click(container.querySelector('[aria-label="下一页"]') as HTMLButtonElement)
-    expect(rows()).toHaveLength(5)
-    expect(container.querySelector('.login-status-rail__pager-ind')?.textContent).toContain('2 / 2')
+  it('页脚只保留「重试未完成」与「导出」两个按钮', () => {
+    renderRail([status({ accountId: 'a1', state: 'failed' })])
+    const buttons = [
+      ...container.querySelectorAll<HTMLButtonElement>('.login-status-rail__footer button')
+    ]
+    expect(buttons).toHaveLength(2)
+    expect(container.querySelector('.login-status-rail__pager')).toBeNull()
+    expect(container.querySelector('.login-status-rail__page-size')).toBeNull()
+    expect(container.querySelector('.login-status-rail__hint')).toBeNull()
   })
 
   it('行密度按 标准 → 宽松 → 紧凑 循环', () => {
@@ -299,55 +294,56 @@ describe('LoginStatusRail', () => {
     expect(payload.content).toContain('工单系统')
   })
 
-  it('当前页之外的账号更新时浮出提示，点击回到第 1 页', () => {
-    window.localStorage.setItem('autologin.login-status-rail.page-size', '10')
-    const base = Array.from({ length: 21 }, (_, index) =>
-      status({
-        accountId: `a${index}`,
-        accountLabel: `账号 ${String(index).padStart(2, '0')}`,
-        state: 'authenticated',
-        updatedAt: '2026-12-10T08:00:00.000Z'
-      })
-    )
-    renderRail(base)
-
-    // 组件按 localeCompare 排序，不能假设插入顺序即页码顺序：按当前可见行取样。
-    const visibleIds = new Set(rows().map((row) => row.dataset.accountId))
-    const target = base.find((item) => !visibleIds.has(item.accountId))
-    expect(target).toBeTruthy()
-
-    const changed = base.map((item) =>
-      item.accountId === target?.accountId
-        ? { ...item, updatedAt: '2026-12-11T09:00:00.000Z' }
-        : item
-    )
-    act(() => {
-      root.render(
-        <LoginStatusRail
-          open
-          drawerMode={false}
-          statuses={changed}
-          batchActive={false}
-          tr={tr}
-          locale="zh-CN"
-          onOpenChange={() => undefined}
-          onRetry={async () => undefined}
-          onClearManualHold={async () => undefined}
-        />
+  it('已结束记录超过 6 条时收成一行，进行中的记录始终可见，展开后可逐条查看', () => {
+    renderRail([
+      status({ accountId: 'run', state: 'filling', accountLabel: '进行中账号' }),
+      ...Array.from({ length: 30 }, (_, index) =>
+        status({ accountId: `a${index}`, accountLabel: `账号 ${index}` })
       )
-    })
+    ])
 
-    const jump = container.querySelector<HTMLButtonElement>('.login-status-rail__jump')
-    expect(jump?.textContent).toContain('1 条更新 · 第 1 页')
-    fireEvent.click(jump as HTMLButtonElement)
-    expect(container.querySelector('.login-status-rail__jump')).toBeNull()
+    // 进行中的记录保持独立一行，已结束的 30 条折叠成汇总行。
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]?.dataset.accountId).toBe('run')
+
+    const toggle = container.querySelector<HTMLButtonElement>('.login-status-rail__group-toggle')
+    expect(toggle?.textContent).toContain('已结束 30 条')
+    expect(toggle?.getAttribute('aria-expanded')).toBe('false')
+
+    fireEvent.click(toggle as HTMLButtonElement)
+    expect(rows()).toHaveLength(31)
+    expect(container.querySelector('.login-status-rail__group-toggle')?.getAttribute('aria-expanded')).toBe('true')
+
+    fireEvent.click(container.querySelector('.login-status-rail__group-toggle') as HTMLButtonElement)
+    expect(rows()).toHaveLength(1)
   })
 
-  it('展开态/每页条数/密度按约定的 localStorage 键记忆', () => {
+  it('失败记录同时展示账号与失败原因', () => {
+    renderRail([
+      status({
+        accountId: 'a1',
+        accountLabel: 'ops@corp',
+        siteName: '堡垒机',
+        message: '验证码识别失败',
+        consecutiveFailures: 2
+      })
+    ])
+
+    const row = rows()[0]
+    expect(row?.textContent).toContain('账号：ops@corp')
+    expect(row?.textContent).toContain('原因：验证码识别失败')
+  })
+
+  it('失败但未记录原因时给出可读的兜底说明', () => {
+    renderRail([status({ accountId: 'a1', accountLabel: 'ops@corp', message: '', consecutiveFailures: 2 })])
+
+    expect(rows()[0]?.textContent).toContain('未记录失败原因（连续失败 2 次）')
+  })
+
+  it('展开态/密度按约定的 localStorage 键记忆', () => {
     renderRail([status({ accountId: 'a1' })])
 
     expect(window.localStorage.getItem('autologin.login-status-rail.open')).toBe('1')
-    expect(window.localStorage.getItem('autologin.login-status-rail.page-size')).toBe('20')
     expect(window.localStorage.getItem('autologin.login-status-rail.density')).toBe('normal')
 
     resetRoot()

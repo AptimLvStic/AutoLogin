@@ -7,7 +7,7 @@ export const PLATFORM_TINT: Record<IdentityPlatform, string> = {
   apple: '#1f2328',
   microsoft: '#2f6fed',
   feishu: '#3370ff',
-  custom: 'var(--accent)'
+  custom: 'var(--al-accent)'
 }
 
 /** 品牌图形只取单色路径（simple-icons，CC0），靠 currentColor 跟随主题；微软四色块自己画。 */

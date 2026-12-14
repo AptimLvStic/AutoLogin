@@ -16,8 +16,7 @@ import type {
 } from '@shared/types'
 import {
   DEFAULT_APP_SETTINGS,
-  interfaceScaleToZoom,
-  resolveThemeColors
+  interfaceScaleToZoom
 } from '@shared/theme'
 import logoUrl from './assets/app-logo.png'
 import { BrandMark } from './components/Brand'
@@ -411,101 +410,16 @@ export default function App(): React.JSX.Element {
           ? 'dark'
           : 'light'
         : settings.colorMode
-    const colors = resolveThemeColors(effectiveColorMode)
-    const root = document.documentElement.style
-    root.setProperty('--font-scale', String(settings.fontSizeScale / 100))
-    const isDark = effectiveColorMode === 'dark'
-    const sidebarBackground = isDark ? '#1A1C21' : '#F7F8FA'
-    const cardBackground = isDark ? '#202329' : '#FFFFFF'
-    const workspaceBackground = isDark ? '#151619' : '#F5F6F8'
-    root.setProperty('--canvas', colors.background)
-    root.setProperty('--surface', colors.surface)
-    root.setProperty('--sidebar-bg', sidebarBackground)
-    root.setProperty('--workspace-bg', workspaceBackground)
-    root.setProperty('--card', cardBackground)
-    root.setProperty('--ink', isDark ? '#F2F3F5' : '#17191C')
-    root.setProperty('--accent', colors.accent)
-    root.setProperty('--canvas-deep', `color-mix(in srgb, ${colors.background} 88%, ${colors.text})`)
-    root.setProperty('--surface-raised', cardBackground)
-    root.setProperty('--ink-soft', isDark ? '#D7DAE0' : '#30343A')
-    root.setProperty('--muted', isDark ? '#A4A9B3' : '#5F6672')
-    root.setProperty('--muted-light', isDark ? '#8B919B' : '#5A616D')
-    root.setProperty('--line', isDark ? 'rgba(255, 255, 255, 0.09)' : '#E5E7EB')
-    root.setProperty(
-      '--line-strong',
-      isDark ? 'rgba(255, 255, 255, 0.2)' : '#8C94A1'
-    )
-    root.setProperty('--card-border', isDark ? 'rgba(255, 255, 255, 0.09)' : '#E8EAED')
-    root.setProperty(
-      '--card-shadow',
-      isDark
-        ? '0 1px 2px rgba(0, 0, 0, 0.32)'
-        : '0 1px 2px rgba(31, 35, 40, 0.04), 0 8px 24px rgba(31, 35, 40, 0.035)'
-    )
-    root.setProperty('--content-divider', isDark ? 'rgba(255, 255, 255, 0.08)' : '#E9EBEF')
-    root.setProperty('--accent-strong', `color-mix(in srgb, ${colors.accent} 82%, ${effectiveColorMode === 'dark' ? 'white' : 'black'})`)
-    root.setProperty(
-      '--accent-soft',
-      `color-mix(in srgb, #5C6BFF 12%, ${colors.surface})`
-    )
-    root.setProperty(
-      '--accent-pale',
-      `color-mix(in srgb, #5C6BFF 7%, ${colors.surface})`
-    )
-    root.setProperty('--accent-contrast', isDark ? '#15161A' : '#FFFFFF')
-    root.setProperty('--ink-panel', isDark ? '#242631' : '#25273E')
-    root.setProperty('--ink-panel-deep', isDark ? '#181920' : '#191A2A')
-    root.setProperty('--cream', '#F5F5FC')
-    root.setProperty('--focus-ring', `color-mix(in srgb, ${colors.accent} 72%, transparent)`)
-    // 语义色三件套（fg / bg / border）：不跟随主题预设，亮/暗各一套，文字对底色 ≥4.5:1。
-    // 暗色值是单独挑的，不用「加白混合」派生——红色混白会发脏。
-    type SemanticTriplet = [fg: string, bg: string, border: string, strong: string]
-    const semantic: Record<'danger' | 'success' | 'warning' | 'accent' | 'neutral', SemanticTriplet> = isDark
-      ? {
-          danger: ['#FF9A8B', 'rgba(255, 154, 139, 0.14)', 'rgba(255, 154, 139, 0.32)', '#FFB6AC'],
-          success: ['#6FD3A2', 'rgba(111, 211, 162, 0.14)', 'rgba(111, 211, 162, 0.32)', '#97E4BE'],
-          warning: ['#F0B860', 'rgba(240, 184, 96, 0.16)', 'rgba(240, 184, 96, 0.34)', '#F7CE8C'],
-          accent: ['#8D98FF', 'rgba(141, 152, 255, 0.16)', 'rgba(141, 152, 255, 0.34)', '#AAB3FF'],
-          neutral: ['#A4A9B3', '#22252C', 'rgba(255, 255, 255, 0.09)', '#BEC2CB']
-        }
-      : {
-          danger: ['#BE3A2B', '#FBE8E6', '#E6ADA6', '#8E2A1F'],
-          success: ['#1E7A50', '#E7F5EC', '#A3CBB7', '#155E3D'],
-          warning: ['#A86400', '#FFFDEA', '#E1C99A', '#7E4B00'],
-          accent: ['#4A55E0', '#EEF0FF', '#B6BBF4', '#3A42B8'],
-          neutral: ['#5F6672', '#F1F2F6', '#E5E7EB', '#3B414B']
-        }
-    const setSemantic = (name: string, [fg, bg, border, strong]: SemanticTriplet): void => {
-      root.setProperty(`--${name}-fg`, fg)
-      root.setProperty(`--${name}-bg`, bg)
-      root.setProperty(`--${name}-border`, border)
-      root.setProperty(`--${name}-strong`, strong)
-      root.setProperty(`--${name}`, fg)
-    }
-    setSemantic('danger', semantic.danger)
-    setSemantic('success', semantic.success)
-    setSemantic('warning', semantic.warning)
-    root.setProperty('--danger-soft', semantic.danger[1])
-    root.setProperty('--success-soft', semantic.success[1])
-    root.setProperty('--warning-soft', semantic.warning[1])
-    root.setProperty('--neutral-soft', semantic.neutral[1])
-    root.setProperty('--neutral-soft-bg', semantic.neutral[1])
-    root.setProperty('--neutral-soft-fg', semantic.neutral[0])
-    root.setProperty('--neutral-soft-border', semantic.neutral[2])
-    // accent 使用默认主题色，同样补齐 fg / bg / border 三件套
-    root.setProperty('--accent-fg', colors.accent)
-    root.setProperty('--accent-bg', isDark ? semantic.accent[1] : `color-mix(in srgb, ${colors.accent} 12%, ${colors.surface})`)
-    root.setProperty('--accent-border', isDark ? semantic.accent[2] : `color-mix(in srgb, ${colors.accent} 32%, ${colors.surface})`)
-    root.setProperty('--accent-soft-fg', semantic.accent[0])
-    root.setProperty('--accent-soft-bg', isDark ? semantic.accent[1] : `color-mix(in srgb, ${colors.accent} 12%, ${colors.surface})`)
-    root.setProperty('--accent-soft-border', isDark ? semantic.accent[2] : `color-mix(in srgb, ${colors.accent} 32%, ${colors.surface})`)
-    document.documentElement.dataset.colorMode = effectiveColorMode
-    document.documentElement.style.colorScheme = effectiveColorMode
-    document.documentElement.lang = settings.language
+    const root = document.documentElement
+    root.style.setProperty('--al-font-scale', String(settings.fontSizeScale / 100))
+    root.dataset.colorMode = effectiveColorMode
+    root.style.colorScheme = effectiveColorMode
+    root.lang = settings.language
+    const theme = getComputedStyle(root)
     void window.autologin.windowControls
       .updateTheme({
-        backgroundColor: sidebarBackground,
-        symbolColor: isDark ? '#F2F3F5' : '#1F2328',
+        backgroundColor: theme.getPropertyValue('--al-bg-canvas').trim(),
+        symbolColor: theme.getPropertyValue('--al-fg-primary').trim(),
         height: 40
       })
       .catch(() => undefined)

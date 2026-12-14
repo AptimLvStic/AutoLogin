@@ -14,7 +14,7 @@
   padding: 12px 12px 0 12px;
   border-bottom: 0;
   background: #f7f8fa;
-  box-shadow: inset 0 -1px 0 var(--line);}
+  box-shadow: inset 0 -1px 0 var(--al-border-default);}
 
 .account-workspace .account-tabs__scroll {
   height: 45px;
@@ -27,7 +27,7 @@
   margin: 0;
   padding: 0 12px;
   border: 0;
-  border-radius: var(--radius-md) var(--radius-md) 0 0;
+  border-radius: var(--al-radius-card) var(--al-radius-card) 0 0;
   background: transparent;
   box-shadow: none;}
 
@@ -35,21 +35,21 @@
 html[data-color-mode='dark'] .account-workspace .account-tab:not(.is-active) {
   border: 0;
   background: transparent;
-  color: var(--muted);
+  color: var(--al-fg-secondary);
   box-shadow: none;}
 
 .account-workspace .account-tab:not(.is-active):hover {
-  border-radius: var(--radius-md) var(--radius-md) 0 0;
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
-  color: var(--ink-soft);}
+  border-radius: var(--al-radius-card) var(--al-radius-card) 0 0;
+  background: color-mix(in srgb, var(--al-fg-primary) 5%, transparent);
+  color: var(--al-fg-secondary);}
 
 .account-workspace .account-tab.is-active,
 html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   margin: 0;
   border: 0;
-  border-radius: var(--radius-md) var(--radius-md) 0 0;
-  background: var(--card);
-  color: var(--ink);
+  border-radius: var(--al-radius-card) var(--al-radius-card) 0 0;
+  background: var(--al-bg-surface);
+  color: var(--al-fg-primary);
   box-shadow: none;}
 
 /* 相邻两个都不是选中项时，中间一根 1.5×16 的竖线。
@@ -81,7 +81,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   width: 3px;
   height: 14px;
   flex: 0 0 3px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--al-radius-control);
   background: var(--tab-color);
   box-shadow: none;
   opacity: var(--state-disabled-opacity);}
@@ -96,11 +96,11 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   align-items: center;
   padding: 0 8px;
   border: 1px solid #dde1e9;
-  border-radius: var(--radius-sm);
+  border-radius: var(--al-radius-control);
   background: #eef0f4;
   color: #7b8394;
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-bold);}
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-bold);}
 
 .account-workspace .account-tab__name {
   max-width: 180px;}
@@ -113,7 +113,7 @@ html[data-color-mode='dark'] .account-workspace > .account-tabs,
 html[data-color-mode='dark']
   .account-workspace
   > .account-tabs:not(:has(.account-tab:first-child.is-active)) {
-  background: color-mix(in srgb, var(--card) 86%, black 14%);
+  background: color-mix(in srgb, var(--al-bg-surface) 86%, black 14%);
   box-shadow: inset 0 -1px 0 rgba(255, 255, 255, 0.07);}
 
 html[data-color-mode='dark'] .account-workspace .account-tab:not(.is-active):hover {
@@ -125,15 +125,15 @@ html[data-color-mode='dark']
   + .account-tab:not(.is-active)::before {
   background: rgba(255, 255, 255, 0.16);}
 
-/* 暗色里选中标签必须和内容区同色（var(--card)），才能像 Chrome 那样连成一片；
+/* 暗色里选中标签必须和内容区同色（var(--al-bg-surface)），才能像 Chrome 那样连成一片；
    轨道已经比 card 暗一档，所以不用再加白纱来提亮。 */
 html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
-  background: var(--card);}
+  background: var(--al-bg-surface);}
 
 html[data-color-mode='dark'] .account-workspace .account-tab__source {
   border-color: rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.06);
-  color: var(--muted-light);}
+  color: var(--al-fg-tertiary);}
 
 /* ====================================================================
    设置页第二轮合并（2026-11-27）：数据库一列入口 + ⋯ 三组菜单 + 代理迁入通用配置
@@ -144,7 +144,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
   display: block;
   height: 1px;
   margin: 4px 4px;
-  background: var(--content-divider);}
+  background: var(--al-border-subtle);}
 
 .settings-db-settings__list {
   overflow: visible;
@@ -154,24 +154,24 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
   position: relative;}
 
 .settings-db-settings__badge.is-source {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
-  color: var(--muted-light);
-  font-weight: var(--weight-medium);}
+  background: color-mix(in srgb, var(--al-fg-primary) 5%, transparent);
+  color: var(--al-fg-tertiary);
+  font-weight: var(--al-weight-medium);}
 
 .settings-db-settings__badge.is-open {
-  background: color-mix(in srgb, var(--success) 14%, transparent);
-  color: var(--success);}
+  background: color-mix(in srgb, var(--al-success) 14%, transparent);
+  color: var(--al-success);}
 
 html[data-color-mode='dark'] .settings-db-settings__badge.is-open {
-  background: color-mix(in srgb, var(--success) 26%, transparent);
-  color: var(--success-strong);}
+  background: color-mix(in srgb, var(--al-success) 26%, transparent);
+  color: var(--al-success-strong);}
 
 .settings-db-settings__actions {
   gap: 0;}
 
 .settings-db-settings__actions .page-action-menu__trigger {
-  color: var(--muted);}
+  color: var(--al-fg-secondary);}
 
 .settings-db-settings__actions .page-action-menu__trigger:hover {
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
-  color: var(--accent-strong);}
+  background: color-mix(in srgb, var(--al-accent) 9%, transparent);
+  color: var(--al-accent-hover);}

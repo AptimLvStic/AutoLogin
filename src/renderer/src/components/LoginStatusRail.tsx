@@ -3,9 +3,8 @@ import { createPortal } from 'react-dom'
 import {
   AlignJustify,
   AlertTriangle,
-  ArrowUp,
   CheckCircle2,
-  ChevronLeft,
+  ChevronDown,
   ChevronRight,
   CircleDashed,
   Crosshair,
@@ -49,13 +48,12 @@ interface LoginStatusRailProps {
 type RailBucket = 'manual' | 'failed' | 'running' | 'queued' | 'ok' | 'idle'
 type RailDensity = 'compact' | 'normal' | 'comfy'
 type RailFilter = 'all' | Exclude<RailBucket, 'idle'>
-type RailPageSize = 10 | 20 | 50
 
 const OPEN_STORAGE_KEY = 'autologin.login-status-rail.open'
-const PAGE_SIZE_STORAGE_KEY = 'autologin.login-status-rail.page-size'
 const DENSITY_STORAGE_KEY = 'autologin.login-status-rail.density'
 
-const PAGE_SIZES: RailPageSize[] = [10, 20, 50]
+/** 已结束记录超过这个数量就收成一行，避免长列表把进行中的记录挤出视野。 */
+const FINISHED_COLLAPSE_THRESHOLD = 6
 const DENSITIES: RailDensity[] = ['compact', 'normal', 'comfy']
 
 export interface LoginStatusToolbarButtonProps {
@@ -178,11 +176,6 @@ function readStoredDensity(): RailDensity {
   return DENSITIES.includes(stored as RailDensity) ? (stored as RailDensity) : 'normal'
 }
 
-function readStoredPageSize(): RailPageSize {
-  const stored = Number(readStoredValue(PAGE_SIZE_STORAGE_KEY))
-  return PAGE_SIZES.includes(stored as RailPageSize) ? (stored as RailPageSize) : 20
-}
-
 function railTime(locale: string, value: string): string {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return '—'
@@ -213,32 +206,23 @@ export function LoginStatusRail({
   onLocate
 }: LoginStatusRailProps): React.JSX.Element | null {
   const [density, setDensity] = useState<RailDensity>(readStoredDensity)
-  const [pageSize, setPageSize] = useState<RailPageSize>(readStoredPageSize)
   const [query, setQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
   const [filter, setFilter] = useState<RailFilter>('all')
-  const [page, setPage] = useState(1)
+  const [finishedOpen, setFinishedOpen] = useState(false)
   const [busyIds, setBusyIds] = useState<Set<string>>(() => new Set())
   const [flashId, setFlashId] = useState<string | null>(null)
   const [bulkBusy, setBulkBusy] = useState(false)
   const [exportBusy, setExportBusy] = useState(false)
   const [clearingFinished, setClearingFinished] = useState(false)
   const [dismissingId, setDismissingId] = useState<string | null>(null)
-  const [outsideUpdates, setOutsideUpdates] = useState(0)
   const flashTimerRef = useRef<number | null>(null)
   const searchInputRef = useRef<HTMLInputElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
-  const seenRef = useRef<Map<string, string>>(new Map())
-  const initializedRef = useRef(false)
-  const pageIdsRef = useRef<Set<string>>(new Set())
 
   useEffect(() => {
     writeStoredValue(DENSITY_STORAGE_KEY, density)
   }, [density])
-
-  useEffect(() => {
-    writeStoredValue(PAGE_SIZE_STORAGE_KEY, String(pageSize))
-  }, [pageSize])
 
   useEffect(() => {
     writeStoredValue(OPEN_STORAGE_KEY, open ? '1' : '0')
@@ -257,11 +241,6 @@ export function LoginStatusRail({
     }, 250)
     return () => window.clearTimeout(timer)
   }, [open])
-
-  // 筛选、搜索、每页条数变化都把页码重置到 1（只有翻页本身改变页码）。
-  useEffect(() => {
-    setPage(1)
-  }, [debouncedQuery, filter, pageSize])
 
   const rows = useMemo(() => {
     if (!open) return []
@@ -306,48 +285,21 @@ export function LoginStatusRail({
     })
   }, [rows, debouncedQuery, filter, locale])
 
-  const totalPages = Math.max(1, Math.ceil(filteredRows.length / pageSize))
-  const currentPage = Math.min(page, totalPages)
-  const pageRows = useMemo(
-    () =>
-      filteredRows.slice((currentPage - 1) * pageSize, currentPage * pageSize),
-    [filteredRows, currentPage, pageSize]
+  const finishedRows = useMemo(
+    () => filteredRows.filter((row) => row.bucket !== 'running' && row.bucket !== 'queued'),
+    [filteredRows]
+  )
+  const activeRows = useMemo(
+    () => filteredRows.filter((row) => row.bucket === 'running' || row.bucket === 'queued'),
+    [filteredRows]
   )
 
-  useEffect(() => {
-    pageIdsRef.current = new Set(pageRows.map((row) => row.accountId))
-  }, [pageRows])
-
-  // 当前页之外的账号更新：浮出「N 条更新 · 第 1 页」提示，不打断当前阅读位置。
-  useEffect(() => {
-    if (!open) {
-      seenRef.current = new Map()
-      initializedRef.current = false
-      setOutsideUpdates(0)
-      return
-    }
-    const seen = seenRef.current
-    const nextSeen = new Map<string, string>()
-    const changed: string[] = []
-    for (const status of statuses) {
-      const signature = `${status.state}|${status.updatedAt}|${status.message}|${
-        status.manualHold ? '1' : '0'
-      }`
-      if (seen.get(status.accountId) !== signature) changed.push(status.accountId)
-      nextSeen.set(status.accountId, signature)
-    }
-    seenRef.current = nextSeen
-    if (!initializedRef.current) {
-      initializedRef.current = true
-      return
-    }
-    if (changed.some((accountId) => !pageIdsRef.current.has(accountId))) {
-      const outside = changed.filter(
-        (accountId) => !pageIdsRef.current.has(accountId)
-      ).length
-      setOutsideUpdates((current) => current + outside)
-    }
-  }, [open, statuses])
+  // 已结束的记录超过阈值时收成一行；搜索/筛选时始终展开，避免结果被折叠藏起来。
+  const finishedCollapsed =
+    finishedRows.length > FINISHED_COLLAPSE_THRESHOLD &&
+    filter === 'all' &&
+    !debouncedQuery.trim()
+  const showFinishedRows = finishedCollapsed ? (finishedOpen ? finishedRows : []) : finishedRows
 
   const lastUpdated = useMemo(() => {
     let latest = 0
@@ -362,7 +314,6 @@ export function LoginStatusRail({
     setQuery('')
     setDebouncedQuery('')
     setFilter('all')
-    setPage(1)
   }, [])
 
   const retryOne = useCallback(
@@ -460,8 +411,6 @@ export function LoginStatusRail({
   const locateRunning = useCallback(() => {
     const target = filteredRows.find((row) => row.bucket === 'running')
     if (!target) return
-    const index = filteredRows.findIndex((row) => row.accountId === target.accountId)
-    if (index >= 0) setPage(Math.floor(index / pageSize) + 1)
     onLocate?.(target.accountId)
     setFlashId(target.accountId)
     if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current)
@@ -470,9 +419,12 @@ export function LoginStatusRail({
       setFlashId(null)
     }, 1400)
     window.requestAnimationFrame(() => {
-      if (listRef.current) listRef.current.scrollTop = 0
+      const element = listRef.current?.querySelector<HTMLElement>(
+        `[data-account-id="${target.accountId}"]`
+      )
+      element?.scrollIntoView({ block: 'nearest' })
     })
-  }, [filteredRows, onLocate, pageSize])
+  }, [filteredRows, onLocate])
 
   useEffect(
     () => () => {
@@ -486,19 +438,6 @@ export function LoginStatusRail({
       const index = DENSITIES.indexOf(current)
       return DENSITIES[(index + 1) % DENSITIES.length] ?? 'normal'
     })
-  }, [])
-
-  const jumpToFirstPage = useCallback(() => {
-    setPage(1)
-    setOutsideUpdates(0)
-    window.requestAnimationFrame(() => {
-      if (listRef.current) listRef.current.scrollTop = 0
-    })
-  }, [])
-
-  const changePage = useCallback((nextPage: number) => {
-    setPage(nextPage)
-    if (listRef.current) listRef.current.scrollTop = 0
   }, [])
 
   const renderRetryButton = (
@@ -618,13 +557,13 @@ export function LoginStatusRail({
     const label = tr(...BUCKET_LABEL[row.bucket])
     const site = row.siteName || tr('未命名站点', 'Unnamed site', '未命名站點')
     const account = row.accountLabel || tr('未命名账号', 'Unnamed account', '未命名帳號')
-    const meta = [row.groupName, account].filter(Boolean).join(' · ')
+    const accountText = tr(`账号：${account}`, `Account: ${account}`, `帳號：${account}`)
+    const meta = [accountText, row.groupName].filter(Boolean).join(' · ')
     const time = railTime(locale, row.updatedAt)
     const Icon = BUCKET_ICON[row.bucket]
     const flash = flashId === row.accountId ? ' is-flash' : ''
-    const reason =
-      row.message ||
-      (row.bucket === 'ok'
+    const fallbackReason =
+      row.bucket === 'ok'
         ? tr('会话已保存，可直接复用', 'Session saved and reusable', '工作階段已儲存，可直接重用')
         : row.bucket === 'running'
           ? tr('正在执行登录流程', 'Login flow in progress', '正在執行登入流程')
@@ -632,7 +571,22 @@ export function LoginStatusRail({
             ? tr('等待开始', 'Waiting to start', '等待開始')
             : row.bucket === 'idle'
               ? tr('尚未登录', 'Not signed in yet', '尚未登入')
-              : tr('等待下次重试', 'Waiting for the next retry', '等待下次重試'))
+              : row.bucket === 'manual'
+                ? tr(
+                    '连续 3 次失败，已转人工处理',
+                    '3 failures in a row, handed to you',
+                    '連續 3 次失敗，已轉人工處理'
+                  )
+                : tr(
+                    `未记录失败原因（连续失败 ${Math.max(row.consecutiveFailures, 1)} 次）`,
+                    `No failure reason recorded (${Math.max(row.consecutiveFailures, 1)} in a row)`,
+                    `未記錄失敗原因（連續失敗 ${Math.max(row.consecutiveFailures, 1)} 次）`
+                  )
+    const reasonText = row.message || fallbackReason
+    const reason =
+      row.bucket === 'failed' || row.bucket === 'manual'
+        ? tr(`原因：${reasonText}`, `Reason: ${reasonText}`, `原因：${reasonText}`)
+        : reasonText
 
     if (density === 'compact') {
       return (
@@ -648,9 +602,14 @@ export function LoginStatusRail({
           >
             <Icon size={12} className={row.bucket === 'running' ? 'login-status-rail__spinner' : undefined} />
           </span>
-          <span className="login-status-rail__row-site" title={site}>
-            {site}
-          </span>
+          <div className="login-status-rail__row-body login-status-rail__row-body--compact">
+            <span className="login-status-rail__row-site" title={site}>
+              {site}
+            </span>
+            <span className="login-status-rail__row-meta" title={meta}>
+              {meta}
+            </span>
+          </div>
           <span className={`login-status-rail__pill is-${row.bucket}`}>{label}</span>
           <time className="login-status-rail__time" dateTime={row.updatedAt}>
             {time}
@@ -975,66 +934,59 @@ export function LoginStatusRail({
                 ref={listRef}
                 className={`login-status-rail__list login-status-rail__list--${density}`}
               >
-                {pageRows.map(renderRow)}
+                {activeRows.map(renderRow)}
+                {finishedCollapsed ? (
+                  <li className="login-status-rail__group">
+                    <button
+                      type="button"
+                      className="login-status-rail__group-toggle"
+                      aria-expanded={finishedOpen}
+                      onClick={() => setFinishedOpen((current) => !current)}
+                    >
+                      <ChevronDown
+                        size={13}
+                        className={`login-status-rail__group-chevron${finishedOpen ? ' is-open' : ''}`}
+                        aria-hidden="true"
+                      />
+                      <span className="login-status-rail__group-title">
+                        {tr(
+                          `已结束 ${finishedRows.length} 条`,
+                          `${finishedRows.length} finished`,
+                          `已結束 ${finishedRows.length} 條`
+                        )}
+                      </span>
+                      <span className="login-status-rail__group-summary">
+                        {[
+                          counts.ok > 0
+                            ? tr(`已登录 ${counts.ok}`, `${counts.ok} signed in`, `已登入 ${counts.ok}`)
+                            : '',
+                          counts.failed > 0
+                            ? tr(`失败 ${counts.failed}`, `${counts.failed} failed`, `失敗 ${counts.failed}`)
+                            : '',
+                          counts.manual > 0
+                            ? tr(
+                                `需人工 ${counts.manual}`,
+                                `${counts.manual} need you`,
+                                `需人工 ${counts.manual}`
+                              )
+                            : ''
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </span>
+                      <span className="login-status-rail__group-action">
+                        {finishedOpen
+                          ? tr('收起', 'Collapse', '收起')
+                          : tr('展开', 'Expand', '展開')}
+                      </span>
+                    </button>
+                  </li>
+                ) : null}
+                {showFinishedRows.map(renderRow)}
               </ul>
             )}
 
-            {outsideUpdates > 0 ? (
-              <button
-                type="button"
-                className="login-status-rail__jump"
-                onClick={jumpToFirstPage}
-              >
-                <ArrowUp size={12} aria-hidden="true" />
-                {tr(
-                  `${outsideUpdates} 条更新 · 第 1 页`,
-                  `${outsideUpdates} updates · page 1`,
-                  `${outsideUpdates} 條更新 · 第 1 頁`
-                )}
-              </button>
-            ) : null}
-
             <footer className="login-status-rail__footer">
-              <div className="login-status-rail__pager">
-                <span className="login-status-rail__pager-total">
-                  {tr(`共 ${filteredRows.length} 条`, `${filteredRows.length} total`, `共 ${filteredRows.length} 條`)}
-                </span>
-                <button
-                  type="button"
-                  className="login-status-rail__pager-button"
-                  onClick={() => changePage(currentPage - 1)}
-                  disabled={currentPage <= 1}
-                  aria-label={tr('上一页', 'Previous page', '上一頁')}
-                >
-                  <ChevronLeft size={13} aria-hidden="true" />
-                </button>
-                <span className="login-status-rail__pager-ind">
-                  {currentPage} / {totalPages}
-                </span>
-                <button
-                  type="button"
-                  className="login-status-rail__pager-button"
-                  onClick={() => changePage(currentPage + 1)}
-                  disabled={currentPage >= totalPages}
-                  aria-label={tr('下一页', 'Next page', '下一頁')}
-                >
-                  <ChevronRight size={13} aria-hidden="true" />
-                </button>
-                <select
-                  className="login-status-rail__page-size"
-                  value={pageSize}
-                  onChange={(event) =>
-                    setPageSize(Number(event.target.value) as RailPageSize)
-                  }
-                  aria-label={tr('每页条数', 'Rows per page', '每頁條數')}
-                >
-                  {PAGE_SIZES.map((size) => (
-                    <option key={size} value={size}>
-                      {size}
-                    </option>
-                  ))}
-                </select>
-              </div>
               <div className="login-status-rail__footer-actions">
                 <button
                   type="button"
@@ -1057,22 +1009,20 @@ export function LoginStatusRail({
                 </button>
                 <button
                   type="button"
-                  className="login-status-rail__icon-button"
+                  className="login-status-rail__export"
                   onClick={() => void exportCsv()}
                   disabled={filteredRows.length === 0 || exportBusy}
                   title={tr('导出结果', 'Export results', '匯出結果')}
                   aria-label={tr('导出结果', 'Export results', '匯出結果')}
                 >
-                  <Download size={14} aria-hidden="true" />
+                  {exportBusy ? (
+                    <LoaderCircle size={13} className="login-status-rail__spinner" aria-hidden="true" />
+                  ) : (
+                    <Download size={13} aria-hidden="true" />
+                  )}
+                  {tr('导出', 'Export', '匯出')}
                 </button>
               </div>
-              <p className="login-status-rail__hint">
-                {tr(
-                  '固定排序不重排 · 连续 3 次失败转人工',
-                  'Fixed order, no reshuffling · 3 failures in a row hand it to you',
-                  '固定排序不重排 · 連續 3 次失敗轉人工'
-                )}
-              </p>
             </footer>
           </>
         ) : null}

@@ -22,3 +22,14 @@ test-results/
 .tmp-esbuild/
 .tmp-verify/
 src-tauri/.cargo-target/
+
+# Local review and verification artifacts
+/output/
+/.perf/
+/.tmp-*/
+/.cargo-target/
+/playwright-report/
+/coverage/
+/src/renderer/.tmp-*/
+/src-tauri/.tmp-*
+/src-tauri/gen/

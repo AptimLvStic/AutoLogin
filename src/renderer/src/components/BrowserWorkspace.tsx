@@ -716,7 +716,7 @@ export function BrowserWorkspace({
                 className="browser-workspace__tab browser-workspace__tab--draft is-active"
                 role="tab"
                 aria-selected="true"
-                style={{ '--browser-tab-color': 'var(--accent)' } as CSSProperties}
+                style={{ '--browser-tab-color': 'var(--al-accent)' } as CSSProperties}
               >
                 <button
                   type="button"

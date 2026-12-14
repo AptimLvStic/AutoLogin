@@ -2,17 +2,17 @@
 /* Settings */
 
 .settings-hint {
-  color: var(--muted-light);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
 
 .settings-location__badge {
   flex: 0 0 auto;
   padding: 3px 8px;
   border-radius: 999px;
-  background: var(--accent-pale);
-  color: var(--accent-strong);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);}
+  background: var(--al-accent-subtle);
+  color: var(--al-accent-hover);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);}
 
 .settings-notice {
   display: flex;
@@ -21,10 +21,10 @@
   margin: 12px 0 0 48px;
   padding: 8px 12px;
   border: 1px solid rgba(133, 80, 22, 0.16);
-  border-radius: var(--radius-md);
+  border-radius: var(--al-radius-card);
   background: rgba(247, 234, 217, 0.62);
-  color: var(--warning);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+  color: var(--al-warning);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
 
 .settings-notice > span {
   min-width: 0;
@@ -36,25 +36,25 @@
   gap: 12px;
   margin: 12px 0 0 48px;
   padding: 12px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--surface-raised) 56%, transparent);
-  color: var(--muted);}
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);
+  background: color-mix(in srgb, var(--al-bg-overlay) 56%, transparent);
+  color: var(--al-fg-secondary);}
 
 .settings-update-status.is-available {
   border-color: rgba(14, 117, 103, 0.17);
-  background: var(--accent-pale);
-  color: var(--accent-strong);}
+  background: var(--al-accent-subtle);
+  color: var(--al-accent-hover);}
 
 .settings-update-status.is-up-to-date {
   border-color: rgba(50, 120, 92, 0.15);
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
-  color: var(--success);}
+  background: color-mix(in srgb, var(--al-accent) 8%, var(--al-bg-surface));
+  color: var(--al-success);}
 
 .settings-update-status.is-unavailable {
   border-color: rgba(133, 80, 22, 0.15);
   background: rgba(247, 234, 217, 0.55);
-  color: var(--warning);}
+  color: var(--al-warning);}
 
 .settings-update-status > span {
   display: flex;
@@ -64,12 +64,12 @@
   gap: 1px;}
 
 .settings-update-status strong {
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);}
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);}
 
 .settings-update-status small {
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
 
 /* Failure log */
 

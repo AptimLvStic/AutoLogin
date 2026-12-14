@@ -27,7 +27,7 @@ type MenuPosition = {
 /**
  * 主题化下拉：原生 <select> 的弹出层由系统绘制，永远是白底系统字体，
  * 在暗色主题下尤其突兀。这里用按钮 + portal 菜单自己绘制，配色全部走
- * --surface-raised / --line / --accent 变量，和内置浏览器的账号菜单一致。
+ * --al-bg-overlay / --al-border-default / --al-accent 变量，和内置浏览器的账号菜单一致。
  */
 export function ThemedSelect({
   value,

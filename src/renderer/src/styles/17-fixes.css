@@ -52,9 +52,9 @@
   flex: 0 0 auto;
   place-items: center;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--card);}
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-surface);}
 
 .hud-logo-picker__preview img {
   width: 22px;
@@ -97,21 +97,21 @@ kbd,
 
 .insights-nav__heading svg {
   flex: 0 0 auto;
-  color: var(--muted-light);}
+  color: var(--al-fg-tertiary);}
 
 .insights-nav__item {
   grid-template-columns: 10px minmax(0, 1fr) auto;
   column-gap: 8px;}
 
 .insights-nav__count {
-  color: var(--muted-light);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
   font-variant-numeric: tabular-nums;
-  font-weight: var(--weight-medium);
+  font-weight: var(--al-weight-medium);
   letter-spacing: 0.01em;}
 
 .insights-nav__item.is-active .insights-nav__count {
-  color: var(--accent-strong);}
+  color: var(--al-accent-hover);}
 
 .insights-nav__footer {
   display: flex;
@@ -120,12 +120,12 @@ kbd,
   gap: 8px;
   margin-top: auto;
   padding: 12px 8px 2px;
-  border-top: 1px solid var(--content-divider);}
+  border-top: 1px solid var(--al-border-subtle);}
 
 .insights-nav__footer-label {
-  color: var(--muted-light);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-bold);
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-bold);
   letter-spacing: 0.04em;}
 
 .insights-nav__footer-stat {
@@ -133,14 +133,14 @@ kbd,
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
 
 .insights-nav__footer-stat strong {
-  color: var(--ink);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
   font-variant-numeric: tabular-nums;
-  font-weight: var(--weight-semi);}
+  font-weight: var(--al-weight-semibold);}
 
 .insights-nav {
   min-height: 100%;
@@ -153,7 +153,7 @@ kbd,
   gap: 8px;
   margin-top: 16px;
   padding: 16px 8px 2px;
-  border-top: 1px solid var(--content-divider);}
+  border-top: 1px solid var(--al-border-subtle);}
 
 .insights-nav__tiles {
   display: grid;
@@ -166,23 +166,23 @@ kbd,
   flex-direction: column;
   gap: 1px;
   padding: 8px 8px;
-  border: 1px solid var(--content-divider);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--ink) 2%, transparent);}
+  border: 1px solid var(--al-border-subtle);
+  border-radius: var(--al-radius-card);
+  background: color-mix(in srgb, var(--al-fg-primary) 2%, transparent);}
 
 .insights-nav__tile > span {
   overflow: hidden;
-  color: var(--muted-light);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
   letter-spacing: 0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;}
 
 .insights-nav__tile > strong {
-  color: var(--ink);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
   font-variant-numeric: tabular-nums;
-  font-weight: var(--weight-semi);}
+  font-weight: var(--al-weight-semibold);}
 
 .settings-page--controlled .settings-icon-action {
   display: inline-flex;
@@ -193,19 +193,19 @@ kbd,
   justify-content: center;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--al-radius-control);
   background: transparent;
-  color: var(--muted);
+  color: var(--al-fg-secondary);
   transition:
     background-color 160ms ease,
     color 160ms ease;}
 
 .settings-page--controlled .settings-icon-action:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
-  color: var(--ink);}
+  background: color-mix(in srgb, var(--al-fg-primary) 5%, transparent);
+  color: var(--al-fg-primary);}
 
 .settings-page--controlled .settings-icon-action:focus-visible {
-  outline: 2px solid var(--focus-ring);
+  outline: 2px solid var(--al-focus-color);
   outline-offset: 2px;}
 
 .settings-page--controlled .settings-icon-action:disabled {
@@ -213,7 +213,7 @@ kbd,
   cursor: progress;}
 
 .settings-page--controlled .settings-icon-action.is-busy {
-  color: var(--accent-strong);}
+  color: var(--al-accent-hover);}
 
 .settings-page--controlled .proxy-card__footer-row {
   justify-content: flex-end;}
@@ -227,10 +227,10 @@ kbd,
   flex: 0 0 32px;
   align-self: center;
   padding: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--card);
-  color: var(--muted);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-secondary);
   box-shadow: none;
   transition:
     background 150ms ease,
@@ -238,17 +238,17 @@ kbd,
     color 150ms ease;}
 
 .account-subnav-collapse-toggle:hover {
-  border-color: var(--line);
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
-  color: var(--ink);}
+  border-color: var(--al-border-default);
+  background: color-mix(in srgb, var(--al-fg-primary) 5%, transparent);
+  color: var(--al-fg-primary);}
 
 .account-subnav-collapse-toggle:active {
-  background: color-mix(in srgb, var(--ink) 10%, transparent);}
+  background: color-mix(in srgb, var(--al-fg-primary) 10%, transparent);}
 
 .account-subnav-collapse-toggle:focus-visible {
   outline: none;
-  border-color: color-mix(in srgb, var(--accent) 52%, var(--line));
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 12%, transparent);}
+  border-color: color-mix(in srgb, var(--al-accent) 52%, var(--al-border-default));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--al-accent) 12%, transparent);}
 
 .account-subnav-collapse-toggle svg {
   box-sizing: border-box;
@@ -263,14 +263,14 @@ kbd,
 html[data-color-mode='dark'] .account-subnav-collapse-toggle,
 html[data-color-mode='dark'] .account-subnav-collapse-toggle.is-collapsed {
   border-color: rgba(255, 255, 255, 0.12);
-  background: var(--card);}
+  background: var(--al-bg-surface);}
 
 html[data-color-mode='dark'] .account-subnav-collapse-toggle:hover {
   border-color: rgba(255, 255, 255, 0.12);
   background: rgba(255, 255, 255, 0.07);
-  color: var(--ink);}
+  color: var(--al-fg-primary);}
 
-/* 2026-11-30 账号表头去掉竖分割线：`--muted 62%` 的细竖线比页面里任何一条分隔线都深，
+/* 2026-11-30 账号表头去掉竖分割线：`--al-fg-secondary 62%` 的细竖线比页面里任何一条分隔线都深，
    在整套「只用横向细线分隔」的风格里非常跳；列宽与左对齐本身已经能区分列。
    日志 / 回收站表头仍保留分割线，但同一枚令牌已经调浅到 22%，不再抢眼。 */
 .accounts-table__header > [data-column-key]:not(.account-col--actions)::after {
@@ -304,20 +304,20 @@ html[data-color-mode='dark'] .account-subnav-collapse-toggle:hover {
   z-index: 6;
   margin: 0 -4px 0 0;
   padding: 16px 4px 12px 0;
-  background: var(--card);
+  background: var(--al-bg-surface);
   transition: box-shadow 140ms ease;}
 
 html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolbar {
-  background: var(--workspace-bg);}
+  background: var(--al-bg-canvas);}
 
 /* 滚动之后在吸顶栏底部补一条发丝线，让被压在下面的卡片有个明确的边界。
    未滚动时提前用 JS 打 .is-scrolled，避免静止状态下凭空多一条线。 */
 .account-insights .insights-main.is-scrolled > .insights-toolbar {
-  box-shadow: 0 1px 0 var(--content-divider);}
+  box-shadow: 0 1px 0 var(--al-border-subtle);}
 
 /* 2026-12-01 日志页表头对齐账号页表头：账号页表头是 42px、11px 小字、
-   --muted-light 颜色、上下各一条 --line 细线，列与列之间不画竖线，只靠留白分列；
-   日志页原来是 34px、12px、--muted，而且每列之间有 18px 高的竖分割线，
+   --al-fg-tertiary 颜色、上下各一条 --al-border-default 细线，列与列之间不画竖线，只靠留白分列；
+   日志页原来是 34px、12px、--al-fg-secondary，而且每列之间有 18px 高的竖分割线，
    并排看像两套表格。这里把日志页（登录日志 + 软件日志）换成同一套口径：
    1) 高度 / 字号 / 颜色 / 字重都和账号页一致；
    2) 去掉列间竖线，鼠标悬停或拖拽列宽时仍然显示蓝线，保留改列宽的可发现性；
@@ -328,17 +328,17 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
 .logs-page .app-log-table__header {
   min-height: 42px;
   padding: 0 12px;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-  background: var(--card);
-  color: var(--muted-light);
-  font-family: var(--font-ui);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
+  border-top: 1px solid var(--al-border-default);
+  border-bottom: 1px solid var(--al-border-default);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-tertiary);
+  font-family: var(--al-font-ui);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
   letter-spacing: 0;
   text-transform: none;}
 
-/* 列间竖线来自列宽拖拽把手的 ::after（1px × 18px，--muted 22%）。
+/* 列间竖线来自列宽拖拽把手的 ::after（1px × 18px，--al-fg-secondary 22%）。
    账号页已经没有这条线，日志页同样去掉；hover / 拖拽时仍然显示一条蓝线。 */
 .logs-page .log-table__header .account-column-resizer::after,
 .logs-page .app-log-table__header .account-column-resizer::after {
@@ -349,7 +349,7 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
 .logs-page .app-log-table__header .account-column-resizer:hover::after,
 .logs-page .app-log-table__header .account-column-resizer:active::after {
   content: '';
-  background: color-mix(in srgb, var(--accent) 58%, transparent);}
+  background: color-mix(in srgb, var(--al-accent) 58%, transparent);}
 
 /* 「操作」+ 齿轮靠右：齿轮右缘与行内操作按钮右缘重合。
    只对登录日志的「操作」列这样做——软件日志的最后一列是「时间」，
@@ -372,14 +372,14 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
   --drawer-gap: 14px;
   --drawer-pad-x: 40px;
   width: min(620px, calc(100vw - 24px));
-  border: 1px solid var(--card-border);
-  background: var(--sidebar-bg);}
+  border: 1px solid var(--al-border-default);
+  background: var(--al-bg-canvas);}
 
 .batch-strategy-drawer .modal-header {
   align-items: center;
   gap: 16px;
   padding: 24px var(--drawer-pad-x) 16px;
-  border-bottom: 1px solid var(--content-divider);}
+  border-bottom: 1px solid var(--al-border-subtle);}
 
 .batch-strategy-drawer .modal-header > div {
   display: flex;
@@ -388,16 +388,16 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
   gap: 2px;}
 
 .batch-strategy-drawer .modal-header .eyebrow {
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-bold);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-bold);
   letter-spacing: 0.08em;
-  line-height: var(--leading-card);}
+  line-height: var(--al-leading-snug);}
 
 .batch-strategy-drawer .modal-header > div > h2 {
   margin-top: 0;
-  font-size: calc(var(--text-title-m) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
+  font-size: calc(var(--al-text-xl) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
   letter-spacing: -0.01em;
   line-height: 1.25;}
 
@@ -407,14 +407,14 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
 
 .batch-strategy-form__scope {
   margin: 0;
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: var(--leading-aux);}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-base);}
 
 .batch-strategy-drawer .account-form__section {
-  border: 1px solid var(--card-border);
+  border: 1px solid var(--al-border-default);
   border-radius: var(--drawer-radius-card);
-  background: var(--card);}
+  background: var(--al-bg-surface);}
 
 .batch-strategy-drawer .account-form__section-head {
   justify-content: space-between;
@@ -424,13 +424,13 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
 .batch-strategy-drawer .account-form__section-title {
   gap: 8px;
   padding: 12px 16px;
-  color: var(--ink);
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
   letter-spacing: -0.005em;}
 
 .batch-strategy-drawer .account-form__section-title > svg {
-  color: var(--accent);}
+  color: var(--al-accent);}
 
 .batch-strategy-drawer .account-form__section-title > span {
   display: inline-flex;
@@ -447,11 +447,11 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
   white-space: nowrap;}
 
 .batch-strategy-drawer .account-form__section-title small {
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-regular);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-regular);
   letter-spacing: 0;
-  line-height: var(--leading-label);}
+  line-height: var(--al-leading-snug);}
 
 .batch-strategy-drawer .account-form__section-head > .button {
   flex: 0 0 auto;}
@@ -459,7 +459,7 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
 .batch-strategy-drawer .account-form__section-body {
   gap: 12px;
   padding: 16px 16px 16px;
-  border-top: 1px solid var(--content-divider);}
+  border-top: 1px solid var(--al-border-subtle);}
 
 .batch-strategy-drawer .batch-icon-row {
   display: flex;
@@ -476,10 +476,10 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
   width: 52px;
   height: 52px;
   flex: 0 0 52px;
-  border: 1px dashed color-mix(in srgb, var(--ink) 16%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--al-fg-primary) 16%, transparent);
   border-radius: var(--drawer-radius-inner);
-  background: var(--surface);
-  color: var(--muted);}
+  background: var(--al-bg-surface);
+  color: var(--al-fg-secondary);}
 
 .batch-strategy-drawer .batch-icon-fetch-progress {
   margin-top: 0;}
@@ -491,7 +491,7 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
   padding: 8px 16px;}
 
 .batch-strategy-drawer .drawer-setting-row + .drawer-setting-row {
-  border-top: 1px solid var(--content-divider);}
+  border-top: 1px solid var(--al-border-subtle);}
 
 .batch-strategy-drawer .drawer-setting-row__control.segmented-control {
   width: auto;
@@ -500,40 +500,40 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
   gap: 2px;
   padding: 2px;
   border-radius: var(--drawer-radius-control);
-  background: color-mix(in srgb, var(--ink) 5%, var(--card));}
+  background: color-mix(in srgb, var(--al-fg-primary) 5%, var(--al-bg-surface));}
 
 .batch-strategy-drawer .drawer-setting-row__control.segmented-control button {
   height: 26px;
   min-height: 26px;
   padding: 0 12px;
-  border-radius: var(--radius-sm);
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-medium);}
+  border-radius: var(--al-radius-control);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-medium);}
 
 .batch-strategy-drawer .drawer-setting-row__control.segmented-control button.is-active {
-  background: var(--card);
+  background: var(--al-bg-surface);
   box-shadow: 0 1px 2px rgba(20, 25, 40, 0.14);
-  color: var(--ink);
-  font-weight: var(--weight-semi);}
+  color: var(--al-fg-primary);
+  font-weight: var(--al-weight-semibold);}
 
 .batch-strategy-drawer .batch-manual-selector.drawer-recipes {
   gap: 12px;
   margin: 0;
   padding: 12px;
-  border: 1px solid var(--card-border);
+  border: 1px solid var(--al-border-default);
   border-radius: var(--drawer-radius-inner);
-  background: var(--surface);}
+  background: var(--al-bg-surface);}
 
 .batch-strategy-drawer .drawer-recipes__header strong {
-  color: var(--ink);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);}
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);}
 
 .batch-strategy-drawer .drawer-recipes__header small {
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: var(--leading-label);}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);}
 
 .batch-strategy-drawer .batch-strategy-form__body > .form-error {
   margin: 0;}
@@ -541,8 +541,8 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
 .batch-strategy-drawer .batch-strategy-form > .modal-actions {
   gap: 8px;
   padding: 16px var(--drawer-pad-x);
-  border-top: 1px solid var(--content-divider);
-  background: var(--card);}
+  border-top: 1px solid var(--al-border-subtle);
+  background: var(--al-bg-surface);}
 
 /* 2026-12-01 · settings → about & updates */
 .about-hero {
@@ -555,11 +555,11 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
   width: 100%;
   padding: 24px 24px;
   overflow: hidden;
-  border: 1px solid color-mix(in srgb, var(--accent) 16%, var(--line));
-  border-radius: var(--radius-lg);
+  border: 1px solid color-mix(in srgb, var(--al-accent) 16%, var(--al-border-default));
+  border-radius: var(--al-radius-sheet);
   background:
-    radial-gradient(120% 170% at 92% -30%, color-mix(in srgb, var(--accent) 20%, transparent), transparent 62%),
-    linear-gradient(135deg, color-mix(in srgb, var(--accent) 7%, var(--card)), var(--card) 62%);
+    radial-gradient(120% 170% at 92% -30%, color-mix(in srgb, var(--al-accent) 20%, transparent), transparent 62%),
+    linear-gradient(135deg, color-mix(in srgb, var(--al-accent) 7%, var(--al-bg-surface)), var(--al-bg-surface) 62%);
   animation: fade-up 320ms cubic-bezier(0.22, 1, 0.36, 1) both;}
 .about-hero__glow {
   position: absolute;
@@ -569,7 +569,7 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
   width: 260px;
   height: 260px;
   border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--accent) 26%, transparent), transparent 68%);
+  background: radial-gradient(circle, color-mix(in srgb, var(--al-accent) 26%, transparent), transparent 68%);
   filter: blur(10px);
   pointer-events: none;}
 .about-hero__brand {
@@ -583,8 +583,8 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
   width: 76px;
   height: 76px;
   overflow: hidden;
-  border-radius: var(--radius-lg);
-  background: var(--card);
+  border-radius: var(--al-radius-sheet);
+  background: var(--al-bg-surface);
   box-shadow:
     0 16px 32px -20px rgba(23, 25, 28, 0.55),
     inset 0 0 0 1px rgba(23, 25, 28, 0.06);}
@@ -597,16 +597,16 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
   min-width: 0;}
 .about-hero__identity h2 {
   margin: 0;
-  font-size: calc(var(--text-title-l) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
+  font-size: calc(var(--al-text-2xl) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
   letter-spacing: -0.015em;
-  line-height: var(--leading-title);}
+  line-height: var(--al-leading-tight);}
 .about-hero__identity p {
   max-width: 60ch;
   margin: 8px 0 0;
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: var(--leading-body);
-  color: var(--ink-muted);
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-base);
+  color: var(--al-fg-secondary);
   text-wrap: pretty;}
 .about-features {
   display: grid;
@@ -620,9 +620,9 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
   align-items: flex-start;
   gap: 12px;
   padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--surface) 62%, var(--card));}
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);
+  background: color-mix(in srgb, var(--al-bg-surface) 62%, var(--al-bg-surface));}
 .about-hero__seal {
   display: inline-flex;
   align-items: center;
@@ -630,15 +630,15 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
   flex: 0 0 auto;
   width: 92px;
   height: 92px;
-  border-radius: var(--radius-lg);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: color-mix(in srgb, var(--accent) 62%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 20%, transparent);}
+  border-radius: var(--al-radius-sheet);
+  background: color-mix(in srgb, var(--al-accent) 12%, transparent);
+  color: color-mix(in srgb, var(--al-accent) 62%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--al-accent) 20%, transparent);}
 .about-feature {
   transition: border-color 160ms ease, background 160ms ease, transform 160ms ease;}
 .about-feature:hover {
-  border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
-  background: color-mix(in srgb, var(--accent) 5%, var(--card));}
+  border-color: color-mix(in srgb, var(--al-accent) 32%, var(--al-border-default));
+  background: color-mix(in srgb, var(--al-accent) 5%, var(--al-bg-surface));}
 .about-feature__icon {
   display: inline-flex;
   align-items: center;
@@ -646,33 +646,33 @@ html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolba
   flex: 0 0 auto;
   width: 32px;
   height: 32px;
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--accent) 11%, transparent);
-  color: var(--accent-strong);}
+  border-radius: var(--al-radius-card);
+  background: color-mix(in srgb, var(--al-accent) 11%, transparent);
+  color: var(--al-accent-hover);}
 .about-feature__text {
   min-width: 0;}
 .about-feature__text strong {
   display: block;
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
-  line-height: var(--leading-card);}
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
+  line-height: var(--al-leading-snug);}
 .about-feature__text p {
   margin: 2px 0 0;
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: var(--leading-body);
-  color: var(--ink-muted);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-base);
+  color: var(--al-fg-secondary);
   text-wrap: pretty;}
 html[data-color-mode='dark'] .about-hero {
-  border-color: color-mix(in srgb, var(--accent) 26%, var(--line));
+  border-color: color-mix(in srgb, var(--al-accent) 26%, var(--al-border-default));
   background:
-    radial-gradient(120% 170% at 92% -30%, color-mix(in srgb, var(--accent) 26%, transparent), transparent 62%),
-    linear-gradient(135deg, color-mix(in srgb, var(--accent) 13%, var(--card)), var(--card) 62%);}
+    radial-gradient(120% 170% at 92% -30%, color-mix(in srgb, var(--al-accent) 26%, transparent), transparent 62%),
+    linear-gradient(135deg, color-mix(in srgb, var(--al-accent) 13%, var(--al-bg-surface)), var(--al-bg-surface) 62%);}
 html[data-color-mode='dark'] .about-hero__logo {
   box-shadow:
     0 18px 34px -22px rgba(0, 0, 0, 0.85),
     inset 0 0 0 1px rgba(255, 255, 255, 0.08);}
 html[data-color-mode='dark'] .about-feature {
-  background: color-mix(in srgb, var(--surface) 72%, var(--card));}
+  background: color-mix(in srgb, var(--al-bg-surface) 72%, var(--al-bg-surface));}
 @media (max-width: 980px) {
   .about-features {
     grid-template-columns: minmax(0, 1fr);}
@@ -681,7 +681,7 @@ html[data-color-mode='dark'] .about-feature {
   .about-hero__logo {
     width: 64px;
     height: 64px;
-    border-radius: var(--radius-lg);}
+    border-radius: var(--al-radius-sheet);}
   .about-hero__seal {
     display: none;}}
 
@@ -690,9 +690,9 @@ html[data-color-mode='dark'] .about-feature {
   max-width: none;
   margin: 0;
   padding: 2px 16px 16px;
-  color: var(--muted-light);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: var(--leading-snug, 1.4);
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug, 1.4);
   text-wrap: pretty;}
 
 .database-crypto-dialog {
@@ -707,7 +707,7 @@ html[data-color-mode='dark'] .about-feature {
 .database-crypto-dialog .modal-description {
   margin: 0;
   padding: 0;
-  line-height: var(--leading-body);}
+  line-height: var(--al-leading-base);}
 
 .database-crypto-form .field {
   display: grid;
@@ -715,9 +715,9 @@ html[data-color-mode='dark'] .about-feature {
   margin: 0;}
 
 .database-crypto-form .field__label {
-  color: var(--ink-soft);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);}
 
 .database-crypto__current {
   display: flex;
@@ -726,15 +726,15 @@ html[data-color-mode='dark'] .about-feature {
   gap: 8px;
   margin: 0;
   padding: 12px 12px;
-  border: 1px solid var(--content-divider);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--ink) 2.5%, transparent);}
+  border: 1px solid var(--al-border-subtle);
+  border-radius: var(--al-radius-card);
+  background: color-mix(in srgb, var(--al-fg-primary) 2.5%, transparent);}
 
 .database-crypto__current-label {
   margin-right: 4px;
-  color: var(--muted-light);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
   letter-spacing: 0.02em;}
 
 .database-crypto__chip {
@@ -742,69 +742,69 @@ html[data-color-mode='dark'] .about-feature {
   align-items: center;
   height: 22px;
   padding: 0 8px;
-  border-radius: var(--radius-sm);
-  background: var(--card);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 8%, transparent);
-  color: var(--ink-soft);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-medium);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-surface);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--al-fg-primary) 8%, transparent);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-medium);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;}
 
 .database-crypto__chip--mono {
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-family: var(--al-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
   letter-spacing: -0.01em;}
 
 .database-crypto-form .segmented-control {
   gap: 2px;
   padding: 2px;
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--ink) 5%, var(--card));}
+  border-radius: var(--al-radius-card);
+  background: color-mix(in srgb, var(--al-fg-primary) 5%, var(--al-bg-surface));}
 
 .database-crypto-form .segmented-control button {
   min-height: 28px;
   padding: 0 12px;
-  border-radius: var(--radius-sm);
-  font-weight: var(--weight-medium);}
+  border-radius: var(--al-radius-control);
+  font-weight: var(--al-weight-medium);}
 
 .database-crypto-form .segmented-control button.is-active {
-  background: var(--card);
+  background: var(--al-bg-surface);
   box-shadow: 0 1px 2px rgba(20, 25, 40, 0.14);
-  color: var(--ink);
-  font-weight: var(--weight-semi);}
+  color: var(--al-fg-primary);
+  font-weight: var(--al-weight-semibold);}
 
 .database-crypto-form .segmented-control button.is-active:hover:not(:disabled) {
-  background: var(--card);
-  color: var(--ink);}
+  background: var(--al-bg-surface);
+  color: var(--al-fg-primary);}
 
 .database-crypto-form .segmented-control button:not(.is-active):hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
-  color: var(--ink);}
+  background: color-mix(in srgb, var(--al-fg-primary) 5%, transparent);
+  color: var(--al-fg-primary);}
 
 .database-crypto__hint {
   margin: -8px 0 0;
-  color: var(--muted-light);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: var(--leading-snug, 1.4);}
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug, 1.4);}
 
 .database-crypto-dialog .modal-actions {
   margin-top: 2px;
   padding-top: 0;}
 
 html[data-color-mode='dark'] .database-crypto-form .segmented-control {
-  background: color-mix(in srgb, #ffffff 7%, var(--card));}
+  background: color-mix(in srgb, #ffffff 7%, var(--al-bg-surface));}
 
 html[data-color-mode='dark'] .database-crypto-form .segmented-control button.is-active {
-  background: color-mix(in srgb, #ffffff 16%, var(--card));
+  background: color-mix(in srgb, #ffffff 16%, var(--al-bg-surface));
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);}
 
 html[data-color-mode='dark'] .database-crypto__current {
   background: color-mix(in srgb, #ffffff 5%, transparent);}
 
 html[data-color-mode='dark'] .database-crypto__chip {
-  background: color-mix(in srgb, #ffffff 9%, var(--card));
+  background: color-mix(in srgb, #ffffff 9%, var(--al-bg-surface));
   box-shadow: inset 0 0 0 1px color-mix(in srgb, #ffffff 10%, transparent);
-  color: var(--ink);}
+  color: var(--al-fg-primary);}
 
 .account-drawer.account-editor-page .account-otp__secret:has(.is-revealed) {
   align-items: flex-start;
@@ -815,7 +815,7 @@ html[data-color-mode='dark'] .database-crypto__chip {
   overflow: visible;
   white-space: normal;
   letter-spacing: 0.04em;
-  line-height: var(--leading-snug);
+  line-height: var(--al-leading-snug);
   word-break: break-all;}
 
 .account-drawer.account-editor-page .account-otp__secret-box.is-revealed code {
@@ -848,16 +848,16 @@ html[data-color-mode='dark'] .database-crypto__chip {
   min-height: 26px;
   padding: 0 8px;
   border: 1px solid var(--drawer-border-control);
-  border-radius: var(--radius-sm);
-  background: var(--card);
-  color: var(--ink-soft);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-medium);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-medium);
   cursor: pointer;}
 
 .account-drawer.account-editor-page .account-otp__backup-button:hover {
-  background: color-mix(in srgb, var(--ink) 5%, var(--card));
-  color: var(--ink);}
+  background: color-mix(in srgb, var(--al-fg-primary) 5%, var(--al-bg-surface));
+  color: var(--al-fg-primary);}
 
 .account-drawer.account-editor-page .account-otp__backup-button:disabled {
   opacity: var(--state-disabled-opacity);
@@ -866,14 +866,14 @@ html[data-color-mode='dark'] .database-crypto__chip {
 
 .account-drawer.account-editor-page .account-otp__backup-note {
   margin: 8px 0 0;
-  color: var(--ink-soft);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: var(--leading-snug);}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);}
 
 .reuse-pop .reuse-panel__search {
   min-height: 38px;
   height: 38px;
-  border-radius: var(--radius-md);}
+  border-radius: var(--al-radius-card);}
 .reuse-pop .reuse-panel__list {
   padding: 0;
   gap: 2px;
@@ -888,8 +888,8 @@ html[data-color-mode='dark'] .database-crypto__chip {
   flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;}
 .reuse-panel__current {
@@ -897,9 +897,9 @@ html[data-color-mode='dark'] .database-crypto__chip {
   align-items: center;
   gap: 8px;
   padding: 8px 8px;
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--accent) 7%, var(--surface));}
+  border: 1px solid color-mix(in srgb, var(--al-accent) 40%, var(--al-border-default));
+  border-radius: var(--al-radius-card);
+  background: color-mix(in srgb, var(--al-accent) 7%, var(--al-bg-surface));}
 .reuse-panel__icon {
   display: inline-flex;
   align-items: center;
@@ -909,13 +909,13 @@ html[data-color-mode='dark'] .database-crypto__chip {
   height: 24px;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--al-radius-control);
   background: transparent;
-  color: var(--muted);
+  color: var(--al-fg-secondary);
   cursor: pointer;}
 .reuse-panel__icon:hover {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
-  color: var(--ink);}
+  background: color-mix(in srgb, var(--al-fg-primary) 5%, transparent);
+  color: var(--al-fg-primary);}
 
 .account-drawer.account-editor-page .account-drawer__footer {
   justify-content: flex-end;}
@@ -932,12 +932,12 @@ html[data-color-mode='dark'] .database-crypto__chip {
   height: 58%;}
 
 .reuse-panel__mark {
-  color: var(--identity-tint, var(--accent-strong));
-  background: color-mix(in srgb, var(--identity-tint, var(--accent)) 12%, var(--surface));}
+  color: var(--identity-tint, var(--al-accent-hover));
+  background: color-mix(in srgb, var(--identity-tint, var(--al-accent)) 12%, var(--al-bg-surface));}
 
 html[data-color-mode='dark'] .reuse-panel__mark {
-  color: color-mix(in srgb, var(--identity-tint, var(--accent)) 42%, #ffffff);
-  background: color-mix(in srgb, var(--identity-tint, var(--accent)) 16%, var(--surface));}
+  color: color-mix(in srgb, var(--identity-tint, var(--al-accent)) 42%, #ffffff);
+  background: color-mix(in srgb, var(--identity-tint, var(--al-accent)) 16%, var(--al-bg-surface));}
 
 .privacy-summary .privacy-points {
   display: grid;
@@ -951,17 +951,17 @@ html[data-color-mode='dark'] .reuse-panel__mark {
   grid-template-columns: minmax(0, 1fr);
   gap: 3px;
   padding: 12px 12px;
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--ink) 3%, transparent);}
+  border-radius: var(--al-radius-card);
+  background: color-mix(in srgb, var(--al-fg-primary) 3%, transparent);}
 .privacy-summary .privacy-point strong {
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
-  color: var(--ink);}
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
+  color: var(--al-fg-primary);}
 .privacy-summary .privacy-point p {
   margin: 0;
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: var(--leading-normal);
-  color: var(--ink-muted);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-base);
+  color: var(--al-fg-secondary);
   text-wrap: pretty;}
 .privacy-summary__foot {
   display: flex;
@@ -971,17 +971,17 @@ html[data-color-mode='dark'] .reuse-panel__mark {
   gap: 8px 12px;
   margin-top: 16px;
   padding-top: 12px;
-  border-top: 1px solid var(--line);}
+  border-top: 1px solid var(--al-border-default);}
 .privacy-summary__foot > span {
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: var(--leading-snug);
-  color: var(--muted-light);}
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);
+  color: var(--al-fg-tertiary);}
 .about-update__action {
   display: inline-flex;
   align-items: center;
   gap: 12px;}
 html[data-color-mode='dark'] .privacy-summary .privacy-point {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);}
+  background: color-mix(in srgb, var(--al-fg-primary) 6%, transparent);}
 
 .reuse-pop .reuse-panel__chips {
   display: flex;
@@ -998,27 +998,27 @@ html[data-color-mode='dark'] .privacy-summary .privacy-point {
   max-width: 100%;
   min-height: 30px;
   padding: 2px 8px 2px 3px;
-  border: 1px solid var(--card-border);
-  border-radius: var(--radius-md);
-  background: var(--surface);
-  color: var(--ink-soft);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: var(--leading-snug);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);
   cursor: pointer;}
 .reuse-chip:hover {
-  border-color: color-mix(in srgb, var(--accent) 34%, var(--line));
-  background: color-mix(in srgb, var(--accent) 6%, var(--surface));}
+  border-color: color-mix(in srgb, var(--al-accent) 34%, var(--al-border-default));
+  background: color-mix(in srgb, var(--al-accent) 6%, var(--al-bg-surface));}
 .reuse-chip[aria-pressed='true'] {
-  border-color: color-mix(in srgb, var(--accent) 46%, var(--line));
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
-  color: var(--accent-strong);}
+  border-color: color-mix(in srgb, var(--al-accent) 46%, var(--al-border-default));
+  background: color-mix(in srgb, var(--al-accent) 10%, var(--al-bg-surface));
+  color: var(--al-accent-hover);}
 .reuse-chip[disabled] {
   opacity: .55;
   cursor: default;}
 .reuse-chip .reuse-panel__mark {
   width: 20px;
   height: 20px;
-  border-radius: var(--radius-sm);}
+  border-radius: var(--al-radius-control);}
 .reuse-chip__label {
   max-width: 168px;
   overflow: hidden;
@@ -1027,9 +1027,9 @@ html[data-color-mode='dark'] .privacy-summary .privacy-point {
 html[data-color-mode='dark'] .reuse-chip {
   background: rgba(255, 255, 255, .04);}
 html[data-color-mode='dark'] .reuse-chip:hover {
-  background: color-mix(in srgb, var(--accent) 14%, var(--surface));}
+  background: color-mix(in srgb, var(--al-accent) 14%, var(--al-bg-surface));}
 html[data-color-mode='dark'] .reuse-chip[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--accent) 20%, var(--surface));}
+  background: color-mix(in srgb, var(--al-accent) 20%, var(--al-bg-surface));}
 
 .about-hero__identity h2 {
   display: flex;
@@ -1039,10 +1039,10 @@ html[data-color-mode='dark'] .reuse-chip[aria-pressed='true'] {
 .about-hero__version {
   padding: 2px 8px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-medium);
+  background: color-mix(in srgb, var(--al-fg-primary) 6%, transparent);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-medium);
   letter-spacing: 0;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;}
@@ -1051,12 +1051,12 @@ html[data-color-mode='dark'] .reuse-chip[aria-pressed='true'] {
   margin-left: auto;}
 
 .account-workspace .account-tab__source {
-  border-color: color-mix(in srgb, var(--tab-color) 30%, var(--card-border));
-  background: color-mix(in srgb, var(--tab-color) 9%, var(--card));
-  color: color-mix(in srgb, var(--tab-color) 68%, var(--ink));}
+  border-color: color-mix(in srgb, var(--tab-color) 30%, var(--al-border-default));
+  background: color-mix(in srgb, var(--tab-color) 9%, var(--al-bg-surface));
+  color: color-mix(in srgb, var(--tab-color) 68%, var(--al-fg-primary));}
 html[data-color-mode='dark'] .account-workspace .account-tab__source {
   border-color: color-mix(in srgb, var(--tab-color) 38%, rgba(255, 255, 255, 0.12));
-  background: color-mix(in srgb, var(--tab-color) 18%, var(--card));
+  background: color-mix(in srgb, var(--tab-color) 18%, var(--al-bg-surface));
   color: color-mix(in srgb, var(--tab-color) 55%, #ffffff);}
 
 .reuse-chip__platform {
@@ -1065,24 +1065,24 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
 .reuse-panel__name em {
   flex: 0 0 auto;
   max-width: 46%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--muted);
+  color: var(--al-fg-secondary);
   font-style: normal;
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
 
 
 /* ------------------------------------------------------------------
    2026-12-02 字号阶梯收敛：角标数字仍用 10px，其余中文最小 12px。
    ------------------------------------------------------------------ */
 .account-tab__count, .drawer-recording__index, .account-needs-badge {
-  font-size: calc(var(--text-badge) * var(--font-scale, 1));
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
   line-height: 1;}
 
 /* ------------------------------------------------------------------
@@ -1093,16 +1093,16 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
   display: flex;
   flex-direction: column;
   margin-top: 16px;
-  border-top: 1px solid var(--content-divider);}
+  border-top: 1px solid var(--al-border-subtle);}
 
 .settings-storage__row {
   display: grid;
-  grid-template-columns: minmax(0, calc(220px * var(--font-scale, 1))) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, calc(220px * var(--al-font-scale, 1))) minmax(0, 1fr) auto;
   align-items: center;
   gap: 16px;
   min-height: 56px;
   padding: 12px 0;
-  border-bottom: 1px solid var(--content-divider);}
+  border-bottom: 1px solid var(--al-border-subtle);}
 
 .settings-storage__what {
   min-width: 0;}
@@ -1110,29 +1110,29 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
 .settings-storage__what strong,
 .settings-storage__backups-head strong {
   display: block;
-  color: var(--ink);
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);}
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);}
 
 .settings-storage__what small,
 .settings-storage__backups-head small {
   display: block;
   margin-top: 2px;
-  color: var(--muted-light);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: var(--leading-snug);
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);
   text-wrap: pretty;}
 
 .settings-storage__path {
   min-width: 0;
   padding: 4px 8px;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: color-mix(in srgb, var(--surface-raised) 60%, transparent);
-  color: var(--ink-soft);
-  font-family: var(--font-mono);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-control);
+  background: color-mix(in srgb, var(--al-bg-overlay) 60%, transparent);
+  color: var(--al-fg-secondary);
+  font-family: var(--al-font-mono);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
   text-overflow: ellipsis;
   white-space: nowrap;}
 
@@ -1147,10 +1147,10 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
   border-bottom: 0;}
 
 .settings-storage__reset {
-  color: var(--warning);}
+  color: var(--al-warning);}
 
 .settings-storage__reset:hover:not(:disabled) {
-  color: color-mix(in srgb, var(--warning) 74%, var(--ink));}
+  color: color-mix(in srgb, var(--al-warning) 74%, var(--al-fg-primary));}
 
 .settings-storage__backups-head {
   display: flex;
@@ -1159,7 +1159,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
   gap: 16px;
   margin-top: 8px;
   padding-top: 16px;
-  border-top: 1px solid var(--line);}
+  border-top: 1px solid var(--al-border-default);}
 
 .settings-storage__backups-head > div {
   min-width: 0;}
@@ -1176,10 +1176,10 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
   gap: 2px;}
 
 .account-drawer.account-editor-page .site-picker:not(.group-picker) .site-picker__trigger strong {
-  line-height: var(--leading-block);}
+  line-height: var(--al-leading-snug);}
 
 .account-drawer.account-editor-page .site-picker:not(.group-picker) .site-picker__trigger small {
-  line-height: var(--leading-block);}
+  line-height: var(--al-leading-snug);}
 
 /* 2) 全局 tooltip 接管 title 后宽度是 max-content：磁盘路径这种长串没有空格，
    max-width 只限制了盒子，文字照旧顶出去。允许任意位置断行，让 max-width 真正生效。 */
@@ -1192,13 +1192,13 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
   flex-direction: column;
   gap: 24px;
   padding: clamp(32px, 3vw, 48px);
-  background: var(--card);}
+  background: var(--al-bg-surface);}
 .tools-tool-view {
   display: flex;
   min-height: 100%;
   flex: 1 1 auto;
   flex-direction: column;
-  background: var(--card);}
+  background: var(--al-bg-surface);}
 .tools-back {
   display: inline-flex;
   align-self: flex-start;
@@ -1207,18 +1207,18 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
   margin: 24px 0 0 clamp(32px, 3vw, 48px);
   padding: 8px 12px 8px 8px;
   border: 0;
-  border-radius: var(--radius-sm);
+  border-radius: var(--al-radius-control);
   background: transparent;
-  color: var(--muted);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  font-weight: var(--weight-medium);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-medium);
   cursor: pointer;
   transition: background 120ms ease, color 120ms ease;}
 .tools-back:hover {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
-  color: var(--ink);}
+  background: color-mix(in srgb, var(--al-fg-primary) 5%, transparent);
+  color: var(--al-fg-primary);}
 .tools-back:focus-visible {
-  outline: 2px solid var(--focus-ring, var(--accent));
+  outline: 2px solid var(--al-focus-color, var(--al-accent));
   outline-offset: 1px;}
 .tools-tool-view > .password-generator {
   min-height: 0;
@@ -1226,7 +1226,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
   padding: clamp(32px, 3vw, 48px);
   border: 0;
   border-radius: 0;
-  background: var(--card);
+  background: var(--al-bg-surface);
   box-shadow: none;}
 
 .settings-page .settings-page__body {
@@ -1236,40 +1236,40 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
 
 .identity-chip--verified {
   gap: 4px;
-  color: var(--success);
-  background: var(--success-soft);}
+  color: var(--al-success);
+  background: var(--al-success-bg);}
 
 .identity-card__meta .is-verified {
-  color: var(--success);}
+  color: var(--al-success);}
 
 
 .identity-verify__status > svg {
   flex: 0 0 auto;
   margin-top: 2px;
-  color: var(--muted);}
+  color: var(--al-fg-secondary);}
 
 .identity-verify__status.is-awaiting {
-  border-color: color-mix(in srgb, var(--accent) 30%, var(--line));
-  background: color-mix(in srgb, var(--accent) 6%, var(--card));}
+  border-color: color-mix(in srgb, var(--al-accent) 30%, var(--al-border-default));
+  background: color-mix(in srgb, var(--al-accent) 6%, var(--al-bg-surface));}
 
 .identity-verify__status.is-awaiting > svg {
-  color: var(--accent);}
+  color: var(--al-accent);}
 
 .identity-verify__status.is-success {
-  border-color: color-mix(in srgb, var(--success) 34%, var(--line));
-  background: var(--success-soft);}
+  border-color: color-mix(in srgb, var(--al-success) 34%, var(--al-border-default));
+  background: var(--al-success-bg);}
 
 .identity-verify__status.is-success > svg {
-  color: var(--success);}
+  color: var(--al-success);}
 
 .identity-verify__status.is-failed,
 .identity-verify__status.is-canceled {
-  border-color: color-mix(in srgb, var(--danger) 34%, var(--line));
-  background: var(--danger-soft);}
+  border-color: color-mix(in srgb, var(--al-danger) 34%, var(--al-border-default));
+  background: var(--al-danger-bg);}
 
 .identity-verify__status.is-failed > svg,
 .identity-verify__status.is-canceled > svg {
-  color: var(--danger);}
+  color: var(--al-danger);}
 
 
 .identity-verify .modal-description {
@@ -1288,23 +1288,23 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
 
 .tab-delete-dialog .modal-header h2 {
   margin-top: 0;
-  font-size: calc(var(--text-title-m) * var(--font-scale, 1));
+  font-size: calc(var(--al-text-xl) * var(--al-font-scale, 1));
   letter-spacing: -0.02em;
-  line-height: var(--leading-block);}
+  line-height: var(--al-leading-snug);}
 
 .tab-delete-dialog__lede {
   margin: 0;
   padding: 0 24px;
-  color: var(--ink-soft);
-  line-height: var(--leading-body);
+  color: var(--al-fg-secondary);
+  line-height: var(--al-leading-base);
   text-wrap: pretty;}
 
 .tab-delete-dialog__hint {
   margin: 8px 0 0;
   padding: 0 24px;
-  color: var(--muted-light);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: var(--leading-body);
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-base);
   text-wrap: pretty;}
 
 .tab-delete-dialog__options {
@@ -1313,9 +1313,9 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
   gap: 12px;
   margin: 16px 24px 0;
   padding: 12px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-raised);}
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-overlay);}
 
 .tab-delete-dialog__backup {
   display: flex;
@@ -1323,8 +1323,8 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
   gap: 8px;
   margin: 0;
   min-width: 0;
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  color: var(--muted);}
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  color: var(--al-fg-secondary);}
 
 .tab-delete-dialog__backup span {
   flex: 0 0 auto;}
@@ -1332,8 +1332,8 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
 .tab-delete-dialog__backup code {
   min-width: 0;
   overflow: hidden;
-  font-family: var(--font-mono);
-  color: var(--ink-soft);
+  font-family: var(--al-font-mono);
+  color: var(--al-fg-secondary);
   text-overflow: ellipsis;
   white-space: nowrap;}
 
@@ -1342,26 +1342,26 @@ html[data-color-mode='dark'] .account-workspace .account-tab__source {
   align-items: center;
   gap: 8px;
   margin: 0;
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  color: var(--ink-soft);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  color: var(--al-fg-secondary);
   cursor: pointer;}
 
 .tab-delete-dialog__option input {
   width: 15px;
   height: 15px;
   margin: 0;
-  accent-color: var(--accent);}
+  accent-color: var(--al-accent);}
 
 .tab-delete-dialog__actions {
   padding: 24px 24px 24px;
   gap: 8px;}
 
 html[data-color-mode='dark'] .button--danger {
-  background: color-mix(in srgb, var(--danger) 40%, #3a1410);
+  background: color-mix(in srgb, var(--al-danger) 40%, #3a1410);
   color: #fff;}
 
 html[data-color-mode='dark'] .button--danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--danger) 50%, #3a1410);}
+  background: color-mix(in srgb, var(--al-danger) 50%, #3a1410);}
 
 
 .modal-layer:has(.identity-verify-dialog) .modal-backdrop {
@@ -1377,9 +1377,9 @@ html[data-color-mode='dark'] .button--danger:hover:not(:disabled) {
 
 .identity-verify-dialog .modal-header h2 {
   margin-top: 0;
-  font-size: calc(var(--text-title-m) * var(--font-scale, 1));
+  font-size: calc(var(--al-text-xl) * var(--al-font-scale, 1));
   letter-spacing: -0.02em;
-  line-height: var(--leading-block);}
+  line-height: var(--al-leading-snug);}
 
 .identity-verify {
   display: flex;
@@ -1392,9 +1392,9 @@ html[data-color-mode='dark'] .button--danger:hover:not(:disabled) {
   align-items: flex-start;
   gap: 12px;
   padding: 12px 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-raised);}
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-overlay);}
 
 .identity-verify__icon {
   display: inline-flex;
@@ -1404,37 +1404,37 @@ html[data-color-mode='dark'] .button--danger:hover:not(:disabled) {
   width: 26px;
   height: 26px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--muted) 10%, transparent);
-  color: var(--muted);}
+  background: color-mix(in srgb, var(--al-fg-secondary) 10%, transparent);
+  color: var(--al-fg-secondary);}
 
 .identity-verify__status.is-awaiting .identity-verify__icon {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--accent);}
+  background: color-mix(in srgb, var(--al-accent) 12%, transparent);
+  color: var(--al-accent);}
 
 .identity-verify__status.is-success .identity-verify__icon {
-  background: color-mix(in srgb, var(--success) 15%, transparent);
-  color: var(--success);}
+  background: color-mix(in srgb, var(--al-success) 15%, transparent);
+  color: var(--al-success);}
 
 .identity-verify__status.is-failed .identity-verify__icon,
 .identity-verify__status.is-canceled .identity-verify__icon {
-  background: color-mix(in srgb, var(--danger) 15%, transparent);
-  color: var(--danger);}
+  background: color-mix(in srgb, var(--al-danger) 15%, transparent);
+  color: var(--al-danger);}
 
 .identity-verify__text {
   min-width: 0;}
 
 .identity-verify__text strong {
   display: block;
-  color: var(--ink);
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
-  line-height: var(--leading-card);}
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
+  line-height: var(--al-leading-snug);}
 
 .identity-verify__text p {
   margin: 3px 0 0;
-  color: var(--ink-soft);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: var(--leading-body);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-base);
   text-wrap: pretty;}
 
 .identity-verify__url {
@@ -1444,16 +1444,16 @@ html[data-color-mode='dark'] .button--danger:hover:not(:disabled) {
   min-width: 0;
   margin: 0;
   padding: 8px 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--surface-raised);
-  color: var(--muted);
-  font-family: var(--font-mono);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-overlay);
+  color: var(--al-fg-secondary);
+  font-family: var(--al-font-mono);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
 
 .identity-verify__url svg {
   flex: 0 0 auto;
-  color: var(--muted-light);}
+  color: var(--al-fg-tertiary);}
 
 .identity-verify__url span {
   min-width: 0;
@@ -1463,21 +1463,21 @@ html[data-color-mode='dark'] .button--danger:hover:not(:disabled) {
 
 .identity-verify__hint {
   margin: 0;
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: var(--leading-body);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-base);
   text-wrap: pretty;}
 
 .identity-verify__actions {
   padding-top: 4px;}
 
 .identity-chip--otp {
-  border-color: color-mix(in srgb, var(--accent) 24%, transparent);
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
-  color: var(--accent-strong);}
+  border-color: color-mix(in srgb, var(--al-accent) 24%, transparent);
+  background: color-mix(in srgb, var(--al-accent) 9%, transparent);
+  color: var(--al-accent-hover);}
 
 html[data-color-mode='dark'] .identity-chip--otp {
-  color: color-mix(in srgb, var(--accent) 45%, #ffffff);}
+  color: color-mix(in srgb, var(--al-accent) 45%, #ffffff);}
 
 
 .button:not(:disabled):not(.button--primary):not(.button--danger):hover,
@@ -1487,7 +1487,7 @@ html[data-color-mode='dark'] .identity-chip--otp {
 .sidebar-nav__item:not(.is-active):hover,
 .sidebar-action:not(.is-active):hover,
 .db-library__row:not(.is-active):hover {
-  background-color: var(--state-hover-bg);}
+  background-color: var(--al-bg-hover);}
 
 .button:not(:disabled):active,
 .icon-button:not(:disabled):active,
@@ -1496,7 +1496,7 @@ html[data-color-mode='dark'] .identity-chip--otp {
 .sidebar-nav__item:active,
 .sidebar-action:active,
 .db-library__row:active {
-  background-color: var(--state-pressed-bg);
+  background-color: var(--al-bg-active);
   transform: none;}
 
 :disabled,
@@ -1504,25 +1504,25 @@ html[data-color-mode='dark'] .identity-chip--otp {
   box-shadow: none;}
 
 :where(button, a, input, select, textarea, [tabindex]):focus-visible {
-  outline: 2px solid var(--focus-ring);
+  outline: 2px solid var(--al-focus-color);
   outline-offset: 2px;}
 
 .account-row.is-selected,
 .log-table__row.is-selected,
 .trash-row.is-selected {
-  background-color: var(--state-selected-bg);
+  background-color: var(--al-accent-subtle);
   box-shadow: var(--state-selected-bar);}
 
 .account-row {
-  min-height: var(--density-regular);}
+  min-height: var(--al-row-h-regular);}
 
 .db-library__row {
-  min-height: var(--density-loose);}
+  min-height: var(--al-row-h-loose);}
 
 .account-list .account-row,
 .account-workspace .account-row {
   grid-auto-rows: minmax(0, 1fr);
-  min-height: var(--density-regular);
+  min-height: var(--al-row-h-regular);
   padding: 4px 16px;
   /* PERF-09：离屏行跳过布局与绘制（最多 200 行/页时最明显），
      行高变化由 auto 关键字按上次渲染结果保留，滚动条不会跳。 */
@@ -1531,26 +1531,26 @@ html[data-color-mode='dark'] .identity-chip--otp {
 .account-workspace .account-row .monogram {
   width: 28px;
   height: 28px;
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));}
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));}
 .account-workspace .account-row .account-name-line strong {
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  line-height: var(--leading-card);}
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);}
 .account-workspace .account-row .account-name-line small {
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: var(--leading-label);}
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);}
 .account-workspace .account-row .account-actions .row-login-button,
 .account-workspace .account-row .account-actions .row-more-button {
   height: 30px;
   min-height: 30px;}
 
 .log-table__row {
-  height: var(--density-compact);
-  min-height: var(--density-compact);
+  height: var(--al-row-h-compact);
+  min-height: var(--al-row-h-compact);
   padding-top: 0;
   padding-bottom: 0;}
 
 .identity-card {
-  min-height: var(--density-loose);}
+  min-height: var(--al-row-h-loose);}
 .identity-card__mark {
   width: 32px;
   height: 32px;}
@@ -1558,15 +1558,15 @@ html[data-color-mode='dark'] .identity-chip--otp {
 .logs-page .log-table__row,
 .account-workspace .log-table__row,
 .log-table__row.log-table__grid {
-  height: var(--density-compact);
-  min-height: var(--density-compact);
+  height: var(--al-row-h-compact);
+  min-height: var(--al-row-h-compact);
   padding-top: 0;
   padding-bottom: 0;}
 .trash-content > .trash-list > .trash-row,
 .trash-list .trash-row,
 .trash-row {
-  height: var(--density-compact);
-  min-height: var(--density-compact);
+  height: var(--al-row-h-compact);
+  min-height: var(--al-row-h-compact);
   padding-top: 0;
   padding-bottom: 0;}
 .identity-card {
@@ -1575,19 +1575,19 @@ html[data-color-mode='dark'] .identity-chip--otp {
 .log-table__row .log-identity-cell strong,
 .log-table__row .log-identity-cell span,
 .log-table__row .log-identity-cell small {
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
-  line-height: var(--leading-block);}
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);}
 .settings-card h4,
 .settings-card .settings-card__heading,
 .settings-card__heading strong {
-  font-weight: var(--weight-bold);
-  line-height: var(--leading-block);}
+  font-weight: var(--al-weight-bold);
+  line-height: var(--al-leading-snug);}
 .account-workspace .account-row .account-name-line strong {
-  font-weight: var(--weight-semi);}
+  font-weight: var(--al-weight-semibold);}
 .settings-card h3, .settings-card__title {
-  font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-  line-height: var(--leading-card);
-  font-weight: var(--weight-semi);}
+  font-size: calc(var(--al-text-lg) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);
+  font-weight: var(--al-weight-semibold);}
 
 .account-otp__tokens {
   display: flex;
@@ -1595,15 +1595,15 @@ html[data-color-mode='dark'] .identity-chip--otp {
   gap: 8px;
   margin-top: 12px;
   padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--surface-raised);}
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-overlay);}
 
 .account-otp__tokens-note {
   margin: 0;
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: var(--leading-aux);}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-base);}
 
 .account-otp__tokens-list {
   display: flex;
@@ -1618,20 +1618,20 @@ html[data-color-mode='dark'] .identity-chip--otp {
   min-height: 36px;
   padding: 8px 10px;
   border: 1px solid transparent;
-  border-radius: var(--radius-sm);
-  background: var(--card);
-  color: var(--ink);
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
   text-align: left;
   cursor: pointer;
   transition: background 120ms ease, border-color 120ms ease;}
 
 .account-otp__token:hover {
-  border-color: var(--line);
-  background: var(--state-hover-bg);}
+  border-color: var(--al-border-default);
+  background: var(--al-bg-hover);}
 
 .account-otp__token:focus-visible {
-  outline: 2px solid var(--focus-ring);
+  outline: 2px solid var(--al-focus-color);
   outline-offset: 2px;}
 
 .account-otp__token-name {
@@ -1642,7 +1642,7 @@ html[data-color-mode='dark'] .identity-chip--otp {
 
 .account-otp__token-name strong {
   overflow: hidden;
-  font-weight: var(--weight-semi);
+  font-weight: var(--al-weight-semibold);
   text-overflow: ellipsis;
   white-space: nowrap;}
 
@@ -1650,20 +1650,20 @@ html[data-color-mode='dark'] .identity-chip--otp {
   flex: 0 0 auto;
   max-width: 52%;
   overflow: hidden;
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
   font-style: normal;
   text-overflow: ellipsis;
   white-space: nowrap;}
 
 .account-otp__token-meta {
   flex: 0 0 auto;
-  color: var(--muted-light);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
 
 .account-drawer .account-otp-section.is-dragging {
-  background: color-mix(in srgb, var(--accent) 5%, var(--card));
-  outline: 2px dashed color-mix(in srgb, var(--accent) 60%, transparent);
+  background: color-mix(in srgb, var(--al-accent) 5%, var(--al-bg-surface));
+  outline: 2px dashed color-mix(in srgb, var(--al-accent) 60%, transparent);
   outline-offset: -4px;}
 
 .otp-live {
@@ -1672,13 +1672,13 @@ html[data-color-mode='dark'] .identity-chip--otp {
   gap: 5px;
   height: 20px;
   padding: 0 7px;
-  border: 1px solid color-mix(in srgb, var(--accent) 24%, transparent);
+  border: 1px solid color-mix(in srgb, var(--al-accent) 24%, transparent);
   border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 8%, transparent);
-  color: var(--accent-strong);
-  font-family: var(--font-mono);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
+  background: color-mix(in srgb, var(--al-accent) 8%, transparent);
+  color: var(--al-accent-hover);
+  font-family: var(--al-font-mono);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
   letter-spacing: 0.04em;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1687,12 +1687,12 @@ html[data-color-mode='dark'] .identity-chip--otp {
 
 .otp-live:hover,
 .otp-live:focus-visible {
-  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: color-mix(in srgb, var(--al-accent) 55%, transparent);
+  background: color-mix(in srgb, var(--al-accent) 14%, transparent);
   outline: none;}
 
 .otp-live.is-pending {
-  color: var(--muted-light);
+  color: var(--al-fg-tertiary);
   letter-spacing: 0.12em;}
 
 .otp-live__digits {
@@ -1702,9 +1702,9 @@ html[data-color-mode='dark'] .identity-chip--otp {
   flex: 0 0 auto;
   padding-right: 5px;
   border-right: 1px solid color-mix(in srgb, currentColor 26%, transparent);
-  font-family: var(--font-ui);
-  font-size: calc(var(--text-badge) * var(--font-scale, 1));
-  font-weight: var(--weight-bold);
+  font-family: var(--al-font-ui);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-bold);
   letter-spacing: 0.06em;
   line-height: 1;
   opacity: 0.82;}
@@ -1720,7 +1720,7 @@ html[data-color-mode='dark'] .identity-chip--otp {
   transition: stroke-dashoffset 900ms linear;}
 
 .otp-live__ring.is-expiring {
-  color: var(--danger);}
+  color: var(--al-danger);}
 
 .account-name-line .account-otp-badge {
   height: 20px;
@@ -1730,9 +1730,9 @@ html[data-color-mode='dark'] .identity-chip--otp {
 
 .identity-chip.identity-chip--otp {
   gap: 5px;
-  border-color: color-mix(in srgb, var(--accent) 22%, transparent);
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
-  color: var(--accent-strong);
+  border-color: color-mix(in srgb, var(--al-accent) 22%, transparent);
+  background: color-mix(in srgb, var(--al-accent) 9%, transparent);
+  color: var(--al-accent-hover);
   letter-spacing: 0.05em;
   padding: 0 8px;}
 
@@ -1765,8 +1765,8 @@ html[data-color-mode='dark'] .identity-chip--otp {
   z-index: 2;
   margin: 0 -28px;
   padding: 12px 28px 16px;
-  border-top: 1px solid var(--line);
-  background: var(--surface);}
+  border-top: 1px solid var(--al-border-default);
+  background: var(--al-bg-surface);}
 
 .identity-otp-card__body .account-otp__row,
 .identity-otp-card__body .account-otp__editor .input-shell {
@@ -1774,19 +1774,19 @@ html[data-color-mode='dark'] .identity-chip--otp {
   height: 38px;}
 
 .identity-otp-card__body .account-otp__backup-button:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ink) 5%, var(--card));
-  color: var(--ink);}
+  background: color-mix(in srgb, var(--al-fg-primary) 5%, var(--al-bg-surface));
+  color: var(--al-fg-primary);}
 
 .otp-panel {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  border-radius: var(--radius-md);}
+  border-radius: var(--al-radius-card);}
 
 .otp-panel.is-dragging {
-  outline: 2px dashed color-mix(in srgb, var(--accent) 60%, transparent);
+  outline: 2px dashed color-mix(in srgb, var(--al-accent) 60%, transparent);
   outline-offset: 4px;
-  background: color-mix(in srgb, var(--accent) 4%, transparent);}
+  background: color-mix(in srgb, var(--al-accent) 4%, transparent);}
 
 .otp-panel__detected {
   display: flex;
@@ -1799,11 +1799,11 @@ html[data-color-mode='dark'] .identity-chip--otp {
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  border-radius: var(--radius-sm);
-  background: var(--success-soft);
-  color: var(--success-strong);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-medium);}
+  border-radius: var(--al-radius-control);
+  background: var(--al-success-bg);
+  color: var(--al-success-strong);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-medium);}
 
 .otp-panel__code {
   display: flex;
@@ -1824,21 +1824,21 @@ html[data-color-mode='dark'] .identity-chip--otp {
   min-width: 36px;
   height: 46px;
   padding: 0 6px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--card);
-  color: var(--ink);
-  font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
-  font-size: calc(var(--text-title-m) * var(--font-scale, 1));
-  font-weight: var(--weight-bold);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-primary);
+  font-family: var(--al-font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: calc(var(--al-text-xl) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-bold);
   font-variant-numeric: tabular-nums;
   line-height: 1;}
 
 .otp-panel__code-hint {
   margin: 0;
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: var(--leading-snug);}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);}
 
 .otp-panel__name .field__label {
   display: inline-flex;
@@ -1847,9 +1847,9 @@ html[data-color-mode='dark'] .identity-chip--otp {
   gap: 4px;}
 
 .otp-panel__name .field__label small {
-  color: var(--muted-light);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-regular);}
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-regular);}
 
 .otp-panel__params {
   display: flex;
@@ -1861,9 +1861,9 @@ html[data-color-mode='dark'] .identity-chip--otp {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--accent-strong);
+  color: var(--al-accent-hover);
   font-family: inherit;
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 2px;}
@@ -1874,11 +1874,11 @@ html[data-color-mode='dark'] .identity-chip--otp {
   align-items: center;
   gap: 8px;
   padding-top: 12px;
-  border-top: 1px dashed var(--line);}
+  border-top: 1px dashed var(--al-border-default);}
 
 .otp-panel__import-label {
-  color: var(--muted);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
 
 .otp-panel__import-btn {
   display: inline-flex;
@@ -1886,23 +1886,23 @@ html[data-color-mode='dark'] .identity-chip--otp {
   gap: 6px;
   min-height: 30px;
   padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--card);
-  color: var(--ink-soft);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-secondary);
   font-family: inherit;
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  font-weight: var(--weight-medium);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-medium);
   cursor: pointer;}
 
 .otp-panel__import-btn:hover {
-  background: color-mix(in srgb, var(--ink) 5%, var(--card));
-  color: var(--ink);}
+  background: color-mix(in srgb, var(--al-fg-primary) 5%, var(--al-bg-surface));
+  color: var(--al-fg-primary);}
 
 .otp-panel__import-hint {
   margin-left: auto;
-  color: var(--muted-light);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
 
 .otp-panel__actions {
   display: flex;
@@ -1910,45 +1910,45 @@ html[data-color-mode='dark'] .identity-chip--otp {
   gap: 8px;}
 
 .identity-manager__intro h3 {
-  font-size: calc(var(--text-body) * var(--font-scale, 1));
-  font-weight: var(--weight-semi);
-  line-height: var(--leading-block);}
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
+  line-height: var(--al-leading-snug);}
 
 .identity-manager__intro p {
   margin-top: 2px;
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: var(--leading-snug);}
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);}
 
 .identity-stats {
-  border-radius: var(--radius-md);}
+  border-radius: var(--al-radius-card);}
 
 .identity-stat {
   padding: 10px 14px;}
 
 .identity-stat__value {
-  font-size: calc(var(--text-title-s) * var(--font-scale, 1));
-  line-height: var(--leading-title);}
+  font-size: calc(var(--al-text-lg) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-tight);}
 
 .identity-stat__label {
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
 
 .identity-manager__actions .button {
   min-height: 32px;
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));}
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));}
 
 .identity-manager .identity-chip {
   height: 18px;
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
 
 .identity-manager .identity-search {
   height: 32px;}
 
 .identity-manager .identity-search input {
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));}
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));}
 
 .identity-manager .identity-filter {
   height: 24px;
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
 
 .identity-manager .identity-card {
   padding: 10px 12px;}
@@ -1958,23 +1958,23 @@ html[data-color-mode='dark'] .identity-chip--otp {
   height: 32px;}
 
 .identity-manager .identity-card__title strong {
-  font-size: calc(var(--text-body) * var(--font-scale, 1));}
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));}
 
 .identity-manager .identity-card__meta {
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));}
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));}
 /* 设置页作用域会把卡内控件统一抬到 14px（.settings-page--controlled .settings-card button），
    统一账号页要比照账号列表：控件 13px、辅助 12px。 */
 .settings-page--controlled .settings-card .identity-manager button,
 .settings-page--controlled .settings-card .identity-manager input,
 .settings-page--controlled .settings-card .identity-manager select,
 .settings-page--controlled .settings-card .identity-manager textarea {
-  font-size: calc(var(--text-body-s) * var(--font-scale, 1));}
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));}
 
 .settings-page--controlled .settings-card .identity-manager .identity-filter,
 .settings-page--controlled .settings-card .identity-manager .identity-chip,
 .settings-page--controlled .settings-card .identity-manager .identity-manager__intro p,
 .settings-page--controlled .settings-card .identity-manager .identity-stat__label {
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));}
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
 
 .account-otp__inherited {
   display: flex;
@@ -1982,16 +1982,16 @@ html[data-color-mode='dark'] .identity-chip--otp {
   gap: 8px;
   margin: 0;
   padding: 10px 12px;
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--accent) 5%, var(--card));
-  color: var(--ink-soft);
-  font-size: calc(var(--text-caption) * var(--font-scale, 1));
-  line-height: var(--leading-snug);}
+  border-radius: var(--al-radius-card);
+  background: color-mix(in srgb, var(--al-accent) 5%, var(--al-bg-surface));
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);}
 
 .account-otp__inherited svg {
   flex: 0 0 auto;
   margin-top: 1px;
-  color: var(--accent-strong);}
+  color: var(--al-accent-hover);}
 
 html[data-color-mode='dark'] .account-otp__inherited {
-  background: color-mix(in srgb, var(--accent) 12%, var(--card));}
+  background: color-mix(in srgb, var(--al-accent) 12%, var(--al-bg-surface));}

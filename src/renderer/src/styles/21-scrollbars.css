@@ -25,17 +25,17 @@
 
 /* The thumb only surfaces while its container is actually scrolling. */
 .is-scrolling::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--muted-light) 38%, transparent) !important;}
+  background: color-mix(in srgb, var(--al-fg-tertiary) 38%, transparent) !important;}
 
 .is-scrolling::-webkit-scrollbar-thumb:hover,
 .is-scrolling::-webkit-scrollbar-thumb:active {
-  background: color-mix(in srgb, var(--muted) 48%, transparent) !important;}
+  background: color-mix(in srgb, var(--al-fg-secondary) 48%, transparent) !important;}
 
 /* Hovering the scrollbar strip reveals it without scrolling first. */
 .is-scrollbar-hover::-webkit-scrollbar-thumb,
 .is-scrollbar-hover::-webkit-scrollbar-thumb:hover,
 .is-scrollbar-hover::-webkit-scrollbar-thumb:active {
-  background: color-mix(in srgb, var(--muted) 42%, transparent) !important;}
+  background: color-mix(in srgb, var(--al-fg-secondary) 42%, transparent) !important;}
 
 /* Containers that are designed to hide their scrollbar stay hidden. */
 .sidebar-nav::-webkit-scrollbar, .settings-tabs::-webkit-scrollbar, .account-tabs__scroll::-webkit-scrollbar, .account-subnav__groups-inner::-webkit-scrollbar, .browser-workspace__tabs::-webkit-scrollbar, .collection-page-header__tabs .settings-tabs::-webkit-scrollbar, .account-insights .insights-nav-shell::-webkit-scrollbar {

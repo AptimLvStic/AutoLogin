@@ -19,14 +19,7 @@ const buildTag = buildTagSource.match(/const BUILD_TAG = '([^']+)'/)?.[1]
 if (!buildTag) {
   throw new Error('无法从 src/main/index.ts 读取 BUILD_TAG')
 }
-const requiredMarkers = [
-  // 构建标记随版本更新，直接从源码读取，避免每次发版都要手改这里。
-  buildTag,
-  'openDraftSession',
-  'appendDraftStep',
-  'recoverDraftSession',
-  'startBlockWatchdog'
-]
+const requiredMarkers = [buildTag, 'startBlockWatchdog']
 
 if (!existsSync(backendPath)) {
   throw new Error('dist-backend/backend.cjs 不存在，请先运行 npm run build:backend')
@@ -62,8 +55,32 @@ if (missing.length > 0) {
   throw new Error(`Tauri 后台产物缺少关键修复：${missing.join('、')}`)
 }
 
+// Recovery is deliberately lazy-loaded from src/main/index.ts only when the
+// vault is unlocked. Esbuild can therefore omit that code from the backend
+// entry bundle. Verify the recovery implementation in source instead of
+// incorrectly requiring its private helper name to appear in the bundle.
+const loginSessionSource = readFileSync(
+  resolve(root, 'src/main/login-session.ts'),
+  'utf8'
+)
+const requiredRecoverySource = [
+  'async function recoverDraftSession(',
+  "entry.kind === 'header'",
+  "entry.kind === 'undo'",
+  'vault.saveAsync({ tabIds: [account.tabId] })',
+  'await rm(file, { force: true })'
+]
+const missingRecovery = requiredRecoverySource.filter(
+  (marker) => !loginSessionSource.includes(marker)
+)
+if (missingRecovery.length > 0) {
+  throw new Error(
+    `录制草稿恢复源码缺少关键逻辑：${missingRecovery.join('、')}`
+  )
+}
+
 console.log(
   `Verified dist-backend/backend.cjs (${backendStat.size} bytes, ${new Date(
     backendStat.mtimeMs
-  ).toISOString()})`
+  ).toISOString()}) and recording-draft recovery source`
 )

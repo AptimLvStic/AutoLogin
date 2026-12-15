@@ -1661,11 +1661,7 @@ fn handle_backend_control(
                     .and_then(Value::as_str)
                     .ok_or_else(|| "缺少文件路径".to_string())
                     .and_then(|path| {
-                        open_guarded_path(
-                            &app,
-                            path,
-                            payload.get("allowRoot").and_then(Value::as_str),
-                        )
+                        open_guarded_path(&app, path)
                     })
                     .map(|_| Value::Null),
                 "reveal-path" => payload
@@ -2638,12 +2634,7 @@ fn assert_reveal_allowed(path: &Path) -> Result<PathBuf, String> {
 fn open_guarded_path(
     app: &tauri::AppHandle,
     raw: &str,
-    user_root: Option<&str>,
 ) -> Result<(), String> {
-    if let Some(root) = user_root.map(str::trim).filter(|root| !root.is_empty()) {
-        // 用户自选的导出目录：由主进程显式传入一次，随后缓存在 USER_OPEN_ROOTS。
-        register_user_open_root(root)?;
-    }
     let target = assert_open_allowed(app, Path::new(raw))?;
     #[cfg(windows)]
     {
@@ -2669,6 +2660,17 @@ fn reveal_guarded_path(raw: &str) -> Result<(), String> {
 
 #[cfg(windows)]
 fn open_path_native(path: &std::path::Path) -> Result<(), String> {
+    if path.is_dir() {
+        use std::os::windows::process::CommandExt;
+        // ShellExecuteW can block while Explorer resolves a folder. Start Explorer
+        // directly, as for reveal_path_native, and do not wait for its window.
+        std::process::Command::new("explorer.exe")
+            .arg(path)
+            .creation_flags(0x0800_0000)
+            .spawn()
+            .map_err(|error| format!("无法打开资源管理器：{error}"))?;
+        return Ok(());
+    }
     use std::{ffi::c_void, os::windows::ffi::OsStrExt, ptr::null_mut};
 
     #[link(name = "shell32")]
@@ -2708,7 +2710,7 @@ fn open_path_native(path: &std::path::Path) -> Result<(), String> {
 
 #[tauri::command]
 fn open_path(app: tauri::AppHandle, path: String) -> Result<(), String> {
-    open_guarded_path(&app, &path, None)
+    open_guarded_path(&app, &path)
 }
 
 /// 在资源管理器里选中文件：直接拉起 explorer.exe /select，命令立刻返回。
@@ -2737,7 +2739,18 @@ fn reveal_path(path: String) -> Result<(), String> {
 fn window_action(window: WebviewWindow, action: String) -> Result<(), String> {
     match action.as_str() {
         "minimize" => window.minimize().map_err(|error| error.to_string()),
+        "drag" => window.start_dragging().map_err(|error| error.to_string()),
         "toggle-maximize" => {
+            if window.label() == "main" && LOGIN_STATUS_VISIBLE.load(Ordering::SeqCst) {
+                let saved = LOGIN_STATUS_RESTORE.lock().map_err(|e| e.to_string())?.take();
+                if let Some((position, size)) = saved {
+                    set_outer_window_size(&window, size.width, size.height)?;
+                    window.set_position(position).map_err(|e| e.to_string())?;
+                } else {
+                    fit_maximized_with_login_status(&window)?;
+                }
+                return position_login_status(window.app_handle());
+            }
             if window.is_maximized().map_err(|error| error.to_string())? {
                 window.unmaximize().map_err(|error| error.to_string())
             } else {
@@ -2791,10 +2804,9 @@ fn apply_hud_window_style(window: &WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
-// 浮条不需要浏览器的右键菜单（另存为 / 打印 / 检查），在 WebView 层关掉，
-// 免得点右键弹出一个盖住半条浮条的原生菜单。
+// 浮条和登录状态面板不需要浏览器默认右键菜单，在 WebView 层关闭。
 #[cfg(windows)]
-fn disable_hud_context_menu(window: &WebviewWindow) -> Result<(), String> {
+fn disable_default_context_menu(window: &WebviewWindow) -> Result<(), String> {
     window
         .with_webview(|platform| unsafe {
             let Ok(core) = platform.controller().CoreWebView2() else {
@@ -2948,7 +2960,7 @@ fn set_recording_hud_visible(
             #[cfg(windows)]
             apply_hud_window_style(&window)?;
             #[cfg(windows)]
-            disable_hud_context_menu(&window)?;
+            disable_default_context_menu(&window)?;
             position_hud_window(&window)?;
             window
         }
@@ -3298,6 +3310,150 @@ fn install_recording_hotkeys(app: tauri::AppHandle) {
     });
 }
 
+static LOGIN_STATUS_VISIBLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static LOGIN_STATUS_LEFT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static LOGIN_STATUS_FITTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static LOGIN_STATUS_RESTORE: Mutex<Option<(tauri::PhysicalPosition<i32>, tauri::PhysicalSize<u32>)>> = Mutex::new(None);
+
+// Windows 的无边框窗口仍有不可见的调整大小边框，使用 DWM 的可见边界对齐。
+fn visible_window_bounds(window: &WebviewWindow) -> Result<(i32, i32, i32, i32), String> {
+    let pos = window.outer_position().map_err(|e| e.to_string())?;
+    let size = window.outer_size().map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::{Foundation::RECT, Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS}};
+        let mut rect = RECT::default();
+        if let Ok(hwnd) = window.hwnd() {
+            let result = unsafe { DwmGetWindowAttribute(hwnd.0, DWMWA_EXTENDED_FRAME_BOUNDS as u32, &mut rect as *mut _ as *mut _, std::mem::size_of::<RECT>() as u32) };
+            if result >= 0 && rect.right > rect.left && rect.bottom > rect.top {
+                return Ok((rect.left, rect.top, rect.right, rect.bottom));
+            }
+        }
+    }
+    Ok((pos.x, pos.y, pos.x + size.width as i32, pos.y + size.height as i32))
+}
+
+fn window_insets(window: &WebviewWindow) -> Result<(i32, i32, i32, i32), String> {
+    let pos = window.outer_position().map_err(|e| e.to_string())?;
+    let size = window.outer_size().map_err(|e| e.to_string())?;
+    let (left, top, right, bottom) = visible_window_bounds(window)?;
+    Ok((left - pos.x, top - pos.y, pos.x + size.width as i32 - right, pos.y + size.height as i32 - bottom))
+}
+
+// Tauri 的 set_size 设置客户区尺寸，不能直接传入外框尺寸。
+fn set_outer_window_size(window: &WebviewWindow, width: u32, height: u32) -> Result<(), String> {
+    let outer = window.outer_size().map_err(|e| e.to_string())?;
+    let inner = window.inner_size().map_err(|e| e.to_string())?;
+    let extra_width = outer.width.saturating_sub(inner.width);
+    let extra_height = outer.height.saturating_sub(inner.height);
+    window.set_size(tauri::PhysicalSize::new(width.saturating_sub(extra_width).max(1), height.saturating_sub(extra_height).max(1))).map_err(|e| e.to_string())
+}
+
+fn fit_maximized_with_login_status(main: &WebviewWindow) -> Result<(), String> {
+    if !LOGIN_STATUS_VISIBLE.load(Ordering::SeqCst) || LOGIN_STATUS_FITTING.swap(true, Ordering::SeqCst) { return Ok(()); }
+    let result = (|| {
+        let maximized = main.is_maximized().map_err(|e| e.to_string())?;
+        if maximized { main.unmaximize().map_err(|e| e.to_string())?; }
+        let mut restore = LOGIN_STATUS_RESTORE.lock().map_err(|e| e.to_string())?;
+        if restore.is_none() {
+            *restore = Some((main.outer_position().map_err(|e| e.to_string())?, main.outer_size().map_err(|e| e.to_string())?));
+        }
+        drop(restore);
+        let Some(monitor) = main.current_monitor().map_err(|e| e.to_string())? else { return Ok(()); };
+        let area = monitor.work_area();
+        let panel_width = (320.0 * main.scale_factor().map_err(|e| e.to_string())?).round() as i32;
+        let panel_gap = if LOGIN_STATUS_LEFT.load(Ordering::SeqCst) {
+            main.app_handle()
+                .get_webview_window("login-status")
+                .map(|panel| window_insets(&panel).map(|(_, _, right, _)| right.max(0)))
+                .transpose()?
+                .unwrap_or(0)
+        } else {
+            main.app_handle()
+                .get_webview_window("login-status")
+                .map(|panel| window_insets(&panel).map(|(left, _, _, _)| left.max(0)))
+                .transpose()?
+                .unwrap_or(0)
+        };
+        let (l, t, r, b) = window_insets(main)?;
+        let x = area.position.x
+            + if LOGIN_STATUS_LEFT.load(Ordering::SeqCst) { panel_width + panel_gap } else { 0 };
+        let width = (area.size.width as i32 - panel_width - panel_gap + l + r).max(1) as u32;
+        let height = (area.size.height as i32 + t + b).max(1) as u32;
+        set_outer_window_size(main, width, height)?;
+        main.set_position(tauri::PhysicalPosition::new(x - l, area.position.y - t)).map_err(|e| e.to_string())?;
+        Ok(())
+    })();
+    LOGIN_STATUS_FITTING.store(false, Ordering::SeqCst);
+    result
+}
+
+fn position_login_status(app: &tauri::AppHandle) -> Result<(), String> {
+    let Some(main) = app.get_webview_window("main") else { return Ok(()); };
+    let Some(panel) = app.get_webview_window("login-status") else { return Ok(()); };
+    if !LOGIN_STATUS_VISIBLE.load(Ordering::SeqCst) || main.is_minimized().unwrap_or(false) {
+        let _ = panel.hide();
+        return Ok(());
+    }
+    let (left, top, right, bottom) = visible_window_bounds(&main)?;
+    let (il, it, ir, ib) = window_insets(&panel)?;
+    let width = (320.0 * main.scale_factor().map_err(|e| e.to_string())?).round() as i32;
+    // 无边框面板的外框会向主窗方向扩展。让外框从主窗可见边界之后开始，
+    // 保留两侧缩放热区；最大化计算也必须为这段内嵌宽度留出空间。
+    let x = if LOGIN_STATUS_LEFT.load(Ordering::SeqCst) {
+        left - width - ir
+    } else {
+        right + il
+    };
+    set_outer_window_size(&panel, (width + il + ir).max(1) as u32, (bottom - top + it + ib).max(1) as u32)?;
+    panel.set_position(tauri::PhysicalPosition::new(x - il, top - it)).map_err(|e| e.to_string())?;
+    panel.show().map_err(|e| e.to_string())?;
+    // 新窗口首次显示后 DWM 才可能提供实际边框，重新校准一次。
+    let (il, it, ir, ib) = window_insets(&panel)?;
+    set_outer_window_size(&panel, (width + il + ir).max(1) as u32, (bottom - top + it + ib).max(1) as u32)?;
+    panel.set_position(tauri::PhysicalPosition::new(x - il, top - it)).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn set_login_status_visible(app: tauri::AppHandle, window: tauri::WebviewWindow, visible: bool, side: Option<String>) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("当前窗口无权控制登录状态窗口".to_string());
+    }
+    LOGIN_STATUS_LEFT.store(side.as_deref() == Some("left"), Ordering::SeqCst);
+    LOGIN_STATUS_VISIBLE.store(visible, Ordering::SeqCst);
+    let Some(main) = app.get_webview_window("main") else { return Ok(()); };
+    if !visible {
+        if let Some(panel) = app.get_webview_window("login-status") { panel.destroy().map_err(|e| e.to_string())?; }
+        let restore_maximized = LOGIN_STATUS_RESTORE.lock().map_err(|e| e.to_string())?.take().is_some();
+        if restore_maximized { main.maximize().map_err(|e| e.to_string())?; }
+        return Ok(());
+    }
+    if app.get_webview_window("login-status").is_none() {
+        let builder = WebviewWindowBuilder::new(&app, "login-status", WebviewUrl::App("index.html".into()))
+            .title("AutoLogin 登录状态").inner_size(320.0, 640.0).decorations(false)
+            .resizable(false).skip_taskbar(true).visible(false).focused(false);
+        #[cfg(windows)]
+        let builder = builder.owner(&main).map_err(|e| e.to_string())?;
+        let panel = builder.build().map_err(|e| e.to_string())?;
+        #[cfg(windows)]
+        disable_default_context_menu(&panel)?;
+    }
+    let restoring_maximized = LOGIN_STATUS_RESTORE.lock().map_err(|e| e.to_string())?.is_some();
+    let needs_docked_fit = main.is_maximized().unwrap_or(false) || restoring_maximized;
+    if needs_docked_fit {
+        fit_maximized_with_login_status(&main)?;
+    }
+    position_login_status(&app)?;
+    if needs_docked_fit {
+        // 新建的状态窗口在首次显示前可能还拿不到真实的 DWM 边框内嵌值。
+        // 显示并完成一次校准后重新计算主窗宽度，避免最大化时右侧内容越出工作区。
+        fit_maximized_with_login_status(&main)?;
+        position_login_status(&app)?;
+    }
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let builder = tauri::Builder::default()
@@ -3315,7 +3471,18 @@ pub fn run() {
                 return;
             }
             match event {
+                tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) => {
+                    let _ = position_login_status(window.app_handle());
+                    if LOGIN_STATUS_VISIBLE.load(Ordering::SeqCst) && !LOGIN_STATUS_FITTING.load(Ordering::SeqCst) {
+                        if let Some(main) = window.app_handle().get_webview_window("main") {
+                            if main.is_maximized().unwrap_or(false) {
+                                std::thread::spawn(move || { let _ = fit_maximized_with_login_status(&main); let _ = position_login_status(main.app_handle()); });
+                            }
+                        }
+                    }
+                }
                 tauri::WindowEvent::CloseRequested { .. } => {
+                    if let Some(panel) = window.app_handle().get_webview_window("login-status") { let _ = panel.destroy(); }
                     destroy_recording_hud(window.app_handle());
                 }
                 tauri::WindowEvent::Destroyed => {
@@ -3337,6 +3504,7 @@ pub fn run() {
         backend_call,
         open_path,
         window_action,
+        set_login_status_visible,
         open_devtools,
         set_recording_hud_visible,
         open_hud_menu,
@@ -3351,6 +3519,7 @@ pub fn run() {
         backend_call,
         open_path,
         window_action,
+        set_login_status_visible,
         set_recording_hud_visible,
         open_hud_menu,
         close_hud_menu,

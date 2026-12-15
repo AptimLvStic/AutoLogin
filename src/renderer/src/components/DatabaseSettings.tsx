@@ -7,7 +7,6 @@ import {
   FolderOpen,
   FolderSearch,
   KeyRound,
-  LoaderCircle,
   LockKeyhole,
   LockKeyholeOpen,
   Pin,
@@ -18,6 +17,7 @@ import {
   Trash2,
   X
 } from 'lucide-react'
+import { LoadingSpinner } from './LoadingSpinner'
 import type {
   AppSettings,
   AppSettingsPatch,
@@ -91,6 +91,7 @@ export function DatabaseSettings({
   const { formatDate, tr } = useI18n()
   const [library, setLibrary] = useState<DatabaseLibrary | null>(null)
   const [busy, setBusy] = useState(false)
+  const [locating, setLocating] = useState(false)
   const [pending, setPending] = useState<string | null>(null)
   const [menuPath, setMenuPath] = useState<string | null>(null)
   const [changeTarget, setChangeTarget] = useState<DatabaseLibraryEntry | null>(null)
@@ -104,8 +105,12 @@ export function DatabaseSettings({
   const [helloGates, setHelloGates] = useState<string[]>([])
   const [query, setQuery] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
+  const loadBusyRef = useRef(false)
+  const locateBusyRef = useRef(false)
 
   const load = useCallback(async (): Promise<void> => {
+    if (loadBusyRef.current) return
+    loadBusyRef.current = true
     setBusy(true)
     try {
       const [nextLibrary, status] = await Promise.all([
@@ -122,6 +127,7 @@ export function DatabaseSettings({
           : tr('读取库列表失败', 'Could not load databases', '讀取資料庫清單失敗')
       )
     } finally {
+      loadBusyRef.current = false
       setBusy(false)
     }
   }, [notify, tr])
@@ -233,10 +239,25 @@ export function DatabaseSettings({
   }
 
   async function locate(): Promise<void> {
-    const selection = await window.autologin.data.chooseDatabase()
-    if (!selection) return
-    await load()
-    notify('success', tr('列表已更新', 'The list is up to date', '清單已更新'))
+    if (locateBusyRef.current || loadBusyRef.current) return
+    locateBusyRef.current = true
+    setLocating(true)
+    try {
+      const selection = await window.autologin.data.chooseDatabase()
+      if (!selection) return
+      await load()
+      notify('success', tr('列表已更新', 'The list is up to date', '清單已更新'))
+    } catch (error) {
+      notify(
+        'error',
+        error instanceof Error
+          ? error.message
+          : tr('无法重新定位数据库', 'Could not locate the database.', '無法重新定位資料庫。')
+      )
+    } finally {
+      locateBusyRef.current = false
+      setLocating(false)
+    }
   }
 
   async function lockEntry(entry: DatabaseLibraryEntry): Promise<void> {
@@ -424,7 +445,7 @@ export function DatabaseSettings({
           <div>
             <strong>
               {tr('数据库', 'Databases', '資料庫')}
-              <InfoTip>
+              <InfoTip setting={tr('数据库', 'Databases', '資料庫')}>
                 {tr(
                   '这里的列表与标签条右侧的「库列表」是同一份数据，顺序一致。移除只从列表移除，不会删除文件。',
                   'This list matches the tab bar database menu, in the same order. Removing an entry never deletes the file.',
@@ -434,7 +455,12 @@ export function DatabaseSettings({
             </strong>
             <small>
               {busy
-                ? tr('读取中…', 'Loading…', '讀取中…')
+                ? (
+                    <span className="settings-db-settings__loading">
+                      <LoadingSpinner size={13} />
+                      {tr('读取中…', 'Loading…', '讀取中…')}
+                    </span>
+                  )
                 : keyword
                   ? tr(
                       `${matchedEntries.length} 个匹配`,
@@ -449,18 +475,29 @@ export function DatabaseSettings({
             </small>
           </div>
           <div className="settings-db-settings__head-actions">
-            <button type="button" className="button button--ghost button--small" onClick={() => void locate()}>
-              <FolderSearch size={14} />
-              {tr('重新定位…', 'Locate file…', '重新定位…')}
+            <button
+              type="button"
+              className="button button--ghost button--small"
+              onClick={() => void locate()}
+              disabled={busy || locating}
+              aria-busy={locating}
+            >
+              {locating ? <LoadingSpinner size={14} /> : <FolderSearch size={14} />}
+              {locating
+                ? tr('定位中…', 'Locating…', '定位中…')
+                : tr('重新定位…', 'Locate file…', '重新定位…')}
             </button>
             <button
               type="button"
               className="button button--ghost button--small"
               onClick={() => void load()}
               disabled={busy}
+              aria-busy={busy}
             >
-              <RotateCcw size={14} />
-              {tr('刷新', 'Refresh', '重新整理')}
+              {busy ? <LoadingSpinner size={14} /> : <RotateCcw size={14} />}
+              {busy
+                ? tr('刷新中…', 'Refreshing…', '重新整理中…')
+                : tr('刷新', 'Refresh', '重新整理')}
             </button>
           </div>
         </div>
@@ -589,7 +626,7 @@ export function DatabaseSettings({
                     <small>{meta}</small>
                   </span>
                   <span className="settings-db-settings__actions">
-                    {loading && <LoaderCircle size={14} className="spin" />}
+                    {loading && <LoadingSpinner size={14} />}
                     <PageActionMenu
                       open={menuPath === entry.path}
                       onOpenChange={(next) => setMenuPath(next ? entry.path : null)}
@@ -763,14 +800,14 @@ export function DatabaseSettings({
           <span>
             <strong>
               {tr('启动时恢复上次打开的数据库', 'Restore the last database on launch', '啟動時恢復上次開啟的資料庫')}
+              <InfoTip setting={tr('启动时恢复上次打开的数据库', 'Restore the last database on launch', '啟動時恢復上次開啟的資料庫')}>
+                {tr(
+                  '只恢复到解锁框，不会跳过密码。',
+                  'Restores the unlock panel only — the password is still required.',
+                  '只恢復到解锁框，不會跳過密碼。'
+                )}
+              </InfoTip>
             </strong>
-            <small>
-              {tr(
-                '只恢复到解锁框，不会跳过密码。',
-                'Restores the unlock panel only — the password is still required.',
-                '只恢復到解锁框，不會跳過密碼。'
-              )}
-            </small>
           </span>
           <label className="switch-row__hit">
             <input
@@ -791,14 +828,14 @@ export function DatabaseSettings({
           <span>
             <strong>
               {tr('关闭标签后仍保留在列表中', 'Keep closed tabs in the list', '關閉標籤後仍保留在清單中')}
+              <InfoTip setting={tr('关闭标签后仍保留在列表中', 'Keep closed tabs in the list', '關閉標籤後仍保留在清單中')}>
+                {tr(
+                  '关闭 = 从标签条移除，记录保留；关掉后关闭标签会同时从列表移除（不删文件）。',
+                  'Closing removes the tab but keeps the entry. Turn this off to drop the entry too (the file is never deleted).',
+                  '關閉 = 從標籤條移除，記錄保留；關掉後關閉標籤會同時從清單移除（不刪檔案）。'
+                )}
+              </InfoTip>
             </strong>
-            <small>
-              {tr(
-                '关闭 = 从标签条移除，记录保留；关掉后关闭标签会同时从列表移除（不删文件）。',
-                'Closing removes the tab but keeps the entry. Turn this off to drop the entry too (the file is never deleted).',
-                '關閉 = 從標籤條移除，記錄保留；關掉後關閉標籤會同時從清單移除（不刪檔案）。'
-              )}
-            </small>
           </span>
           <label className="switch-row__hit">
             <input
@@ -953,7 +990,7 @@ export function DatabaseSettings({
                 disabled={cryptoEditor.busy || !cryptoEditor.password}
                 aria-busy={cryptoEditor.busy}
               >
-                {cryptoEditor.busy && <LoaderCircle size={14} className="spin" />}
+                {cryptoEditor.busy && <LoadingSpinner size={14} />}
                 {cryptoEditor.busy
                   ? tr('正在重新加密…', 'Re-encrypting…', '正在重新加密…')
                   : tr('重新加密', 'Re-encrypt', '重新加密')}
@@ -1064,7 +1101,7 @@ export function DatabaseSettings({
                 }
                 aria-busy={backupEditor.busy}
               >
-                {backupEditor.busy && <LoaderCircle size={14} className="spin" />}
+                {backupEditor.busy && <LoadingSpinner size={14} />}
                 {tr('选择保存位置…', 'Choose location…', '選擇儲存位置…')}
               </button>
             </div>

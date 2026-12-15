@@ -4,12 +4,11 @@ import {
   Eye,
   EyeOff,
   Fingerprint,
-  KeyRound,
-  LoaderCircle,
-  PencilLine,
+  KeyRound,  PencilLine,
   ShieldCheck,
   Wand2
 } from 'lucide-react'
+import { LoadingSpinner } from './LoadingSpinner'
 import { isDatabaseNameFileSafe } from '@shared/database-files'
 import {
   DEFAULT_PASSWORD_GENERATOR_OPTIONS,
@@ -35,6 +34,7 @@ export function DatabasePasswordDialog({
   takenNames,
   onClose,
   onSubmit,
+  defaultHelloGate = true,
   helloRequired = false
 }: {
   mode: DatabasePasswordMode
@@ -45,6 +45,8 @@ export function DatabasePasswordDialog({
   takenNames?: string[]
   /** unlock：这个库要求解锁前先过 Windows Hello。 */
   helloRequired?: boolean
+  /** create：新数据库的 Windows Hello 默认选项。 */
+  defaultHelloGate?: boolean
   onClose: () => void
   onSubmit: (payload: {
     currentPassword?: string
@@ -64,8 +66,7 @@ export function DatabasePasswordDialog({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [helloStatus, setHelloStatus] = useState<WindowsHelloStatus | null>(null)
-  // 默认开启：默认每个数据库解锁都要过 Windows Hello，用户可以取消勾选关掉。
-  const [helloGate, setHelloGate] = useState(true)
+  const [helloGate, setHelloGate] = useState(defaultHelloGate)
   const nameRef = useRef<HTMLInputElement>(null)
 
   // 建库时才知道这台电脑能不能用 Windows Hello（有没有设 PIN / 人脸）。
@@ -197,6 +198,7 @@ export function DatabasePasswordDialog({
       title={title}
       width={mode === 'create' ? '520px' : '480px'}
       className={`database-password-dialog database-password-dialog--${mode}`}
+      busy={busy}
       onClose={onClose}
     >
       <form className="database-password-form" onSubmit={submit}>
@@ -385,7 +387,7 @@ export function DatabasePasswordDialog({
                   {helloStatus && helloStatus.available !== true
                     ? tr('不可用', 'Unavailable', '不可用')
                     : helloGate
-                      ? tr('默认开启', 'On by default', '預設開啟')
+                      ? tr('已开启', 'On', '已開啟')
                       : tr('已关闭', 'Off', '已關閉')}
                 </span>
               </span>
@@ -439,7 +441,7 @@ export function DatabasePasswordDialog({
               disabled={!canSubmit}
               aria-busy={busy}
             >
-              {busy && <LoaderCircle size={15} className="spin" />}
+              {busy && <LoadingSpinner size={15} />}
               {mode === 'create'
                 ? tr('创建数据库', 'Create database', '建立資料庫')
                 : mode === 'unlock'

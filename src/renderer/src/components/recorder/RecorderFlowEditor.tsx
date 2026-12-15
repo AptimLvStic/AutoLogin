@@ -5,17 +5,17 @@ import {
   ClipboardPaste,
   GripVertical,
   KeyRound,
-  ListChecks,
-  LoaderCircle,
-  Play,
+  ListChecks,  Play,
   Plus,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
   Square,
-  Trash2
+  Trash2,
+  X
 } from 'lucide-react'
+import { LoadingSpinner } from '../LoadingSpinner'
 import type {
   RecipeStep,
   SelectorTestResult,
@@ -40,6 +40,7 @@ import {
   mergedStepCount,
   nextManualStepType,
   originalStepCount,
+  removeManualStepCandidate,
   selectorPlaceholderForAction,
   setManualStepPolicy,
   undoMergedSteps,
@@ -55,6 +56,7 @@ export type RecorderFlowEditorProps = {
   selectorTesting: string | null
   onTest: (step: RecipeStep) => void
   disabled?: boolean
+  busy?: boolean
   emptyText?: string
   addLabel?: string
   footerText?: string
@@ -91,6 +93,7 @@ export function RecorderFlowEditor({
   selectorTesting,
   onTest,
   disabled = false,
+  busy = false,
   emptyText,
   addLabel,
   footerText,
@@ -109,6 +112,7 @@ export function RecorderFlowEditor({
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [draggedStepId, setDraggedStepId] = useState<string | null>(null)
   const [showOriginal, setShowOriginal] = useState(false)
+  const [candidateRowCounts, setCandidateRowCounts] = useState<Record<string, number>>({})
 
   const activeStep = steps.find((step) => step.id === selectedId) ?? steps[0] ?? null
   const activeIndex = activeStep
@@ -281,6 +285,44 @@ export function RecorderFlowEditor({
     { length: MANUAL_STEP_CANDIDATE_SLOTS - 1 },
     (_, index) => index + 1
   )
+  const filledAltSlots = activeStep
+    ? altSlots.filter((slot) => manualStepCandidate(activeStep, slot).trim())
+    : []
+  const requestedCandidateRows = activeStep
+    ? Math.min(altSlots.length, candidateRowCounts[activeStep.id] ?? 0)
+    : 0
+  const visibleAltRowCount = Math.min(
+    altSlots.length,
+    Math.max(filledAltSlots.length, requestedCandidateRows)
+  )
+  const filledAltSlotSet = new Set(filledAltSlots)
+  const draftAltSlots = altSlots
+    .filter((slot) => !filledAltSlotSet.has(slot))
+    .slice(0, Math.max(0, visibleAltRowCount - filledAltSlots.length))
+  const draftAltSlotSet = new Set(draftAltSlots)
+  const visibleAltSlots = altSlots.filter(
+    (slot) => filledAltSlotSet.has(slot) || draftAltSlotSet.has(slot)
+  )
+
+  function setCandidateRowCount(stepId: string, count: number): void {
+    const next = Math.max(0, Math.min(altSlots.length, count))
+    setCandidateRowCounts((current) =>
+      current[stepId] === next ? current : { ...current, [stepId]: next }
+    )
+  }
+
+  function addCandidateRow(): void {
+    if (!activeStep || disabled || visibleAltRowCount >= altSlots.length) return
+    setCandidateRowCount(activeStep.id, visibleAltRowCount + 1)
+  }
+
+  function removeCandidateRow(slot: number): void {
+    if (!activeStep || disabled) return
+    updateStep(activeStep.id, (current) =>
+      removeManualStepCandidate(current, slot)
+    )
+    setCandidateRowCount(activeStep.id, Math.max(0, visibleAltRowCount - 1))
+  }
 
   return (
     <section className="rec-editor" aria-label={tr('录制流程编辑器', 'Recording flow editor', '錄製流程編輯器')}>
@@ -315,7 +357,7 @@ export function RecorderFlowEditor({
             title={tr('试跑整条流程', 'Test run the flow', '試跑整條流程')}
           >
             {trialRunning ? (
-              <LoaderCircle size={13} className="spin" />
+              <LoadingSpinner size={13} />
             ) : (
               <Play size={13} />
             )}
@@ -347,7 +389,7 @@ export function RecorderFlowEditor({
         <div className={`rec-trial rec-trial--${trialReport?.phase ?? 'running'}`}>
           <div className="rec-trial__head">
             <span className={'rec-badge ' + trialPhaseTone()}>
-              {trialRunning && <LoaderCircle size={12} className="spin" />}
+              {trialRunning && <LoadingSpinner size={12} />}
               {trialPhaseLabel()}
             </span>
             <span className="rec-trial__progress">
@@ -469,7 +511,7 @@ export function RecorderFlowEditor({
                 disabled={trialRunning}
               >
                 {trialRunning ? (
-                  <LoaderCircle size={13} className="spin" />
+                  <LoadingSpinner size={13} />
                 ) : (
                   <Play size={13} />
                 )}
@@ -620,6 +662,7 @@ export function RecorderFlowEditor({
                       className="rec-step__main"
                       onClick={() => setSelectedId(step.id)}
                       aria-current={active ? 'true' : undefined}
+                      data-autofocus={active ? true : undefined}
                       title={targetLabel(step)}
                     >
                       <span className="rec-step__index">{String(index + 1).padStart(2, '0')}</span>
@@ -720,7 +763,7 @@ export function RecorderFlowEditor({
                   title={tr('测试这一步', 'Test this step', '測試這個步驟')}
                 >
                   {selectorTesting === activeStep.id ? (
-                    <LoaderCircle size={13} className="spin" />
+                    <LoadingSpinner size={13} />
                   ) : (
                     <RefreshCw size={13} />
                   )}
@@ -744,74 +787,76 @@ export function RecorderFlowEditor({
               </p>
 
               <div className="rec-form">
-                <div className="rec-field">
-                  <span className="rec-field__label">
-                    {tr('动作类型', 'Action type', '動作類型')}
-                  </span>
-                  <ThemedSelect
-                    className="filter-control rec-field__select"
-                    ariaLabel={tr('动作类型', 'Action type', '動作類型')}
-                    value={activeStep.type}
-                    disabled={disabled}
-                    options={MANUAL_STEP_ACTIONS.map((action) => ({
-                      value: action,
-                      label: manualStepActionLabel(action, tr)
-                    }))}
-                    onChange={(value) =>
-                      updateStep(activeStep.id, (current) =>
-                        changeManualStepType(current, value as ManualStepAction)
-                      )
-                    }
-                  />
-                </div>
-
-                <div className="rec-field">
-                  <span className="rec-field__label">
-                    {tr('容错策略', 'Error handling', '容錯策略')}
-                  </span>
-                  <div
-                    className="rec-policy"
-                    role="radiogroup"
-                    aria-label={tr('容错策略', 'Error handling', '容錯策略')}
-                  >
-                    {(['must', 'continue'] as const).map((policy) => {
-                      const selected = manualStepPolicy(activeStep) === policy
-                      return (
-                        <button
-                          key={policy}
-                          type="button"
-                          role="radio"
-                          aria-checked={selected}
-                          className={
-                            'rec-policy__option' + (selected ? ' is-active' : '')
-                          }
-                          onClick={() =>
-                            updateStep(activeStep.id, (current) =>
-                              setManualStepPolicy(current, policy)
-                            )
-                          }
-                          disabled={disabled}
-                        >
-                          {policy === 'must'
-                            ? tr('必须成功', 'Must succeed', '必須成功')
-                            : tr('失败也继续', 'Continue on failure', '失敗也繼續')}
-                        </button>
-                      )
-                    })}
-                  </div>
-                  <small className="rec-policy__hint">
-                    {manualStepPolicy(activeStep) === 'must'
-                      ? tr(
-                          '这一步失败时停止试跑并标红。',
-                          'Stop the test when this step fails.',
-                          '這一步失敗時停止試跑並標紅。'
+                <div className="rec-form__row">
+                  <div className="rec-field">
+                    <span className="rec-field__label">
+                      {tr('动作类型', 'Action type', '動作類型')}
+                    </span>
+                    <ThemedSelect
+                      className="filter-control rec-field__select"
+                      ariaLabel={tr('动作类型', 'Action type', '動作類型')}
+                      value={activeStep.type}
+                      disabled={disabled}
+                      options={MANUAL_STEP_ACTIONS.map((action) => ({
+                        value: action,
+                        label: manualStepActionLabel(action, tr)
+                      }))}
+                      onChange={(value) =>
+                        updateStep(activeStep.id, (current) =>
+                          changeManualStepType(current, value as ManualStepAction)
                         )
-                      : tr(
-                          '这一步失败后仍继续执行后续步骤。',
-                          'Keep running later steps after this failure.',
-                          '這一步失敗後仍繼續執行後續步驟。'
-                        )}
-                  </small>
+                      }
+                    />
+                  </div>
+
+                  <div className="rec-field">
+                    <span className="rec-field__label">
+                      {tr('容错策略', 'Error handling', '容錯策略')}
+                    </span>
+                    <div
+                      className="rec-policy"
+                      role="radiogroup"
+                      aria-label={tr('容错策略', 'Error handling', '容錯策略')}
+                    >
+                      {(['must', 'continue'] as const).map((policy) => {
+                        const selected = manualStepPolicy(activeStep) === policy
+                        return (
+                          <button
+                            key={policy}
+                            type="button"
+                            role="radio"
+                            aria-checked={selected}
+                            className={
+                              'rec-policy__option' + (selected ? ' is-active' : '')
+                            }
+                            onClick={() =>
+                              updateStep(activeStep.id, (current) =>
+                                setManualStepPolicy(current, policy)
+                              )
+                            }
+                            disabled={disabled}
+                          >
+                            {policy === 'must'
+                              ? tr('必须成功', 'Must succeed', '必須成功')
+                              : tr('失败也继续', 'Continue on failure', '失敗也繼續')}
+                          </button>
+                        )
+                      })}
+                    </div>
+                    <small className="rec-policy__hint">
+                      {manualStepPolicy(activeStep) === 'must'
+                        ? tr(
+                            '这一步失败时停止试跑并标红。',
+                            'Stop the test when this step fails.',
+                            '這一步失敗時停止試跑並標紅。'
+                          )
+                        : tr(
+                            '这一步失败后仍继续执行后续步骤。',
+                            'Keep running later steps after this failure.',
+                            '這一步失敗後仍繼續執行後續步驟。'
+                          )}
+                    </small>
+                  </div>
                 </div>
 
                 {activeStep.type === 'acceptCertWarning' ? (
@@ -852,54 +897,108 @@ export function RecorderFlowEditor({
                       </span>
                     </div>
 
-                    <div className="rec-field">
-                      <span className="rec-field__label">
-                        {tr('备选选择器', 'Fallback selectors', '備用選擇器')}
-                      </span>
-                      {altSlots.map((slot) => {
-                        const value = manualStepCandidate(activeStep, slot)
-                        return (
-                          <span className="rec-candidate" key={slot}>
-                            <span className="rec-candidate__slot">
-                              {tr('备选 ' + slot, 'Alt ' + slot, '備用 ' + slot)}
+                    <div
+                      className="rec-field rec-field--candidates"
+                      role="group"
+                      aria-label={tr('备选选择器', 'Fallback selectors', '備用選擇器')}
+                    >
+                      {visibleAltSlots.length === 0 ? (
+                        <button
+                          type="button"
+                          className="rec-candidate__add"
+                          onClick={addCandidateRow}
+                          disabled={disabled}
+                        >
+                          <Plus size={15} />
+                          {tr(
+                            '添加备选选择器（0 / 3）',
+                            'Add fallback selector (0 / 3)',
+                            '新增備用選擇器（0 / 3）'
+                          )}
+                        </button>
+                      ) : (
+                        <>
+                          <div className="rec-candidate__heading">
+                            <span className="rec-candidate__title">
+                              {tr('备选选择器', 'Fallback selectors', '備用選擇器')}
                             </span>
-                            <span className="input-shell rec-candidate__input">
-                              <SlidersHorizontal size={14} />
-                              <input
-                                aria-label={tr(
-                                  '备选选择器 ' + slot,
-                                  'Fallback selector ' + slot,
-                                  '備用選擇器 ' + slot
-                                )}
-                                value={value}
-                                disabled={disabled}
-                                onChange={(event) =>
-                                  updateStep(activeStep.id, (current) =>
-                                    updateManualStepCandidate(current, slot, event.target.value)
-                                  )
-                                }
-                                placeholder={tr(
-                                  '可选：备用定位方式',
-                                  'Optional fallback locator',
-                                  '可選：備用定位方式'
-                                )}
-                                spellCheck={false}
-                                autoComplete="off"
-                              />
+                            <span className="rec-candidate__count">
+                              {visibleAltSlots.length + ' / ' + altSlots.length}
                             </span>
-                            <span
-                              className={
-                                'rec-badge ' +
-                                (value.trim() ? 'rec-badge--mid' : 'rec-badge--system')
-                              }
+                          </div>
+                          {visibleAltSlots.map((slot) => {
+                            const value = manualStepCandidate(activeStep, slot)
+                            return (
+                              <div className="rec-candidate" key={slot}>
+                                <span className="rec-candidate__slot">
+                                  {tr('备选 ' + slot, 'Alt ' + slot, '備用 ' + slot)}
+                                </span>
+                                <span className="input-shell rec-candidate__input">
+                                  <SlidersHorizontal size={14} />
+                                  <input
+                                    aria-label={tr(
+                                      '备选选择器 ' + slot,
+                                      'Fallback selector ' + slot,
+                                      '備用選擇器 ' + slot
+                                    )}
+                                    value={value}
+                                    disabled={disabled}
+                                    onChange={(event) =>
+                                      updateStep(activeStep.id, (current) =>
+                                        updateManualStepCandidate(
+                                          current,
+                                          slot,
+                                          event.target.value
+                                        )
+                                      )
+                                    }
+                                    placeholder={tr(
+                                      '可选：备用定位方式',
+                                      'Optional fallback locator',
+                                      '可選：備用定位方式'
+                                    )}
+                                    spellCheck={false}
+                                    autoComplete="off"
+                                  />
+                                </span>
+                                <button
+                                  type="button"
+                                  className="icon-button icon-button--small rec-candidate__remove"
+                                  onClick={() => removeCandidateRow(slot)}
+                                  disabled={disabled}
+                                  aria-label={tr(
+                                    '移除备选选择器 ' + slot,
+                                    'Remove fallback selector ' + slot,
+                                    '移除備用選擇器 ' + slot
+                                  )}
+                                  title={tr(
+                                    '移除备选选择器 ' + slot,
+                                    'Remove fallback selector ' + slot,
+                                    '移除備用選擇器 ' + slot
+                                  )}
+                                >
+                                  <X size={15} />
+                                </button>
+                              </div>
+                            )
+                          })}
+                          {visibleAltSlots.length < altSlots.length && (
+                            <button
+                              type="button"
+                              className="rec-candidate__add"
+                              onClick={addCandidateRow}
+                              disabled={disabled}
                             >
-                              {value.trim()
-                                ? tr('未验证', 'Unverified', '未驗證')
-                                : tr('空', 'Empty', '空')}
-                            </span>
-                          </span>
-                        )
-                      })}
+                              <Plus size={15} />
+                              {tr(
+                                '添加备选选择器（可选）',
+                                'Add fallback selector (optional)',
+                                '新增備用選擇器（可選）'
+                              )}
+                            </button>
+                          )}
+                        </>
+                      )}
                     </div>
                   </>
                 )}
@@ -1043,13 +1142,20 @@ export function RecorderFlowEditor({
             </button>
           )}
         </div>
-        <small className="rec-footer__hint">
-          {footerText ??
-            tr(
-              '改动会自动保存 · 按从上到下的顺序执行',
-              'Changes save automatically · Steps run from top to bottom',
-              '變更會自動儲存 · 步驟會由上到下執行'
-            )}
+        <small
+          className={`rec-footer__hint${busy ? ' is-loading' : ''}`}
+          role={busy ? 'status' : undefined}
+          aria-live={busy ? 'polite' : undefined}
+        >
+          {busy && <LoadingSpinner size={12} />}
+          <span>
+            {footerText ??
+              tr(
+                '改动会自动保存 · 按从上到下的顺序执行',
+                'Changes save automatically · Steps run from top to bottom',
+                '變更會自動儲存 · 步驟會由上到下執行'
+              )}
+          </span>
         </small>
       </footer>
     </section>

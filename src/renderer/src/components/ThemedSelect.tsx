@@ -15,6 +15,8 @@ type ThemedSelectProps = {
   disabled?: boolean
   className?: string
   testId?: string
+  /** 短选项菜单：按触发按钮收紧宽度，并与触发按钮右边缘对齐。 */
+  compactMenu?: boolean
 }
 
 type MenuPosition = {
@@ -36,7 +38,8 @@ export function ThemedSelect({
   ariaLabel,
   disabled = false,
   className,
-  testId
+  testId,
+  compactMenu = false
 }: ThemedSelectProps): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const [position, setPosition] = useState<MenuPosition | null>(null)
@@ -49,14 +52,29 @@ export function ThemedSelect({
     const trigger = triggerRef.current
     if (!trigger) return
     const rect = trigger.getBoundingClientRect()
-    const width = Math.max(rect.width, 168)
+    const width = compactMenu
+      ? Math.max(Math.ceil(rect.width + 32), 96)
+      : Math.max(rect.width, 168)
     const menuHeight = Math.min(menuRef.current?.offsetHeight ?? 264, 264)
     const below = rect.bottom + 6
+    const above = rect.top - menuHeight - 6
     const overflowBottom = below + menuHeight > window.innerHeight - 8
-    const placement: MenuPosition['placement'] = overflowBottom && rect.top - menuHeight - 6 > 8 ? 'above' : 'below'
+    const overflowTop = above < 8
+    const placement: MenuPosition['placement'] =
+      overflowBottom && !overflowTop
+        ? 'above'
+        : overflowBottom && overflowTop && rect.top > window.innerHeight - rect.bottom
+          ? 'above'
+          : 'below'
+    const preferredLeft = compactMenu ? rect.right - width : rect.left
+    const left = Math.max(8, Math.min(preferredLeft, window.innerWidth - width - 8))
+    const top = Math.max(
+      8,
+      Math.min(placement === 'above' ? above : below, window.innerHeight - menuHeight - 8)
+    )
     setPosition({
-      left: Math.min(rect.left, window.innerWidth - width - 8),
-      top: placement === 'above' ? rect.top - menuHeight - 6 : below,
+      left,
+      top,
       width,
       placement
     })
@@ -75,8 +93,21 @@ export function ThemedSelect({
       setOpen(false)
       triggerRef.current?.focus()
     }
-    function onViewportChange(): void {
-      setOpen(false)
+    function onViewportChange(event: Event): void {
+      if (event.target instanceof Node && menuRef.current?.contains(event.target)) return
+      const trigger = triggerRef.current
+      if (!trigger) return
+      const rect = trigger.getBoundingClientRect()
+      if (
+        rect.bottom < 0 ||
+        rect.top > window.innerHeight ||
+        rect.right < 0 ||
+        rect.left > window.innerWidth
+      ) {
+        setOpen(false)
+        return
+      }
+      measure()
     }
     document.addEventListener('pointerdown', onPointerDown, true)
     document.addEventListener('keydown', onKeyDown, true)
@@ -88,7 +119,7 @@ export function ThemedSelect({
       window.removeEventListener('resize', onViewportChange)
       window.removeEventListener('scroll', onViewportChange, true)
     }
-  }, [open])
+  }, [open, compactMenu])
 
   useLayoutEffect(() => {
     if (!open) {
@@ -106,7 +137,7 @@ export function ThemedSelect({
       measure()
     })
     return () => cancelAnimationFrame(frame)
-  }, [open, options.length])
+  }, [open, options.length, compactMenu])
 
   function choose(next: string): void {
     onChange(next)

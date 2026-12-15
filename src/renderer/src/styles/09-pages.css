@@ -1590,10 +1590,10 @@ html.recording-hud-window #root {
 
 .recording-hud__logo {
   display: block;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--al-radius-control);
-  object-fit: contain;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--al-radius-pill);
+  object-fit: cover;
   -webkit-user-drag: none;
   user-select: none;}
 
@@ -1617,7 +1617,7 @@ html.recording-hud-window #root {
   background: var(--al-danger);}
 
 .recording-hud.is-recording.is-paused .recording-hud__dot {
-  background: #9aa3b2;}
+  background: var(--al-warning);}
 
 .recording-hud.is-login .recording-hud__dot {
   background: var(--al-accent);}
@@ -1781,19 +1781,19 @@ html.recording-hud-window #root {
   font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
   text-align: center;}
 
-.hud-menu__spin {
-  animation: hud-menu-spin 900ms linear infinite;}
-
 @media (prefers-reduced-motion: reduce) {
   .recording-hud {
     transition: none;}
 
-  .hud-menu__spin {
-    animation: none;}
     *,*:before,*:after {
       scroll-behavior:auto!important;
       animation-duration:.01ms!important;
       animation-iteration-count:1!important;
-      transition-duration:.01ms!important;}}
+      transition-duration:.01ms!important;}
+    .spin,
+    .lucide-loader-circle {
+      animation-duration: 1s !important;
+      animation-iteration-count: infinite !important;
+      animation-play-state: running !important;}}
 
 /* Unified loading feedback and floating-surface tokens. */

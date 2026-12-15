@@ -48,7 +48,13 @@ export function useFocusTrap(
     }
 
     const onKeyDown = (event: KeyboardEvent): void => {
+      const dialogs = Array.from(
+        document.querySelectorAll<HTMLElement>('[role="dialog"][aria-modal="true"]')
+      )
+      if (dialogs.length > 0 && dialogs[dialogs.length - 1] !== panel) return
       if (event.key === 'Escape') {
+        // 说明气泡打开时 Esc 先关闭气泡，不关闭它所在的外层弹层。
+        if (document.querySelector('.info-tip__bubble')) return
         onEscapeRef.current?.()
         return
       }

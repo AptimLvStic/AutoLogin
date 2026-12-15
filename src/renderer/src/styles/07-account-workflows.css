@@ -1051,12 +1051,13 @@ body.is-resizing-account-subnav .library-view-layout--accounts {
   justify-content: center;
   transform-origin: center;}
 
-.loading-spinner svg {
+.loading-spinner__icon {
   display: block;}
 
 @media (prefers-reduced-motion: reduce) {
-  .spin {
-    animation-duration: 2400ms !important;
+  .spin,
+  .lucide-loader-circle {
+    animation-duration: 1s !important;
     animation-iteration-count: infinite !important;
     animation-play-state: running !important;}
     .app-shell, .sidebar, .sidebar-nav__item, .account-subnav__item {
@@ -2235,6 +2236,9 @@ body.is-resizing-account-column {
   overflow-y: auto;
   padding-top: 4px;}
 
+.site-picker__results > button {
+  flex-shrink: 0;}
+
 .site-picker__empty {
   padding: 16px 12px;
   color: var(--al-fg-secondary);
@@ -2253,8 +2257,7 @@ body.is-resizing-account-column {
   background: var(--al-bg-surface);
   box-shadow:
     0 24px 64px rgba(20, 24, 32, 0.22),
-    0 3px 12px rgba(20, 24, 32, 0.08);
-  animation: popover-in 160ms ease both;}
+    0 3px 12px rgba(20, 24, 32, 0.08);}
 
 .password-generator-page {
   width: 100%;
@@ -3293,11 +3296,9 @@ html[data-color-mode='dark'] .account-tab.is-active {
   contain: layout style;}
 
 .password-generator-popover.is-dragging {
-  animation: none;
   box-shadow:
     0 12px 28px rgba(20, 24, 32, 0.16),
-    0 2px 8px rgba(20, 24, 32, 0.06);
-  will-change: transform;}
+    0 2px 8px rgba(20, 24, 32, 0.06);}
 
 body.is-dragging-password-generator,
 body.is-dragging-password-generator * {
@@ -3786,7 +3787,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   height: 18px;
   border-radius: 0;
   background: transparent;
-  color: #888780;
+  color: var(--al-fg-tertiary);
   font-family: var(--al-font-ui);
   font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
   font-variant-numeric: tabular-nums;
@@ -4917,6 +4918,15 @@ body.is-dragging-account-column {
   transform: translateX(-50%);
   animation: selection-dock-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;}
 
+.account-pagination > .selection-dock {
+  position: static;
+  max-width: 100%;
+  flex-wrap: wrap;
+  transform: none;
+  animation: none;
+  box-shadow: none;
+}
+
 .selection-dock__count {
   margin-right: 4px;
   color: var(--al-fg-primary);
@@ -4965,6 +4975,50 @@ body.is-dragging-account-column {
 
 .selection-dock button:disabled {
   opacity: var(--state-disabled-opacity);}
+
+/* 账号/书签批量操作停靠在分页栏，避免浮条占用额外一整行。 */
+.account-pagination > .selection-dock {
+  flex: 0 1 auto;
+  min-width: 0;
+  min-height: var(--al-control-h-md);
+  flex-wrap: nowrap;
+  gap: var(--al-space-4);
+  padding: var(--al-space-4) 0;
+  overflow-x: auto;
+  border: 0;
+  border-radius: var(--al-radius-control);
+  background: transparent;
+}
+
+.account-pagination > .selection-dock .selection-dock__count {
+  flex: none;
+  margin: 0 var(--al-space-4) 0 0;
+  padding: var(--al-space-6) var(--al-space-8);
+  border-radius: var(--al-radius-control);
+  background: var(--al-accent-subtle);
+  color: var(--al-accent);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+}
+
+.account-pagination > .selection-dock button {
+  flex: none;
+  min-height: max(var(--al-control-h-md), var(--al-tap-min));
+  gap: var(--al-space-4);
+  padding: 0 var(--al-space-8);
+  border-radius: var(--al-radius-control);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+}
+
+.account-pagination > .selection-dock button.selection-dock__cancel {
+  margin-left: var(--al-space-4);
+  background: transparent;
+  color: var(--al-fg-secondary);
+}
+
+.account-pagination > .selection-dock button.selection-dock__cancel:hover:not(:disabled) {
+  background: var(--al-bg-hover);
+  color: var(--al-fg-primary);
+}
 
 .batch-status-panel__footer .button:hover:not(:disabled) {
   border-color: color-mix(in srgb, var(--al-accent) 30%, var(--al-border-default));

@@ -132,6 +132,40 @@ export function updateManualStepCandidate(
   } as RecipeStep
 }
 
+/** 移除一个备选槽位，并把后续备选前移，避免留下空洞。 */
+export function removeManualStepCandidate(
+  step: RecipeStep,
+  index: number
+): RecipeStep {
+  if (
+    step.type === 'acceptCertWarning' ||
+    index <= 0 ||
+    index >= MANUAL_STEP_CANDIDATE_SLOTS
+  ) {
+    return step
+  }
+  const spec = manualStepSelectorSpec(step)
+  const candidates = Array.from(
+    { length: MANUAL_STEP_CANDIDATE_SLOTS },
+    (_, slot) => spec.candidates[slot] ?? ''
+  )
+  candidates.splice(index, 1)
+  candidates.push('')
+  while (
+    candidates.length > 1 &&
+    !(candidates[candidates.length - 1] ?? '').trim()
+  ) {
+    candidates.pop()
+  }
+  return {
+    ...step,
+    selector: {
+      ...spec,
+      candidates
+    }
+  } as RecipeStep
+}
+
 export function changeManualStepType(
   step: RecipeStep,
   action: ManualStepAction
@@ -202,6 +236,40 @@ export function normalizeManualSteps(steps: RecipeStep[]): RecipeStep[] {
         candidates: selector.candidates.map((candidate) => candidate.trim()).filter(Boolean)
       }
     } as RecipeStep
+  })
+}
+
+export function normalizeRecipeStepsForSave(steps: RecipeStep[]): RecipeStep[] {
+  return steps.map((step) => {
+    if (step.type === 'acceptCertWarning') return step
+    const selector = manualStepSelectorSpec(step)
+    const primary = selector.candidates[0]?.trim() ?? ''
+    if (step.type === 'focusChallenge' && !primary) {
+      const { selector: _selector, ...withoutSelector } = step
+      return withoutSelector
+    }
+    const backups = selector.candidates
+      .slice(1, MANUAL_STEP_CANDIDATE_SLOTS)
+      .map((candidate) => candidate.trim())
+      .filter(Boolean)
+    return {
+      ...step,
+      ...(step.type === 'press' ? { key: step.key.trim() } : {}),
+      selector: {
+        ...selector,
+        candidates: primary ? [primary, ...backups] : []
+      }
+    } as RecipeStep
+  })
+}
+
+export function recipeStepsCanBeSaved(steps: RecipeStep[]): boolean {
+  return steps.every((step) => {
+    if (step.type === 'acceptCertWarning') return true
+    if (step.type === 'focusChallenge' && !('selector' in step)) return true
+    const selector = manualStepSelector(step).trim()
+    if (!selector) return false
+    return step.type !== 'press' || Boolean(step.key.trim())
   })
 }
 

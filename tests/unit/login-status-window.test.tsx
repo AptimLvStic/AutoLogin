@@ -1,0 +1,220 @@
+// @vitest-environment jsdom
+import React, { act } from 'react'
+import { createRoot } from 'react-dom/client'
+import { fireEvent } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { AccountLoginStatus, LoginBatchState } from '../../src/shared/types'
+
+const { invoke } = vi.hoisted(() => ({ invoke: vi.fn(async () => undefined) }))
+vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke }))
+import { LoginStatusWindow, useLoginStatusWindow } from '../../src/renderer/src/components/LoginStatusWindow'
+
+class TestChannel {
+  static all = new Set<TestChannel>()
+  onmessage: ((event: MessageEvent) => void) | null = null
+  constructor(public name: string) { TestChannel.all.add(this) }
+  postMessage(data: unknown): void {
+    for (const channel of TestChannel.all) {
+      if (channel !== this && channel.name === this.name) channel.onmessage?.({ data } as MessageEvent)
+    }
+  }
+  close(): void { TestChannel.all.delete(this) }
+}
+vi.stubGlobal('BroadcastChannel', TestChannel)
+const status: AccountLoginStatus = {
+  accountId: 'a', accountLabel: '测试账号', siteId: 'site', siteName: '测试站点', groupName: '工作',
+  state: 'failed', message: '连接失败', consecutiveFailures: 1, manualHold: false, updatedAt: '2026-12-10T08:00:00Z'
+}
+
+afterEach(() => { TestChannel.all.clear(); invoke.mockClear() })
+
+describe('登录状态独立窗口', () => {
+  it('同步状态并将操作发回主窗口，卸载时关闭窗口', async () => {
+    ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    const retry = vi.fn(async () => undefined)
+    const retryMany = vi.fn(async () => undefined)
+    const cancelBatch = vi.fn(async () => undefined)
+    const close = vi.fn()
+    function Main(): React.JSX.Element {
+      useLoginStatusWindow({ open: true, statuses: [status], batchState: null, batchActive: false, failureThreshold: 3, language: 'zh-CN', onClose: close,
+        onRetry: retry, onRetryMany: retryMany, onCancelBatch: cancelBatch, onClearHold: async () => undefined, onDismiss: async () => undefined,
+        onDismissFinished: async () => undefined, onLocate: () => undefined })
+      return <></>
+    }
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    await act(async () => { root.render(<><Main /><LoginStatusWindow /></>) })
+    expect(host.textContent).toContain('测试账号')
+    const button = host.querySelector<HTMLButtonElement>('button[aria-label="重新自动登录"]')
+    expect(button).toBeTruthy()
+    await act(async () => { fireEvent.click(button!) })
+    expect(retry).toHaveBeenCalledWith('a')
+    const moveLeft = host.querySelector<HTMLButtonElement>('button[aria-label="停靠到左侧"]')
+    expect(moveLeft).toBeTruthy()
+    await act(async () => { fireEvent.click(moveLeft!) })
+    expect(invoke).toHaveBeenCalledWith('set_login_status_visible', { visible: true, side: 'left' })
+    expect(host.querySelector('button[aria-label="停靠到右侧"]')).toBeTruthy()
+    const collapse = host.querySelector<HTMLButtonElement>('button[aria-label="收起登录状态"]')
+    await act(async () => { fireEvent.click(collapse!) })
+    expect(close).toHaveBeenCalledOnce()
+    await act(async () => { root.unmount() })
+    expect(invoke).toHaveBeenCalledWith('set_login_status_visible', { visible: false, side: 'left' })
+    host.remove()
+  })
+
+  it('同步完整批次状态，并在外置窗口发起批量重试与停止批次', async () => {
+    ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    const retryMany = vi.fn(async () => undefined)
+    const cancelBatch = vi.fn(async () => undefined)
+    const activeState: LoginBatchState = {
+      batchId: 'batch-window',
+      active: true,
+      total: 3,
+      pending: 2,
+      success: 1,
+      failed: 0,
+      manual: 0,
+      canceled: 0,
+      startedAt: '2026-12-14T08:00:00.000Z',
+      items: [
+        {
+          accountId: 'done',
+          siteId: 'site-done',
+          accountLabel: '已完成账号',
+          siteName: '已完成站点',
+          groupName: '工作',
+          loginBrowser: 'standalone',
+          status: 'success',
+          message: '登录成功',
+          completedAt: '2026-12-14T08:01:00.000Z'
+        },
+        {
+          accountId: 'running',
+          siteId: 'site-running',
+          accountLabel: '运行账号',
+          siteName: '运行站点',
+          groupName: '工作',
+          loginBrowser: 'standalone',
+          status: 'filling',
+          message: '正在填写密码',
+          startedAt: '2026-12-14T08:01:10.000Z'
+        },
+        {
+          accountId: 'queued',
+          siteId: 'site-queued',
+          accountLabel: '排队账号',
+          siteName: '排队站点',
+          groupName: '工作',
+          loginBrowser: 'standalone',
+          status: 'queued',
+          message: '等待打开'
+        }
+      ]
+    }
+    function Main(): React.JSX.Element {
+      useLoginStatusWindow({
+        open: true,
+        statuses: [],
+        batchState: activeState,
+        batchActive: true,
+        failureThreshold: 3,
+        language: 'zh-CN',
+        onClose: () => undefined,
+        onRetry: async () => undefined,
+        onRetryMany: retryMany,
+        onCancelBatch: cancelBatch,
+        onClearHold: async () => undefined,
+        onDismiss: async () => undefined,
+        onDismissFinished: async () => undefined,
+        onLocate: () => undefined
+      })
+      return <></>
+    }
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    await act(async () => {
+      root.render(
+        <>
+          <Main />
+          <LoginStatusWindow />
+        </>
+      )
+    })
+
+    expect(host.textContent).toContain('正在填写密码')
+    expect(host.textContent).toContain('排队第 1 位')
+    expect(host.textContent).toContain('1/3')
+    const stop = [...host.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
+      button.textContent?.includes('停止当前批次')
+    )
+    await act(async () => {
+      fireEvent.click(stop as HTMLButtonElement)
+    })
+    expect(cancelBatch).toHaveBeenCalledTimes(1)
+    expect(retryMany).not.toHaveBeenCalled()
+
+    await act(async () => {
+      root.unmount()
+    })
+    host.remove()
+  })
+
+  it('重试未完成通过单个批量动作传回主窗口', async () => {
+    ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    const retryMany = vi.fn(async () => undefined)
+    const manualStatus: AccountLoginStatus = {
+      ...status,
+      accountId: 'manual',
+      accountLabel: '人工账号',
+      state: 'needs_action',
+      manualHold: true,
+      consecutiveFailures: 3
+    }
+    function Main(): React.JSX.Element {
+      useLoginStatusWindow({
+        open: true,
+        statuses: [status, manualStatus],
+        batchState: null,
+        batchActive: false,
+        failureThreshold: 3,
+        language: 'zh-CN',
+        onClose: () => undefined,
+        onRetry: async () => undefined,
+        onRetryMany: retryMany,
+        onCancelBatch: async () => undefined,
+        onClearHold: async () => undefined,
+        onDismiss: async () => undefined,
+        onDismissFinished: async () => undefined,
+        onLocate: () => undefined
+      })
+      return <></>
+    }
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    await act(async () => {
+      root.render(
+        <>
+          <Main />
+          <LoginStatusWindow />
+        </>
+      )
+    })
+
+    const retryAll = [...host.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
+      button.textContent?.includes('重试未完成（2）')
+    )
+    await act(async () => {
+      fireEvent.click(retryAll as HTMLButtonElement)
+    })
+    expect(retryMany).toHaveBeenCalledTimes(1)
+    expect(retryMany.mock.calls[0]?.[0]).toHaveLength(2)
+
+    await act(async () => {
+      root.unmount()
+    })
+    host.remove()
+  })
+})

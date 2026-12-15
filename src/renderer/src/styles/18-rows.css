@@ -254,6 +254,12 @@
   opacity: var(--state-disabled-opacity);
   cursor: default;}
 
+.otp-card__link.is-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--al-space-4);
+  cursor: wait;}
+
 .otp-card__icon {
   display: inline-flex;
   align-items: center;
@@ -327,6 +333,9 @@
 .otp-panel .account-otp__backup-button:disabled {
   opacity: var(--state-disabled-opacity);
   cursor: default;}
+
+.otp-card__backup .account-otp__backup-button.is-loading {
+  cursor: wait;}
 
 .otp-card__backup .account-otp__backup-note,
 .otp-panel .account-otp__backup-note {

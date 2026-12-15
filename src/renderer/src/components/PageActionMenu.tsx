@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Ellipsis, LoaderCircle } from 'lucide-react'
+import { Ellipsis } from 'lucide-react'
+import { LoadingSpinner } from './LoadingSpinner'
 
 /** 面板与触发按钮之间的间距，以及距视口边缘的安全距离。 */
 const PANEL_GAP = 6
@@ -98,7 +99,7 @@ export function PageActionMenu({
         disabled={disabled || busy}
         onClick={() => onOpenChange(!open)}
       >
-        {busy ? <LoaderCircle size={15} className="spin" /> : <Ellipsis size={17} />}
+        {busy ? <LoadingSpinner size={15} /> : <Ellipsis size={17} />}
       </button>
       {open && placement
         ? createPortal(

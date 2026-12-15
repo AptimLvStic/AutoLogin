@@ -11,14 +11,13 @@ import {
   ArrowLeft,
   Check,
   ChevronDown,
-  KeyRound,
-  LoaderCircle,
-  LockKeyhole,
+  KeyRound,  LockKeyhole,
   Plus,
   RefreshCw,
   UserRound,
   X
 } from 'lucide-react'
+import { LoadingSpinner } from './LoadingSpinner'
 import type { AccountWithSite, EmbeddedBrowserTab } from '@shared/types'
 import { useI18n } from '../i18n'
 import { embeddedBrowserBounds } from '../native-browser-bounds'
@@ -745,7 +744,7 @@ export function BrowserWorkspace({
             )}
             {loadingTabs && (
               <span className="browser-workspace__loading">
-                <LoaderCircle size={14} className="spin" />
+                <LoadingSpinner size={14} />
                 {tr('读取页面', 'Loading pages', '讀取頁面')}
               </span>
             )}
@@ -796,7 +795,7 @@ export function BrowserWorkspace({
           title={tr('返回上一页', 'Go back', '返回上一頁')}
         >
           {goingBack ? (
-            <LoaderCircle size={16} className="spin" />
+            <LoadingSpinner size={16} />
           ) : (
             <ArrowLeft size={16} />
           )}
@@ -810,7 +809,7 @@ export function BrowserWorkspace({
           title={tr('刷新页面', 'Refresh page', '重新整理頁面')}
         >
           {refreshing ? (
-            <LoaderCircle size={16} className="spin" />
+            <LoadingSpinner size={16} />
           ) : (
             <RefreshCw size={16} />
           )}
@@ -830,7 +829,7 @@ export function BrowserWorkspace({
             spellCheck={false}
             autoComplete="off"
           />
-          {navigating && <LoaderCircle size={14} className="spin" />}
+          {navigating && <LoadingSpinner size={14} />}
         </form>
         {active && currentAccountLabel && (
           <div
@@ -1093,7 +1092,7 @@ export function BrowserWorkspace({
           </div>
         ) : loadingTabs ? (
           <div className="browser-workspace__empty browser-workspace__empty--loading" role="status">
-            <LoaderCircle size={24} className="spin" />
+            <LoadingSpinner size={24} />
             <span>{tr('正在读取页面', 'Loading pages', '正在讀取頁面')}</span>
           </div>
         ) : !active ? (

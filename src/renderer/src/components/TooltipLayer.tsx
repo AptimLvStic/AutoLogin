@@ -33,7 +33,7 @@ function mergeIds(current: string | null, id: string): string {
 
 export function TooltipLayer(): React.JSX.Element | null {
   const tipId = useId()
-  const [tip, setTip] = useState<{ text: string; id: number } | null>(null)
+  const [tip, setTip] = useState<{ text: string; id: number; inSettings: boolean } | null>(null)
   const anchorRef = useRef<HTMLElement | null>(null)
   const textRef = useRef('')
   const timerRef = useRef<number | null>(null)
@@ -81,7 +81,11 @@ export function TooltipLayer(): React.JSX.Element | null {
         return
       }
       countRef.current += 1
-      setTip({ text: textRef.current, id: countRef.current })
+      setTip({
+        text: textRef.current,
+        id: countRef.current,
+        inSettings: Boolean(element.closest('.settings-page'))
+      })
     }
 
     function schedule(delay: number): void {
@@ -338,7 +342,13 @@ export function TooltipLayer(): React.JSX.Element | null {
   }
 
   return createPortal(
-    <span key={tip.id} ref={bubbleRef} id={tipId} className="app-tooltip" role="tooltip">
+    <span
+      key={tip.id}
+      ref={bubbleRef}
+      id={tipId}
+      className={tip.inSettings ? 'info-tip__bubble info-tip__bubble--setting' : 'app-tooltip'}
+      role="tooltip"
+    >
       {tip.text}
     </span>,
     document.body

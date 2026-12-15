@@ -1,11 +1,14 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { dispatchBackendRequest, ipcMain } from '../../src/tauri/backend-runtime'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { dispatchBackendRequest, ipcMain, trackBackendWrite } from '../../src/tauri/backend-runtime'
 
 const channels = [
   'login:finish-recording',
   'data:import-csv',
   'tabs:create',
-  'vault:status'
+  'vault:status',
+  'test:save',
+  'test:read',
+  'accounts:delete'
 ]
 
 afterEach(() => {
@@ -15,6 +18,27 @@ afterEach(() => {
 })
 
 describe('BUG-01 idempotent backend commands', () => {
+  it('denies sensitive calls from secondary windows before invoking their handler', async () => {
+    const handler = vi.fn()
+    ipcMain.handle('accounts:delete', handler)
+    await expect(dispatchBackendRequest('accounts:delete', ['id'], 'login-status')).rejects.toThrow('无权')
+    await expect(dispatchBackendRequest('accounts:delete', ['id'], 'recording-hud')).rejects.toThrow('无权')
+    expect(handler).not.toHaveBeenCalled()
+  })
+  it('does not report a mutating request as successful until its writes finish', async () => {
+    let rejectWrite: (error: Error) => void = () => undefined
+    const write = new Promise<void>((_resolve, reject) => { rejectWrite = reject })
+    ipcMain.handle('test:save', () => {
+      trackBackendWrite(write)
+      return { saved: true }
+    })
+    ipcMain.handle('test:read', () => 'readable')
+    const save = dispatchBackendRequest('test:save', [])
+    const failed = expect(save).rejects.toThrow('ENOSPC')
+    await expect(dispatchBackendRequest('test:read', [])).resolves.toBe('readable')
+    rejectWrite(new Error('ENOSPC'))
+    await failed
+  })
   it('reuses one in-flight finish-recording request for identical arguments', async () => {
     let calls = 0
     let release: () => void = () => undefined

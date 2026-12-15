@@ -2,14 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   ChevronRight,
   FolderOpen,
-  FolderSearch,
-  LoaderCircle,
-  Pin,
+  FolderSearch,  Pin,
   RotateCcw,
   Search,
   Trash2,
   X
 } from 'lucide-react'
+import { LoadingSpinner } from './LoadingSpinner'
 import type { DatabaseLibrary, DatabaseLibraryEntry, LocalDatabaseOpenSelection } from '@shared/types'
 import { useI18n } from '../i18n'
 import databaseMarkUrl from '../assets/database-mark.png'
@@ -43,8 +42,12 @@ export function DatabaseShelf({
   const [pending, setPending] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const searchRef = useRef<HTMLInputElement>(null)
+  const loadBusyRef = useRef(false)
+  const actionBusyRef = useRef(false)
 
   const load = useCallback(async (): Promise<void> => {
+    if (loadBusyRef.current) return
+    loadBusyRef.current = true
     setBusy(true)
     try {
       setLibrary(await window.autologin.data.databaseLibrary())
@@ -56,6 +59,7 @@ export function DatabaseShelf({
           : tr('读取库列表失败', 'Could not load databases', '讀取資料庫清單失敗')
       )
     } finally {
+      loadBusyRef.current = false
       setBusy(false)
     }
   }, [notify, tr])
@@ -65,6 +69,7 @@ export function DatabaseShelf({
   }, [load])
 
   async function openEntry(entry: DatabaseLibraryEntry): Promise<void> {
+    if (actionBusyRef.current) return
     if (entry.openTabId) {
       onSwitchTab(entry.openTabId)
       return
@@ -73,6 +78,7 @@ export function DatabaseShelf({
       onOpenFile()
       return
     }
+    actionBusyRef.current = true
     setPending(entry.path)
     try {
       const selection = await window.autologin.data.openDatabasePath(entry.path)
@@ -90,11 +96,15 @@ export function DatabaseShelf({
           : tr('打开数据库失败', 'Could not open the database', '開啟資料庫失敗')
       )
     } finally {
+      actionBusyRef.current = false
       setPending(null)
     }
   }
 
   async function forget(entry: DatabaseLibraryEntry): Promise<void> {
+    if (actionBusyRef.current) return
+    actionBusyRef.current = true
+    setPending(entry.path)
     try {
       await window.autologin.data.forgetRecentDatabase(entry.path)
       await load()
@@ -113,6 +123,9 @@ export function DatabaseShelf({
           ? error.message
           : tr('移除失败', 'Could not remove the entry', '移除失敗')
       )
+    } finally {
+      actionBusyRef.current = false
+      setPending(null)
     }
   }
 
@@ -140,7 +153,12 @@ export function DatabaseShelf({
         <div className="db-shelf__head-side">
           <small>
             {busy
-              ? tr('读取中…', 'Loading…', '讀取中…')
+              ? (
+                  <span className="db-shelf__loading">
+                    <LoadingSpinner size={13} />
+                    {tr('读取中…', 'Loading…', '讀取中…')}
+                  </span>
+                )
               : keyword
                 ? tr(`${matched.length} 个匹配`, `${matched.length} matched`, `${matched.length} 個符合`)
                 : tr(`${entries.length} 个`, `${entries.length} total`, `${entries.length} 個`)}
@@ -150,10 +168,11 @@ export function DatabaseShelf({
             className="db-shelf__refresh"
             onClick={() => void load()}
             disabled={busy}
+            aria-busy={busy}
             aria-label={tr('刷新列表', 'Refresh', '重新整理')}
             title={tr('刷新列表', 'Refresh', '重新整理')}
           >
-            <RotateCcw size={13} />
+            {busy ? <LoadingSpinner size={13} /> : <RotateCcw size={13} />}
           </button>
         </div>
       </div>
@@ -258,25 +277,30 @@ export function DatabaseShelf({
                   )}
                 </span>
                 {loading ? (
-                  <LoaderCircle size={15} className="spin" />
+                  <LoadingSpinner size={15} />
                 ) : (
                   <ChevronRight size={15} className="db-shelf__chevron" />
                 )}
               </button>
               {missing && (
                 <div className="db-shelf__actions">
-                  <button type="button" onClick={onOpenFile}>
+                  <button type="button" onClick={onOpenFile} disabled={Boolean(pending)}>
                     <FolderSearch size={13} />
                     {tr('重新定位…', 'Locate file…', '重新定位…')}
                   </button>
                   <button
                     type="button"
                     onClick={() => void window.autologin.data.revealExportPath(entry.path)}
+                    disabled={Boolean(pending)}
                   >
                     <FolderOpen size={13} />
                     {tr('在文件夹中显示', 'Show in folder', '在資料夾中顯示')}
                   </button>
-                  <button type="button" onClick={() => void forget(entry)}>
+                  <button
+                    type="button"
+                    onClick={() => void forget(entry)}
+                    disabled={Boolean(pending)}
+                  >
                     <Trash2 size={13} />
                     {tr('从列表移除', 'Remove from list', '從清單移除')}
                   </button>

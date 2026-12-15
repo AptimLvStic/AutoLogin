@@ -161,7 +161,7 @@ describe('AccountDrawer 登录方式设置项 InfoTip', () => {
       expect(trigger?.getAttribute('aria-expanded')).toBe('false')
     }
 
-    expect(document.querySelectorAll('.info-tip__trigger')).toHaveLength(4)
+    expect(document.querySelectorAll('.drawer-setting-cell .info-tip__trigger')).toHaveLength(4)
     expect(document.querySelectorAll('[data-hint]')).toHaveLength(0)
   })
 

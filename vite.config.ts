@@ -17,7 +17,8 @@ export default defineConfig({
       'lucide-react',
       '@tauri-apps/api/core',
       '@tauri-apps/api/event',
-      'jsqr'
+      'jsqr',
+      'qrcode-generator'
     ]
   },
   plugins: [react()],

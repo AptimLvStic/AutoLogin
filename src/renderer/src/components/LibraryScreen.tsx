@@ -13,6 +13,8 @@ import {
 } from 'react'
 import type { Notify } from './Toast'
 import { createPortal } from 'react-dom'
+import { isTauri } from '@tauri-apps/api/core'
+import { useLoginStatusWindow } from './LoginStatusWindow'
 import {
   ArrowUpRight,
   ArchiveRestore,
@@ -27,8 +29,6 @@ import {
   Database,
   Eye,
   EyeOff,
-  FileClock,
-  FileText,
   Fingerprint,
   FolderOpen,
   Globe2,
@@ -36,7 +36,6 @@ import {
   ImagePlus,
   KeyRound,
   Layers3,
-  LoaderCircle,
   LockKeyhole,
   Maximize2,
   MoreHorizontal,
@@ -47,7 +46,6 @@ import {
   Plus,
   RefreshCw,
   RotateCcw,
-  ScrollText,
   Search,
   Settings,
   ShieldCheck,
@@ -126,6 +124,7 @@ import {
   matchesLogDateRange
 } from './LogDateFilter'
 import { LoginStatusRail, LoginStatusToolbarButton } from './LoginStatusRail'
+import { selectLoginStatusPendingCount } from '@shared/login-status-view'
 import {
   ManualStepEditor,
   manualSelectorsToSteps,
@@ -140,15 +139,12 @@ import { PageSizePicker } from './PageSizePicker'
 import { SiteMark } from './SiteMark'
 
 // PERF-09：页面级组件改为异步 chunk。账号列表首屏只保留列表骨架，
-// 设置页 / 抽屉 / 日志 / 浏览器 / 洞察 / 导出等模块在真正打开时才下载。
+// 设置页 / 抽屉 / 浏览器 / 洞察 / 导出等模块在真正打开时才下载。
 const AccountDrawer = lazy(() =>
   import('./AccountDrawer').then((module) => ({ default: module.AccountDrawer }))
 )
 const AccountInsights = lazy(() =>
   import('./AccountInsights').then((module) => ({ default: module.AccountInsights }))
-)
-const AppLogsPage = lazy(() =>
-  import('./AppLogsPage').then((module) => ({ default: module.AppLogsPage }))
 )
 const BrowserWorkspace = lazy(() =>
   import('./BrowserWorkspace').then((module) => ({ default: module.BrowserWorkspace }))
@@ -158,9 +154,6 @@ const DatabasePasswordDialog = lazy(() =>
 )
 const ExportDialog = lazy(() =>
   import('./ExportDialog').then((module) => ({ default: module.ExportDialog }))
-)
-const LoginLogsPage = lazy(() =>
-  import('./LoginLogsPage').then((module) => ({ default: module.LoginLogsPage }))
 )
 const PasswordGenerator = lazy(() =>
   import('./PasswordGenerator').then((module) => ({ default: module.PasswordGenerator }))
@@ -176,8 +169,6 @@ type LibraryView =
   | 'browser'
   | 'tools'
   | 'passwordGenerator'
-  | 'loginLogs'
-  | 'appLogs'
   | 'trash'
   | 'settings'
 type GroupDropPosition = 'before' | 'after' | 'inside'
@@ -552,6 +543,8 @@ export function LibraryScreen({
   notify,
   accountStatuses,
   onRetryAccountLogin,
+  onRetryAccountsLogin,
+  onCancelLoginBatch,
   onClearAccountManualHold,
   onDismissAccountStatus,
   onDismissFinishedAccountStatuses
@@ -583,6 +576,8 @@ export function LibraryScreen({
   notify: Notify
   accountStatuses: AccountLoginStatus[]
   onRetryAccountLogin: (accountId: string) => Promise<void>
+  onRetryAccountsLogin: (accountIds: string[]) => Promise<void>
+  onCancelLoginBatch: () => Promise<void>
   onClearAccountManualHold: (accountId: string) => Promise<void>
   onDismissAccountStatus: (accountId: string) => Promise<void>
   onDismissFinishedAccountStatuses: () => Promise<void>
@@ -631,7 +626,6 @@ export function LibraryScreen({
     [vaultTabs]
   )
   const activeTabLocked = Boolean(activeTab && lockedTabIds.has(activeTab.id))
-  const isLogView = view === 'loginLogs' || view === 'appLogs'
   const bookmarkTabIds = useMemo(
     () => new Set(bookmarkTabs.map((tab) => tab.id)),
     [bookmarkTabs]
@@ -887,7 +881,7 @@ export function LibraryScreen({
   const effectiveVisibleAccountColumns = useMemo(
     () =>
       accountColumnSizing === 'window' &&
-      !(loginRailOpen && !loginRailNarrow && view === 'accounts')
+      !(loginRailOpen && !loginRailNarrow && view === 'accounts' && !isTauri())
         ? fittedAccountColumns(visibleAccountColumns, accountTableWidth)
         : visibleAccountColumns,
     [
@@ -921,7 +915,6 @@ export function LibraryScreen({
   }, [])
 
   useEffect(() => {
-    if (view !== 'accounts') return
     const onKeyDown = (event: KeyboardEvent): void => {
       if (matchesKeyboardShortcut(event, 'Ctrl+J')) {
         event.preventDefault()
@@ -932,14 +925,11 @@ export function LibraryScreen({
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [view])
+  }, [])
 
   const loginRailPendingCount = useMemo(
-    () =>
-      accountStatuses.filter(
-        (status) => status.state === 'failed' || status.state === 'needs_action'
-      ).length,
-    [accountStatuses]
+    () => selectLoginStatusPendingCount(accountStatuses, batchState),
+    [accountStatuses, batchState]
   )
   const accountSort: AccountSortKey = 'recent'
   const [exportOpen, setExportOpen] = useState(false)
@@ -986,11 +976,10 @@ export function LibraryScreen({
     useState<AccountBatchIconFetchProgress | null>(null)
   const [batchIconFetchCancelBusy, setBatchIconFetchCancelBusy] = useState(false)
   const [duplicateBusy, setDuplicateBusy] = useState(false)
-  const [accountClipboardIds, setAccountClipboardIds] = useState<string[]>([])
-  const [keyboardDuplicateBusy, setKeyboardDuplicateBusy] = useState(false)
   const [bookmarkBatchOpenBusy, setBookmarkBatchOpenBusy] = useState(false)
   const [manualRefreshing, setManualRefreshing] = useState(false)
   const [deleteSelectedOpen, setDeleteSelectedOpen] = useState(false)
+  const [deleteSelectedBusy, setDeleteSelectedBusy] = useState(false)
   const [deleteClearSession, setDeleteClearSession] = useState(true)
   const [trashUndo, setTrashUndo] = useState<{ ids: string[]; count: number } | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -999,6 +988,7 @@ export function LibraryScreen({
   const statusFilterPanelRef = useRef<HTMLDivElement>(null)
   const selectAllRef = useRef<HTMLInputElement>(null)
   const selectionAnchorRef = useRef<string | null>(null)
+  const deleteSelectedBusyRef = useRef(false)
   const trashSelectAllRef = useRef<HTMLInputElement>(null)
   const groupCreateInputRef = useRef<HTMLInputElement>(null)
   const batchIconInputRef = useRef<HTMLInputElement>(null)
@@ -1310,21 +1300,44 @@ export function LibraryScreen({
     [filteredAccounts, selectedIds]
   )
 
-  // 从登录状态面板「定位进行中」跳到账号列表里的同一行；行不在当前分页时先翻页。
+  const [statusLocateId, setStatusLocateId] = useState<string | null>(null)
   function locateAccountFromStatusRail(accountId: string): void {
-    const index = filteredAccounts.findIndex((account) => account.id === accountId)
-    if (index >= 0) setAccountPage(Math.floor(index / accountPageSize) + 1)
-    window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => {
-        const row = accountListRef.current?.querySelector<HTMLElement>(
-          `.account-row[data-account-id="${accountId}"]`
-        )
-        if (!row) return
-        row.scrollIntoView({ block: 'center' })
-        row.focus({ preventScroll: true })
-      })
-    })
+    if (view !== 'accounts') switchView('accounts')
+    setStatusLocateId(accountId)
   }
+
+  useEffect(() => {
+    if (view !== 'accounts' || !statusLocateId) return
+    const index = filteredAccounts.findIndex((account) => account.id === statusLocateId)
+    if (index < 0) { setStatusLocateId(null); return }
+    const page = Math.floor(index / accountPageSize) + 1
+    if (currentAccountPage !== page) { setAccountPage(page); return }
+    const frame = window.requestAnimationFrame(() => {
+      const row = accountListRef.current?.querySelector<HTMLElement>(
+        `.account-row[data-account-id="${statusLocateId}"]`
+      )
+      row?.scrollIntoView({ block: 'center' })
+      row?.focus({ preventScroll: true })
+      setStatusLocateId(null)
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [view, statusLocateId, filteredAccounts, accountPageSize, currentAccountPage])
+  useLoginStatusWindow({
+    open: loginRailOpen,
+    statuses: accountStatuses,
+    batchState,
+    batchActive: Boolean(batchState?.active),
+    failureThreshold: settings.loginFailureThreshold,
+    language,
+    onClose: () => setLoginRailOpen(false),
+    onRetry: onRetryAccountLogin,
+    onRetryMany: onRetryAccountsLogin,
+    onCancelBatch: onCancelLoginBatch,
+    onClearHold: onClearAccountManualHold,
+    onDismiss: onDismissAccountStatus,
+    onDismissFinished: onDismissFinishedAccountStatuses,
+    onLocate: locateAccountFromStatusRail
+  })
   const trashGroupOptions = useMemo(() => {
     const values = new Set<string>()
     for (const record of sectionDeletedAccounts) {
@@ -1931,28 +1944,35 @@ export function LibraryScreen({
         return
       }
       const modifier = event.ctrlKey || event.metaKey
-      if (
-        settings.accountCopyShortcutEnabled &&
-        matchesKeyboardShortcut(event, settings.accountCopyShortcut)
-      ) {
-        if (visibleSelectedIds.length === 0) return
-        event.preventDefault()
-        setAccountClipboardIds([...visibleSelectedIds])
-        notify(
-          'info',
-          tr(
-            `已复制 ${visibleSelectedIds.length} 个账号，按 Ctrl+V 粘贴`,
-            `Copied ${visibleSelectedIds.length} account${visibleSelectedIds.length === 1 ? '' : 's'}. Press Ctrl+V to paste.`,
-            `已複製 ${visibleSelectedIds.length} 個帳號，按 Ctrl+V 貼上`
-          )
+      if (settings.accountCopyShortcutEnabled) {
+        const copyActions = [
+          { shortcut: settings.accountCopyShortcut, run: copyAccountPassword },
+          {
+            shortcut: settings.accountUsernameCopyShortcut,
+            run: copyAccountUsername
+          },
+          { shortcut: settings.accountUrlCopyShortcut, run: copyAccountUrl }
+        ]
+        const action = copyActions.find(({ shortcut }) =>
+          matchesKeyboardShortcut(event, shortcut)
         )
-        return
-      }
-      if (modifier && event.key.toLowerCase() === 'v') {
-        if (accountClipboardIds.length === 0 || keyboardDuplicateBusy) return
-        event.preventDefault()
-        void pasteAccountClipboard()
-        return
+        if (action) {
+          event.preventDefault()
+          const selectedAccount = selectedAccounts[0]
+          if (selectedAccounts.length !== 1 || !selectedAccount) {
+            notify(
+              'info',
+              tr(
+                '请先选中一个账号',
+                'Select one account first.',
+                '請先選取一個帳號'
+              )
+            )
+            return
+          }
+          void action.run(selectedAccount)
+          return
+        }
       }
       if (!modifier && event.key === 'Delete' && selectedIds.size > 0) {
         event.preventDefault()
@@ -1962,20 +1982,20 @@ export function LibraryScreen({
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [
-    accountClipboardIds,
     accountEditorOpen,
     batchState?.active,
     batchStrategyOpen,
     batchSessionClearConfirm,
     deleteSelectedOpen,
-    keyboardDuplicateBusy,
     notify,
+    selectedAccounts,
     selectedIds.size,
     settings.accountCopyShortcut,
     settings.accountCopyShortcutEnabled,
+    settings.accountUrlCopyShortcut,
+    settings.accountUsernameCopyShortcut,
     tr,
     isAccountCollectionView,
-    visibleSelectedIds
   ])
 
   async function refreshAll(): Promise<void> {
@@ -2392,10 +2412,6 @@ export function LibraryScreen({
       ''
     setBookmarkTabId(targetId)
     switchView('bookmarks')
-  }
-
-  function chooseLogView(next: 'loginLogs' | 'appLogs'): void {
-    switchView(next)
   }
 
   function chooseSettingsModule(next: SettingsModule): void {
@@ -3188,33 +3204,6 @@ export function LibraryScreen({
           ? error.message
           : tr('复制站点 URL 失败', 'Could not copy site URL.', '複製站點 URL 失敗')
       )
-    }
-  }
-
-  async function pasteAccountClipboard(): Promise<void> {
-    if (accountClipboardIds.length === 0 || keyboardDuplicateBusy) return
-    setKeyboardDuplicateBusy(true)
-    try {
-      const created = await window.autologin.accounts.duplicate(accountClipboardIds)
-      await refreshAll()
-      setSelectedIds(new Set(created.map((account) => account.id)))
-      notify(
-        'success',
-        tr(
-          `已粘贴 ${created.length} 个账号`,
-          `Pasted ${created.length} account${created.length === 1 ? '' : 's'}.`,
-          `已貼上 ${created.length} 個帳號`
-        )
-      )
-    } catch (error) {
-      notify(
-        'error',
-        error instanceof Error
-          ? error.message
-          : tr('粘贴账号失败', 'Could not paste accounts.', '貼上帳號失敗')
-      )
-    } finally {
-      setKeyboardDuplicateBusy(false)
     }
   }
 
@@ -4298,8 +4287,9 @@ export function LibraryScreen({
   }
 
   async function deleteSelectedAccounts(): Promise<void> {
-    if (selectedIds.size === 0) return
-    const count = selectedIds.size
+    if (selectedIds.size === 0 || deleteSelectedBusyRef.current) return
+    deleteSelectedBusyRef.current = true
+    setDeleteSelectedBusy(true)
     const ids = [...selectedIds]
     try {
       if (deleteClearSession) {
@@ -4324,7 +4314,8 @@ export function LibraryScreen({
           : tr('批量删除账号失败', 'Could not delete selected accounts.', '批次刪除帳號失敗')
       )
     } finally {
-      if (count === 0) setDeleteSelectedOpen(false)
+      deleteSelectedBusyRef.current = false
+      setDeleteSelectedBusy(false)
     }
   }
 
@@ -4730,6 +4721,19 @@ export function LibraryScreen({
     <div
       className={`app-shell${sidebarCollapsed ? ' is-sidebar-collapsed' : ''}`}
     >
+              {document.getElementById('titlebar-login-status')
+                ? createPortal(
+                    <LoginStatusToolbarButton
+                      open={loginRailOpen}
+                      external={isTauri()}
+                      pending={loginRailPendingCount}
+                      label={tr('登录状态', 'Login status', '登入狀態')}
+                      title={tr('登录状态（Ctrl+J）', 'Login status (Ctrl+J)', '登入狀態（Ctrl+J）')}
+                      onToggle={() => setLoginRailOpen((current) => !current)}
+                    />,
+                    document.getElementById('titlebar-login-status')!
+                  )
+                : null}
       <aside className={`sidebar${sidebarCollapsed ? ' is-collapsed' : ''}`}>
         <nav className="sidebar-nav sidebar-nav--grouped" aria-label={tr('主导航', 'Main navigation', '主導覽')}>
           <section className="sidebar-section">
@@ -4781,19 +4785,6 @@ export function LibraryScreen({
               <span>{tr('工具', 'Tools', '工具')}</span>
             </button>
             <button
-              className={`sidebar-nav__item${
-                view === 'loginLogs' || view === 'appLogs'
-                  ? ' is-active'
-                  : ''
-              }`}
-              onClick={() => chooseLogView('loginLogs')}
-              aria-label={tr('日志', 'Logs', '日誌')}
-              title={tr('日志', 'Logs', '日誌')}
-            >
-              <FileClock size={17} />
-              <span>{tr('日志', 'Logs', '日誌')}</span>
-            </button>
-            <button
               className={`sidebar-nav__item${view === 'trash' ? ' is-active' : ''}`}
               onClick={() => switchView('trash')}
               aria-label={tr('回收站', 'Recycle Bin', '回收站')}
@@ -4831,7 +4822,7 @@ export function LibraryScreen({
                   {updateState.phase === 'downloaded' ? (
                     <Check size={14} aria-hidden="true" />
                   ) : (
-                    <LoaderCircle size={14} className="spin" aria-hidden="true" />
+                    <LoadingSpinner size={14} />
                   )}
                   <span>
                     {updateState.phase === 'downloaded'
@@ -5093,7 +5084,7 @@ export function LibraryScreen({
                 })
               }
             >
-              {tabDeletePrompt.busy && <LoaderCircle size={14} className="spin" />}
+              {tabDeletePrompt.busy && <LoadingSpinner size={14} />}
               {tabDeletePrompt.tab.source === 'bookmarks'
                 ? tr('删除书签', 'Delete bookmarks', '刪除書籤')
                 : tr('删除数据库', 'Delete database', '刪除資料庫')}
@@ -5203,7 +5194,7 @@ export function LibraryScreen({
                 disabled={groupCreateBusy}
               >
                 {groupCreateBusy ? (
-                  <LoaderCircle size={13} className="spin" />
+                  <LoadingSpinner size={13} />
                 ) : (
                   <Plus size={13} />
                 )}
@@ -5371,7 +5362,7 @@ export function LibraryScreen({
                         aria-busy={batchIconFetchBusy}
                       >
                         {batchIconFetchBusy ? (
-                          <LoaderCircle size={14} className="spin" />
+                          <LoadingSpinner size={14} />
                         ) : (
                           <Globe2 size={14} />
                         )}
@@ -5391,7 +5382,7 @@ export function LibraryScreen({
                         }
                       >
                         {batchIconBusy ? (
-                          <LoaderCircle size={14} className="spin" />
+                          <LoadingSpinner size={14} />
                         ) : (
                           <Check size={14} />
                         )}
@@ -5467,7 +5458,7 @@ export function LibraryScreen({
                         disabled={batchIconFetchCancelBusy}
                       >
                         {batchIconFetchCancelBusy ? (
-                          <LoaderCircle size={13} className="spin" />
+                          <LoadingSpinner size={13} />
                         ) : (
                           <X size={13} />
                         )}
@@ -5504,7 +5495,7 @@ export function LibraryScreen({
                     disabled={batchSessionClearBusy || batchStrategyBusy}
                   >
                     {batchSessionClearBusy ? (
-                      <LoaderCircle size={14} className="spin" />
+                      <LoadingSpinner size={14} />
                     ) : (
                       <RefreshCw size={14} />
                     )}
@@ -5820,7 +5811,7 @@ export function LibraryScreen({
                 }
               >
                 {duplicateBusy ? (
-                  <LoaderCircle size={15} className="spin" />
+                  <LoadingSpinner size={15} />
                 ) : (
                   <Copy size={15} />
                 )}
@@ -5852,7 +5843,7 @@ export function LibraryScreen({
                 }
               >
                 {batchStrategyBusy ? (
-                  <LoaderCircle size={15} className="spin" />
+                  <LoadingSpinner size={15} />
                 ) : (
                   <Check size={15} />
                 )}
@@ -5909,7 +5900,7 @@ export function LibraryScreen({
                 className="button button--primary"
                 disabled={tabBusy || !renameTabValue.trim()}
               >
-                {tabBusy ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />}
+                {tabBusy ? <LoadingSpinner size={15} /> : <Check size={15} />}
                 {tabBusy
                   ? tr('正在保存…', 'Saving…', '正在儲存…')
                   : tr('保存名称', 'Save name', '儲存名稱')}
@@ -5964,7 +5955,7 @@ export function LibraryScreen({
                   renameGroupValue.trim() === renameGroupTarget.name
                 }
               >
-                {groupActionBusy ? <LoaderCircle size={15} className="spin" /> : <Check size={15} />}
+                {groupActionBusy ? <LoadingSpinner size={15} /> : <Check size={15} />}
                 {groupActionBusy
                   ? tr('正在保存…', 'Saving…', '正在儲存…')
                   : tr('保存名称', 'Save name', '儲存名稱')}
@@ -6002,6 +5993,7 @@ export function LibraryScreen({
         )}
         clearSession={deleteClearSession}
         onToggleClearSession={setDeleteClearSession}
+        busy={deleteSelectedBusy}
         onConfirm={() => void deleteSelectedAccounts()}
         onClose={() => setDeleteSelectedOpen(false)}
       />
@@ -6088,7 +6080,7 @@ export function LibraryScreen({
         <div
           className={`library-content-scroll${
             isAccountCollectionView ? ' library-content-scroll--accounts' : ''
-          }${isLogView ? ' library-content-scroll--logs' : ''}${
+          }${
             view === 'settings' ? ' library-content-scroll--settings' : ''
           }${
             view === 'passwordGenerator'
@@ -6877,19 +6869,6 @@ export function LibraryScreen({
                     className="library-header__divider"
                     aria-hidden="true"
                   />
-                  {view === 'accounts' ? (
-                    <LoginStatusToolbarButton
-                      open={loginRailOpen}
-                      pending={loginRailPendingCount}
-                      label={tr('登录状态', 'Login status', '登入狀態')}
-                      title={tr(
-                        '登录状态（Ctrl+J）',
-                        'Login status (Ctrl+J)',
-                        '登入狀態（Ctrl+J）'
-                      )}
-                      onToggle={() => setLoginRailOpen((current) => !current)}
-                    />
-                  ) : null}
                   <button
                     type="button"
                     className="library-header__add"
@@ -7239,6 +7218,7 @@ export function LibraryScreen({
                       onMore={(event) => openAccountMenu(event, account)}
                       onLogin={() => void openAccount(account)}
                       onCopyOtp={() => void copyAccountOtp(account)}
+                      showAccountOtp={settings.showAccountOtp}
                       recorded={workflowStepCount(account) > 0}
                       showCompleteAction={
                         view === 'accounts' &&
@@ -7351,7 +7331,87 @@ export function LibraryScreen({
                   </div>
                 </div>
               <footer className="account-pagination">
-                  <span aria-live="polite">
+      {isAccountCollectionView &&
+        !showDatabaseEmptyState &&
+        !accountEditorOpen &&
+        !batchState?.active &&
+        selectedAccountCount > 0 && (
+          <div className="selection-dock" role="toolbar" aria-label={tr('批量操作', 'Batch actions', '批次操作')}>
+            <span className="selection-dock__count" aria-live="polite">
+              {tr(
+                `已选 ${selectedAccountCount} 项`,
+                `${selectedAccountCount} selected`,
+                `已選 ${selectedAccountCount} 項`
+              )}
+            </span>
+            {view === 'accounts' ? (
+              <>
+                <button
+                  type="button"
+                  className="selection-dock__primary"
+                  onClick={() => void openSelected()}
+                  disabled={Boolean(batchState?.active)}
+                >
+                  <Layers3 size={15} />
+                  {tr('批量登录', 'Batch sign in', '批次登入')}
+                </button>
+                <button
+                  type="button"
+                  onClick={openBatchStrategy}
+                  disabled={Boolean(batchState?.active)}
+                >
+                  <SlidersHorizontal size={15} />
+                  {tr('批量操作', 'Batch actions', '批次操作')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBatchSessionClearConfirm(true)}
+                  disabled={Boolean(batchState?.active) || batchSessionClearBusy}
+                >
+                  {batchSessionClearBusy ? (
+                    <LoadingSpinner size={15} />
+                  ) : (
+                    <RefreshCw size={15} />
+                  )}
+                  {tr('清除会话', 'Clear sessions', '清除工作階段')}
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="selection-dock__primary"
+                onClick={() => void openSelectedBookmarks()}
+                disabled={bookmarkBatchOpenBusy}
+              >
+                {bookmarkBatchOpenBusy ? (
+                  <LoadingSpinner size={15} />
+                ) : (
+                  <Globe2 size={15} />
+                )}
+                {tr('批量打开', 'Open selected', '批次開啟')}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setDeleteSelectedOpen(true)}
+              disabled={Boolean(batchState?.active) || bookmarkBatchOpenBusy}
+            >
+              <Trash2 size={15} />
+              {tr('移入回收站', 'Move to Recycle Bin', '移至回收站')}
+            </button>
+            <button
+              type="button"
+              className="selection-dock__cancel"
+              onClick={() => {
+                setSelectedIds(new Set())
+                selectionAnchorRef.current = null
+              }}
+            >
+              {tr('取消选择', 'Clear selection', '取消選取')}
+            </button>
+          </div>
+        )}
+                  {!(isAccountCollectionView && !showDatabaseEmptyState && !accountEditorOpen && !batchState?.active && selectedAccountCount > 0) && <span aria-live="polite">
                     {tr(
                       view === 'bookmarks'
                         ? selectedAccountCount > 0
@@ -7381,7 +7441,7 @@ export function LibraryScreen({
                         pages: accountPageCount
                       }
                     )}
-                  </span>
+                  </span>}
                   <div className="account-pagination__controls">
                     <PageSizePicker
                       ariaLabel={tr(
@@ -7457,20 +7517,25 @@ export function LibraryScreen({
                   </div>
               </footer>
               </div>
-              <LoginStatusRail
+              {!isTauri() && <LoginStatusRail
                 open={view === 'accounts' && loginRailOpen}
                 drawerMode={loginRailNarrow}
                 statuses={accountStatuses}
                 batchActive={Boolean(batchState?.active)}
+                batchState={batchState}
+                failureThreshold={settings.loginFailureThreshold}
                 tr={tr}
                 locale={locale}
                 onOpenChange={setLoginRailOpen}
                 onRetry={onRetryAccountLogin}
+                onRetryMany={onRetryAccountsLogin}
+                onCancelBatch={onCancelLoginBatch}
                 onClearManualHold={onClearAccountManualHold}
                 onDismissStatus={onDismissAccountStatus}
                 onDismissFinished={onDismissFinishedAccountStatuses}
                 onLocate={locateAccountFromStatusRail}
-              />
+                dockSide="right"
+              />}
             </div>
             )}
             </div>
@@ -7556,45 +7621,6 @@ export function LibraryScreen({
             </Suspense>
           )}
 
-          {isLogView && (
-            <div className="page-split">
-              <aside className="page-split__nav">
-                <div className="page-split__nav-heading">{tr('日志', 'Logs', '日誌')}</div>
-                <button
-                  type="button"
-                  className={`page-split__nav-item${view === 'loginLogs' ? ' is-active' : ''}`}
-                  onClick={() => chooseLogView('loginLogs')}
-                >
-                  <FileText size={16} aria-hidden="true" />
-                  <span>{tr('登录日志', 'Login logs', '登入日誌')}</span>
-                </button>
-                <button
-                  type="button"
-                  className={`page-split__nav-item${view === 'appLogs' ? ' is-active' : ''}`}
-                  onClick={() => chooseLogView('appLogs')}
-                >
-                  <ScrollText size={16} aria-hidden="true" />
-                  <span>{tr('软件日志', 'App logs', '軟體日誌')}</span>
-                </button>
-              </aside>
-              <div className="page-split__workspace">
-                {view === 'loginLogs' ? (
-                  <Suspense fallback={null}>
-                    <LoginLogsPage
-                      sites={allSites}
-                      notify={notify}
-                      onNavigate={chooseLogView}
-                    />
-                  </Suspense>
-                ) : (
-                  <Suspense fallback={null}>
-                    <AppLogsPage notify={notify} onNavigate={chooseLogView} />
-                  </Suspense>
-                )}
-              </div>
-            </div>
-          )}
-
           {view === 'trash' && (
             <div className="page-split">
               <aside className="page-split__nav">
@@ -7641,12 +7667,12 @@ export function LibraryScreen({
                       className="button button--ghost button--small"
                       onClick={() => void refreshAccounts()}
                       disabled={manualRefreshing}
+                      aria-busy={manualRefreshing}
                     >
-                      <RefreshCw
-                        size={14}
-                        className={manualRefreshing ? 'spin' : undefined}
-                      />
-                      {tr('刷新', 'Refresh', '重新整理')}
+                      {manualRefreshing ? <LoadingSpinner size={14} /> : <RefreshCw size={14} />}
+                      {manualRefreshing
+                        ? tr('正在刷新…', 'Refreshing…', '正在重新整理…')
+                        : tr('刷新', 'Refresh', '重新整理')}
                     </button>
                   </>
                 }
@@ -7782,7 +7808,7 @@ export function LibraryScreen({
                     disabled={trashActionBusy}
                   >
                     {trashActionBusy ? (
-                      <LoaderCircle size={15} className="spin" />
+                      <LoadingSpinner size={15} />
                     ) : (
                       <Undo2 size={15} />
                     )}
@@ -7981,7 +8007,7 @@ export function LibraryScreen({
                             }
                           >
                             {restoringAccountId === account.id ? (
-                              <LoaderCircle size={14} className="spin" />
+                              <LoadingSpinner size={14} />
                             ) : (
                               <Undo2 size={14} />
                             )}
@@ -8167,6 +8193,7 @@ export function LibraryScreen({
         <Suspense fallback={null}>
           <DatabasePasswordDialog
             mode="create"
+            defaultHelloGate={settings.defaultDatabaseHello}
             suggestedName={suggestDatabaseName()}
             takenNames={tabs
               .filter((tab) => tab.source !== 'bookmarks')
@@ -8175,7 +8202,7 @@ export function LibraryScreen({
               if (!tabBusy) setCreateDatabaseOpen(false)
             }}
             onSubmit={async ({ nextPassword, name, helloGate }) => {
-              // helloGate：默认勾选（= 解锁要过 Windows Hello）；取消勾选则显式传 false 记成例外。
+              // 建库时的选择优先于默认设置。
               const tab = await createTab('local', nextPassword, name, helloGate)
               // 创建成功才关对话框；失败时 createTab 已经用 toast 说明原因，
               // 保留对话框让用户直接改密码重试。
@@ -8194,86 +8221,6 @@ export function LibraryScreen({
         onImported={(result) => void handleDataImported(result)}
         notify={notify}
       />
-      {isAccountCollectionView &&
-        !showDatabaseEmptyState &&
-        !accountEditorOpen &&
-        !batchState?.active &&
-        selectedAccountCount > 0 && (
-          <div className="selection-dock" role="toolbar" aria-label={tr('批量操作', 'Batch actions', '批次操作')}>
-            <span className="selection-dock__count">
-              {tr(
-                `已选 ${selectedAccountCount} 项`,
-                `${selectedAccountCount} selected`,
-                `已選 ${selectedAccountCount} 項`
-              )}
-            </span>
-            {view === 'accounts' ? (
-              <>
-                <button
-                  type="button"
-                  className="selection-dock__primary"
-                  onClick={() => void openSelected()}
-                  disabled={Boolean(batchState?.active)}
-                >
-                  <Layers3 size={15} />
-                  {tr('批量登录', 'Batch sign in', '批次登入')}
-                </button>
-                <button
-                  type="button"
-                  onClick={openBatchStrategy}
-                  disabled={Boolean(batchState?.active)}
-                >
-                  <SlidersHorizontal size={15} />
-                  {tr('批量操作', 'Batch actions', '批次操作')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBatchSessionClearConfirm(true)}
-                  disabled={Boolean(batchState?.active) || batchSessionClearBusy}
-                >
-                  {batchSessionClearBusy ? (
-                    <LoaderCircle size={15} className="spin" />
-                  ) : (
-                    <RefreshCw size={15} />
-                  )}
-                  {tr('清除会话', 'Clear sessions', '清除工作階段')}
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="selection-dock__primary"
-                onClick={() => void openSelectedBookmarks()}
-                disabled={bookmarkBatchOpenBusy}
-              >
-                {bookmarkBatchOpenBusy ? (
-                  <LoaderCircle size={15} className="spin" />
-                ) : (
-                  <Globe2 size={15} />
-                )}
-                {tr('批量打开', 'Open selected', '批次開啟')}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setDeleteSelectedOpen(true)}
-              disabled={Boolean(batchState?.active) || bookmarkBatchOpenBusy}
-            >
-              <Trash2 size={15} />
-              {tr('移入回收站', 'Move to Recycle Bin', '移至回收站')}
-            </button>
-            <button
-              type="button"
-              className="selection-dock__cancel"
-              onClick={() => {
-                setSelectedIds(new Set())
-                selectionAnchorRef.current = null
-              }}
-            >
-              {tr('取消', 'Cancel', '取消')}
-            </button>
-          </div>
-        )}
       {importResult && (
         <ImportResultDialog
           result={importResult}
@@ -8555,6 +8502,7 @@ const AccountListRow = memo(function AccountListRowInner({
   onMore,
   onLogin,
   onCopyOtp,
+  showAccountOtp,
   recorded = false,
   showCompleteAction = false
 }: {
@@ -8575,6 +8523,7 @@ const AccountListRow = memo(function AccountListRowInner({
   onMore: (event: React.MouseEvent<HTMLButtonElement>) => void
   onLogin: () => void
   onCopyOtp?: () => void
+  showAccountOtp: boolean
   recorded?: boolean
   showCompleteAction?: boolean
 }): React.JSX.Element {
@@ -8710,6 +8659,7 @@ const AccountListRow = memo(function AccountListRowInner({
               <OtpLiveCode
                 target={{ accountId: account.id }}
                 onCopy={onCopyOtp}
+                masked={!showAccountOtp}
                 className="account-otp-badge"
                 label="2FA"
                 title={tr(
@@ -9050,7 +9000,7 @@ function DatabaseLockedState({
           aria-busy={busy}
         >
           {busy ? (
-            <LoaderCircle size={16} className="spin" />
+            <LoadingSpinner size={16} />
           ) : (
             <LockKeyhole size={16} />
           )}
@@ -9149,7 +9099,7 @@ function DatabaseWorkspaceEmptyState({
           aria-busy={creating}
         >
           {creating ? (
-            <LoaderCircle size={16} className="spin" />
+            <LoadingSpinner size={16} />
           ) : (
             <Plus size={16} />
           )}
@@ -9175,7 +9125,7 @@ function DatabaseWorkspaceEmptyState({
             aria-busy={openingDatabase}
           >
             {openingDatabase ? (
-              <LoaderCircle size={16} className="spin" />
+              <LoadingSpinner size={16} />
             ) : (
               <FolderOpen size={16} />
             )}

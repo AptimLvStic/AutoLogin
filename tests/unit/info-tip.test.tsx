@@ -25,7 +25,9 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function renderTip(): HTMLButtonElement {
+function renderTip(
+  props: { setting?: string; bubbleClassName?: string } = {}
+): HTMLButtonElement {
   act(() => {
     root.render(
       React.createElement(
@@ -34,7 +36,7 @@ function renderTip(): HTMLButtonElement {
           language: 'zh-CN',
           children: React.createElement(
             InfoTip,
-            null,
+            props,
             '这段说明默认收起'
           )
         }
@@ -90,5 +92,19 @@ describe('InfoTip', () => {
       fireEvent.keyDown(document, { key: 'Escape' })
     })
     expect(tooltip()).toBeNull()
+  })
+
+  it('adds an optional class to the portalled bubble', () => {
+    const trigger = renderTip({
+      setting: '登录地址',
+      bubbleClassName: 'identity-login-url-tip'
+    })
+
+    act(() => {
+      fireEvent.click(trigger)
+    })
+
+    expect(tooltip()?.classList.contains('info-tip__bubble--setting')).toBe(true)
+    expect(tooltip()?.classList.contains('identity-login-url-tip')).toBe(true)
   })
 })

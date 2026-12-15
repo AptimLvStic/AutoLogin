@@ -36,14 +36,22 @@ import { prepareUserBrowserProfile } from './browser-profile'
 import { ExternalBrowserHost } from './external-browser'
 import { browserProfileDirectory } from './session-index'
 import { VaultManager } from './vault'
-import type { AccountLoginStatusStore, AccountLoginRunningState, AccountLoginOutcome } from './account-login-status'
+import {
+  MANUAL_HOLD_THRESHOLD,
+  type AccountLoginStatusStore,
+  type AccountLoginRunningState,
+  type AccountLoginOutcome
+} from './account-login-status'
 import type { AccountLoginStatus } from '@shared/types'
 
 const MAX_CONCURRENT_TABS = 3
 const LOGIN_TIMEOUT_MS = 30_000
-const BATCH_TIMEOUT_MS = LOGIN_TIMEOUT_MS + 15_000
+const BATCH_IDLE_TIMEOUT_MS = LOGIN_TIMEOUT_MS + 15_000
 const MAX_FAILURE_LOG_BYTES = 2 * 1024 * 1024
 const SESSION_RUNTIME_CLOSE_TIMEOUT_MS = 5_000
+const INTERRUPTED_MESSAGE = '上次运行已中断，请重新尝试'
+const CANCELED_MESSAGE = '已手动中断'
+const CLOSE_INTERRUPTED_MESSAGE = '软件已关闭或锁定，登录已中断'
 
 export class LoginBatchManager {
   private state: LoginBatchState | null = null
@@ -54,12 +62,19 @@ export class LoginBatchManager {
   private readonly loggedResults = new Map<string, { id: string; status: LoginLogEntry['status'] }>()
   private readonly activeBatchAccountIds = new Set<string>()
   private host: ExternalBrowserHost | null = null
-  private hostStart: Promise<ExternalBrowserHost> | null = null
+  private hostStart: { generation: number; promise: Promise<ExternalBrowserHost> } | null = null
   private queue: string[] = []
-  private running = 0
+  private readonly inFlight = new Set<string>()
+  private readonly progressSignatures = new Map<string, string>()
+  private pumping = false
+  private starting = false
   private disposed = false
   private generation = 0
   private batchWatchdog: NodeJS.Timeout | null = null
+  private lastProgressAt = 0
+  private failureThreshold = MANUAL_HOLD_THRESHOLD
+  private closingRuntime: Promise<void> | null = null
+  private suppressStateNotifications = false
 
   constructor(
     private readonly vault: VaultManager,
@@ -80,120 +95,140 @@ export class LoginBatchManager {
     return this.state ? structuredClone(this.state) : null
   }
 
-  async start(accountIds: string[]): Promise<LoginBatchState> {
-    if (this.state?.active && this.batchHasExpired()) {
-      await this.expireActiveBatch('批量登录超时，已自动结束未完成的账号')
-    }
-    if (this.state?.active) {
+  async start(
+    accountIds: string[],
+    options: { retryHeld?: boolean } = {}
+  ): Promise<LoginBatchState> {
+    if (this.starting) {
       throw new Error('已有批量登录任务正在进行')
     }
-
-    const data = this.vault.requireData()
-    const uniqueIds = [...new Set(accountIds)]
-    const accounts = uniqueIds.map((accountId) => {
-      const account = data.accounts.find((entry) => entry.id === accountId)
-      const site = account ? data.sites.find((entry) => entry.id === account.siteId) : null
-      if (!account || !site) {
-        throw new Error('账号或站点不存在')
+    this.starting = true
+    try {
+      this.disposed = false
+      if (this.closingRuntime) {
+        await this.closingRuntime
       }
-      if (!site.startUrl.trim()) {
-        throw new Error(`账号“${account.label}”缺少登录地址，请先补全`)
+      if (this.disposed) {
+        throw new Error('批量登录任务已取消')
       }
-      if (!account.password) {
-        throw new Error(`账号“${account.label}”缺少密码，请先补全`)
+      if (this.state?.active && this.batchHasExpired()) {
+        await this.expireActiveBatch('批量登录超时，已自动结束未完成的账号')
       }
-      return { account, site }
-    })
+      if (this.state?.active) {
+        throw new Error('已有批量登录任务正在进行')
+      }
 
-    this.clearBatchWatchdog()
-    this.generation += 1
-    const generation = this.generation
-    this.disposed = false
-    for (const accountId of uniqueIds) {
-      await this.detachAccount(accountId)
-    }
+      const data = this.vault.requireData()
+      const configuredThreshold = Number(this.vault.getSettings().loginFailureThreshold)
+      this.failureThreshold = Number.isFinite(configuredThreshold)
+        ? Math.max(0, Math.min(10, Math.trunc(configuredThreshold)))
+        : MANUAL_HOLD_THRESHOLD
+      const uniqueIds = [...new Set(accountIds)]
+      const accounts = uniqueIds.map((accountId) => {
+        const account = data.accounts.find((entry) => entry.id === accountId)
+        const site = account ? data.sites.find((entry) => entry.id === account.siteId) : null
+        if (!account || !site) {
+          throw new Error('账号或站点不存在')
+        }
+        if (!site.startUrl.trim()) {
+          throw new Error(`账号“${account.label}”缺少登录地址，请先补全`)
+        }
+        if (!account.password) {
+          throw new Error(`账号“${account.label}”缺少密码，请先补全`)
+        }
+        return { account, site }
+      })
 
-    const startedAt = new Date().toISOString()
-    this.loggedResults.clear()
-    this.activeBatchAccountIds.clear()
-    for (const accountId of uniqueIds) this.activeBatchAccountIds.add(accountId)
-    this.queue = accounts.map(({ account }) => account.id)
-    this.running = 0
-    this.activeEmbeddedAccountId = null
-    this.state = {
-      batchId: randomUUID(),
-      active: true,
-      total: accounts.length,
-      pending: accounts.length,
-      success: 0,
-      failed: 0,
-      manual: 0,
-      canceled: 0,
-      startedAt,
-      items: accounts.map(({ account, site }) => ({
-        accountId: account.id,
-        siteId: site.id,
-        accountLabel: account.label,
-        siteName: site.name,
-        groupName: site.group?.trim() || '未分组',
-        loginBrowser: account.loginBrowser ?? 'standalone',
-        status: 'queued',
-        message: '等待打开'
-      }))
+      this.clearBatchWatchdog()
+      this.generation += 1
+      const generation = this.generation
+      this.pumping = false
+      await Promise.all(uniqueIds.map((accountId) => this.detachAccount(accountId)))
+      if (generation !== this.generation || this.disposed) {
+        throw new Error('批量登录任务已取消')
+      }
+
+      const startedAt = new Date().toISOString()
+      this.loggedResults.clear()
+      this.activeBatchAccountIds.clear()
+      for (const accountId of uniqueIds) this.activeBatchAccountIds.add(accountId)
+      this.queue = accounts.map(({ account }) => account.id)
+      this.inFlight.clear()
+      this.progressSignatures.clear()
+      this.lastProgressAt = Date.now()
+      this.activeEmbeddedAccountId = null
+      this.state = {
+        batchId: randomUUID(),
+        active: true,
+        total: accounts.length,
+        pending: accounts.length,
+        success: 0,
+        failed: 0,
+        manual: 0,
+        canceled: 0,
+        startedAt,
+        items: accounts.map(({ account, site }) => ({
+          accountId: account.id,
+          siteId: site.id,
+          accountLabel: account.label,
+          siteName: site.name,
+          groupName: site.group?.trim() || '未分组',
+          loginBrowser: account.loginBrowser ?? 'standalone',
+          status: 'queued',
+          message: '等待打开'
+        }))
+      }
+      // 连续失败达到阈值的账号不再自动重试，先按「需人工」占位，等人工处理后再入队。
+      for (const item of this.state.items) {
+        if (options.retryHeld || !this.accountStatuses?.isHeld(item.accountId)) continue
+        item.status = 'manual'
+        item.manualHold = true
+        const failures = this.accountStatuses.get(item.accountId)?.consecutiveFailures ?? 0
+        item.message = `连续 ${failures} 次登录失败，已转人工处理`
+        item.completedAt = startedAt
+        this.writeLoginLog(item, item.message, 'manual')
+      }
+      this.queue = this.state.items
+        .filter((item) => item.status === 'queued')
+        .map((item) => item.accountId)
+      // 先发布 active 批次，再更新持久化账号状态，避免渲染层先收到账号状态再看到批次。
+      this.publish()
+      if (this.state.active) {
+        this.accountStatuses?.recoverInterrupted(INTERRUPTED_MESSAGE)
+      }
+      if (options.retryHeld) {
+        this.accountStatuses?.clearManualHolds(uniqueIds)
+      }
+      for (const item of this.state.items) {
+        if (item.status === 'queued') this.recordRunning(item, 'queued', '等待打开')
+      }
+      this.scheduleBatchWatchdog(generation)
+      this.pump(generation)
+      return this.getState()!
+    } finally {
+      this.starting = false
     }
-    // 连续失败达到阈值的账号不再自动重试，先按「需人工」占位，等人工处理后再入队。
-    for (const item of this.state.items) {
-      if (!this.accountStatuses?.isHeld(item.accountId)) continue
-      item.status = 'manual'
-      item.message = '连续 3 次登录失败，已转人工处理'
-      item.completedAt = startedAt
-      this.writeLoginLog(item, item.message, 'manual')
-    }
-    this.queue = this.state.items
-      .filter((item) => item.status === 'queued')
-      .map((item) => item.accountId)
-    for (const item of this.state.items) {
-      if (item.status === 'queued') this.recordRunning(item, 'queued', '等待打开')
-    }
-    this.publish()
-    this.scheduleBatchWatchdog(generation)
-    this.pump(generation)
-    return this.getState()!
   }
 
   async cancel(): Promise<LoginBatchState> {
     if (!this.state) {
       throw new Error('没有可中断的批量登录任务')
     }
-    if (!this.state.active) {
+    if (!this.state.active && !this.state.items.some((item) => isPendingStatus(item.status))) {
+      if (this.closingRuntime) await this.closingRuntime
       return this.getState()!
     }
 
-    const canceledAt = new Date().toISOString()
-    this.state = {
-      ...this.state,
-      active: false,
-      pending: 0,
-      canceled: this.state.items.filter((item) => isPendingStatus(item.status)).length + this.state.canceled,
-      finishedAt: canceledAt,
-      items: this.state.items.map((item) =>
-        isPendingStatus(item.status)
-          ? {
-              ...item,
-              status: 'canceled',
-              message: '已手动中断',
-              completedAt: canceledAt
-            }
-          : item
-      )
-    }
-    this.queue = []
+    this.stopBatchForTermination('canceled', CANCELED_MESSAGE)
     await this.closeRuntime()
-    this.publish()
     return this.getState()!
   }
 
   async clearSession(accountId: string): Promise<void> {
+    if (this.state?.active) {
+      // 批量登录共用受管浏览器配置目录，清理会话前必须先让当前批次收敛到终态。
+      this.stopBatchForTermination('canceled', CANCELED_MESSAGE)
+    }
     await withTimeout(this.closeRuntime(), SESSION_RUNTIME_CLOSE_TIMEOUT_MS)
     await Promise.all([
       clearManagedSessionDirectoriesWithRetry(this.userDataPath, 'personal'),
@@ -212,84 +247,224 @@ export class LoginBatchManager {
   }
 
   async closeAccount(accountId: string): Promise<void> {
+    this.terminatePendingAccount(accountId, '已关闭该账号的登录会话')
     this.clearTimer(accountId)
+    this.progressSignatures.delete(accountId)
     this.activeBatchAccountIds.delete(accountId)
     const manager = this.managers.get(accountId)
+    const label = this.embeddedLabels.get(accountId) ?? manager?.getEmbeddedLabel() ?? undefined
     this.managers.delete(accountId)
-    if (manager) {
-      await manager.close()
-    }
-    const label = this.embeddedLabels.get(accountId)
     this.embeddedLabels.delete(accountId)
-    if (!manager && label) this.embeddedProvider?.close(label)
     if (this.activeEmbeddedAccountId === accountId) {
       this.activeEmbeddedAccountId = null
     }
+    this.closeEmbeddedLabel(label)
+    if (manager) {
+      await withTimeout(manager.close().catch(() => undefined), SESSION_RUNTIME_CLOSE_TIMEOUT_MS)
+    }
+  }
+
+  private terminatePendingAccount(accountId: string, message: string): void {
+    if (!this.state?.active) {
+      return
+    }
+    const item = this.findItem(accountId)
+    if (!item || !isPendingStatus(item.status)) {
+      return
+    }
+    const generation = this.generation
+    const safeMessage = sanitizeLoginReason(message, CANCELED_MESSAGE)
+    this.clearTimer(accountId)
+    this.progressSignatures.delete(accountId)
+    this.queue = this.queue.filter((id) => id !== accountId)
+    this.activeBatchAccountIds.delete(accountId)
+    this.recordCanceled(item, safeMessage)
+    this.updateItem(accountId, {
+      status: 'canceled',
+      message: safeMessage,
+      manualHold: false,
+      embeddedReady: false,
+      completedAt: new Date().toISOString()
+    })
+    this.writeLoginLog(item, safeMessage, 'error')
+    this.completeAccount(accountId, generation)
   }
 
   private async detachAccount(accountId: string): Promise<void> {
     this.clearTimer(accountId)
     this.activeBatchAccountIds.delete(accountId)
     const manager = this.managers.get(accountId)
+    const label = this.embeddedLabels.get(accountId) ?? manager?.getEmbeddedLabel() ?? undefined
     this.managers.delete(accountId)
-    if (manager) {
-      await manager.detach()
-    }
-    const label = this.embeddedLabels.get(accountId)
     this.embeddedLabels.delete(accountId)
-    if (!manager && label) this.embeddedProvider?.close(label)
+    if (this.activeEmbeddedAccountId === accountId) {
+      this.activeEmbeddedAccountId = null
+    }
+    this.closeEmbeddedLabel(label)
+    if (manager) {
+      await withTimeout(manager.close().catch(() => undefined), SESSION_RUNTIME_CLOSE_TIMEOUT_MS)
+    }
   }
 
   async close(): Promise<void> {
     this.disposed = true
-    this.clearBatchWatchdog()
-    await this.closeRuntime()
-    if (this.state?.active) {
-      this.state = {
-        ...this.state,
-        active: false,
-        pending: 0,
-        finishedAt: new Date().toISOString()
+    const finalizeSilently = (): void => {
+      this.suppressStateNotifications = true
+      try {
+        this.stopBatchForTermination('canceled', CLOSE_INTERRUPTED_MESSAGE)
+        this.accountStatuses?.recoverInterrupted(INTERRUPTED_MESSAGE)
+      } finally {
+        this.suppressStateNotifications = false
       }
-      this.onState(structuredClone(this.state))
     }
+    if (this.accountStatuses) {
+      this.accountStatuses.withoutNotifications(finalizeSilently)
+    } else {
+      finalizeSilently()
+    }
+    await this.closeRuntime()
+  }
+
+  private stopScheduling(): void {
+    this.clearBatchWatchdog()
+    this.generation += 1
+    this.queue = []
+    this.inFlight.clear()
+    this.pumping = false
+    for (const timer of this.timers.values()) {
+      clearTimeout(timer)
+    }
+    this.timers.clear()
+    this.progressSignatures.clear()
+  }
+
+  /**
+   * 批次取消、关闭或超时时统一收口。先同步写入批次项、账号状态和日志，
+   * 再返回释放浏览器运行时的 Promise，避免进程退出途中留下“进行中/排队”。
+   */
+  private stopBatchForTermination(
+    status: 'failed' | 'canceled',
+    message: string,
+    logStatus?: LoginLogEntry['status']
+  ): void {
+    if (!this.state) {
+      return
+    }
+    const pendingItems = this.state.items.filter((item) => isPendingStatus(item.status))
+    if (pendingItems.length === 0) {
+      if (this.state.active) {
+        this.stopScheduling()
+        this.publish()
+      }
+      return
+    }
+
+    this.stopScheduling()
+    const finishedAt = new Date().toISOString()
+    this.state = {
+      ...this.state,
+      active: false,
+      pending: 0,
+      finishedAt,
+      items: this.state.items.map((item) =>
+        isPendingStatus(item.status)
+          ? {
+              ...item,
+              status,
+              message,
+              manualHold: false,
+              completedAt: finishedAt
+            }
+          : item
+      )
+    }
+    for (const item of pendingItems) {
+      const finalizedItem = this.findItem(item.accountId) ?? item
+      if (status === 'canceled') {
+        this.recordCanceled(finalizedItem, message)
+      } else {
+        this.recordInterrupted(finalizedItem, message)
+      }
+      if (logStatus) {
+        this.writeLoginLog(finalizedItem, message, logStatus)
+      }
+    }
+    this.publish()
   }
 
   private pump(generation: number): void {
     if (
       this.disposed ||
       generation !== this.generation ||
-      !this.state?.active
+      !this.state?.active ||
+      this.pumping
     ) {
       return
     }
-    while (this.running < MAX_CONCURRENT_TABS && this.queue.length > 0) {
-      const accountId = this.queue.shift()
-      if (!accountId) {
-        break
-      }
-      this.running += 1
-      void this.runAccount(accountId, generation).finally(() => {
-        if (generation !== this.generation) {
-          return
+    this.pumping = true
+    try {
+      while (this.inFlight.size < MAX_CONCURRENT_TABS && this.queue.length > 0) {
+        const accountId = this.queue.shift()
+        if (!accountId) {
+          break
         }
-        this.running = Math.max(0, this.running - 1)
-        this.pump(generation)
-      })
+        const item = this.findItem(accountId)
+        if (!item || !isPendingStatus(item.status)) {
+          continue
+        }
+        this.inFlight.add(accountId)
+        void this.runAccount(accountId, generation).catch((error: unknown) => {
+          if (generation !== this.generation) {
+            return
+          }
+          this.markFailed(
+            accountId,
+            error instanceof Error ? error.message : '无法启动登录任务',
+            generation
+          )
+        })
+      }
+    } finally {
+      this.pumping = false
     }
+  }
+
+  private completeAccount(accountId: string, generation = this.generation): void {
+    if (generation !== this.generation) {
+      return
+    }
+    this.clearTimer(accountId)
+    this.progressSignatures.delete(accountId)
+    this.queue = this.queue.filter((id) => id !== accountId)
+    this.inFlight.delete(accountId)
+    this.noteBatchProgress(generation)
+    this.pump(generation)
+  }
+
+  private noteBatchProgress(generation = this.generation): void {
+    if (generation !== this.generation || !this.state?.active) {
+      return
+    }
+    this.lastProgressAt = Date.now()
+    this.scheduleBatchWatchdog(generation)
   }
 
   private scheduleBatchWatchdog(generation: number): void {
     this.clearBatchWatchdog()
-    const startedAt = Date.parse(this.state?.startedAt ?? '')
-    const elapsed = Number.isFinite(startedAt) ? Date.now() - startedAt : 0
-    const delay = Math.max(0, BATCH_TIMEOUT_MS - Math.max(0, elapsed))
+    if (generation !== this.generation || !this.state?.active) {
+      return
+    }
+    if (this.lastProgressAt <= 0) {
+      this.lastProgressAt = Date.now()
+    }
+    const elapsed = Math.max(0, Date.now() - this.lastProgressAt)
+    const delay = Math.max(0, BATCH_IDLE_TIMEOUT_MS - elapsed)
     const watchdog = setTimeout(() => {
       this.batchWatchdog = null
       if (generation !== this.generation || !this.state?.active) {
         return
       }
-      void this.expireActiveBatch('批量登录超时，已自动结束未完成的账号')
+      void this.expireActiveBatch('批量登录超时，长时间没有进展，已自动结束未完成的账号', generation)
     }, delay)
     watchdog.unref()
     this.batchWatchdog = watchdog
@@ -306,43 +481,23 @@ export class LoginBatchManager {
     if (!this.state?.active) {
       return false
     }
-    const startedAt = Date.parse(this.state.startedAt)
-    return Number.isFinite(startedAt) && Date.now() - startedAt >= BATCH_TIMEOUT_MS
+    if (this.lastProgressAt <= 0) {
+      return false
+    }
+    return Date.now() - this.lastProgressAt >= BATCH_IDLE_TIMEOUT_MS
   }
 
-  private async expireActiveBatch(reason: string): Promise<void> {
-    if (!this.state?.active) {
+  private async expireActiveBatch(reason: string, expectedGeneration?: number): Promise<void> {
+    if (
+      !this.state?.active ||
+      (expectedGeneration !== undefined && expectedGeneration !== this.generation)
+    ) {
       return
     }
 
-    const finishedAt = new Date().toISOString()
     const safeReason = sanitizeLoginReason(reason, '批量登录超时')
-    const pendingItems = this.state.items.filter((item) => isPendingStatus(item.status))
-    this.clearBatchWatchdog()
-    this.generation += 1
-    this.queue = []
-    this.running = 0
-
-    this.state = {
-      ...this.state,
-      active: false,
-      pending: 0,
-      finishedAt,
-      items: this.state.items.map((item) =>
-        isPendingStatus(item.status)
-          ? {
-              ...item,
-              status: 'failed',
-              message: safeReason,
-              completedAt: finishedAt
-            }
-          : item
-      )
-    }
-    for (const item of pendingItems) {
-      this.writeLoginLog(item, safeReason, 'timeout')
-    }
-    this.publish()
+    this.stopBatchForTermination('failed', safeReason, 'timeout')
+    await this.closeRuntime()
   }
 
   private async runAccount(accountId: string, generation: number): Promise<void> {
@@ -350,19 +505,14 @@ export class LoginBatchManager {
       return
     }
     const item = this.findItem(accountId)
-    if (
-      !item ||
-      item.status === 'success' ||
-      item.status === 'failed' ||
-      item.status === 'canceled' ||
-      item.status === 'manual'
-    ) {
+    if (!item || !isPendingStatus(item.status)) {
+      this.completeAccount(accountId, generation)
       return
     }
 
     const account = this.vault.requireData().accounts.find((entry) => entry.id === accountId)
     if (!account) {
-      this.markFailed(accountId, '账号不存在')
+      this.markFailed(accountId, '账号不存在', generation)
       return
     }
     // 关闭了纯净浏览器模式：不启动受控浏览器，直接交给系统默认浏览器普通打开。
@@ -372,26 +522,35 @@ export class LoginBatchManager {
       return
     }
     const builtin = account.loginBrowser === 'builtin'
+    const openingMessage = builtin ? '正在打开内置浏览器' : '正在启动系统默认浏览器'
     this.updateItem(accountId, {
       status: 'opening',
-      message: builtin ? '正在打开内置浏览器' : '正在启动系统默认浏览器',
+      message: openingMessage,
       startedAt: new Date().toISOString()
     })
-    this.recordRunning(item, 'opening', builtin ? '正在打开内置浏览器' : '正在启动系统默认浏览器')
-    this.armTimeout(accountId)
+    this.progressSignatures.set(accountId, runningProgressSignature('opening', openingMessage))
+    this.recordRunning(item, 'opening', openingMessage)
+    this.armTimeout(accountId, generation)
 
     let host: ExternalBrowserHost | null = null
     try {
       if (!builtin) {
-        host = await this.ensureHost()
+        host = await this.ensureHost(undefined, generation)
       }
     } catch (error) {
       if (generation === this.generation) {
         this.markFailed(
           accountId,
-          error instanceof Error ? error.message : '共享浏览器尚未准备好'
+          error instanceof Error ? error.message : '共享浏览器尚未准备好',
+          generation
         )
       }
+      return
+    }
+    if (
+      generation !== this.generation ||
+      !isPendingStatus(this.findItem(accountId)?.status ?? 'success')
+    ) {
       return
     }
 
@@ -408,12 +567,41 @@ export class LoginBatchManager {
 
     try {
       await manager.start(accountId, 'login')
-      if (builtin) {
+      if (
+        generation === this.generation &&
+        this.managers.get(accountId) === manager &&
+        !this.disposed &&
+        builtin
+      ) {
         const label = manager.getEmbeddedLabel()
         if (label) {
           this.embeddedLabels.set(accountId, label)
           this.updateItem(accountId, { embeddedReady: true })
         }
+      } else if (
+        generation !== this.generation ||
+        this.managers.get(accountId) !== manager ||
+        this.disposed
+      ) {
+        const ownedManager = this.managers.get(accountId) === manager
+        const label =
+          manager.getEmbeddedLabel() ??
+          (ownedManager ? this.embeddedLabels.get(accountId) : undefined)
+        if (ownedManager) {
+          this.managers.delete(accountId)
+          if (this.embeddedLabels.get(accountId) === label) {
+            this.embeddedLabels.delete(accountId)
+          }
+          if (this.activeEmbeddedAccountId === accountId) {
+            this.activeEmbeddedAccountId = null
+          }
+        }
+        void withTimeout(
+          manager.close().catch(() => undefined),
+          SESSION_RUNTIME_CLOSE_TIMEOUT_MS
+        )
+        this.closeEmbeddedLabel(label)
+        return
       }
     } catch (error) {
       if (generation !== this.generation) {
@@ -421,7 +609,8 @@ export class LoginBatchManager {
       }
       this.markFailed(
         accountId,
-        error instanceof Error ? error.message : '无法启动浏览器'
+        error instanceof Error ? error.message : '无法启动浏览器',
+        generation
       )
     }
   }
@@ -438,7 +627,7 @@ export class LoginBatchManager {
     const site = this.vault.requireData().sites.find((entry) => entry.id === account.siteId)
     const startUrl = site?.startUrl?.trim()
     if (!startUrl) {
-      this.markFailed(accountId, '账号缺少登录地址，请先补全')
+      this.markFailed(accountId, '账号缺少登录地址，请先补全', generation)
       return
     }
     this.updateItem(accountId, {
@@ -446,7 +635,12 @@ export class LoginBatchManager {
       message: '正在用默认浏览器打开',
       startedAt: new Date().toISOString()
     })
+    this.progressSignatures.set(
+      accountId,
+      runningProgressSignature('opening', '正在用默认浏览器打开')
+    )
     this.recordRunning(this.findItem(accountId), 'opening', '正在用默认浏览器打开')
+    this.armTimeout(accountId, generation)
     appendAppLog(this.userDataPath, {
       level: 'info',
       category: 'login',
@@ -459,7 +653,8 @@ export class LoginBatchManager {
       if (generation === this.generation) {
         this.markFailed(
           accountId,
-          error instanceof Error ? error.message : '无法打开默认浏览器'
+          error instanceof Error ? error.message : '无法打开默认浏览器',
+          generation
         )
       }
       return
@@ -467,7 +662,9 @@ export class LoginBatchManager {
     if (generation !== this.generation) return
     this.markManual(
       accountId,
-      '纯净浏览器模式已关闭，已用默认浏览器打开，请在浏览器里手动登录'
+      '纯净浏览器模式已关闭，已用默认浏览器打开，请在浏览器里手动登录',
+      generation,
+      false
     )
   }
 
@@ -492,36 +689,45 @@ export class LoginBatchManager {
 
     if (state.status === 'authenticated') {
       this.clearTimer(accountId)
+      this.progressSignatures.delete(accountId)
       void this.managers.get(accountId)?.setAutomationActive(false)
       const safeReason = sanitizeLoginReason(state.message || '登录成功', '登录成功')
+      this.recordOutcome(item, 'success', safeReason)
       this.updateItem(accountId, {
         status: 'success',
         message: safeReason,
+        manualHold: false,
         completedAt: new Date().toISOString()
       })
-      this.recordOutcome(item, 'success', safeReason)
       this.writeLoginLog(item, safeReason, 'success')
+      this.completeAccount(accountId, generation)
       return
     }
 
     if (state.status === 'error') {
-      void this.managers.get(accountId)?.setAutomationActive(false)
-      this.markFailed(accountId, state.message || '默认浏览器发生错误')
+      this.markFailed(accountId, state.message || '默认浏览器发生错误', generation)
       return
     }
 
     if (state.status === 'awaiting_manual_challenge' || state.status === 'needs_action') {
-      this.markManual(accountId, state.message || '需要人工处理')
+      this.markManual(accountId, state.message || '需要人工处理', generation)
       return
     }
 
     const status = mapRunningStatus(state.status)
     if (status) {
+      const message = state.message || '正在处理登录页面'
+      const signature = runningProgressSignature(status, message)
+      if (this.progressSignatures.get(accountId) === signature) {
+        return
+      }
+      this.progressSignatures.set(accountId, signature)
+      this.armTimeout(accountId, generation)
       this.updateItem(accountId, {
         status,
-        message: state.message || '正在处理登录页面'
+        message
       })
-      this.recordRunning(item, status, state.message || '正在处理登录页面')
+      this.recordRunning(item, status, message)
     }
   }
 
@@ -566,19 +772,48 @@ export class LoginBatchManager {
     }
   }
 
-  private armTimeout(accountId: string): void {
+  private abortAccountRuntime(accountId: string): void {
+    const manager = this.managers.get(accountId)
+    const label = this.embeddedLabels.get(accountId) ?? manager?.getEmbeddedLabel() ?? undefined
+    this.managers.delete(accountId)
+    this.embeddedLabels.delete(accountId)
+    if (this.activeEmbeddedAccountId === accountId) {
+      this.activeEmbeddedAccountId = null
+    }
+    if (manager) {
+      void withTimeout(
+        manager.close().catch(() => undefined),
+        SESSION_RUNTIME_CLOSE_TIMEOUT_MS
+      )
+    }
+    this.closeEmbeddedLabel(label)
+  }
+
+  private closeEmbeddedLabel(label: string | undefined): void {
+    if (!label) return
+    try {
+      this.embeddedProvider?.close(label)
+    } catch {
+      // 浏览器标签可能已由用户手动关闭。
+    }
+  }
+
+  private armTimeout(accountId: string, generation = this.generation): void {
     this.clearTimer(accountId)
     const timer = setTimeout(() => {
-      const item = this.findItem(accountId)
-      if (
-        !item ||
-        item.status === 'success' ||
-        item.status === 'failed' ||
-        item.status === 'canceled'
-      ) {
+      this.timers.delete(accountId)
+      if (generation !== this.generation) {
         return
       }
-      this.markFailed(accountId, '登录状态在 30 秒内未确认，请检查浏览器页面')
+      const item = this.findItem(accountId)
+      if (!item || !isPendingStatus(item.status)) {
+        return
+      }
+      this.markFailed(
+        accountId,
+        `登录状态在 ${Math.round(LOGIN_TIMEOUT_MS / 1000)} 秒内没有进展，请检查浏览器页面`,
+        generation
+      )
     }, LOGIN_TIMEOUT_MS)
     timer.unref()
     this.timers.set(accountId, timer)
@@ -592,57 +827,70 @@ export class LoginBatchManager {
     }
   }
 
-  private markFailed(accountId: string, reason: string): void {
+  private markFailed(accountId: string, reason: string, generation = this.generation): void {
+    if (generation !== this.generation) {
+      return
+    }
     const item = this.findItem(accountId)
-    if (
-      !item ||
-      item.status === 'success' ||
-      item.status === 'failed' ||
-      item.status === 'canceled'
-    ) {
+    if (!item || !isPendingStatus(item.status)) {
       return
     }
     this.clearTimer(accountId)
-    void this.managers.get(accountId)?.setAutomationActive(false)
+    this.progressSignatures.delete(accountId)
     const status = reason.includes('超时') ? 'timeout' : 'error'
     const safeReason = sanitizeLoginReason(reason, status === 'timeout' ? '登录超时' : '登录失败')
     const output = this.recordOutcome(item, 'failed', safeReason)
     const escalated = output?.manualHold === true
     const message = escalated
-      ? `连续 ${output?.consecutiveFailures ?? 3} 次登录失败，已转人工处理：${safeReason}`
+      ? `连续 ${output?.consecutiveFailures ?? this.failureThreshold} 次登录失败，已转人工处理：${safeReason}`
       : safeReason
     this.updateItem(accountId, {
       status: escalated ? 'manual' : 'failed',
       message,
+      manualHold: escalated,
       completedAt: new Date().toISOString()
     })
     this.writeLoginLog(item, message, escalated ? 'manual' : status)
+    this.abortAccountRuntime(accountId)
+    this.completeAccount(accountId, generation)
   }
 
-  private markManual(accountId: string, reason: string): void {
+  private markManual(
+    accountId: string,
+    reason: string,
+    generation = this.generation,
+    countFailure = true
+  ): void {
+    if (generation !== this.generation) {
+      return
+    }
     const item = this.findItem(accountId)
-    if (
-      !item ||
-      item.status === 'success' ||
-      item.status === 'failed' ||
-      item.status === 'canceled' ||
-      item.status === 'manual'
-    ) {
+    if (!item || !isPendingStatus(item.status)) {
       return
     }
     this.clearTimer(accountId)
+    this.progressSignatures.delete(accountId)
+    void this.managers.get(accountId)?.setAutomationActive(false).catch(() => undefined)
     const safeReason = sanitizeLoginReason(reason, '需要人工处理')
-    const output = this.recordOutcome(item, 'manual', safeReason)
-    const message =
-      output?.manualHold === true
-        ? `连续 ${output.consecutiveFailures} 次未成功，已转人工处理：${safeReason}`
-        : safeReason
+    let message = safeReason
+    let manualHold = false
+    if (countFailure) {
+      const output = this.recordOutcome(item, 'manual', safeReason)
+      manualHold = output?.manualHold === true
+      if (output?.manualHold === true) {
+        message = `连续 ${output.consecutiveFailures} 次未成功，已转人工处理：${safeReason}`
+      }
+    } else {
+      manualHold = this.recordNeedsAction(item, safeReason)?.manualHold === true
+    }
     this.updateItem(accountId, {
       status: 'manual',
       message,
+      manualHold,
       completedAt: new Date().toISOString()
     })
     this.writeLoginLog(item, message, 'manual')
+    this.completeAccount(accountId, generation)
   }
 
   private recordRunning(
@@ -669,16 +917,67 @@ export class LoginBatchManager {
     message: string
   ): AccountLoginStatus | null {
     if (!this.accountStatuses) return null
-    return this.accountStatuses.recordOutcome({
-      accountId: item.accountId,
-      accountLabel: item.accountLabel,
-      siteId: item.siteId,
-      siteName: item.siteName,
-      groupName: item.groupName,
-      outcome,
-      message,
-      batchId: this.state?.batchId
-    })
+    return this.accountStatuses.recordOutcome(
+      {
+        accountId: item.accountId,
+        accountLabel: item.accountLabel,
+        siteId: item.siteId,
+        siteName: item.siteName,
+        groupName: item.groupName,
+        outcome,
+        message,
+        batchId: this.state?.batchId
+      },
+      this.failureThreshold
+    )
+  }
+
+  private recordNeedsAction(
+    item: LoginBatchItem,
+    message: string
+  ): AccountLoginStatus | null {
+    return this.accountStatuses?.recordNeedsAction(
+      {
+        accountId: item.accountId,
+        accountLabel: item.accountLabel,
+        siteId: item.siteId,
+        siteName: item.siteName,
+        groupName: item.groupName,
+        message,
+        batchId: this.state?.batchId
+      },
+      message
+    ) ?? null
+  }
+
+  private recordCanceled(item: LoginBatchItem, message: string): void {
+    this.accountStatuses?.recordCanceled(
+      {
+        accountId: item.accountId,
+        accountLabel: item.accountLabel,
+        siteId: item.siteId,
+        siteName: item.siteName,
+        groupName: item.groupName,
+        message,
+        batchId: this.state?.batchId
+      },
+      message
+    )
+  }
+
+  private recordInterrupted(item: LoginBatchItem, message: string): void {
+    this.accountStatuses?.recordInterrupted(
+      {
+        accountId: item.accountId,
+        accountLabel: item.accountLabel,
+        siteId: item.siteId,
+        siteName: item.siteName,
+        groupName: item.groupName,
+        message,
+        batchId: this.state?.batchId
+      },
+      message
+    )
   }
 
   private writeLoginLog(
@@ -760,10 +1059,18 @@ export class LoginBatchManager {
     if (!this.state) {
       return
     }
+    const previous = this.findItem(accountId)
     this.state.items = this.state.items.map((item) =>
       item.accountId === accountId ? { ...item, ...patch } : item
     )
     this.publish()
+    const meaningfullyChanged =
+      Boolean(previous) &&
+      ((patch.status !== undefined && patch.status !== previous?.status) ||
+        (patch.message !== undefined && patch.message !== previous?.message))
+    if (meaningfullyChanged) {
+      this.noteBatchProgress()
+    }
   }
 
   private publish(): void {
@@ -791,20 +1098,38 @@ export class LoginBatchManager {
     }
     if (!active) {
       this.clearBatchWatchdog()
+      this.queue = []
+      this.inFlight.clear()
+      this.progressSignatures.clear()
+      for (const timer of this.timers.values()) {
+        clearTimeout(timer)
+      }
+      this.timers.clear()
     }
-    this.onState(structuredClone(this.state))
+    if (!this.suppressStateNotifications) {
+      this.onState(structuredClone(this.state))
+    }
+    if (!active) {
+      this.accountStatuses?.recoverInterrupted(INTERRUPTED_MESSAGE)
+    }
   }
 
   private findItem(accountId: string): LoginBatchItem | undefined {
     return this.state?.items.find((item) => item.accountId === accountId)
   }
 
-  private async ensureHost(initialUrl?: string): Promise<ExternalBrowserHost> {
+  private async ensureHost(
+    initialUrl?: string,
+    expectedGeneration = this.generation
+  ): Promise<ExternalBrowserHost> {
+    if (expectedGeneration !== this.generation || this.disposed) {
+      throw new Error('批量登录任务已结束')
+    }
     if (this.host && !this.host.isClosed()) {
       return this.host
     }
-    if (this.hostStart) {
-      return this.hostStart
+    if (this.hostStart?.generation === expectedGeneration) {
+      return this.hostStart.promise
     }
 
     const start = (async () => {
@@ -824,44 +1149,79 @@ export class LoginBatchManager {
         // 走到这里说明本次批量里都是开启纯净模式的账号：受控浏览器一定带调试端口。
         pureMode: true
       })
+      if (this.disposed || expectedGeneration !== this.generation) {
+        await host.close().catch(() => undefined)
+        throw new Error('批量登录任务已结束')
+      }
       this.host = host
       return host
     })()
-    this.hostStart = start
+    const entry = { generation: expectedGeneration, promise: start }
+    this.hostStart = entry
     try {
       return await start
     } finally {
-      if (this.hostStart === start) {
+      if (this.hostStart === entry) {
         this.hostStart = null
       }
     }
   }
 
-  private async closeRuntime(): Promise<void> {
-    this.clearBatchWatchdog()
-    this.generation += 1
-    this.queue = []
-    this.running = 0
+  private closeRuntime(): Promise<void> {
+    if (this.closingRuntime) {
+      return this.closingRuntime
+    }
+    const operation = this.performCloseRuntime()
+    this.closingRuntime = operation
+    const clear = (): void => {
+      if (this.closingRuntime === operation) {
+        this.closingRuntime = null
+      }
+    }
+    void operation.then(clear, clear)
+    return operation
+  }
+
+  private async performCloseRuntime(): Promise<void> {
+    this.stopScheduling()
     this.activeBatchAccountIds.clear()
     this.activeEmbeddedAccountId = null
-    const pendingHostStart = this.hostStart
-    if (pendingHostStart) {
-      await pendingHostStart.catch(() => undefined)
-    }
-    for (const timer of this.timers.values()) {
-      clearTimeout(timer)
-    }
-    this.timers.clear()
     const managers = [...this.managers.values()]
-    this.managers.clear()
-    await Promise.allSettled(managers.map((manager) => manager.close()))
-    this.embeddedLabels.clear()
+    const labels = new Set(this.embeddedLabels.values())
+    for (const manager of managers) {
+      const label = manager.getEmbeddedLabel()
+      if (label) labels.add(label)
+    }
     const host = this.host
+    const pendingHostStart = this.hostStart?.promise
+    this.managers.clear()
+    this.embeddedLabels.clear()
     this.host = null
     this.hostStart = null
-    if (host) {
-      await host.close().catch(() => undefined)
+    for (const label of labels) {
+      this.closeEmbeddedLabel(label)
     }
+    await Promise.allSettled([
+      ...managers.map((manager) =>
+        withTimeout(manager.close().catch(() => undefined), SESSION_RUNTIME_CLOSE_TIMEOUT_MS)
+      ),
+      ...(host
+        ? [
+            withTimeout(
+              host.close().catch(() => undefined),
+              SESSION_RUNTIME_CLOSE_TIMEOUT_MS
+            )
+          ]
+        : []),
+      ...(pendingHostStart
+        ? [
+            withTimeout(
+              pendingHostStart.catch(() => undefined),
+              SESSION_RUNTIME_CLOSE_TIMEOUT_MS
+            )
+          ]
+        : [])
+    ])
   }
 }
 
@@ -1037,6 +1397,10 @@ function mapRunningStatus(status: LoginStatus): AccountLoginRunningState | null 
 
 function isPendingStatus(status: LoginBatchItemStatus): boolean {
   return ['queued', 'opening', 'filling', 'submitting'].includes(status)
+}
+
+function runningProgressSignature(status: AccountLoginRunningState, message: string): string {
+  return `${status}|${message}`
 }
 
 async function withTimeout<T>(promise: Promise<T>, milliseconds: number): Promise<void> {

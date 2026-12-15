@@ -469,9 +469,8 @@ export function PasswordGeneratorPopover({
       const popover = popoverRef.current
       const nextPosition = pendingPositionRef.current
       if (!currentDrag || !popover || !nextPosition) return
-      popover.style.transform = `translate3d(${
-        nextPosition.left - currentDrag.originLeft
-      }px, ${nextPosition.top - currentDrag.originTop}px, 0)`
+      popover.style.left = `${nextPosition.left}px`
+      popover.style.top = `${nextPosition.top}px`
     })
   }
 

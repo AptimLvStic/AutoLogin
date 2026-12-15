@@ -1,0 +1,1382 @@
+/* ==========================================================================
+   统一账号编辑弹框：账号摘要、凭据表单、两步验证与固定操作栏。
+   新规则以 .identity-form-dialog 为主，并补齐共享 OtpCard 的说明入口热区。
+   ========================================================================== */
+
+.modal-panel.identity-form-dialog {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+  background: var(--al-bg-canvas);
+}
+
+.identity-form-dialog .modal-header {
+  flex: 0 0 auto;
+  gap: var(--al-space-16);
+  padding: var(--al-space-24) var(--al-space-24) var(--al-space-16);
+  border-bottom: 1px solid var(--al-border-subtle);
+  background: var(--al-bg-surface);
+}
+
+.identity-form-dialog .modal-header h2 {
+  margin-top: var(--al-space-4);
+  font-size: calc(var(--al-text-xl) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);
+}
+
+.identity-form-dialog .modal-header > .icon-button {
+  flex: 0 0 auto;
+}
+
+.identity-form-dialog .identity-form {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  gap: 0;
+  padding: 0;
+}
+
+.identity-form-dialog .identity-form__scroll {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  gap: var(--al-space-16);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--al-space-16) var(--al-space-24) var(--al-space-24);
+  background: var(--al-bg-canvas);
+  scrollbar-gutter: stable;
+}
+
+.identity-form-dialog .identity-form__summary {
+  display: flex;
+  align-items: center;
+  gap: var(--al-space-12);
+  padding: var(--al-space-12) var(--al-space-16);
+  border: 1px solid var(--al-border-subtle);
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-surface);
+  box-shadow: var(--al-shadow-1);
+}
+
+.identity-form-dialog .identity-form__summary-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: var(--al-control-h-lg);
+  height: var(--al-control-h-lg);
+  border-radius: var(--al-radius-card);
+  background: color-mix(in srgb, var(--identity-tint, var(--al-accent)) 12%, var(--al-bg-subtle));
+  color: color-mix(in srgb, var(--identity-tint, var(--al-accent)) 82%, var(--al-fg-primary));
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-bold);
+}
+
+html[data-color-mode='dark'] .identity-form-dialog .identity-form__summary-mark {
+  color: color-mix(in srgb, var(--identity-tint, var(--al-accent)) 38%, var(--al-fg-primary));
+  background: color-mix(in srgb, var(--identity-tint, var(--al-accent)) 14%, var(--al-bg-subtle));
+}
+
+.identity-form-dialog .identity-form__summary-copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--al-space-2);
+}
+
+.identity-form-dialog .identity-form__summary-copy strong {
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
+  line-height: var(--al-leading-snug);
+}
+
+.identity-form-dialog .identity-form__summary-copy small {
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-regular);
+  line-height: var(--al-leading-base);
+}
+
+.identity-form-dialog .identity-form__summary-state {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  gap: var(--al-space-4);
+  margin-left: auto;
+  min-height: var(--al-control-h-sm);
+  padding: 0 var(--al-space-8);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-pill);
+  background: var(--al-bg-subtle);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
+  line-height: var(--al-leading-snug);
+  white-space: nowrap;
+}
+
+.identity-form-dialog .identity-form__summary-state.is-enabled {
+  border-color: var(--al-success-border);
+  background: var(--al-success-bg);
+  color: var(--al-success-strong);
+}
+
+.identity-form-dialog .identity-form__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(360px, 420px);
+  align-items: start;
+  gap: var(--al-space-16);
+}
+
+.identity-form-dialog .identity-form__section,
+.identity-form-dialog .identity-form__aside .otp-card {
+  min-width: 0;
+  margin: 0;
+  padding: var(--al-space-16);
+  border: 1px solid var(--al-border-subtle);
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-surface);
+  box-shadow: var(--al-shadow-1);
+}
+
+.identity-form-dialog .identity-form__section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--al-space-8);
+  margin-bottom: var(--al-space-16);
+}
+
+.identity-form-dialog .identity-form__section-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: var(--al-tap-min);
+  height: var(--al-tap-min);
+  border-radius: var(--al-radius-control);
+  background: var(--al-accent-subtle);
+  color: var(--al-accent-hover);
+}
+
+.identity-form-dialog .identity-form__section-head h3 {
+  margin: 0;
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-lg) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
+  line-height: var(--al-leading-snug);
+}
+
+.identity-form-dialog .identity-form__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--al-space-12);
+}
+
+/* 编辑态按凭据顺序排列，平台与自定义名称并排。 */
+.identity-form-dialog--edit .identity-form__section {
+  padding: var(--al-space-24);
+}
+
+.identity-form-dialog--edit .identity-form__section-head {
+  display: none;
+}
+
+.identity-form-dialog--edit .identity-form__grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--al-space-16);
+}
+
+.identity-form-dialog--edit .identity-form__grid > .field {
+  grid-column: 1 / -1;
+}
+
+.identity-form-dialog--edit .identity-form__grid:has(> .field:nth-child(5)) > .field:nth-child(-n + 2) {
+  grid-column: auto;
+}
+
+.identity-form-dialog--edit .identity-form__grid .input-shell > svg {
+  display: none;
+}
+
+.identity-form-dialog--edit .identity-form__field-note,
+.identity-form-dialog--edit .identity-form__url-hint {
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-regular);
+}
+
+.identity-form-dialog--edit .identity-form__field-note {
+  margin-left: auto;
+}
+
+.identity-form-dialog--edit .identity-toggle {
+  justify-content: flex-end;
+  gap: var(--al-space-16);
+  margin: var(--al-space-24) calc(-1 * var(--al-space-24)) calc(-1 * var(--al-space-24));
+  padding: var(--al-space-16) var(--al-space-24);
+  border-radius: 0 0 var(--al-radius-card) var(--al-radius-card);
+  background: var(--al-bg-subtle);
+}
+
+.identity-form-dialog--edit .identity-toggle input {
+  order: -1;
+}
+
+.identity-form-dialog .identity-form__grid .field {
+  min-width: 0;
+  gap: var(--al-space-6);
+}
+
+.identity-form-dialog .field__label {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--al-space-6);
+  min-height: 0;
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
+  line-height: var(--al-leading-snug);
+}
+
+.identity-form-dialog .field__label:has(.info-tip) {
+  min-height: var(--al-tap-min);
+  gap: var(--al-space-4);
+}
+
+.identity-form-dialog .field__label > label {
+  cursor: pointer;
+}
+
+.identity-form-dialog .field__label .info-tip__trigger {
+  width: var(--al-tap-min);
+  height: var(--al-tap-min);
+  border-radius: var(--al-radius-pill);
+}
+
+/* 登录地址说明：把默认地址单独呈现为可读的等宽代码块，避免长 URL 挤成一段文字。 */
+.info-tip__bubble--setting.identity-login-url-tip {
+  width: min(calc(var(--al-space-48) * 7), calc(100vw - var(--al-space-32)));
+  max-width: calc(100vw - var(--al-space-32));
+  padding: var(--al-space-12);
+  border-color: var(--al-border-default);
+}
+
+.info-tip__bubble.identity-login-url-tip::before {
+  content: '';
+  position: absolute;
+  width: var(--al-space-8);
+  height: var(--al-space-8);
+  border: 1px solid var(--al-border-default);
+  background: var(--al-bg-overlay);
+  transform: rotate(45deg);
+}
+
+.info-tip__bubble.identity-login-url-tip[data-placement='below']::before {
+  top: calc(var(--al-space-4) * -1);
+  left: var(--al-space-12);
+  border-right: 0;
+  border-bottom: 0;
+}
+
+.info-tip__bubble.identity-login-url-tip[data-placement='above']::before {
+  bottom: calc(var(--al-space-4) * -1);
+  left: var(--al-space-12);
+  border-top: 0;
+  border-left: 0;
+}
+
+.identity-login-url-tip__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--al-space-8);
+}
+
+.identity-login-url-tip__copy {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--al-space-6);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-medium);
+  line-height: var(--al-leading-base);
+}
+
+.identity-login-url-tip__copy svg {
+  flex: 0 0 auto;
+  margin-top: var(--al-space-2);
+  color: var(--al-accent-hover);
+}
+
+.identity-login-url-tip__url {
+  display: block;
+  padding: var(--al-space-6) var(--al-space-8);
+  border: 1px solid var(--al-border-subtle);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-subtle);
+  color: var(--al-fg-primary);
+  font-family: var(--al-font-mono);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-regular);
+  line-height: var(--al-leading-snug);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.identity-form-dialog .field:focus-within > .field__label {
+  color: var(--al-fg-primary);
+}
+
+.identity-form-dialog .input-shell,
+.identity-form-dialog .select-shell {
+  display: flex;
+  align-items: center;
+  min-height: var(--al-control-h-lg);
+  height: var(--al-control-h-lg);
+  gap: var(--al-space-8);
+  padding: 0 var(--al-space-12);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-tertiary);
+  transition:
+    border-color var(--al-duration-base) var(--al-ease-standard),
+    box-shadow var(--al-duration-base) var(--al-ease-standard),
+    background var(--al-duration-base) var(--al-ease-standard);
+}
+
+.identity-form-dialog .input-shell > svg {
+  flex: 0 0 auto;
+  color: var(--al-fg-tertiary);
+}
+
+.identity-form-dialog .input-shell input {
+  min-width: 0;
+  height: var(--al-control-h-md);
+  padding: 0;
+  color: var(--al-fg-primary);
+  font-family: var(--al-font-ui);
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-base);
+}
+
+.identity-form-dialog .input-shell input::placeholder {
+  color: var(--al-fg-tertiary);
+}
+
+.identity-form-dialog .select-shell .themed-select__trigger {
+  height: var(--al-control-h-md);
+  padding: 0;
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-base);
+  outline: none;
+}
+
+.identity-form-dialog .input-shell:focus-within,
+.identity-form-dialog .select-shell:focus-within {
+  border-color: var(--al-accent);
+  background: var(--al-bg-overlay);
+  box-shadow: var(--al-focus-ring);
+}
+
+.identity-form-dialog .select-shell .themed-select__trigger:focus-visible {
+  box-shadow: none;
+}
+
+.identity-form-dialog .identity-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--al-space-16);
+  margin-top: var(--al-space-16);
+  padding: var(--al-space-12) 0 0;
+  border: 0;
+  border-top: 1px solid var(--al-border-subtle);
+  background: transparent;
+  cursor: pointer;
+}
+
+.identity-form-dialog .identity-toggle__copy {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--al-space-2);
+}
+
+.identity-form-dialog .identity-toggle strong {
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
+  line-height: var(--al-leading-snug);
+}
+
+.identity-form-dialog .identity-toggle small {
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-regular);
+  line-height: var(--al-leading-base);
+}
+
+.identity-form-dialog .identity-toggle input[type='checkbox'] {
+  position: relative;
+  display: inline-block;
+  flex: 0 0 auto;
+  width: 38px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--al-border-strong);
+  border-radius: var(--al-radius-pill);
+  background: var(--al-bg-subtle);
+  appearance: none;
+  cursor: pointer;
+  transition:
+    border-color var(--al-duration-base) var(--al-ease-standard),
+    background var(--al-duration-base) var(--al-ease-standard);
+}
+
+.identity-form-dialog .identity-toggle input[type='checkbox']::after {
+  content: '';
+  position: absolute;
+  top: var(--al-space-2);
+  left: var(--al-space-2);
+  width: var(--al-space-16);
+  height: var(--al-space-16);
+  border-radius: var(--al-radius-pill);
+  background: var(--al-bg-surface);
+  box-shadow: var(--al-shadow-1);
+  transition: transform var(--al-duration-base) var(--al-ease-standard);
+}
+
+.identity-form-dialog .identity-toggle input[type='checkbox']:checked {
+  border-color: var(--al-accent);
+  background: var(--al-accent);
+}
+
+.identity-form-dialog .identity-toggle input[type='checkbox']:checked::after {
+  transform: translateX(var(--al-space-16));
+}
+
+.identity-form-dialog .identity-toggle input[type='checkbox']:focus-visible {
+  outline: none;
+  box-shadow: var(--al-focus-ring-flat);
+}
+
+.identity-form-dialog .identity-toggle input[type='checkbox']:disabled {
+  cursor: not-allowed;
+  opacity: var(--state-disabled-opacity);
+}
+
+/* 两步验证卡：与左侧凭据卡共享表面、边框、圆角和阴影。 */
+
+.identity-form-dialog .identity-form__aside {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: var(--al-space-8);
+}
+
+.identity-form-dialog .identity-form__aside .otp-card {
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__head {
+  padding: var(--al-space-16) var(--al-space-16) var(--al-space-12);
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__toggle {
+  grid-template-columns: 26px minmax(0, 1fr) auto 14px;
+  gap: var(--al-space-8);
+  padding: 0;
+  border-radius: var(--al-radius-control);
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__toggle.is-static {
+  cursor: default;
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__toggle:not(.is-static):hover {
+  background: var(--al-bg-hover);
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--al-focus-ring);
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__mark {
+  background: var(--al-accent-subtle);
+  color: var(--al-accent-hover);
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__titles strong {
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-lg) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
+  line-height: var(--al-leading-snug);
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__titles small {
+  color: var(--al-fg-secondary);
+  line-height: var(--al-leading-snug);
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__body {
+  gap: var(--al-space-12);
+  padding: 0 var(--al-space-16) var(--al-space-16);
+  border: 0;
+  background: transparent;
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__subtitle {
+  align-items: center;
+  gap: var(--al-space-8);
+  margin: 0;
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__subtitle > span:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__code-row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--al-space-8);
+  padding: var(--al-space-12);
+  border: 1px solid var(--al-border-subtle);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-subtle);
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__digits {
+  grid-column: 1;
+  grid-row: 1;
+  gap: var(--al-space-4);
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__digits > span {
+  min-width: 32px;
+  height: var(--al-control-h-lg);
+  padding: 0 var(--al-space-4);
+  border-color: var(--al-border-default);
+  background: var(--al-bg-surface);
+  box-shadow: var(--al-shadow-1);
+  font-size: calc(var(--al-text-xl) * var(--al-font-scale, 1));
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__digits > .otp-card__loading {
+  min-width: 0;
+  height: var(--al-control-h-lg);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-regular);
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__countdown {
+  grid-column: 2;
+  grid-row: 1;
+  width: var(--al-tap-min);
+  height: var(--al-tap-min);
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__copy {
+  grid-column: 4;
+  grid-row: 1;
+  width: var(--al-tap-min);
+  height: var(--al-tap-min);
+  border-radius: var(--al-radius-control);
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__copy:hover {
+  background: var(--al-bg-hover);
+  color: var(--al-fg-primary);
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__copy:focus-visible {
+  outline: none;
+  box-shadow: var(--al-focus-ring);
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__params {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__params.is-manual {
+  color: var(--al-warning);
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__secret {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--al-space-4) var(--al-space-8);
+  padding: var(--al-space-12);
+  border: 1px solid var(--al-border-subtle);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__secret-box {
+  padding: var(--al-space-2) var(--al-space-6);
+  border-radius: var(--al-radius-chip);
+  background: var(--al-bg-subtle);
+  color: var(--al-fg-secondary);
+  line-height: var(--al-leading-snug);
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__icon {
+  width: var(--al-tap-min);
+  height: var(--al-tap-min);
+  border-radius: var(--al-radius-control);
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__icon:hover {
+  background: var(--al-bg-hover);
+  color: var(--al-fg-primary);
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__icon:focus-visible {
+  outline: none;
+  box-shadow: var(--al-focus-ring);
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__secret-hint {
+  grid-column: 1 / -1;
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--al-tap-min);
+  padding: 0 var(--al-space-6);
+  border-radius: var(--al-radius-control);
+  text-decoration: none;
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__link:hover:not(:disabled) {
+  background: var(--al-bg-hover);
+  color: var(--al-accent-hover);
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__link:focus-visible {
+  outline: none;
+  box-shadow: var(--al-focus-ring);
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--al-space-8);
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__actions .button {
+  width: 100%;
+  min-height: var(--al-control-h-md);
+  gap: var(--al-space-6);
+  padding: 0 var(--al-space-8);
+  border-radius: var(--al-radius-control);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-medium);
+  line-height: var(--al-leading-snug);
+  text-align: center;
+  white-space: normal;
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__actions .button:focus-visible {
+  outline: none;
+  box-shadow: var(--al-focus-ring);
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__backup {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: var(--al-space-8);
+  padding: var(--al-space-12) var(--al-space-16) var(--al-space-16);
+  border-top: 1px solid var(--al-border-subtle);
+  background: var(--al-bg-subtle);
+}
+
+.identity-form-dialog
+  .identity-form__aside
+  .otp-card__backup
+  .account-otp__backup-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: var(--al-control-h-md);
+  gap: var(--al-space-6);
+  padding: 0 var(--al-space-8);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-secondary);
+  font-family: var(--al-font-ui);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-medium);
+  line-height: var(--al-leading-snug);
+  text-align: center;
+  white-space: normal;
+  cursor: pointer;
+  transition:
+    border-color var(--al-duration-base) var(--al-ease-standard),
+    background var(--al-duration-base) var(--al-ease-standard),
+    color var(--al-duration-base) var(--al-ease-standard);
+}
+
+.identity-form-dialog
+  .identity-form__aside
+  .otp-card__backup
+  .account-otp__backup-button:hover:not(:disabled):not([aria-disabled='true']) {
+  border-color: var(--al-border-strong);
+  background: var(--al-bg-hover);
+  color: var(--al-fg-primary);
+}
+
+.identity-form-dialog
+  .identity-form__aside
+  .otp-card__backup
+  .account-otp__backup-button:focus-visible {
+  outline: none;
+  box-shadow: var(--al-focus-ring-flat);
+}
+
+.identity-form-dialog
+  .identity-form__aside
+  .otp-card__backup
+  .account-otp__backup-button:disabled {
+  cursor: not-allowed;
+}
+
+.identity-form-dialog
+  .identity-form__aside
+  .otp-card__backup
+  .account-otp__backup-button.is-loading {
+  cursor: wait;
+}
+
+.identity-form-dialog .identity-form__aside .otp-card__backup .account-otp__backup-note {
+  grid-column: 1 / -1;
+  text-align: left;
+}
+
+/* 共享 OtpCard：账号抽屉与统一账号弹框都提供完整的说明按钮命中区。 */
+
+.otp-card__subtitle {
+  align-items: center;
+}
+
+.otp-card__subtitle .otp-card__info {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: var(--al-tap-min);
+  height: var(--al-tap-min);
+  margin: 0 0 0 auto;
+}
+
+.otp-card__subtitle .info-tip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.otp-card__subtitle .info-tip__trigger {
+  width: var(--al-tap-min);
+  height: var(--al-tap-min);
+  border-radius: var(--al-radius-pill);
+}
+
+.identity-form-dialog .identity-form__error {
+  margin: 0;
+  padding: var(--al-space-8) var(--al-space-12);
+  border: 1px solid var(--al-danger-border);
+  border-radius: var(--al-radius-control);
+  background: var(--al-danger-bg);
+  color: var(--al-danger-strong);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-base);
+}
+
+.identity-form-dialog .identity-form__footer {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--al-space-8);
+  margin: 0;
+  padding: var(--al-space-12) var(--al-space-24);
+  border-top: 1px solid var(--al-border-subtle);
+  background: var(--al-bg-subtle);
+}
+
+.identity-form-dialog .identity-form__footer .button {
+  min-height: var(--al-control-h-lg);
+  padding: 0 var(--al-space-16);
+  border-radius: var(--al-radius-control);
+}
+
+@media (max-width: 900px) {
+  .identity-form-dialog .identity-form__layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  .identity-form-dialog .modal-header {
+    padding: var(--al-space-16);
+  }
+
+  .identity-form-dialog .identity-form__scroll {
+    padding: var(--al-space-12);
+  }
+
+  .identity-form-dialog .identity-form__summary {
+    flex-wrap: wrap;
+  }
+
+  .identity-form-dialog .identity-form__footer {
+    padding: var(--al-space-12) var(--al-space-16);
+  }
+}
+
+@media (max-width: 440px) {
+  .identity-form-dialog--edit .identity-form__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .identity-form-dialog--edit .identity-form__grid:has(> .field:nth-child(5)) > .field:nth-child(-n + 2) {
+    grid-column: 1 / -1;
+  }
+
+  .identity-form-dialog .identity-form__aside .otp-card__actions,
+  .identity-form-dialog .identity-form__aside .otp-card__backup {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Shared verification display in the account drawer and identity editor. */
+.otp-card .otp-card__verification,
+.otp-panel .otp-card__verification {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--al-space-12);
+  padding: var(--al-space-16);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-surface);
+  box-shadow: var(--al-shadow-1);
+}
+
+.otp-card .otp-card__verification .otp-card__code-row,
+.otp-panel .otp-card__verification .otp-card__code-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--al-space-8);
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.otp-card .otp-card__verification .otp-card__digits,
+.otp-panel .otp-card__verification .otp-card__digits {
+  grid-column: 1;
+  grid-row: 1;
+  gap: var(--al-space-2);
+}
+
+.otp-card .otp-card__verification .otp-card__digits > span,
+.otp-panel .otp-card__verification .otp-card__digits > span {
+  display: inline;
+  min-width: 0;
+  height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: calc(var(--al-text-3xl) * var(--al-font-scale, 1));
+}
+
+.otp-card .otp-card__verification .otp-card__digits > span:nth-child(3),
+.otp-panel .otp-card__verification .otp-card__digits > span:nth-child(3) {
+  margin-right: var(--al-space-8);
+}
+
+.otp-card .otp-card__verification .otp-card__digits > .otp-card__loading,
+.otp-panel .otp-card__verification .otp-card__digits > .otp-card__loading {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--al-space-6);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+}
+
+.otp-card .otp-card__verification .otp-card__copy,
+.otp-panel .otp-card__verification .otp-card__copy {
+  grid-column: 2;
+  grid-row: 1;
+  justify-self: start;
+}
+
+.otp-card__verification .otp-card__progress {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  height: var(--al-space-4);
+  overflow: hidden;
+  border-radius: var(--al-radius-pill);
+  background: var(--al-bg-subtle);
+}
+
+.otp-card__verification .otp-card__progress > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--al-accent);
+}
+
+.otp-card__verification .otp-card__metadata {
+  display: flex;
+  grid-column: 1 / -1;
+  grid-row: 3;
+  align-items: center;
+  gap: var(--al-space-4);
+}
+
+.otp-card .otp-card__verification .otp-card__countdown,
+.otp-card .otp-card__verification .otp-card__params,
+.otp-panel .otp-card__verification .otp-card__countdown,
+.otp-panel .otp-card__verification .otp-card__params {
+  grid-row: 3;
+  width: auto;
+  height: auto;
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-regular);
+}
+
+.otp-card .otp-card__verification .otp-card__countdown,
+.otp-panel .otp-card__verification .otp-card__countdown { grid-column: 1; }
+.otp-card .otp-card__verification .otp-card__params,
+.otp-panel .otp-card__verification .otp-card__params { grid-column: 2; }
+.otp-card .otp-card__verification .otp-card__params::before,
+.otp-panel .otp-card__verification .otp-card__params::before { content: '· '; }
+.otp-card .otp-card__verification .otp-card__params.is-manual,
+.otp-panel .otp-card__verification .otp-card__params.is-manual { color: var(--al-warning); }
+.otp-card .otp-card__verification .otp-card__countdown.is-expiring,
+.otp-panel .otp-card__verification .otp-card__countdown.is-expiring { color: var(--al-danger); }
+
+.otp-card .otp-card__verification .otp-card__secret {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--al-space-4) var(--al-space-8);
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.otp-card .otp-card__verification .otp-card__secret-box {
+  padding: 0;
+  background: transparent;
+}
+
+.otp-card .otp-card__verification .otp-card__secret-hint { grid-column: 1 / -1; }
+
+/* 编辑弹窗统一表面颜色，并把启用开关放在固定操作栏。 */
+.identity-form-dialog--edit .identity-form__scroll,
+.identity-form-dialog--edit .identity-form__section,
+.identity-form-dialog--edit .identity-form__aside .otp-card,
+.identity-form-dialog--edit .identity-form__aside .otp-card__backup {
+  background: var(--al-bg-surface);
+}
+
+.identity-form-dialog--edit .identity-form__section,
+.identity-form-dialog--edit .identity-form__aside .otp-card {
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.identity-form-dialog--edit .identity-form__aside .otp-card {
+  border-color: var(--al-border-default);
+}
+
+.identity-form-dialog--edit .identity-form__aside .otp-card__verification {
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+
+.identity-form-dialog .identity-form__footer .identity-toggle {
+  flex: 0 1 auto;
+  min-width: 0;
+  justify-content: flex-start;
+  gap: var(--al-space-12);
+  margin: 0 auto 0 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: default;
+}
+
+.identity-form-dialog .identity-form__footer .identity-toggle input {
+  order: 0;
+}
+
+.identity-form-dialog .identity-form__footer .button {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 600px) {
+  .identity-form-dialog .identity-form__footer {
+    flex-wrap: wrap;
+  }
+
+}
+
+/* 已保存令牌的手机导入入口与二维码弹层。 */
+.otp-card__actions .otp-card__qr-action {
+  grid-column: 1 / -1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: var(--al-control-h-md);
+  gap: var(--al-space-6);
+  padding: 0 var(--al-space-12);
+  border: 1px solid var(--al-accent-border);
+  border-radius: var(--al-radius-control);
+  background: var(--al-accent-subtle);
+  color: var(--al-accent-hover);
+  font-family: var(--al-font-ui);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
+  line-height: var(--al-leading-snug);
+  cursor: pointer;
+  transition:
+    border-color var(--al-duration-base) var(--al-ease-standard),
+    background var(--al-duration-base) var(--al-ease-standard),
+    color var(--al-duration-base) var(--al-ease-standard);
+}
+
+.otp-card__actions .otp-card__qr-action:hover:not(:disabled) {
+  border-color: var(--al-accent);
+  background: var(--al-accent-subtle);
+  color: var(--al-accent-pressed);
+}
+
+.otp-card__actions .otp-card__qr-action:focus-visible {
+  outline: none;
+  box-shadow: var(--al-focus-ring);
+}
+
+.otp-card__actions .otp-card__qr-action:disabled {
+  cursor: not-allowed;
+  opacity: var(--state-disabled-opacity);
+}
+
+.otp-card__actions .otp-card__qr-action.is-loading {
+  cursor: wait;
+}
+
+.otp-qr-dialog {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--al-space-16);
+  padding: var(--al-space-24);
+  background: var(--al-bg-surface);
+}
+
+.otp-qr-dialog__identity {
+  display: flex;
+  max-width: 100%;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--al-space-2);
+  text-align: center;
+}
+
+.otp-qr-dialog__identity strong {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-lg) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
+  line-height: var(--al-leading-snug);
+}
+
+.otp-qr-dialog__identity small,
+.otp-qr-dialog__identity span {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-regular);
+  line-height: var(--al-leading-snug);
+}
+
+.otp-qr-dialog__identity span {
+  color: var(--al-fg-tertiary);
+}
+
+.otp-qr-dialog__code {
+  display: grid;
+  width: min(calc(var(--al-space-48) * 5), 100%);
+  aspect-ratio: 1;
+  place-items: center;
+  padding: var(--al-space-12);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-surface);
+  box-shadow: var(--al-shadow-1);
+}
+
+.otp-qr-dialog__qr {
+  display: block;
+  width: 100%;
+  height: 100%;
+  color: var(--al-fg-primary);
+  shape-rendering: crispEdges;
+}
+
+.otp-qr-dialog__quiet {
+  fill: var(--al-bg-surface);
+}
+
+.otp-qr-dialog__modules {
+  fill: currentColor;
+}
+
+html[data-color-mode='dark'] .otp-qr-dialog__qr {
+  filter: invert(1);
+}
+
+.otp-qr-dialog__guide,
+.otp-qr-dialog__warning,
+.otp-qr-dialog__error {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  gap: var(--al-space-8);
+  margin: 0;
+  padding: var(--al-space-12);
+  border-radius: var(--al-radius-control);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-base);
+}
+
+.otp-qr-dialog__guide {
+  background: var(--al-bg-subtle);
+  color: var(--al-fg-secondary);
+}
+
+.otp-qr-dialog__guide svg,
+.otp-qr-dialog__warning svg {
+  flex: 0 0 auto;
+  margin-top: var(--al-space-2);
+}
+
+.otp-qr-dialog__guide svg {
+  color: var(--al-accent-hover);
+}
+
+.otp-qr-dialog__warning {
+  border: 1px solid var(--al-warning-border);
+  background: var(--al-warning-bg);
+  color: var(--al-warning-strong);
+}
+
+.otp-qr-dialog__error {
+  justify-content: center;
+  border: 1px solid var(--al-danger-border);
+  background: var(--al-danger-bg);
+  color: var(--al-danger-strong);
+  text-align: center;
+}
+
+/* 密钥录入：输入、导入、参数按主次分层，避免空态看起来像已完成识别。 */
+.otp-panel {
+  gap: var(--al-space-12);
+}
+
+.otp-panel__import {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--al-space-8);
+  padding: var(--al-space-12);
+  border: 1px solid var(--al-border-subtle);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-subtle);
+}
+
+.otp-panel__import-head {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--al-space-4) var(--al-space-8);
+}
+
+.otp-panel__import-label {
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
+  line-height: var(--al-leading-snug);
+}
+
+.otp-panel__import-hint {
+  margin: 0;
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);
+}
+
+.otp-panel__import-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--al-space-8);
+}
+
+.otp-panel__import-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: var(--al-control-h-md);
+  gap: var(--al-space-6);
+  padding: 0 var(--al-space-12);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-secondary);
+  font-family: var(--al-font-ui);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-medium);
+  line-height: var(--al-leading-snug);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    border-color var(--al-duration-base) var(--al-ease-standard),
+    background var(--al-duration-base) var(--al-ease-standard),
+    color var(--al-duration-base) var(--al-ease-standard);
+}
+
+.otp-panel__import-btn svg {
+  flex: 0 0 auto;
+}
+
+.otp-panel__import-btn:hover {
+  border-color: var(--al-border-strong);
+  background: var(--al-bg-hover);
+  color: var(--al-fg-primary);
+}
+
+.otp-panel__import-btn:focus-visible {
+  outline: none;
+  box-shadow: var(--al-focus-ring);
+}
+
+.otp-panel__detected-chip {
+  padding: var(--al-space-4) var(--al-space-8);
+}
+
+.otp-panel__more {
+  padding-top: var(--al-space-2);
+}
+
+.otp-panel__more-head {
+  gap: var(--al-space-12);
+}
+
+.otp-panel__more-toggle {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--al-space-8);
+  min-height: var(--al-control-h-md);
+  padding: 0;
+  border-radius: var(--al-radius-control);
+  color: var(--al-fg-secondary);
+  font-family: var(--al-font-ui);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-medium);
+  line-height: var(--al-leading-snug);
+}
+
+.otp-panel__more-toggle:hover {
+  color: var(--al-fg-primary);
+}
+
+.otp-panel__more-toggle:focus-visible {
+  outline: none;
+  box-shadow: var(--al-focus-ring);
+}
+
+.otp-panel__more-toggle small {
+  text-align: left;
+}
+
+.otp-panel__more-body {
+  padding-top: var(--al-space-8);
+  border-top: 1px solid var(--al-border-subtle);
+}
+
+.otp-panel__cancel {
+  min-height: var(--al-tap-min);
+  padding: 0 var(--al-space-8);
+  border-radius: var(--al-radius-control);
+  font-family: var(--al-font-ui);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-medium);
+}
+
+.otp-panel__cancel:hover {
+  background: var(--al-bg-hover);
+}
+
+.otp-panel__cancel:focus-visible {
+  outline: none;
+  box-shadow: var(--al-focus-ring);
+}
+
+@media (max-width: 480px) {
+  .otp-qr-dialog {
+    padding: var(--al-space-16);
+  }
+}

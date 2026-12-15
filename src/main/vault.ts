@@ -38,7 +38,7 @@ import type {
 } from '@shared/vault-crypto'
 import { vaultDataSchema } from '@shared/schemas'
 import { DEFAULT_APP_SETTINGS } from '@shared/theme'
-import { nativeChannelReadyNow, requestNative } from '../tauri/backend-runtime'
+import { nativeChannelReadyNow, requestNative, trackBackendWrite } from '../tauri/backend-runtime'
 import type {
   AccountTab,
   AppSettings,
@@ -225,6 +225,7 @@ export class VaultManager {
   private tabRevisions: Record<string, number> = {}
   /** 外壳文件按顺序异步落盘，避免 fsync 阻塞主进程事件循环。 */
   private shellWriteQueue: Promise<void> = Promise.resolve()
+  private latestShellWrite: Promise<void> = Promise.resolve()
   /** 已转义过的库密文缓存：不变的库无需每次保存都重新 JSON 转义。 */
   private tabBlobJson = new Map<string, { blob: string; json: string }>()
 
@@ -541,10 +542,14 @@ export class VaultManager {
     }
     const envelope = parseEnvelope(blob, 'autologin-vault')
     const decrypted = await decryptEnvelope(envelope, currentPassword)
-    const slice = this.tabKeys.has(tabId) && this.data
-      ? sliceForTab(this.data, tabId)
-      : parseTabSlice(decrypted.data, tab)
-    decrypted.key.fill(0)
+    let slice: TabSlice
+    try {
+      slice = this.tabKeys.has(tabId) && this.data
+        ? sliceForTab(this.data, tabId)
+        : parseTabSlice(decrypted.data, tab)
+    } finally {
+      decrypted.key.fill(0)
+    }
     const salt = randomBytes(SALT_LENGTH)
     const kdf = envelopeKdf(envelope)
     const key = await deriveKey(nextPassword, salt, kdf)
@@ -597,10 +602,14 @@ export class VaultManager {
     }
     const envelope = parseEnvelope(blob, 'autologin-vault')
     const decrypted = await decryptEnvelope(envelope, password)
-    const slice = this.tabKeys.has(tabId) && this.data
-      ? sliceForTab(this.data, tabId)
-      : parseTabSlice(decrypted.data, tab)
-    decrypted.key.fill(0)
+    let slice: TabSlice
+    try {
+      slice = this.tabKeys.has(tabId) && this.data
+        ? sliceForTab(this.data, tabId)
+        : parseTabSlice(decrypted.data, tab)
+    } finally {
+      decrypted.key.fill(0)
+    }
     const salt = randomBytes(SALT_LENGTH)
     const key = await deriveKey(password, salt, kdf)
     this.tabKeys.set(tabId, { key, salt, cipher, kdf })
@@ -684,7 +693,7 @@ export class VaultManager {
 
   /** 等外壳文件真正落盘（异步队列排空）。改完数据立刻要读盘/退出的路径调它。 */
   async flushShellWrite(): Promise<void> {
-    await this.shellWriteQueue
+    await this.latestShellWrite
   }
 
   async saveAsync(options?: VaultSaveOptions): Promise<void> {
@@ -1018,8 +1027,10 @@ export class VaultManager {
     }
     const head = JSON.stringify(rest)
     const serialized = `${head.slice(0, -1)},"tabBlobs":{${blobParts.join(',')}}}`
-    this.shellWriteQueue = this.shellWriteQueue
+    this.latestShellWrite = this.shellWriteQueue
       .then(() => this.writeShellFileNow(serialized, keepBackup))
+    trackBackendWrite(this.latestShellWrite)
+    this.shellWriteQueue = this.latestShellWrite
       .catch((error) => {
         // 一次写盘失败不能让后续写盘永远卡住，保留日志继续排队。
         console.error('保险库外壳写盘失败', error)
@@ -1052,14 +1063,19 @@ export class VaultManager {
       }
     }
     const tempPath = this.shellPath + '.' + process.pid + '.tmp'
-    const file = await fsPromises.open(tempPath, 'w', 0o600)
     try {
-      await file.writeFile(serialized)
-      await file.sync()
-    } finally {
-      await file.close()
+      const file = await fsPromises.open(tempPath, 'w', 0o600)
+      try {
+        await file.writeFile(serialized)
+        await file.sync()
+      } finally {
+        await file.close()
+      }
+      await fsPromises.rename(tempPath, this.shellPath)
+    } catch (error) {
+      await fsPromises.rm(tempPath, { force: true }).catch(() => undefined)
+      throw error
     }
-    await fsPromises.rename(tempPath, this.shellPath)
   }
 
   async exportEncryptedTo(destination: string, password: string): Promise<void> {
@@ -1090,12 +1106,15 @@ export class VaultManager {
     const text = await fsPromises.readFile(sourcePath, 'utf8')
     const envelope = parseEnvelope(text, 'autologin-vault')
     const decrypted = await decryptEnvelope(envelope, password)
-    const parsed = vaultDataSchema.safeParse(decrypted.data)
-    decrypted.key.fill(0)
-    if (!parsed.success) {
-      throw new VaultError('保险库文件已损坏', 'CORRUPTED')
+    try {
+      const parsed = vaultDataSchema.safeParse(decrypted.data)
+      if (!parsed.success) {
+        throw new VaultError('保险库文件已损坏', 'CORRUPTED')
+      }
+      return parsed.data
+    } finally {
+      decrypted.key.fill(0)
     }
-    return parsed.data
   }
 
   /** 单库镜像文件：用该库自己的密钥加密，锁定状态下禁止写。 */
@@ -1124,25 +1143,52 @@ export class VaultManager {
     } catch {
       parsed = null
     }
-    if (!parsed || parsed.schemaVersion !== 2 || !parsed.tabBlobs) {
+    if (!parsed || parsed.schemaVersion !== 2 || !Array.isArray(parsed.tabs) || !parsed.settings || !parsed.tabBlobs || typeof parsed.tabBlobs !== 'object' || Array.isArray(parsed.tabBlobs)) {
       throw new VaultError(
         '该备份来自旧版单一主密码保险库，已无法在新版本中直接恢复',
         'INVALID'
       )
     }
+    for (const blob of Object.values(parsed.tabBlobs)) {
+      if (typeof blob !== 'string') throw new VaultError('备份中的数据库数据无效', 'CORRUPTED')
+      parseEnvelope(blob, 'autologin-vault')
+    }
+    const suffix = randomBytes(8).toString('hex')
+    const tempPath = `${this.shellPath}.restore-${suffix}.tmp`
+    const previousPath = `${this.shellPath}.pre-restore-${suffix}`
+    const previousShell = this.shell
+    const previousData = this.data
+    const previousRevisions = this.tabRevisions
+    const previousSealed = this.identitiesSealed
+    const previousAutoLock = this.autoLockMinutes
+    let replaced = false
+    try {
+      writeFileSync(tempPath, text, { mode: 0o600, flag: 'wx' })
+      if (existsSync(this.shellPath)) copyFileSync(this.shellPath, previousPath)
+      renameSync(tempPath, this.shellPath)
+      replaced = true
+      this.shell = null
+      this.data = null
+      if (!this.initShell()) throw new VaultError('备份无法加载', 'CORRUPTED')
+    } catch (error) {
+      try {
+        if (replaced && existsSync(previousPath)) {
+          copyFileSync(previousPath, tempPath)
+          renameSync(tempPath, this.shellPath)
+        }
+      } finally {
+        this.shell = previousShell
+        this.data = previousData
+        this.tabRevisions = previousRevisions
+        this.identitiesSealed = previousSealed
+        this.autoLockMinutes = previousAutoLock
+      }
+      throw error
+    } finally {
+      rmSync(tempPath, { force: true })
+    }
     this.wipeTabKeys()
     this.clearLockTimer()
-    this.shell = null
-    this.data = null
-    copyFileSync(sourcePath, this.shellPath)
-    if (existsSync(this.backupPath)) {
-      try {
-        rmSync(this.backupPath, { force: true })
-      } catch {
-        // 忽略
-      }
-    }
-    this.initShell()
     // 统一账号是 DPAPI 封存的本机数据，不跟着 vault.json 走：
     // 恢复备份之后仍然沿用当前这份，别让它们变成空列表。
     if (this.sealedIdentities) {

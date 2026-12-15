@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
   isTrustedSender,
+  isWebviewChannelAllowed,
   isTrustedWebviewLabel,
   TRUSTED_WEBVIEW_LABELS
 } from '../../src/shared/trusted-webviews'
@@ -27,18 +28,32 @@ describe('可信 webview 标签白名单', () => {
   it('只放行白名单内的标签', () => {
     expect(isTrustedWebviewLabel('main')).toBe(true)
     expect(isTrustedWebviewLabel('recording-hud')).toBe(true)
+    expect(isTrustedWebviewLabel('login-status')).toBe(true)
     expect(isTrustedWebviewLabel('debug')).toBe(false)
     expect(isTrustedWebviewLabel('')).toBe(false)
   })
 })
 
 describe('isTrustedSender · IPC 来源校验', () => {
-  it('放行主窗口与录屏浮窗', () => {
+  it('小窗只能调用各自所需的通道', () => {
+    expect(isWebviewChannelAllowed('login-status', 'vault:status', [])).toBe(false)
+    expect(isWebviewChannelAllowed('login-status', 'accounts:delete', [])).toBe(false)
+    expect(isWebviewChannelAllowed('recording-hud', 'accounts:reveal', [])).toBe(false)
+    expect(isWebviewChannelAllowed('recording-hud', 'accounts:copy', ['id'])).toBe(true)
+    expect(isWebviewChannelAllowed('recording-hud', 'settings:update', [{ hudEnabled: false }])).toBe(true)
+    expect(isWebviewChannelAllowed('recording-hud', 'settings:update', [{ autoLockMinutes: 0 }])).toBe(false)
+    expect(isWebviewChannelAllowed('main', 'vault:status', [])).toBe(true)
+    expect(isWebviewChannelAllowed('', 'vault:status', [])).toBe(false)
+  })
+  it('放行主窗口、录屏浮窗与登录状态窗口', () => {
     expect(
       isTrustedSender({ senderLabel: 'main', senderId: 1, expectedSenderId: 1 })
     ).toBe(true)
     expect(
       isTrustedSender({ senderLabel: 'recording-hud', senderId: 1, expectedSenderId: 1 })
+    ).toBe(true)
+    expect(
+      isTrustedSender({ senderLabel: 'login-status', senderId: 1, expectedSenderId: 1 })
     ).toBe(true)
   })
 

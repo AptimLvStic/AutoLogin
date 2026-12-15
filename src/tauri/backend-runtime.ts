@@ -1,5 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import { EventEmitter } from 'node:events'
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { spawn } from 'node:child_process'
 import { createWriteStream, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
@@ -7,6 +8,7 @@ import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { isWebviewChannelAllowed } from '@shared/trusted-webviews'
 import { ProxyAgent, fetch as undiciFetch, type Response as UndiciResponse } from 'undici'
 
 declare global {
@@ -242,6 +244,9 @@ export async function dispatchBackendRequest(
   args: unknown[],
   senderLabel?: string
 ): Promise<unknown> {
+  if (!isWebviewChannelAllowed(senderLabel, channel, args)) {
+    throw new Error('当前窗口无权执行此操作')
+  }
   if (!isDedupedBackendChannel(channel)) {
     return await performBackendRequest(channel, args, senderLabel)
   }
@@ -262,6 +267,12 @@ function isDedupedBackendChannel(channel: string): boolean {
 
 const DEDUPE_CHANNELS = new Set(['login:finish-recording', 'tabs:create'])
 const inFlightBackendRequests = new Map<string, Promise<unknown>>()
+const requestWrites = new AsyncLocalStorage<Promise<void>[]>()
+
+/** 保存由当前 IPC 发起的写盘任务，响应成功前必须等待其完成。 */
+export function trackBackendWrite(write: Promise<void>): void {
+  requestWrites.getStore()?.push(write)
+}
 
 async function performBackendRequest(
   channel: string,
@@ -270,7 +281,12 @@ async function performBackendRequest(
 ): Promise<unknown> {
   const handler = ipcHandlers.get(channel)
   if (handler) {
-    return await handler(trustedEvent(senderLabel), ...args)
+    const writes: Promise<void>[] = []
+    return await requestWrites.run(writes, async () => {
+      const result = await handler(trustedEvent(senderLabel), ...args)
+      await Promise.all(writes)
+      return result
+    })
   }
 
   const listeners = ipcEventListeners.get(channel)
@@ -789,6 +805,17 @@ export const shell = {
   openPath: async (path: string): Promise<string> => {
     if (!existsSync(path)) return '文件不存在'
     try {
+      await requestNative('open-path', { path })
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error)
+    }
+    return ''
+  },
+  /** 仅供主进程打开其配置的数据、日志、录制和备份目录。 */
+  openConfiguredDirectory: async (path: string): Promise<string> => {
+    if (!existsSync(path)) return '文件不存在'
+    try {
+      await requestNative('register-open-root', { path })
       await requestNative('open-path', { path })
     } catch (error) {
       return error instanceof Error ? error.message : String(error)

@@ -95,10 +95,10 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   height: 17px;
   align-items: center;
   padding: 0 8px;
-  border: 1px solid #dde1e9;
+  border: 1px solid var(--al-border-default);
   border-radius: var(--al-radius-control);
-  background: #eef0f4;
-  color: #7b8394;
+  background: var(--al-bg-subtle);
+  color: var(--al-fg-secondary);
   font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
   font-weight: var(--al-weight-bold);}
 

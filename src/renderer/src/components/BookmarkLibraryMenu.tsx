@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { Bookmark, ChevronDown, FolderOpen, RotateCcw, Search, X } from 'lucide-react'
 import type { BookmarkLibrary, BookmarkLibraryEntry, DataImportResult } from '@shared/types'
 import { useI18n } from '../i18n'
+import { LoadingSpinner } from './LoadingSpinner'
 
 interface BookmarkLibraryMenuProps {
   /** 点一个已经存在的书签库标签页：直接切过去。 */
@@ -32,10 +33,14 @@ export function BookmarkLibraryMenu({
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+  const loadBusyRef = useRef(false)
+  const openBusyRef = useRef(false)
   const [anchor, setAnchor] = useState<{ top: number; left: number }>({ top: 0, left: 12 })
   const menuId = useId()
 
   const load = useCallback(async (): Promise<void> => {
+    if (loadBusyRef.current) return
+    loadBusyRef.current = true
     setBusy(true)
     try {
       setLibrary(await window.autologin.data.bookmarkLibrary())
@@ -47,6 +52,7 @@ export function BookmarkLibraryMenu({
           : tr('读取书签库列表失败', 'Could not load bookmark libraries', '讀取書籤庫清單失敗')
       )
     } finally {
+      loadBusyRef.current = false
       setBusy(false)
     }
   }, [notify, tr])
@@ -120,11 +126,13 @@ export function BookmarkLibraryMenu({
   }, [open])
 
   async function openEntry(entry: BookmarkLibraryEntry): Promise<void> {
+    if (openBusyRef.current) return
     if (entry.open && entry.tabId) {
       setOpen(false)
       onSelectTabId(entry.tabId)
       return
     }
+    openBusyRef.current = true
     setBusy(true)
     try {
       if (entry.tabId) {
@@ -154,6 +162,7 @@ export function BookmarkLibraryMenu({
           : tr('载入书签失败', 'Could not load the bookmarks', '載入書籤失敗')
       )
     } finally {
+      openBusyRef.current = false
       setBusy(false)
     }
   }
@@ -180,6 +189,7 @@ export function BookmarkLibraryMenu({
             type="button"
             className="db-library__row-open"
             onClick={() => void openEntry(entry)}
+            disabled={busy}
           >
             <span className="db-library__mark is-bookmarks">
               <Bookmark size={14} />
@@ -199,6 +209,7 @@ export function BookmarkLibraryMenu({
               className="db-library__row-action"
               aria-label={tr('在文件夹中显示', 'Show in folder', '在資料夾中顯示')}
               title={entry.path}
+              disabled={busy}
               onClick={() => {
                 void window.autologin.data.revealExportPath(entry.path).catch((error: unknown) => {
                   notify('error', error instanceof Error ? error.message : tr('无法打开文件夹', 'Could not open the folder', '無法開啟資料夾'))
@@ -242,13 +253,19 @@ export function BookmarkLibraryMenu({
             className="db-library"
             role="dialog"
             aria-label={tr('书签库列表', 'Bookmark library list', '書籤庫清單')}
+            aria-busy={busy}
             style={{ top: anchor.top, left: anchor.left }}
           >
             <div className="db-library__head">
               <span>{tr('书签库', 'Bookmark libraries', '書籤庫')}</span>
               <small>
                 {busy
-                  ? tr('读取中…', 'Loading…', '讀取中…')
+                  ? (
+                      <span className="db-library__loading">
+                        <LoadingSpinner size={13} />
+                        {tr('读取中…', 'Loading…', '讀取中…')}
+                      </span>
+                    )
                   : keyword
                     ? tr(matched.length + ' 个匹配', matched.length + ' matched', matched.length + ' 個符合')
                     : tr(entries.length + ' 个', entries.length + ' total', entries.length + ' 個')}

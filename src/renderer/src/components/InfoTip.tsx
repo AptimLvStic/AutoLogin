@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { CircleHelp } from 'lucide-react'
+import { CircleHelp, Info } from 'lucide-react'
 import { useI18n } from '../i18n'
 
 const GAP = 6
@@ -12,13 +12,17 @@ const EDGE = 12
  * 原来气泡是 `.info-tip` 里的 absolute 元素：设置页的每张卡片都带 transform，
  * 各自形成层叠上下文，气泡的 z-index 只在卡片内部生效，溢出到下一张卡片时
  * 会被后画的卡片整个盖住（用户截图「被遮挡了」）。
- * 现在气泡渲染在 document.body 下、position: fixed、z-index 3000，与全局
- * tooltip 层同档，既不受卡片层叠上下文限制，也不会被 `.settings-page` 的
+ * 现在气泡渲染在 document.body 下，使用 fixed 定位，
+ * 既不受卡片层叠上下文限制，也不会被 `.settings-page` 的
  * overflow: hidden 裁掉；空间不够时自动翻到触发按钮上方，左右夹在视口内。
  */
 export function InfoTip({
+  setting,
+  bubbleClassName,
   children
 }: {
+  setting?: string
+  bubbleClassName?: string
   children: React.ReactNode
 }): React.JSX.Element {
   const { tr } = useI18n()
@@ -71,6 +75,14 @@ export function InfoTip({
       return
     }
     const rect = el.getBoundingClientRect()
+    const panel = setting && el.closest('[role="tabpanel"]')
+    if (panel) {
+      const bounds = panel.getBoundingClientRect()
+      if (rect.bottom < bounds.top || rect.top > bounds.bottom) {
+        hideTip()
+        return
+      }
+    }
     const bubble = bubbleRef.current
     const width = bubble?.offsetWidth ?? 220
     const height = bubble?.offsetHeight ?? 0
@@ -114,7 +126,7 @@ export function InfoTip({
     const onScroll = (): void => placeRef.current()
     window.addEventListener('resize', onScroll)
     window.addEventListener('scroll', onScroll, true)
-    // 设置卡片带 400ms 入场动画（fade-up），切换分区时触发按钮会跟着位移，
+    // 带入场动画的卡片可能在气泡出现后继续位移，
     // 动画结束前后再补测两次，避免气泡停在按动画中间算出来的位置。
     const settle = window.setTimeout(onScroll, 180)
     const settle2 = window.setTimeout(onScroll, 440)
@@ -136,8 +148,8 @@ export function InfoTip({
     if (!open) return
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape') return
-      setOpen(false)
-      buttonRef.current?.focus()
+      hideTip()
+      if (!setting) buttonRef.current?.focus()
     }
     const onPointerDown = (event: PointerEvent): void => {
       if (
@@ -155,7 +167,7 @@ export function InfoTip({
       document.removeEventListener('keydown', onKeyDown)
       document.removeEventListener('pointerdown', onPointerDown)
     }
-  }, [open])
+  }, [open, setting])
 
   return (
     <span
@@ -171,7 +183,10 @@ export function InfoTip({
         ref={buttonRef}
         type="button"
         className="info-tip__trigger"
-        aria-label={tr('查看说明', 'Show details', '查看說明')}
+        aria-label={setting
+          ? tr('查看{setting}说明', 'About {setting}', '查看{setting}說明', { setting })
+          : tr('查看说明', 'Show details', '查看說明')
+        }
         aria-expanded={open}
         aria-describedby={open ? tipId : undefined}
         onFocus={() => {
@@ -192,14 +207,14 @@ export function InfoTip({
           else showTip()
         }}
       >
-        <CircleHelp size={13} />
+        {setting ? <Info aria-hidden="true" /> : <CircleHelp size={13} />}
       </button>
       {open && anchor
         ? createPortal(
             <span
               ref={bubbleRef}
               id={tipId}
-              className={`info-tip__bubble info-tip__bubble--${anchor.placement}`}
+              className={`info-tip__bubble info-tip__bubble--${anchor.placement}${setting ? ' info-tip__bubble--setting' : ''}${bubbleClassName ? ` ${bubbleClassName}` : ''}`}
               role="tooltip"
               data-placement={anchor.placement}
               onMouseEnter={clearTimer}

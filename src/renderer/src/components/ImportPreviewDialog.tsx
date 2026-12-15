@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { CircleAlert, Import, KeyRound, LoaderCircle } from 'lucide-react'
+import { CircleAlert, Import, KeyRound } from 'lucide-react'
+import { LoadingSpinner } from './LoadingSpinner'
 import type {
   ImportMissingField,
   ImportPreview,
@@ -277,7 +278,7 @@ export function ImportPreviewDialog({
             disabled={busy || selected.size === 0 || !databasePasswordReady}
             aria-busy={busy}
           >
-            {busy ? <LoaderCircle size={15} className="spin" /> : <Import size={15} />}
+            {busy ? <LoadingSpinner size={15} /> : <Import size={15} />}
             {busy
               ? tr('正在导入…', 'Importing…', '正在匯入…')
               : tr(

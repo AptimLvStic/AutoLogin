@@ -1,19 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { Search, X } from 'lucide-react'
 import { useI18n } from '../i18n'
+import type { SettingsModule } from './SettingsPage'
 import '../settings-search.css'
-
-export type SettingsSearchModule =
-  | 'general'
-  | 'accounts'
-  | 'databases'
-  | 'data'
-  | 'about'
 
 interface SettingsSearchEntry {
   id: string
-  module: SettingsSearchModule
+  module: SettingsModule
   /** 结果里显示的名字。 */
   label: string
   /** 参与搜索的别名，三种语言都放进来，英文、缩写、口语说法都行。 */
@@ -31,7 +24,7 @@ const REVEAL_DELAY_MS = 90
 const REVEAL_RETRY_MS = 140
 const REVEAL_ATTEMPTS = 4
 
-const ROW_SELECTORS = ['.settings-row', '.switch-row', '.settings-storage__row']
+const ROW_SELECTORS = ['.settings-row', '.switch-row', '.settings-storage__row', '.settings-storage__backups-head']
 const SECTION_SELECTORS = ['.privacy-summary', '.about-hero', '.settings-panel']
 
 function normalize(value: string): string {
@@ -89,20 +82,17 @@ function findSearchTarget(
 }
 
 export function SettingsSearch({
-  onModuleChange,
-  inline = false
+  modules,
+  onModuleChange
 }: {
-  onModuleChange: (module: SettingsSearchModule) => void
-  /** 顶栏内联模式：不挂到 body，直接渲染在设置页工具栏里。 */
-  inline?: boolean
+  modules: Record<SettingsModule, { label: string }>
+  onModuleChange: (module: SettingsModule) => void
 }): React.JSX.Element {
   const { tr } = useI18n()
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
   const rootRef = useRef<HTMLDivElement | null>(null)
-  const triggerRef = useRef<HTMLButtonElement | null>(null)
-  /** 用键盘关掉面板后把焦点还给按钮，鼠标点外面关的就不抢焦点。 */
   const restoreFocus = useRef(false)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const listRef = useRef<HTMLUListElement | null>(null)
@@ -111,29 +101,18 @@ export function SettingsSearch({
   /** 高亮是被鼠标指到的（true）还是键盘走到的（false）；只给键盘滚列表。 */
   const pointerActive = useRef(false)
 
-  const moduleLabel = useCallback(
-    (module: SettingsSearchModule): string => {
-      if (module === 'general') return tr('常规', 'General', '一般')
-      if (module === 'accounts') return tr('账号管理', 'Accounts', '帳號管理')
-      if (module === 'databases') return tr('数据库', 'Databases', '資料庫')
-      if (module === 'data') return tr('数据与备份', 'Data and backups', '資料與備份')
-      return tr('关于与更新', 'About & updates', '關於與更新')
-    },
-    [tr]
-  )
-
   const entries = useMemo<SettingsSearchEntry[]>(() => {
     return [
       {
         id: 'default-sign-in',
-        module: 'general',
+        module: 'browser',
         label: tr('默认登录方式', 'Default browser', '預設登入方式'),
         keywords: ['默认登录方式', '默认', '内嵌', '独立', '浏览器', 'Default browser', 'browser', 'sign in', '預設登入方式'],
         match: ['默认登录方式', 'Default browser', '預設登入方式']
       },
       {
         id: 'pure-browser',
-        module: 'general',
+        module: 'browser',
         label: tr('纯净浏览器模式', 'Pure browser mode', '純淨瀏覽器模式'),
         keywords: ['纯净浏览器', '纯净', '扩展', '插件', 'Pure browser mode', 'extension'],
         match: ['纯净浏览器模式', 'Pure browser mode', '純淨瀏覽器模式']
@@ -161,7 +140,7 @@ export function SettingsSearch({
       },
       {
         id: 'captcha',
-        module: 'general',
+        module: 'browser',
         label: tr('自动识别验证码', 'Fill the captcha automatically', '自動辨識驗證碼'),
         keywords: ['自动识别验证码', '验证码', '图形验证码', '离屏识别', 'captcha', 'Fill the captcha automatically'],
         match: ['自动识别验证码', 'Fill the captcha automatically', '自動辨識驗證碼']
@@ -202,18 +181,101 @@ export function SettingsSearch({
         match: ['启用内部快捷键', 'Enable shortcuts', '啟用內部快速鍵']
       },
       {
-        id: 'proxy-mode',
+        id: 'copy-password-shortcut',
         module: 'general',
+        label: tr('复制密码', 'Copy password', '複製密碼'),
+        keywords: ['密码复制快捷键', '复制密码', 'copy password', 'password shortcut', '複製密碼'],
+        match: ['复制密码', 'Copy password', '複製密碼']
+      },
+      {
+        id: 'copy-account-shortcut',
+        module: 'general',
+        label: tr('复制账号', 'Copy account', '複製帳號'),
+        keywords: ['账号复制快捷键', '复制账号', '用户名', 'copy account', 'username', '複製帳號'],
+        match: ['复制账号', 'Copy account', '複製帳號']
+      },
+      {
+        id: 'copy-url-shortcut',
+        module: 'general',
+        label: tr('复制 URL', 'Copy URL', '複製 URL'),
+        keywords: ['URL 复制快捷键', '复制 URL', '网址', 'copy url', 'site url', '複製 URL'],
+        match: ['复制 URL', 'Copy URL', '複製 URL']
+      },
+      {
+        id: 'proxy-mode',
+        module: 'browser',
         label: tr('代理模式', 'Proxy mode', '代理模式'),
-        keywords: ['代理', '代理模式', '网络', '直连', 'Proxy mode', 'proxy', 'network', 'system'],
+        keywords: ['代理', '代理模式', '网络代理', 'network proxy', '網路代理', '网络', '直连', 'Proxy mode', 'proxy', 'network', 'system'],
         match: ['代理模式', 'Proxy mode', '代理模式']
       },
       {
         id: 'proxy-server',
-        module: 'general',
+        module: 'browser',
         label: tr('代理服务器', 'Proxy server', '代理伺服器'),
         keywords: ['代理服务器', '代理地址', '端口', '协议', 'Proxy server', 'proxy address', 'port'],
         match: ['代理服务器', 'Proxy server', '代理伺服器']
+      },
+      {
+        id: 'auto-lock',
+        module: 'security',
+        label: tr('自动锁定', 'Auto-lock', '自動鎖定'),
+        keywords: ['自动锁定', '闲置', '安全', 'auto-lock', 'idle', 'lock', '自動鎖定'],
+        match: ['自动锁定', 'Auto-lock', '自動鎖定']
+      },
+      {
+        id: 'login-failure-threshold',
+        module: 'security',
+        label: tr('自动登录失败阈值', 'Sign-in failure threshold', '自動登入失敗閾值'),
+        keywords: ['登录失败阈值', '登录失败', '失败次数', '转人工', 'failure threshold', 'consecutive failures', 'manual'],
+        match: ['自动登录失败阈值', 'Sign-in failure threshold', '自動登入失敗閾值']
+      },
+      {
+        id: 'cipher',
+        module: 'security',
+        label: tr('加密算法', 'Cipher', '加密演算法'),
+        keywords: ['新数据库加密', '加密算法', '加密', 'cipher', 'encryption', '加密演算法'],
+        match: ['加密算法', 'Cipher', '加密演算法']
+      },
+      {
+        id: 'key-derivation',
+        module: 'security',
+        label: tr('密钥派生强度', 'Key derivation', '金鑰派生強度'),
+        keywords: ['密钥派生', '加密强度', 'argon2', 'key derivation', '金鑰派生'],
+        match: ['密钥派生强度', 'Key derivation', '金鑰派生強度']
+      },
+      {
+        id: 'browser-executable',
+        module: 'browser',
+        label: tr('登录浏览器', 'Sign-in browser', '登入瀏覽器'),
+        keywords: ['登录浏览器', '浏览器路径', 'chrome', 'edge', 'sign-in browser', '登入瀏覽器'],
+        match: ['登录浏览器', 'Sign-in browser', '登入瀏覽器']
+      },
+      {
+        id: 'auto-accept',
+        module: 'browser',
+        label: tr('自动勾选协议', 'Auto-accept agreements', '自動勾選協議'),
+        keywords: ['自动勾选协议', '协议', 'auto-accept agreements', '自動勾選協議'],
+        match: ['自动勾选协议', 'Auto-accept agreements', '自動勾選協議']
+      },
+      {
+        id: 'auto-submit',
+        module: 'browser',
+        label: tr('自动提交', 'Auto submit', '自動提交'),
+        keywords: ['自动提交', '登录提交', 'auto submit', '自動提交'],
+        match: ['自动提交', 'Auto submit', '自動提交']
+      },
+      {
+        id: 'proxy-bypass',
+        module: 'browser',
+        label: tr('绕过代理', 'Bypass list', '略過代理'),
+        keywords: ['绕过代理', '代理排除', 'bypass', '略過代理'],
+        match: ['绕过代理', 'Bypass list', '略過代理']
+      },
+      {
+        id: 'proxy-test',
+        module: 'browser',
+        label: tr('测试地址', 'Test URL', '測試網址'),
+        keywords: ['代理测试', '测试连接', 'test connection', '測試連線']
       },
       {
         id: 'unified-accounts',
@@ -255,7 +317,7 @@ export function SettingsSearch({
         id: 'data-and-logs',
         module: 'data',
         label: tr('数据与日志', 'Data and logs', '資料與日誌'),
-        keywords: ['数据与日志', '数据目录', '日志', 'Data and logs', 'data', 'logs'],
+        keywords: ['数据与日志', '数据目录', '日志', '错误日志', 'error logs', '錯誤日誌', 'Data and logs', 'data', 'logs'],
         match: ['数据与日志', 'Data and logs', '資料與日誌']
       },
       {
@@ -273,25 +335,37 @@ export function SettingsSearch({
         match: ['自动备份', 'Automatic backups', '自動備份']
       },
       {
+        id: 'recent-backups',
+        module: 'data',
+        label: tr('最近的备份', 'Recent backups', '最近的備份'),
+        keywords: ['恢复备份', '还原备份', 'restore backup', '還原備份']
+      },
+      {
         id: 'trash-retention',
         module: 'data',
         label: tr('回收站保留天数', 'Trash retention', '資源回收筒保留天數'),
         keywords: ['回收站', '回收站保留天数', '保留天数', '删除', '清除', '书签', 'resource', 'bookmark', 'trash', 'Trash retention', 'retention'],
-        match: ['保留天数', 'Keep for', '保留天數']
+        match: ['回收站保留天数', 'Trash retention', '資源回收筒保留天數']
+      },
+      {
+        id: 'features',
+        module: 'about',
+        label: tr('功能介绍', 'Features', '功能介紹'),
+        keywords: ['功能介绍', '产品介绍', 'features', '功能介紹']
       },
       {
         id: 'privacy-notice',
         module: 'about',
         label: tr('隐私说明', 'Privacy notice', '隱私說明'),
         keywords: ['隐私说明', '隐私', '条款', 'Privacy notice', 'privacy', 'terms'],
-        match: ['隐私说明', 'Privacy notice', '隱私說明']
+        match: ['隐私与数据安全', 'Privacy and data safety', '隱私與資料安全']
       },
       {
         id: 'version-and-updates',
         module: 'about',
         label: tr('版本与更新', 'Version and updates', '版本與更新'),
         keywords: ['版本与更新', '版本', '更新', 'Version and updates', 'version', 'update'],
-        match: ['版本与更新', 'Version and updates', '版本與更新']
+        match: ['当前版本', 'Current version', '目前版本']
       },
       {
         id: 'check-updates',
@@ -305,9 +379,9 @@ export function SettingsSearch({
 
   const normalizedQuery = normalize(query)
   const results = useMemo<SettingsSearchEntry[]>(() => {
-    if (!normalizedQuery) return entries
+    if (!normalizedQuery) return []
     return entries.filter((entry) =>
-      entry.keywords.some((keyword) => normalize(keyword).includes(normalizedQuery))
+      [entry.label, ...entry.keywords].some((keyword) => normalize(keyword).includes(normalizedQuery))
     )
   }, [entries, normalizedQuery])
 
@@ -327,6 +401,7 @@ export function SettingsSearch({
     if (highlighted.current && highlighted.current !== target) {
       highlighted.current.classList.remove(HIGHLIGHT_CLASS)
     }
+    if (target instanceof HTMLDetailsElement) target.open = true
     highlighted.current = target
     target.classList.add(HIGHLIGHT_CLASS)
     target.scrollIntoView({ block: 'center', behavior: 'smooth' })
@@ -352,7 +427,7 @@ export function SettingsSearch({
     [onModuleChange, reveal]
   )
 
-  // Ctrl/⌘+K 随时开关；capture 阶段拦下，避免被别的快捷键吃掉。
+  // Ctrl/⌘+K 聚焦搜索框。
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent): void {
       if (event.key.toLowerCase() !== 'k') return
@@ -361,38 +436,19 @@ export function SettingsSearch({
       // 有别的对话框压在上面时让给它，别抢焦点。
       if (document.querySelector('.modal-backdrop')) return
       event.preventDefault()
-      if (inline) {
-        setOpen(true)
-        inputRef.current?.focus()
-        inputRef.current?.select()
-        return
-      }
-      setOpen((value) => {
-        if (value) restoreFocus.current = true
-        return !value
-      })
+      setOpen(true)
+      inputRef.current?.focus()
+      inputRef.current?.select()
     }
     document.addEventListener('keydown', onKeyDown, true)
     return () => document.removeEventListener('keydown', onKeyDown, true)
-  }, [inline])
+  }, [])
 
-  // 键盘关闭后把焦点交还悬浮按钮，别掉到 body 上。
   useEffect(() => {
-    if (open) return
-    if (!restoreFocus.current) return
+    if (open || !restoreFocus.current) return
     restoreFocus.current = false
-    if (inline) inputRef.current?.focus({ preventScroll: true })
-    else triggerRef.current?.focus({ preventScroll: true })
-  }, [open, inline])
-
-  // 悬浮面板打开就把焦点放到输入框，直接能打字；顶栏内联的输入框本来就可聚焦。
-  useEffect(() => {
-    if (!open || inline) return
-    const input = inputRef.current
-    if (!input) return
-    input.focus()
-    input.select()
-  }, [open, inline])
+    inputRef.current?.focus({ preventScroll: true })
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -423,7 +479,7 @@ export function SettingsSearch({
     if (!list) return
     const item = list.children.item(activeIndex)
     if (!(item instanceof HTMLElement)) return
-    // offsetTop 的参照物是最近的定位祖先（这里是 fixed 的 .settings-search），
+    // offsetTop 的参照物是最近的定位祖先，
     // 不是列表本身；用矩形差算才和 scrollTop 同一坐标系。
     const listRect = list.getBoundingClientRect()
     const itemRect = item.getBoundingClientRect()
@@ -460,7 +516,7 @@ export function SettingsSearch({
     }
     if (event.key === 'Enter') {
       event.preventDefault()
-      if (activeEntry) choose(activeEntry)
+      if (open && activeEntry) choose(activeEntry)
       return
     }
     if (event.key === 'Escape') {
@@ -513,9 +569,11 @@ export function SettingsSearch({
             onClick={() => choose(entry)}
           >
             <span className="settings-search__result-label">{entry.label}</span>
-            <span className="settings-search__result-module">
-              {moduleLabel(entry.module)}
-            </span>
+            {entry.label !== modules[entry.module].label && (
+              <span className="settings-search__result-module">
+                {modules[entry.module].label}
+              </span>
+            )}
           </li>
         ))}
       </ul>
@@ -529,127 +587,63 @@ export function SettingsSearch({
     </div>
   )
 
-  // 顶栏内联模式：输入框就是搜索框本身，边打字边出结果，不再弹第二层输入框。
-  if (inline) {
-    return (
-      <div className="settings-search settings-search--inline" ref={rootRef}>
-        <div className="settings-search__field settings-search__field--inline">
-          <Search size={15} aria-hidden="true" />
-          <input
-            ref={inputRef}
-            className="settings-search__input"
-            type="text"
-            value={query}
-            placeholder={label}
-            aria-label={label}
-            role="combobox"
-            aria-autocomplete="list"
-            aria-haspopup="listbox"
-            aria-expanded={open && normalizedQuery.length > 0}
-            aria-controls="settings-search-results"
-            aria-activedescendant={
-              activeEntry ? `settings-search-option-${activeEntry.id}` : undefined
-            }
-            autoComplete="off"
-            spellCheck={false}
-            onFocus={() => setOpen(true)}
-            onChange={(event) => {
-              setQuery(event.target.value)
+  return (
+    <div className="settings-search" ref={rootRef}>
+      <div className="settings-search__field">
+        <Search size={15} aria-hidden="true" />
+        <input
+          ref={inputRef}
+          className="settings-search__input"
+          type="text"
+          value={query}
+          placeholder={label}
+          aria-label={label}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-haspopup="listbox"
+          aria-expanded={open && normalizedQuery.length > 0}
+          aria-controls="settings-search-results"
+          aria-activedescendant={
+            open && activeEntry ? `settings-search-option-${activeEntry.id}` : undefined
+          }
+          autoComplete="off"
+          spellCheck={false}
+          onFocus={() => setOpen(true)}
+          onChange={(event) => {
+            setQuery(event.target.value)
+            setActiveIndex(0)
+            setOpen(true)
+          }}
+          onKeyDown={onInputKeyDown}
+        />
+        {query.length > 0 ? (
+          <button
+            type="button"
+            className="settings-search__clear"
+            aria-label={tr('清除', 'Clear', '清除')}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              setQuery('')
               setActiveIndex(0)
               setOpen(true)
+              inputRef.current?.focus()
             }}
-            onKeyDown={onInputKeyDown}
-          />
-          {query.length > 0 ? (
-            <button
-              type="button"
-              className="settings-search__clear"
-              aria-label={tr('清除', 'Clear', '清除')}
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => {
-                setQuery('')
-                setActiveIndex(0)
-                setOpen(true)
-                inputRef.current?.focus()
-              }}
-            >
-              <X size={13} aria-hidden="true" />
-            </button>
-          ) : (
-            <span className="settings-search__trigger-key" aria-hidden="true">
-              {shortcutHint}
-            </span>
-          )}
-        </div>
-
-        {open && normalizedQuery.length > 0 ? (
-          <div className="settings-search__panel settings-search__panel--inline" role="dialog" aria-label={label}>
-            {resultsList}
-            {resultsFooter}
-          </div>
-        ) : null}
+          >
+            <X size={13} aria-hidden="true" />
+          </button>
+        ) : (
+          <span className="settings-search__trigger-key" aria-hidden="true">
+            {shortcutHint}
+          </span>
+        )}
       </div>
-    )
-  }
 
-  const content = (
-    <div className="settings-search" ref={rootRef}>
-      {open ? (
-        <div
-          className="settings-search__panel"
-          role="dialog"
-          aria-label={label}
-        >
-          <div className="settings-search__field">
-            <Search size={15} aria-hidden="true" />
-            <input
-              ref={inputRef}
-              className="settings-search__input"
-              type="text"
-              value={query}
-              placeholder={tr('搜索设置项…', 'Search settings…', '搜尋設定項…')}
-              aria-label={tr('搜索设置项', 'Search settings', '搜尋設定項')}
-              role="combobox"
-              aria-autocomplete="list"
-              aria-haspopup="listbox"
-              aria-expanded={open}
-              aria-controls="settings-search-results"
-              aria-activedescendant={
-                activeEntry ? `settings-search-option-${activeEntry.id}` : undefined
-              }
-              autoComplete="off"
-              spellCheck={false}
-              onChange={(event) => {
-                setQuery(event.target.value)
-                setActiveIndex(0)
-              }}
-              onKeyDown={onInputKeyDown}
-            />
-            <span className="settings-search__esc" aria-hidden="true">
-              Esc
-            </span>
-          </div>
-
+      {open && normalizedQuery.length > 0 ? (
+        <div className="settings-search__panel" role="dialog" aria-label={label}>
           {resultsList}
           {resultsFooter}
         </div>
       ) : null}
-
-      <button
-        ref={triggerRef}
-        type="button"
-        className="settings-search__trigger"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-      >
-        <Search size={15} aria-hidden="true" />
-        {label}
-        <span className="settings-search__trigger-key" aria-hidden="true">
-          {shortcutHint}
-        </span>
-      </button>
     </div>
   )
-  return createPortal(content, document.body)
 }

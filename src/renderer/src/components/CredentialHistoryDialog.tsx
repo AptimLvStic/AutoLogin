@@ -5,11 +5,10 @@ import {
   Copy,
   Eye,
   EyeOff,
-  History,
-  LoaderCircle,
-  RotateCcw,
+  History,  RotateCcw,
   Trash2
 } from 'lucide-react'
+import { LoadingSpinner } from './LoadingSpinner'
 import type {
   AccountWithSite,
   CredentialHistoryEntry,
@@ -261,7 +260,7 @@ export function CredentialHistoryDialog({
           ))}
           {loading && (
             <div className="credential-history-loading" role="status">
-              <LoaderCircle size={16} className="spin" />
+              <LoadingSpinner size={16} />
               {tr('正在读取…', 'Loading…', '正在讀取…')}
             </div>
           )}
@@ -321,7 +320,7 @@ export function CredentialHistoryDialog({
             </div>
           ) : (
             <p className="credential-history-detail__idle">
-              {busy ? <LoaderCircle size={15} className="spin" /> : <Eye size={15} />}
+              {busy ? <LoadingSpinner size={15} /> : <Eye size={15} />}
               {busy
                 ? tr('正在读取…', 'Loading…', '正在讀取…')
                 : tr(

@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
@@ -11,8 +12,7 @@ import {
 const roots: string[] = []
 
 function makeDirectory(name: string): string {
-  const directory = join(process.cwd(), '.perf', `app-log-${name}-${Date.now()}`)
-  mkdirSync(directory, { recursive: true })
+  const directory = mkdtempSync(join(tmpdir(), `autologin-app-log-${name}-`))
   roots.push(directory)
   return directory
 }
@@ -31,6 +31,21 @@ afterEach(() => {
 })
 
 describe('app-log 写入与轮转', () => {
+  it('将错误记录写入数据目录的 logs/app.jsonl', () => {
+    const directory = makeDirectory('error')
+    const entry = appendAppLog(directory, {
+      level: 'error',
+      category: 'error',
+      message: '测试错误'
+    })
+    expect(appLogPath(directory)).toBe(join(directory, 'logs', 'app.jsonl'))
+    expect(JSON.parse(readFileSync(appLogPath(directory), 'utf8').trim())).toMatchObject({
+      id: entry.id,
+      level: 'error',
+      message: '测试错误'
+    })
+  })
+
   it('500 次追加只保留 500 条且不超行数上限', () => {
     const directory = makeDirectory('cap')
     for (let index = 0; index < 500; index += 1) {

@@ -1,12 +1,11 @@
 import { useState } from 'react'
 import {
   CheckCircle2,
-  Download,
-  LoaderCircle,
-  RefreshCw,
+  Download,  RefreshCw,
   TriangleAlert,
   X
 } from 'lucide-react'
+import { LoadingSpinner } from './LoadingSpinner'
 import type { AppUpdateState } from '@shared/types'
 import { useI18n } from '../i18n'
 import { Modal } from './Modal'
@@ -56,7 +55,7 @@ export function UpdateDialog({
           ) : state.phase === 'error' ? (
             <TriangleAlert size={17} />
           ) : state.phase === 'downloading' ? (
-            <LoaderCircle size={17} className="spin" />
+            <LoadingSpinner size={17} />
           ) : (
             <Download size={17} />
           )}
@@ -200,7 +199,7 @@ export function UpdateProgress({
             aria-busy={cancelling}
           >
             {cancelling ? (
-              <LoaderCircle size={13} className="spin" />
+              <LoadingSpinner size={13} />
             ) : (
               <X size={13} />
             )}

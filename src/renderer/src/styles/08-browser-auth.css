@@ -522,9 +522,6 @@ html[data-color-mode='dark'] .browser-workspace__tab.is-active {
   border-radius: 50%;
   background: currentColor;}
 
-.setting-save-state.is-saving i {
-  animation: setting-save-pulse 900ms ease-in-out infinite;}
-
 .setting-save-state.is-saved {
   color: var(--al-success);}
 
@@ -533,10 +530,6 @@ html[data-color-mode='dark'] .browser-workspace__tab.is-active {
 
 .settings-card__heading > .setting-save-state {
   margin-left: auto;}
-
-@media (prefers-reduced-motion: reduce) {
-  .setting-save-state.is-saving i {
-    animation: none;}}
 
 .browser-workspace__current-account {
   position: relative;

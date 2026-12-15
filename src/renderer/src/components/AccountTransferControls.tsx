@@ -5,9 +5,7 @@ import {
   FileDown,
   FileSpreadsheet,
   Import,
-  KeyRound,
-  LoaderCircle,
-  LockKeyhole,
+  KeyRound,  LockKeyhole,
   MoreHorizontal,
   Plus,
   Upload
@@ -439,7 +437,7 @@ export function AccountTransferControls({
             title={tr('新建数据库', 'New database', '新增資料庫')}
           >
             {creatingTab ? (
-              <LoaderCircle size={16} className="spin" />
+              <LoadingSpinner size={16} />
             ) : (
               <Plus size={16} />
             )}
@@ -475,7 +473,7 @@ export function AccountTransferControls({
               templateBusy ||
               kdbxBusy ||
               autologinBusy ? (
-                <LoaderCircle size={16} className="spin" />
+                <LoadingSpinner size={16} />
               ) : (
                 <MoreHorizontal size={17} />
               )}

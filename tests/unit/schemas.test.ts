@@ -153,8 +153,11 @@ describe('shared input schemas', () => {
       language: 'zh-CN',
       interfaceScale: 110,
       fontSizeScale: 100,
+      loginFailureThreshold: 3,
       accountCopyShortcutEnabled: false,
       accountCopyShortcut: 'Ctrl+C',
+      accountUsernameCopyShortcut: 'Ctrl+B',
+      accountUrlCopyShortcut: 'Ctrl+U',
       proxy: {
         mode: 'custom',
         enabled: true,
@@ -174,9 +177,11 @@ describe('shared input schemas', () => {
       hudEnabled: true,
       hudLogo: '',
       captchaOcrEnabled: true,
+      showAccountOtp: false,
       autoAcceptAgreements: true,
       defaultAutoSubmit: true,
       databaseCrypto: { cipher: 'aes-256-gcm', kdf: 'standard' },
+      defaultDatabaseHello: true,
       groupOrder: [],
       groupOrders: {},
       recentDatabases: [],
@@ -221,6 +226,11 @@ describe('shared input schemas', () => {
     for (const fontSizeScale of [90, 100, 120]) {
       expect(appSettingsPatchSchema.safeParse({ fontSizeScale }).success).toBe(true)
     }
+    for (const loginFailureThreshold of [0, 3, 10]) {
+      expect(
+        appSettingsPatchSchema.safeParse({ loginFailureThreshold }).success
+      ).toBe(true)
+    }
     expect(appSettingsPatchSchema.safeParse({ trashRetentionDays: 15 }).success).toBe(true)
     expect(
       appSettingsPatchSchema.safeParse({ defaultLoginBrowser: 'builtin' }).success
@@ -235,6 +245,11 @@ describe('shared input schemas', () => {
     expect(appSettingsPatchSchema.safeParse({ interfaceScale: 111 }).success).toBe(false)
     expect(appSettingsPatchSchema.safeParse({ fontSizeScale: 125 }).success).toBe(false)
     expect(appSettingsPatchSchema.safeParse({ fontSizeScale: 101 }).success).toBe(false)
+    for (const loginFailureThreshold of [-1, 11, 1.5]) {
+      expect(
+        appSettingsPatchSchema.safeParse({ loginFailureThreshold }).success
+      ).toBe(false)
+    }
     expect(
       appSettingsPatchSchema.safeParse({
         proxy: { ...DEFAULT_PROXY_SETTINGS, testUrl: 'file:///tmp/proxy-test' }

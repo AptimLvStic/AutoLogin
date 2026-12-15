@@ -366,6 +366,7 @@ export class LoginSessionManager {
       browserName: ''
     })
 
+    let embeddedLabel: string | null = null
     try {
       let host: ExternalBrowserHost
       if (account.loginBrowser === 'builtin') {
@@ -381,11 +382,15 @@ export class LoginSessionManager {
           accountLabel: account.label,
           groupName: site.group?.trim() || '未分组'
         })
-        this.embeddedLabel = embedded.label
+        if (token !== this.sessionToken || this.destroyed) {
+          this.embeddedProvider.close(embedded.label)
+          return this.getState()
+        }
+        embeddedLabel = embedded.label
+        this.embeddedLabel = embeddedLabel
         host = await ExternalBrowserHost.attach({
           profileDirectory: embedded.profileDirectory
         })
-        this.emit({ browserName: '内置浏览器' })
       } else {
         const browserInfo = discoverDefaultBrowser(this.browserExecutableOverride)
         assertChromiumBrowser(browserInfo)
@@ -406,12 +411,21 @@ export class LoginSessionManager {
             pureMode: true
           }))
       }
-      this.host = host
       if (token !== this.sessionToken || this.destroyed) {
+        if (embeddedLabel) {
+          this.embeddedProvider?.close(embeddedLabel)
+          if (this.embeddedLabel === embeddedLabel) {
+            this.embeddedLabel = null
+          }
+        }
         if (!this.sharedHost) {
-          await host.close()
+          await host.close().catch(() => undefined)
         }
         return this.getState()
+      }
+      this.host = host
+      if (account.loginBrowser === 'builtin') {
+        this.emit({ browserName: '内置浏览器' })
       }
 
       let page: ExternalBrowserPage | null = null
@@ -429,13 +443,15 @@ export class LoginSessionManager {
         }
       })
       if (token !== this.sessionToken || this.destroyed) {
-        await page.close()
+        await page.close().catch(() => undefined)
         if (!this.sharedHost) {
-          await host.close()
+          await host.close().catch(() => undefined)
         }
-        if (this.embeddedLabel) {
-          this.embeddedProvider?.close(this.embeddedLabel)
-          this.embeddedLabel = null
+        if (embeddedLabel) {
+          this.embeddedProvider?.close(embeddedLabel)
+          if (this.embeddedLabel === embeddedLabel) {
+            this.embeddedLabel = null
+          }
         }
         return this.getState()
       }
@@ -465,22 +481,29 @@ export class LoginSessionManager {
         if (!this.sharedHost) {
           await host?.close().catch(() => undefined)
         }
-        if (this.embeddedLabel) {
-          this.embeddedProvider?.close(this.embeddedLabel)
-          this.embeddedLabel = null
+        if (embeddedLabel) {
+          this.embeddedProvider?.close(embeddedLabel)
+          if (this.embeddedLabel === embeddedLabel) {
+            this.embeddedLabel = null
+          }
         }
         this.emit({
           status: 'error',
           message: error instanceof Error ? error.message : '无法启动浏览器',
           isLoading: false
         })
+      } else if (embeddedLabel) {
+        this.embeddedProvider?.close(embeddedLabel)
+        if (this.embeddedLabel === embeddedLabel) {
+          this.embeddedLabel = null
+        }
       }
       throw error
     }
   }
 
   async close(): Promise<void> {
-    await this.dispose()
+    await this.dispose(true, true)
   }
 
   async detach(): Promise<void> {
@@ -1195,18 +1218,17 @@ export class LoginSessionManager {
     this.state = { ...EMPTY_STATE }
     this.onState(this.getState())
     const preserveEmbeddedPage = Boolean(embeddedLabel && !closeEmbedded)
+    if (embeddedLabel && embeddedProvider && closeEmbedded) {
+      embeddedProvider.close(embeddedLabel)
+    }
     if (browser && closePage && !preserveEmbeddedPage) {
       await browser.close().catch(() => undefined)
     }
     if (!this.sharedHost && host) {
       await host.close().catch(() => undefined)
     }
-    if (embeddedLabel && embeddedProvider) {
-      if (closeEmbedded) {
-        embeddedProvider.close(embeddedLabel)
-      } else {
-        embeddedProvider.hide(embeddedLabel)
-      }
+    if (embeddedLabel && embeddedProvider && !closeEmbedded) {
+      embeddedProvider.hide(embeddedLabel)
     }
   }
 
@@ -2223,6 +2245,7 @@ export class LoginSessionManager {
 
   private decodeCaptchaDataUrl(dataUrl: string | undefined): Buffer | null {
     if (!dataUrl || !dataUrl.startsWith('data:image/')) return null
+    if (dataUrl.length > 2_000_000) return null
     const comma = dataUrl.indexOf(',')
     if (comma < 0) return null
     try {

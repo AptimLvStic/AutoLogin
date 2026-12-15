@@ -3,14 +3,13 @@ import {
   ClipboardPaste,
   GripVertical,
   KeyRound,
-  ListChecks,
-  LoaderCircle,
-  Plus,
+  ListChecks,  Plus,
   RefreshCw,
   ShieldCheck,
   SlidersHorizontal,
   Trash2
 } from 'lucide-react'
+import { LoadingSpinner } from './LoadingSpinner'
 import type {
   AccountWithSite,
   RecipeStep,
@@ -276,7 +275,7 @@ export function ManualStepEditor({
                 }
               >
                 {selectorTesting === step.id ? (
-                  <LoaderCircle size={13} className="spin" />
+                  <LoadingSpinner size={13} />
                 ) : (
                   <RefreshCw size={13} />
                 )}

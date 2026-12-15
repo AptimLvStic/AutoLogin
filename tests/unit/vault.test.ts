@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { VaultManager, VaultError, zeroizeTabKeys } from '../../src/main/vault'
+import { dispatchBackendRequest, ipcMain } from '../../src/tauri/backend-runtime'
 import type { VaultData } from '@shared/types'
 
 const directories: string[] = []
@@ -135,6 +136,32 @@ describe('VaultManager', () => {
       'never-write-this-in-plaintext'
     )
     expect(manager.status().tabs).toEqual([{ id: 'local', locked: false }])
+  })
+
+  it('locks one database without reporting the vault as fully locked', async () => {
+    const { manager, onLocked } = createManager()
+    await manager.create()
+    await openDemoTab(manager)
+    manager.requireData().tabs.push({
+      ...DEMO_TAB,
+      id: 'second',
+      name: '第二数据库'
+    })
+    manager.save()
+    await manager.adoptTabKey('second', DATABASE_PASSWORD)
+
+    expect(manager.status().unlocked).toBe(true)
+    const status = manager.lockTab('local')
+
+    expect(onLocked).toHaveBeenCalledTimes(1)
+    expect(status.unlocked).toBe(true)
+    expect(status.tabs).toEqual([
+      { id: 'local', locked: true },
+      { id: 'second', locked: false }
+    ])
+
+    manager.lock()
+    expect(manager.status().unlocked).toBe(false)
   })
 
   it('keeps unified accounts readable while every database is locked', async () => {
@@ -270,6 +297,21 @@ describe('VaultManager', () => {
     expect(fresh.status().helloGates).toEqual(['local'])
   })
 
+  it('changing the new database Hello default preserves existing database gates', async () => {
+    const { manager, directory } = createManager()
+    await manager.create()
+    await openDemoTab(manager)
+    expect(manager.requiresHello('local')).toBe(true)
+    manager.updateSettings({ defaultDatabaseHello: false })
+    await manager.flushShellWrite()
+    expect(manager.requiresHello('local')).toBe(true)
+    const fresh = new VaultManager(directory, () => undefined)
+    managers.push(fresh)
+    fresh.status()
+    expect(fresh.getSettings().defaultDatabaseHello).toBe(false)
+    expect(fresh.requiresHello('local')).toBe(true)
+  })
+
   it('keeps the sealed unified accounts untouched until they are unsealed', async () => {
     const { manager, directory } = createManager()
     await manager.create()
@@ -352,6 +394,57 @@ describe('VaultManager', () => {
     expect(manager.requireData().accounts[0]?.label).toBe('异步保存')
   })
 
+  it('reports write failures to saveAsync and allows a later retry', async () => {
+    const { manager } = createManager()
+    await manager.create()
+    await manager.flushShellWrite()
+    const write = vi.spyOn(manager as unknown as { writeShellFileNow: () => Promise<void> }, 'writeShellFileNow')
+    write.mockRejectedValueOnce(new Error('ENOSPC'))
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    try {
+      await expect(manager.saveAsync()).rejects.toThrow('ENOSPC')
+      await expect(manager.saveAsync()).resolves.toBeUndefined()
+    } finally {
+      write.mockRestore()
+      log.mockRestore()
+    }
+  })
+
+  it('propagates a synchronous save write failure through its IPC response', async () => {
+    const { manager } = createManager()
+    await manager.create()
+    await manager.flushShellWrite()
+    const write = vi.spyOn(manager as unknown as { writeShellFileNow: () => Promise<void> }, 'writeShellFileNow')
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    ipcMain.handle('test:vault-save', () => {
+      manager.save()
+      return { saved: true }
+    })
+    try {
+      write.mockRejectedValueOnce(new Error('ENOSPC'))
+      await expect(dispatchBackendRequest('test:vault-save', [])).rejects.toThrow('ENOSPC')
+      await expect(dispatchBackendRequest('test:vault-save', [])).resolves.toEqual({ saved: true })
+    } finally {
+      ipcMain.removeHandler('test:vault-save')
+      write.mockRestore()
+      log.mockRestore()
+    }
+  })
+
+  it('rejects a damaged restore without replacing the vault or its backup', async () => {
+    const { manager, directory } = createManager()
+    await manager.create()
+    await manager.flushShellWrite()
+    const before = readFileSync(manager.path, 'utf8')
+    const backup = join(directory, 'vault.json.bak')
+    writeFileSync(backup, 'previous backup')
+    const damaged = join(directory, 'damaged.json')
+    writeFileSync(damaged, JSON.stringify({ ...JSON.parse(before), tabBlobs: { bad: '{}' } }))
+    await expect(manager.restoreEncryptedFrom(damaged)).rejects.toThrow()
+    expect(readFileSync(manager.path, 'utf8')).toBe(before)
+    expect(readFileSync(backup, 'utf8')).toBe('previous backup')
+  })
+
   it('persists the auto-lock setting across lock and unlock', async () => {
     const { manager } = createManager()
     await manager.create()
@@ -398,8 +491,11 @@ describe('VaultManager', () => {
       language: 'zh-CN',
       interfaceScale: 115,
       fontSizeScale: 120,
+      loginFailureThreshold: 3,
       accountCopyShortcutEnabled: false,
       accountCopyShortcut: 'Ctrl+C',
+      accountUsernameCopyShortcut: 'Ctrl+B',
+      accountUrlCopyShortcut: 'Ctrl+U',
       defaultLoginBrowser: 'builtin',
       pureBrowserMode: true,
       restoreLastDatabase: true,
@@ -409,9 +505,11 @@ describe('VaultManager', () => {
       hudEnabled: true,
       hudLogo: '',
       captchaOcrEnabled: true,
+      showAccountOtp: false,
       autoAcceptAgreements: true,
       defaultAutoSubmit: true,
       databaseCrypto: { cipher: 'aes-256-gcm', kdf: 'standard' },
+      defaultDatabaseHello: true,
       proxy: {
         mode: 'custom',
         enabled: true,

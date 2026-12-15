@@ -3,7 +3,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWebviewWindow } from '@tauri-apps/api/webviewWindow'
-import { LoaderCircle, LockKeyhole, Minus, Square, X } from 'lucide-react'
+import { LockKeyhole } from 'lucide-react'
 import type {
   AccountLoginStatus,
   AccountWithSite,
@@ -18,12 +18,14 @@ import {
   DEFAULT_APP_SETTINGS,
   interfaceScaleToZoom
 } from '@shared/theme'
-import logoUrl from './assets/app-logo.png'
 import { BrandMark } from './components/Brand'
 import { Toast, type Notify, type ToastKind, type ToastState } from './components/Toast'
 import { TooltipLayer } from './components/TooltipLayer'
 import { UpdateDialog } from './components/UpdateDialog'
 import { I18nProvider, translate } from './i18n'
+import { LoginStatusWindow } from './components/LoginStatusWindow'
+import { LoadingSpinner } from './components/LoadingSpinner'
+import { WindowTitlebar, type WindowAction } from './components/WindowTitlebar'
 
 // PERF-09：账号库与录制浮层拆成异步 chunk，首屏（启动 / 解锁）只加载壳层。
 // 保险库解锁后才会挂载 LibraryScreen，因此这里按需加载不会拖慢解锁交互。
@@ -42,8 +44,14 @@ const DEFAULT_SETTINGS: AppSettings = {
   ...DEFAULT_APP_SETTINGS
 }
 
-function runWindowAction(action: 'minimize' | 'toggle-maximize' | 'close'): void {
+function runWindowAction(action: WindowAction): void {
   if (!isTauri()) return
+  if (action === 'resize-east' || action === 'resize-west') {
+    void getCurrentWebviewWindow()
+      .startResizeDragging(action === 'resize-east' ? 'East' : 'West')
+      .catch((error) => console.error('无法调整窗口大小', error))
+    return
+  }
   void invoke('window_action', { action })
 }
 
@@ -81,6 +89,7 @@ function activeSearchInput(): HTMLInputElement | null {
 }
 
 export default function App(): React.JSX.Element {
+  if (isTauri() && getCurrentWebviewWindow().label === 'login-status') return <LoginStatusWindow />
   const recordingHudWindow =
     isTauri() &&
     (getCurrentWebviewWindow().label === 'recording-hud' ||
@@ -98,6 +107,8 @@ export default function App(): React.JSX.Element {
   const [accounts, setAccounts] = useState<AccountWithSite[]>([])
   const [sites, setSites] = useState<Site[]>([])
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS)
+  const languageRef = useRef(settings.language)
+  languageRef.current = settings.language
   const [appVersion, setAppVersion] = useState('0.9.10')
   const [loginState, setLoginState] = useState<LoginViewState | null>(null)
   const [recordingFinishRequest, setRecordingFinishRequest] = useState(0)
@@ -110,6 +121,8 @@ export default function App(): React.JSX.Element {
   const [dismissedUpdateVersion, setDismissedUpdateVersion] = useState<string | null>(null)
   const [toast, setToast] = useState<ToastState | null>(null)
   const toastTimer = useRef<number | null>(null)
+  const recordingStartRef = useRef(false)
+  const loginEventsLockedRef = useRef(false)
   // 悬浮球当前是不是已经显示在桌面上，避免重复调用显示/隐藏。
   // 初值用 null：挂载后第一次一定要真的调一次，把上一次运行留下的窗口状态纠正过来。
   const hudShownRef = useRef<boolean | null>(null)
@@ -201,6 +214,16 @@ export default function App(): React.JSX.Element {
     setSettings(nextSettings)
   }, [])
 
+  const refreshLoginStatus = useCallback(async (): Promise<void> => {
+    const [nextBatch, nextStatuses] = await Promise.all([
+      window.autologin.login.getBatchState(),
+      window.autologin.login.getAccountStatuses()
+    ])
+    if (loginEventsLockedRef.current) return
+    setBatchState(nextBatch)
+    setAccountStatuses(nextStatuses)
+  }, [])
+
   const refreshVaultStatus = useCallback(async (): Promise<void> => {
     const status = await window.autologin.vault.status()
     setVaultStatus(status)
@@ -219,10 +242,10 @@ export default function App(): React.JSX.Element {
     const next = status.initialized ? status : await window.autologin.vault.create()
     setVaultStatus(next)
     await loadData()
-    setBatchState(await window.autologin.login.getBatchState())
-    setAccountStatuses(await window.autologin.login.getAccountStatuses())
+    loginEventsLockedRef.current = false
+    await refreshLoginStatus()
     setAuthState('ready')
-  }, [loadData])
+  }, [loadData, refreshLoginStatus])
 
   useEffect(() => {
     let cancelled = false
@@ -233,27 +256,40 @@ export default function App(): React.JSX.Element {
         'error',
         error instanceof Error && error.message
           ? error.message
-          : translate('zh-CN', '无法打开本地数据', 'Could not open local data', '無法開啟本機資料')
+          : translate(languageRef.current, '无法打开本地数据', 'Could not open local data', '無法開啟本機資料')
       )
     })
 
-    const unsubscribeLocked = window.autologin.events.onVaultLocked(() => {
-      if (!cancelled) {
-        setLoginState(null)
-        setBatchState(null)
-        setAccountStatuses([])
-        // 自动锁定同样只影响需要密码的数据库；书签明文库的数据要留在界面上。
-        void loadData().catch(() => undefined)
-        void refreshVaultStatus().catch(() => undefined)
-      }
+    const unsubscribeLocked = window.autologin.events.onVaultLocked((event) => {
+      if (cancelled) return
+      setLoginState(null)
+      setBatchState(null)
+      setAccountStatuses([])
+      const stillUnlocked = event?.unlocked === true
+      loginEventsLockedRef.current = !stillUnlocked
+      // 单库锁定时其他数据库仍可用：先清掉旧运行态，再读取已静默收敛的持久化状态。
+      void Promise.allSettled([
+        loadData(),
+        refreshVaultStatus(),
+        ...(stillUnlocked ? [refreshLoginStatus()] : [])
+      ]).then((results) => {
+        if (cancelled || results.every((result) => result.status === 'fulfilled')) return
+        notify('error', translate(languageRef.current,
+          '锁定后刷新失败，请重新载入界面',
+          'Refresh after locking failed. Reload the interface.',
+          '鎖定後重新整理失敗，請重新載入介面'))
+        void window.autologin.app.reportUiFailure({
+          context: 'vault-lock-refresh', message: 'Refresh after vault lock failed'
+        }).catch(() => undefined)
+      })
     })
     const unsubscribeBatch = window.autologin.events.onLoginBatchState((state) => {
-      if (!cancelled) {
+      if (!cancelled && !loginEventsLockedRef.current) {
         setBatchState(state)
       }
     })
     const unsubscribeStatuses = window.autologin.events.onAccountLoginStatuses((statuses) => {
-      if (!cancelled) {
+      if (!cancelled && !loginEventsLockedRef.current) {
         setAccountStatuses(statuses)
       }
     })
@@ -263,15 +299,15 @@ export default function App(): React.JSX.Element {
       unsubscribeBatch()
       unsubscribeStatuses()
     }
-  }, [bootstrap, loadData, notify, refreshVaultStatus])
+  }, [bootstrap, loadData, notify, refreshLoginStatus, refreshVaultStatus])
 
   useEffect(() => {
     let cancelled = false
     void window.autologin.login.getState().then((state) => {
-      if (!cancelled) setLoginState(state)
+      if (!cancelled && !loginEventsLockedRef.current) setLoginState(state)
     }).catch(() => undefined)
     const unsubscribe = window.autologin.events.onLoginState((state) => {
-      if (!cancelled) setLoginState(state)
+      if (!cancelled && !loginEventsLockedRef.current) setLoginState(state)
     })
     return () => {
       cancelled = true
@@ -460,26 +496,34 @@ export default function App(): React.JSX.Element {
     const status = await window.autologin.vault.create()
     setVaultStatus(status)
     setSettings((current) => ({ ...current, autoLockMinutes: status.autoLockMinutes }))
+    loginEventsLockedRef.current = false
     await loadData()
-    setBatchState(await window.autologin.login.getBatchState())
-    setAccountStatuses(await window.autologin.login.getAccountStatuses())
+    await refreshLoginStatus()
     setAuthState('ready')
   }
 
   async function lockVault(): Promise<void> {
-    const status = await window.autologin.vault.lock()
-    setVaultStatus(status)
-    setLoginState(null)
-    setBatchState(null)
-    // 锁定只关掉需要密码的数据库；书签库是明文库，重新读一次数据让它们继续可见。
-    await loadData()
+    loginEventsLockedRef.current = true
+    try {
+      const status = await window.autologin.vault.lock()
+      setVaultStatus(status)
+      setLoginState(null)
+      setBatchState(null)
+      setAccountStatuses([])
+      // 锁定只关掉需要密码的数据库；书签库是明文库，重新读一次数据让它们继续可见。
+      await loadData()
+    } catch (error) {
+      loginEventsLockedRef.current = false
+      throw error
+    }
   }
 
   async function unlockTabPassword(tabId: string, password: string): Promise<void> {
     try {
       const status = await window.autologin.vault.unlockTab({ tabId, password })
       setVaultStatus(status)
-      await loadData()
+      loginEventsLockedRef.current = false
+      await Promise.all([loadData(), refreshLoginStatus()])
     } catch (error) {
       // 主进程会把命令名和耗时拼进错误信息，这里只把用户能看懂的那半句交给界面。
       const raw = error instanceof Error ? error.message : ''
@@ -501,6 +545,12 @@ export default function App(): React.JSX.Element {
   async function lockTab(tabId: string): Promise<void> {
     const status = await window.autologin.vault.lockTab(tabId)
     setVaultStatus(status)
+    setLoginState(null)
+    if (!status.unlocked) {
+      loginEventsLockedRef.current = true
+      setBatchState(null)
+      setAccountStatuses([])
+    }
     await loadData()
     notify(
       'success',
@@ -512,6 +562,8 @@ export default function App(): React.JSX.Element {
     account: AccountWithSite,
     options?: { replaceRecipeId?: string }
   ): Promise<boolean> {
+    if (recordingStartRef.current) return false
+    recordingStartRef.current = true
     try {
       const state = await window.autologin.login.start({
         accountId: account.id,
@@ -537,6 +589,8 @@ export default function App(): React.JSX.Element {
           : translate(settings.language, '无法开始录制', 'Could not start recording', '無法開始錄製')
       )
       return false
+    } finally {
+      recordingStartRef.current = false
     }
   }
 
@@ -592,6 +646,68 @@ export default function App(): React.JSX.Element {
               '重試失敗'
             )
       )
+      throw error instanceof Error ? error : new Error('重试失败')
+    }
+  }
+
+  async function retryAccountsLogin(accountIds: string[]): Promise<void> {
+    try {
+      const next = await window.autologin.login.retryAccounts(accountIds)
+      setBatchState(next)
+      setAccountStatuses(await window.autologin.login.getAccountStatuses())
+      notify(
+        'info',
+        translate(
+          settings.language,
+          `已重新开始 ${accountIds.length} 个账号的自动登录`,
+          `Restarted automatic login for ${accountIds.length} account(s)`,
+          `已重新開始 ${accountIds.length} 個帳號的自動登入`
+        )
+      )
+    } catch (error) {
+      setAccountStatuses(await window.autologin.login.getAccountStatuses().catch(() => []))
+      notify(
+        'error',
+        error instanceof Error
+          ? error.message
+          : translate(
+              settings.language,
+              '批量重试失败',
+              'Could not retry the selected logins',
+              '批量重試失敗'
+            )
+      )
+      throw error instanceof Error ? error : new Error('批量重试失败')
+    }
+  }
+
+  async function cancelLoginBatch(): Promise<void> {
+    try {
+      const next = await window.autologin.login.cancelBatch()
+      setBatchState(next)
+      setAccountStatuses(await window.autologin.login.getAccountStatuses())
+      notify(
+        'info',
+        translate(
+          settings.language,
+          '已停止当前登录批次，未完成的账号已标记为已取消',
+          'Stopped the current login batch. Unfinished accounts are marked as canceled.',
+          '已停止目前登入批次，未完成的帳號已標記為已取消'
+        )
+      )
+    } catch (error) {
+      notify(
+        'error',
+        error instanceof Error
+          ? error.message
+          : translate(
+              settings.language,
+              '停止批次失败',
+              'Could not stop the batch',
+              '停止批次失敗'
+            )
+      )
+      throw error instanceof Error ? error : new Error('停止批次失败')
     }
   }
 
@@ -619,6 +735,7 @@ export default function App(): React.JSX.Element {
               '恢復失敗'
             )
       )
+      throw error instanceof Error ? error : new Error('恢复失败')
     }
   }
 
@@ -637,6 +754,7 @@ export default function App(): React.JSX.Element {
               '移除登入狀態記錄失敗'
             )
       )
+      throw error instanceof Error ? error : new Error('移除登录状态记录失败')
     }
   }
 
@@ -665,6 +783,7 @@ export default function App(): React.JSX.Element {
               '清理登入狀態記錄失敗'
             )
       )
+      throw error instanceof Error ? error : new Error('清理登录状态记录失败')
     }
   }
 
@@ -732,45 +851,12 @@ export default function App(): React.JSX.Element {
   return (
     <I18nProvider language={settings.language}>
     <>
-      <div
-        className="window-titlebar"
-        data-tauri-drag-region
-        onDoubleClick={() => runWindowAction('toggle-maximize')}
-      >
-        <img className="window-titlebar__logo" src={logoUrl} alt="" data-tauri-drag-region />
-        <span data-tauri-drag-region>AutoLogin</span>
-        {isTauri() && (
-          <div className="window-titlebar__controls">
-            <button
-              type="button"
-              aria-label="最小化"
-              onClick={() => runWindowAction('minimize')}
-            >
-              <Minus size={14} />
-            </button>
-            <button
-              type="button"
-              aria-label="最大化或还原"
-              onClick={() => runWindowAction('toggle-maximize')}
-            >
-              <Square size={12} />
-            </button>
-            <button
-              type="button"
-              className="window-titlebar__close"
-              aria-label="关闭"
-              onClick={() => runWindowAction('close')}
-            >
-              <X size={14} />
-            </button>
-          </div>
-        )}
-      </div>
+      <WindowTitlebar onAction={runWindowAction} showControls={isTauri()} />
       {authState === 'boot' && (
         <main className="boot-screen">
           <BrandMark />
           <div className="boot-screen__loader">
-            <LoaderCircle size={20} className="spin" />
+            <LoadingSpinner size={20} />
             <span>{tr('正在准备本地保险库', 'Preparing your local vault', '正在準備本機保險庫')}</span>
           </div>
         </main>
@@ -782,7 +868,7 @@ export default function App(): React.JSX.Element {
             <main className="boot-screen">
               <BrandMark />
               <div className="boot-screen__loader">
-                <LoaderCircle size={20} className="spin" />
+                <LoadingSpinner size={20} />
                 <span>
                   {tr('正在载入账号库', 'Loading your library', '正在載入帳號庫')}
                 </span>
@@ -799,6 +885,8 @@ export default function App(): React.JSX.Element {
             batchState={batchState}
             accountStatuses={accountStatuses}
             onRetryAccountLogin={retryAccountLogin}
+            onRetryAccountsLogin={retryAccountsLogin}
+            onCancelLoginBatch={cancelLoginBatch}
             onClearAccountManualHold={clearAccountManualHold}
             onDismissAccountStatus={dismissAccountStatus}
             onDismissFinishedAccountStatuses={dismissFinishedAccountStatuses}
@@ -824,7 +912,7 @@ export default function App(): React.JSX.Element {
                   'error',
                   error instanceof Error && error.message
                     ? error.message
-                    : translate('zh-CN', '重新建立数据库失败', 'Could not recreate the vault', '重新建立資料庫失敗')
+                    : translate(settings.language, '重新建立数据库失败', 'Could not recreate the vault', '重新建立資料庫失敗')
                 )
               })
             }}

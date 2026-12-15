@@ -84,6 +84,15 @@ describe('design tokens', () => {
     }
   })
 
+  it('keeps loading feedback rotating clockwise once per second', () => {
+    expect(css).toMatch(/\.spin,\s*\.lucide-loader-circle/)
+    expect(css).toContain('animation: spin 1s linear infinite')
+    expect(css).toContain('button:has(.lucide-loader-circle)')
+    expect(css).toContain('cursor: wait')
+    expect(css).not.toContain('animation-duration: 2400ms')
+    expect(css).toContain("@keyframes spin")
+  })
+
   it('never fades disabled controls by an ad-hoc amount', () => {
     const opacity = [...css.matchAll(/:disabled[^{}]*\{[^{}]*opacity:\s*([^;]+);/g)].map((m) =>
       m[1]!.trim()

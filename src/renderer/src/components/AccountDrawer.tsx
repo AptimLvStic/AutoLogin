@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Notify } from './Toast'
 import { OtpCard, type OtpCardStatus } from './OtpCard'
+import { OtpQrDialog, type OtpQrTarget } from './OtpQrDialog'
 import { OtpSecretEditor } from './OtpSecretEditor'
 import { useAnchoredMenu } from './useAnchoredMenu'
 import { useFocusTrap } from './useFocusTrap'
@@ -27,7 +28,6 @@ import {
   Layers3,
   Link2,
   ListChecks,
-  LoaderCircle,
   Pause,
   Play,
   Plus,
@@ -45,6 +45,7 @@ import {
   UserRound,
   X
 } from 'lucide-react'
+import { LoadingSpinner } from './LoadingSpinner'
 import type {
   AccountRecipe,
   AccountWithSite,
@@ -76,7 +77,6 @@ import {
   initialManualSteps,
   manualStepActionLabel,
   manualStepSelector,
-  manualStepSelectorSpec,
   manualStepsAreComplete,
   nextManualStepType,
   normalizeManualSteps,
@@ -85,6 +85,10 @@ import {
   updateManualStepSelector,
   type ManualStepAction
 } from './ManualStepEditor'
+import {
+  normalizeRecipeStepsForSave,
+  recipeStepsCanBeSaved
+} from './recorder/stepModel'
 import { ConfirmDialog, Modal } from './Modal'
 import { CredentialHistoryDialog } from './CredentialHistoryDialog'
 import { PasswordGeneratorPopover } from './PasswordGenerator'
@@ -204,7 +208,12 @@ export function AccountDrawer({
   const [otpSecretShown, setOtpSecretShown] = useState(false)
   const [otpSecretValue, setOtpSecretValue] = useState('')
   const [otpSecretBusy, setOtpSecretBusy] = useState(false)
+  const [otpCopyBusy, setOtpCopyBusy] = useState(false)
+  const [otpQrBusy, setOtpQrBusy] = useState(false)
+  const [otpQrTarget, setOtpQrTarget] = useState<OtpQrTarget | null>(null)
+  const otpQrRequestRef = useRef(0)
   const [otpBackupBusy, setOtpBackupBusy] = useState(false)
+  const [otpBackupAction, setOtpBackupAction] = useState<'export' | 'import' | null>(null)
   const [otpBackupMessage, setOtpBackupMessage] = useState('')
   // Google 身份验证器的导出码里可能一次带多个令牌，先列出来让用户挑一个载入。
   // 账号引用了带 2FA 的统一账号时，卡片上的动态码来自那个统一账号，账号自己不改密钥。
@@ -268,13 +277,29 @@ export function AccountDrawer({
   // 已引用时点「更换」重新进列表；不新增状态的话只能先解除引用再重选。
   const [reusePicking, setReusePicking] = useState(false)
   const identityLinked = Boolean(identityChoice) && !identityReleased
-  const identityHasOtp = identityLinked && Boolean(identityChoice?.hasOtp) && !otpCleared
-  // 清掉引用后不再沿用账号侧解析出的 OTP，回到未设置空态。
+  const identityDirty = identityReleased
+    ? Boolean(account?.identityId)
+    : Boolean(identityChoice && identityChoice.id !== account?.identityId)
+  // 账号自己的 OTP 和主进程解析优先级一致，始终优先于引用统一账号继承来的 OTP。
+  const accountOwnHasOtp =
+    Boolean(account?.hasOtp && !account?.otpInheritedFrom) && !otpCleared
+  const identityHasOtp =
+    identityLinked &&
+    Boolean(identityChoice?.hasOtp) &&
+    !otpCleared &&
+    !accountOwnHasOtp
+  const accountInheritedHasOtp =
+    Boolean(account?.hasOtp && account?.otpInheritedFrom) &&
+    !otpCleared &&
+    !identityReleased
+  // 正在更换引用时以新选择为准；尚未加载出统一账号列表时仍回退到账号侧解析结果。
   const accountHasOtp =
-    Boolean(account?.hasOtp) && !otpCleared && !(identityReleased && account?.identityId)
+    accountOwnHasOtp || (accountInheritedHasOtp && !identityDirty)
   const inheritedLabel = identityHasOtp
-    ? identityChoice?.platformName || identityChoice?.username
-    : !identityReleased
+    ? identityChoice?.id === account?.otpInheritedFrom
+      ? account?.otpInheritedLabel || identityChoice?.platformName || identityChoice?.username
+      : identityChoice?.platformName || identityChoice?.username
+    : accountInheritedHasOtp && !identityDirty
       ? account?.otpInheritedLabel
       : undefined
   const otpInherited = Boolean(inheritedLabel) && !otpCleared
@@ -284,6 +309,7 @@ export function AccountDrawer({
     : identityHasOtp || accountHasOtp
       ? 'enabled'
       : 'unset'
+  const otpRefreshPeriod = otpCode?.period ?? otpConfig.period
   const otpCardSubtitle =
     otpInherited
       ? tr(
@@ -294,7 +320,11 @@ export function AccountDrawer({
       : otpEditing && accountHasOtp
         ? tr('正在编辑：粘贴新密钥会覆盖已保存的', 'Editing — a new secret replaces the saved one', '正在編輯：貼上新密鑰會覆蓋已儲存的')
         : accountHasOtp
-          ? tr('每 30 秒刷新', 'Refreshes every 30 seconds', '每 30 秒重新整理')
+          ? tr(
+              `每 ${otpRefreshPeriod} 秒刷新`,
+              `Refreshes every ${otpRefreshPeriod} seconds`,
+              `每 ${otpRefreshPeriod} 秒重新整理`
+            )
           : tr('未设置 · 可选', 'Not set · optional', '未設定 · 可選')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -341,6 +371,8 @@ export function AccountDrawer({
   const [trialReport, setTrialReport] = useState<TrialReport | null>(null)
   const [trialRunning, setTrialRunning] = useState(false)
   const [recordingNow, setRecordingNow] = useState(Date.now())
+  const [recordingStartBusy, setRecordingStartBusy] = useState(false)
+  const [recordingStatusBusy, setRecordingStatusBusy] = useState(false)
   const [recordingAction, setRecordingAction] = useState<
     | 'pause'
     | 'resume'
@@ -365,6 +397,7 @@ export function AccountDrawer({
   const revealTimer = useRef<number | null>(null)
   const passwordEditedRef = useRef(false)
   const closedRef = useRef(false)
+  const recordingStartBusyRef = useRef(false)
   const recordingSaveStageRef = useRef('')
   const recordingRetryTimerRef = useRef<number | null>(null)
   useEffect(() => {
@@ -426,9 +459,6 @@ export function AccountDrawer({
     initialFormSnapshotRef.current = formSnapshot
   }
   const passwordBaselineRef = useRef('')
-  const identityDirty = identityReleased
-    ? Boolean(account?.identityId)
-    : Boolean(identityChoice && identityChoice.id !== account?.identityId)
   const hasUnsavedChanges =
     formSnapshot !== initialFormSnapshotRef.current ||
     password !== passwordBaselineRef.current ||
@@ -762,6 +792,12 @@ export function AccountDrawer({
     const timer = window.setTimeout(() => setShowOtpSecret(false), 5000)
     return () => window.clearTimeout(timer)
   }, [showOtpSecret])
+
+  useEffect(() => {
+    otpQrRequestRef.current += 1
+    setOtpQrBusy(false)
+    setOtpQrTarget(null)
+  }, [account?.id])
 
   useEffect(() => {
     if (!recordingThisAccount) {
@@ -1372,6 +1408,7 @@ export function AccountDrawer({
   }
 
   async function toggleOtpSecret(): Promise<void> {
+    if (otpSecretBusy || otpCopyBusy) return
     if (otpSecretShown) {
       setOtpSecretShown(false)
       setOtpSecretValue('')
@@ -1396,7 +1433,8 @@ export function AccountDrawer({
   }
 
   async function copyOtpSecret(): Promise<void> {
-    if (!account?.hasOtp) return
+    if (!account?.hasOtp || otpSecretBusy || otpCopyBusy) return
+    setOtpCopyBusy(true)
     try {
       const secret =
         otpSecretShown && otpSecretValue
@@ -1413,7 +1451,59 @@ export function AccountDrawer({
       )
     } catch (reason) {
       notify('error', reason instanceof Error ? reason.message : tr('复制失败', 'Copy failed.', '複製失敗'))
+    } finally {
+      setOtpCopyBusy(false)
     }
+  }
+
+  async function showOtpQr(): Promise<void> {
+    const identitySource = identityHasOtp ? identityChoice : null
+    if ((!account?.id && !identitySource) || (!accountHasOtp && !identitySource) || otpQrBusy) {
+      return
+    }
+    const platformName = identitySource?.platformName.trim() || ''
+    const fallbackIssuer = identitySource
+      ? platformName || siteName.trim() || account?.label || 'AutoLogin'
+      : otpIssuer.trim() || siteName.trim() || account?.label || 'AutoLogin'
+    const label = identitySource
+      ? platformName || siteName.trim() || account?.label || fallbackIssuer
+      : siteName.trim() || account?.label || fallbackIssuer
+    const accountName = identitySource
+      ? identitySource.username.trim() || undefined
+      : username.trim() || account?.username.trim() || undefined
+    const requestId = ++otpQrRequestRef.current
+    setOtpQrBusy(true)
+    try {
+      const reveal = identitySource
+        ? await window.autologin.identities.revealOtp(identitySource.id)
+        : await window.autologin.accounts.revealOtp(account!.id)
+      if (requestId !== otpQrRequestRef.current) return
+      setOtpQrTarget({
+        secret: reveal.secret,
+        issuer: reveal.issuer?.trim() || fallbackIssuer,
+        label,
+        username: accountName,
+        config: reveal.config,
+        expiresAt: reveal.expiresAt
+      })
+    } catch (reason) {
+      if (requestId === otpQrRequestRef.current) {
+        notify(
+          'error',
+          reason instanceof Error
+            ? reason.message
+            : tr('无法读取两步验证密钥', 'Could not read the two-factor secret', '無法讀取兩步驟驗證密鑰')
+        )
+      }
+    } finally {
+      if (requestId === otpQrRequestRef.current) setOtpQrBusy(false)
+    }
+  }
+
+  function closeOtpQr(): void {
+    otpQrRequestRef.current += 1
+    setOtpQrBusy(false)
+    setOtpQrTarget(null)
   }
 
   async function copyOtpCode(): Promise<void> {
@@ -1453,7 +1543,8 @@ export function AccountDrawer({
   }
 
   async function exportOtpBackup(): Promise<void> {
-    if (!account?.hasOtp) return
+    if (!account?.hasOtp || otpBackupBusy) return
+    setOtpBackupAction('export')
     setOtpBackupBusy(true)
     setOtpBackupMessage('')
     try {
@@ -1494,10 +1585,14 @@ export function AccountDrawer({
       notify('error', message)
     } finally {
       setOtpBackupBusy(false)
+      setOtpBackupAction(null)
     }
   }
 
   async function importOtpBackup(file: File): Promise<void> {
+    if (otpBackupBusy) return
+    setOtpBackupAction('import')
+    setOtpBackupBusy(true)
     setOtpBackupMessage('')
     try {
       const text = await file.text()
@@ -1561,6 +1656,9 @@ export function AccountDrawer({
           : tr('导入令牌备份失败', 'Could not import the token backup.', '匯入令牌備份失敗')
       setOtpBackupMessage(message)
       notify('error', message)
+    } finally {
+      setOtpBackupBusy(false)
+      setOtpBackupAction(null)
     }
   }
 
@@ -1573,11 +1671,13 @@ export function AccountDrawer({
       }
       // 已在引用态的账号要靠「解除引用」退出，避免误点把引用悄悄丢掉
       if (account?.identityId) return
+      closeOtpQr()
       setIdentityChoice(null)
       setUsername((current) => (current === entry.username ? '' : current))
       return
     }
     if (!entry.enabled) return
+    closeOtpQr()
     setIdentityChoice(entry)
     setIdentityReleased(false)
     setUsername(entry.username)
@@ -1596,6 +1696,7 @@ export function AccountDrawer({
   }
 
   function releaseIdentity(): void {
+    closeOtpQr()
     setIdentityChoice(null)
     setIdentityReleased(Boolean(account?.identityId))
     setReuseOpen(false)
@@ -1643,6 +1744,7 @@ export function AccountDrawer({
   }
 
   async function saveAndEnableRecipe(): Promise<void> {
+    if (recipeBusy) return
     const current = latestRecipeDetailsRef.current
     if (!current) return
     await persistRecipeSteps(current, current.recipe.steps)
@@ -1933,8 +2035,8 @@ export function AccountDrawer({
     void persistRecipeSteps(updated, steps)
   }
 
-  async function startRecording(replaceRecipeId?: string): Promise<void> {
-    if (!onRecord) return
+  async function startRecording(replaceRecipeId?: string): Promise<boolean> {
+    if (!onRecord || recordingStartBusyRef.current) return false
     if (!pureBrowserMode) {
       notify(
         'info',
@@ -1944,7 +2046,7 @@ export function AccountDrawer({
           '純淨瀏覽器模式已關閉，錄製流程需要指令碼注入，請先開啟它'
         )
       )
-      return
+      return false
     }
     const target = replaceRecipeId
       ? recipes.find((entry) => entry.id === replaceRecipeId)
@@ -1958,32 +2060,41 @@ export function AccountDrawer({
           '每個帳號最多儲存三個錄製流程，請先刪除一個舊流程'
         )
       )
-      return
+      return false
     }
     setRecordingError('')
     setRecordingSaveFailed(false)
     setRecordingSaveStage('')
     recordingSaveStageRef.current = ''
-    const started = await onRecord({ replaceRecipeId: target?.id })
-    if (started) {
-      setRecordingNow(Date.now())
-      setReplaceRecipeId(target?.id ?? null)
-      setRecordingName(target?.name ?? defaultRecordingName(recipes.length, tr))
-      if (target) {
-        notify(
-          'info',
-          tr(
-            `录制完成后将替换「${target.name}」的原步骤`,
-            `Completing the recording will replace the steps of "${target.name}".`,
-            `錄製完成後將替換「${target.name}」的原步驟`
+    recordingStartBusyRef.current = true
+    setRecordingStartBusy(true)
+    try {
+      const started = await onRecord({ replaceRecipeId: target?.id })
+      if (started) {
+        setRecordingNow(Date.now())
+        setReplaceRecipeId(target?.id ?? null)
+        setRecordingName(target?.name ?? defaultRecordingName(recipes.length, tr))
+        if (target) {
+          notify(
+            'info',
+            tr(
+              `录制完成后将替换「${target.name}」的原步骤`,
+              `Completing the recording will replace the steps of "${target.name}".`,
+              `錄製完成後將替換「${target.name}」的原步驟`
+            )
           )
-        )
+        }
       }
+      return started
+    } finally {
+      recordingStartBusyRef.current = false
+      setRecordingStartBusy(false)
     }
   }
 
   function closeDrawerNow(): void {
     if (closedRef.current) return
+    closeOtpQr()
     if (recordingThisAccount) {
       notify(
         'info',
@@ -2002,6 +2113,7 @@ export function AccountDrawer({
 
   function requestDrawerClose(): void {
     if (closedRef.current) return
+    if (otpQrBusy) return
     // 录制中关闭编辑页是既有流程：录制在后台继续，不做脏检查拦截。
     if (!recordingThisAccount && hasUnsavedChanges) {
       setDiscardConfirmOpen(true)
@@ -2169,71 +2281,77 @@ export function AccountDrawer({
   }
 
   async function queryRecordingSaveStatus(): Promise<void> {
-    const status = await readRecordingSaveStatus()
-    if (!status) {
-      notify(
-        'error',
-        tr(
-          '暂时无法查询后台保存状态，请稍后重试',
-          'Could not query the background save status. Try again later.',
-          '暫時無法查詢後台儲存狀態，請稍後重試'
-        )
-      )
-      return
-    }
-    if (status.state === 'saved' && status.result?.saved) {
-      notify(
-        'success',
-        tr(
-          '后台已保存该流程，可以关闭编辑页',
-          'The background save finished. You can close the editor.',
-          '後台已儲存此流程，可以關閉編輯頁'
-        )
-      )
-      return
-    }
-    if (status.state === 'draft_saved') {
-      notify(
-        'info',
-        tr(
-          '保险库暂未写入，录制草稿已保存；重启后会自动恢复',
-          'The vault write did not finish, but the recording draft is saved and will recover after restart.',
-          '保險庫暫未寫入，錄製草稿已儲存；重新啟動後會自動恢復'
-        )
-      )
-      return
-    }
-    if (status.state === 'saving') {
-      notify(
-        'info',
-        tr(
-          '保存仍在后台进行，请稍候再查询',
-          'The save is still running in the background. Check again shortly.',
-          '儲存仍在背景進行，請稍候再查詢'
-        )
-      )
-      return
-    }
-    if (status.state === 'failed') {
-      notify(
-        'error',
-        status.error ||
+    if (recordingStatusBusy || recordingAction !== null) return
+    setRecordingStatusBusy(true)
+    try {
+      const status = await readRecordingSaveStatus()
+      if (!status) {
+        notify(
+          'error',
           tr(
-            '后台保存失败，可以重新提交',
-            'The background save failed. You can submit again.',
-            '後台儲存失敗，可以重新提交'
+            '暂时无法查询后台保存状态，请稍后重试',
+            'Could not query the background save status. Try again later.',
+            '暫時無法查詢後台儲存狀態，請稍後重試'
           )
+        )
+        return
+      }
+      if (status.state === 'saved' && status.result?.saved) {
+        notify(
+          'success',
+          tr(
+            '后台已保存该流程，可以关闭编辑页',
+            'The background save finished. You can close the editor.',
+            '後台已儲存此流程，可以關閉編輯頁'
+          )
+        )
+        return
+      }
+      if (status.state === 'draft_saved') {
+        notify(
+          'info',
+          tr(
+            '保险库暂未写入，录制草稿已保存；重启后会自动恢复',
+            'The vault write did not finish, but the recording draft is saved and will recover after restart.',
+            '保險庫暫未寫入，錄製草稿已儲存；重新啟動後會自動恢復'
+          )
+        )
+        return
+      }
+      if (status.state === 'saving') {
+        notify(
+          'info',
+          tr(
+            '保存仍在后台进行，请稍候再查询',
+            'The save is still running in the background. Check again shortly.',
+            '儲存仍在背景進行，請稍候再查詢'
+          )
+        )
+        return
+      }
+      if (status.state === 'failed') {
+        notify(
+          'error',
+          status.error ||
+            tr(
+              '后台保存失败，可以重新提交',
+              'The background save failed. You can submit again.',
+              '後台儲存失敗，可以重新提交'
+            )
+        )
+        return
+      }
+      notify(
+        'info',
+        tr(
+          '后台当前没有正在处理的保存请求，可以重新提交',
+          'No background save is in progress. You can submit again.',
+          '後台目前沒有正在處理的儲存請求，可以重新提交'
+        )
       )
-      return
+    } finally {
+      setRecordingStatusBusy(false)
     }
-    notify(
-      'info',
-      tr(
-        '后台当前没有正在处理的保存请求，可以重新提交',
-        'No background save is in progress. You can submit again.',
-        '後台目前沒有正在處理的儲存請求，可以重新提交'
-      )
-    )
   }
 
   async function finishRecording(): Promise<void> {
@@ -2671,7 +2789,7 @@ export function AccountDrawer({
                       aria-busy={iconBusy}
                     >
                       {iconBusy ? (
-                        <LoaderCircle size={14} className="spin" />
+                        <LoadingSpinner size={14} />
                       ) : (
                         <Download size={14} />
                       )}
@@ -3344,9 +3462,10 @@ export function AccountDrawer({
                 live={otpCode}
                 onCopyCode={() => void copyOtpCode()}
                 secret={
-                  !otpInherited && account?.hasOtp && !otpCleared
+                  accountOwnHasOtp
                     ? {
                         busy: otpSecretBusy,
+                        copyBusy: otpCopyBusy,
                         shown: otpSecretShown,
                         value: otpSecretValue,
                         onToggle: () => void toggleOtpSecret(),
@@ -3354,12 +3473,24 @@ export function AccountDrawer({
                       }
                     : undefined
                 }
-                inheritedLabel={otpInherited && !otpCleared ? account?.otpInheritedLabel : undefined}
+                qr={
+                  (account?.id && accountHasOtp) || identityHasOtp
+                    ? {
+                        busy: otpQrBusy,
+                        onShow: () => void showOtpQr()
+                      }
+                    : undefined
+                }
+                inheritedLabel={otpInherited && !otpCleared ? inheritedLabel : undefined}
                 onEdit={() => {
+                  closeOtpQr()
                   setOtpEditing(true)
                   setOtpSecret('')
                 }}
-                onDisable={() => setConfirmOtpClear(true)}
+                onDisable={() => {
+                  closeOtpQr()
+                  setConfirmOtpClear(true)
+                }}
                 infoTitle={tr(
                   '支持 {digits} 位、{period} 秒的 {algorithm} TOTP。密钥只保存在本机加密数据库中，不会上传。',
                   'Supports {digits}-digit, {period}-second {algorithm} TOTP. The secret stays in the local encrypted vault.',
@@ -3373,6 +3504,7 @@ export function AccountDrawer({
                 backup={{
                   canExport: Boolean(account?.hasOtp) && !otpCleared,
                   busy: otpBackupBusy,
+                  mode: otpBackupAction,
                   onExport: () => void exportOtpBackup(),
                   onImport: (file) => void importOtpBackup(file),
                   message: otpBackupMessage
@@ -3396,6 +3528,7 @@ export function AccountDrawer({
                       hasSaved={Boolean(account?.hasOtp) && !otpCleared}
                       cleared={otpCleared}
                       onClear={() => {
+                        closeOtpQr()
                         setOtpSecret('')
                         setOtpCleared(true)
                         setOtpError('')
@@ -3413,7 +3546,6 @@ export function AccountDrawer({
                       }
                       onNotify={notify}
                       error={otpError}
-                      savedTarget={account?.id ? { accountId: account.id } : undefined}
                     />
                   ) : undefined
                 }
@@ -3444,9 +3576,20 @@ export function AccountDrawer({
 
               {!isBookmark && (
                 <section
-                  className="account-form__section is-open"
-                  aria-label={tr('登录方式', 'Login method', '登入方式')}
+                  className="account-form__section account-form__section--automation is-open"
+                  aria-labelledby="account-drawer-automation-title"
                 >
+                    <div className="account-form__section-head account-form__section-head--plain">
+                      <span
+                        id="account-drawer-automation-title"
+                        className="account-form__section-title"
+                      >
+                        {tr('登录方式', 'Login method', '登入方式')}
+                      </span>
+                      <span className="account-form__section-meta">
+                        {tr('4 项设置', '4 settings', '4 項設定')}
+                      </span>
+                    </div>
                     <div className="account-form__section-body drawer-setting-rows-body">
                       <div className="drawer-setting-grid">
                         <div className="drawer-setting-cell">
@@ -3579,12 +3722,21 @@ export function AccountDrawer({
                           {!recordingThisAccount && onRecord && (
                             <button
                               type="button"
-                              className="drawer-recipes__new"
+                              className={`drawer-recipes__new${
+                                recordingStartBusy ? ' is-loading' : ''
+                              }`}
                               onClick={() => void startRecording()}
-                              disabled={recipes.length >= 3}
+                              disabled={recipes.length >= 3 || recordingStartBusy}
+                              aria-busy={recordingStartBusy}
                             >
-                              <Plus size={13} />
-                              {tr('录制新流程', 'Record new flow', '錄製新流程')}
+                              {recordingStartBusy ? (
+                                <LoadingSpinner size={13} />
+                              ) : (
+                                <Plus size={13} />
+                              )}
+                              {recordingStartBusy
+                                ? tr('正在开始…', 'Starting…', '正在開始…')
+                                : tr('录制新流程', 'Record new flow', '錄製新流程')}
                             </button>
                           )}
                         </header>
@@ -3637,7 +3789,7 @@ export function AccountDrawer({
                                   disabled={recordingAction !== null}
                                 >
                                   {recordingAction === 'trust' && (
-                                    <LoaderCircle size={12} className="spin" />
+                                    <LoadingSpinner size={12} />
                                   )}
                                   {tr('信任当前域名', 'Trust origin', '信任目前網域')}
                                 </button>
@@ -3685,20 +3837,35 @@ export function AccountDrawer({
                               <div className="drawer-recording__actions-main">
                               <button
                                 type="button"
-                                className="drawer-recording-action"
+                                className={`drawer-recording-action${
+                                  recordingAction === 'pause' || recordingAction === 'resume'
+                                    ? ' is-loading'
+                                    : ''
+                                }`}
                                 onClick={() => void toggleRecordingPause()}
                                 disabled={recordingAction !== null}
+                                aria-busy={
+                                  recordingAction === 'pause' || recordingAction === 'resume'
+                                }
                                 title={
                                   loginState?.recordingPaused
                                     ? tr('继续录制', 'Resume recording', '繼續錄製')
                                     : tr('暂停录制', 'Pause recording', '暫停錄製')
                                 }
                               >
-                                {loginState?.recordingPaused ? <Play size={13} /> : <Pause size={13} />}
+                                {recordingAction === 'pause' || recordingAction === 'resume' ? (
+                                  <LoadingSpinner size={13} />
+                                ) : loginState?.recordingPaused ? (
+                                  <Play size={13} />
+                                ) : (
+                                  <Pause size={13} />
+                                )}
                                 <span className="drawer-recording-action__label">
-                                  {loginState?.recordingPaused
-                                    ? tr('继续录制', 'Resume', '繼續錄製')
-                                    : tr('暂停', 'Pause', '暫停')}
+                                  {recordingAction === 'pause' || recordingAction === 'resume'
+                                    ? tr('处理中…', 'Working…', '處理中…')
+                                    : loginState?.recordingPaused
+                                      ? tr('继续录制', 'Resume', '繼續錄製')
+                                      : tr('暂停', 'Pause', '暫停')}
                                 </span>
                               </button>
                               <button
@@ -3709,7 +3876,7 @@ export function AccountDrawer({
                                 title={tr('复制账号', 'Copy username', '複製帳號')}
                               >
                                 {recordingAction === 'username' ? (
-                                  <LoaderCircle size={13} className="spin" />
+                                  <LoadingSpinner size={13} />
                                 ) : (
                                   <UserRound size={13} />
                                 )}
@@ -3723,7 +3890,7 @@ export function AccountDrawer({
                                 title={tr('复制密码', 'Copy password', '複製密碼')}
                               >
                                 {recordingAction === 'password' ? (
-                                  <LoaderCircle size={13} className="spin" />
+                                  <LoadingSpinner size={13} />
                                 ) : (
                                   <KeyRound size={13} />
                                 )}
@@ -3737,7 +3904,7 @@ export function AccountDrawer({
                                 title={tr('撤销上一步', 'Undo last step', '撤銷上一步')}
                               >
                                 {recordingAction === 'undo' ? (
-                                  <LoaderCircle size={13} className="spin" />
+                                  <LoadingSpinner size={13} />
                                 ) : (
                                   <Undo2 size={13} />
                                 )}
@@ -3752,7 +3919,7 @@ export function AccountDrawer({
                                 disabled={recordingAction !== null}
                               >
                                 {recordingAction === 'cancel' ? (
-                                  <LoaderCircle size={13} className="spin" />
+                                  <LoadingSpinner size={13} />
                                 ) : (
                                   <X size={13} />
                                 )}
@@ -3905,7 +4072,7 @@ export function AccountDrawer({
                   disabled={busy || recordingThisAccount}
                   aria-busy={busy}
                 >
-                  {busy && <LoaderCircle size={14} className="spin" />}
+                  {busy && <LoadingSpinner size={14} />}
                   {busy
                     ? tr('正在保存…', 'Saving…', '正在儲存…')
                     : mode === 'edit'
@@ -4050,6 +4217,8 @@ export function AccountDrawer({
         />
       )}
 
+      {otpQrTarget && <OtpQrDialog target={otpQrTarget} onClose={closeOtpQr} />}
+
       {confirmOtpClear && (
         <ConfirmDialog
           title={tr('关闭两步验证？', 'Turn off two-factor authentication?', '關閉兩步驗證？')}
@@ -4103,6 +4272,7 @@ export function AccountDrawer({
             selectorTesting={recipeStepTesting}
             onTest={(step) => void testRecipeStep(step)}
             disabled={recipeBusy}
+            busy={recipeBusy}
             recordedAt={recipeDetails.recipe.createdAt}
             trialReport={trialReport}
             trialRunning={trialRunning}
@@ -4114,9 +4284,9 @@ export function AccountDrawer({
               recipeBusy
                 ? tr('正在保存…', 'Saving…', '正在儲存…')
                 : tr(
-                    '修改后自动保存，可拖拽调整执行顺序；试跑会按当前步骤逐项回放。',
-                    'Changes save automatically. Drag to reorder; the test run replays the current steps.',
-                    '修改後會自動儲存，可拖曳調整執行順序；試跑會依目前步驟逐項回放。'
+                    '修改会自动保存 · 拖拽可调整顺序 · 试跑按当前步骤回放',
+                    'Auto-saved · Drag to reorder · Test runs replay the current steps',
+                    '修改會自動儲存 · 拖曳可調整順序 · 試跑會依目前步驟回放'
                   )
             }
           />
@@ -4136,18 +4306,21 @@ export function AccountDrawer({
             </small>
             <button
               type="button"
-              className="button button--primary"
+              className={`button button--primary${recipeBusy ? ' is-loading' : ''}`}
               onClick={() => void saveAndEnableRecipe()}
               disabled={
                 recipeBusy ||
                 recipeDetails.id === activeRecipeId ||
                 recipeDetails.recipe.steps.length === 0
               }
+              aria-busy={recipeBusy}
             >
-              <Check size={14} />
-              {recipeDetails.id === activeRecipeId
-                ? tr('当前已启用', 'Active', '目前啟用')
-                : tr('保存并启用', 'Save and enable', '儲存並啟用')}
+              {recipeBusy ? <LoadingSpinner size={14} /> : <Check size={14} />}
+              {recipeBusy
+                ? tr('正在保存…', 'Saving…', '正在儲存…')
+                : recipeDetails.id === activeRecipeId
+                  ? tr('当前已启用', 'Active', '目前啟用')
+                  : tr('保存并启用', 'Save and enable', '儲存並啟用')}
             </button>
             <button
               type="button"
@@ -4230,14 +4403,23 @@ export function AccountDrawer({
             </button>
             <button
               type="button"
-              className="button button--primary"
+              className={`button button--primary${
+                recordingStartBusy ? ' is-loading' : ''
+              }`}
               onClick={() => {
                 const target = regenerateRecipe
-                setRegenerateRecipe(null)
-                void startRecording(target.id)
+                if (!target || recordingStartBusy) return
+                void startRecording(target.id).then((started) => {
+                  if (started) setRegenerateRecipe(null)
+                })
               }}
+              disabled={recordingStartBusy}
+              aria-busy={recordingStartBusy}
             >
-              {tr('开始重新录制', 'Start recording again', '開始重新錄製')}
+              {recordingStartBusy && <LoadingSpinner size={14} />}
+              {recordingStartBusy
+                ? tr('正在开始…', 'Starting…', '正在開始…')
+                : tr('开始重新录制', 'Start recording again', '開始重新錄製')}
             </button>
           </div>
         </Modal>
@@ -4328,7 +4510,7 @@ export function AccountDrawer({
             </p>
             {recordingAction === 'finish' && (
               <div className="recording-save-progress" role="status" aria-live="polite">
-                <LoaderCircle size={14} className="spin" />
+                <LoadingSpinner size={14} />
                 <span>
                   <strong>{recordingSaveStage}</strong>
                   <small>
@@ -4363,11 +4545,17 @@ export function AccountDrawer({
               <>
                 <button
                   type="button"
-                  className="button button--danger-ghost"
+                  className={`button button--danger-ghost${
+                    recordingStatusBusy ? ' is-loading' : ''
+                  }`}
                   onClick={() => void queryRecordingSaveStatus()}
-                  disabled={recordingAction !== null}
+                  disabled={recordingStatusBusy || recordingAction !== null}
+                  aria-busy={recordingStatusBusy}
                 >
-                  {tr('查询保存状态', 'Check save status', '查詢儲存狀態')}
+                  {recordingStatusBusy && <LoadingSpinner size={14} />}
+                  {recordingStatusBusy
+                    ? tr('正在查询…', 'Checking…', '正在查詢…')
+                    : tr('查询保存状态', 'Check save status', '查詢儲存狀態')}
                 </button>
                 <button
                   type="button"
@@ -4393,7 +4581,7 @@ export function AccountDrawer({
               aria-busy={recordingAction === 'finish'}
             >
               {recordingAction === 'finish' && (
-                <LoaderCircle size={14} className="spin" />
+                <LoadingSpinner size={14} />
               )}
               {recordingAction === 'finish'
                 ? tr('正在保存…', 'Saving…', '正在儲存…')
@@ -4540,36 +4728,6 @@ function recordingStepLabel(
     default:
       return tr('页面操作', 'Page action', '頁面操作')
   }
-}
-
-function normalizeRecipeStepsForSave(steps: RecipeStep[]): RecipeStep[] {
-  return steps.map((step) => {
-    if (step.type === 'acceptCertWarning') return step
-    const selector = manualStepSelectorSpec(step)
-    const candidate = selector.candidates[0]?.trim() ?? ''
-    if (step.type === 'focusChallenge' && !candidate) {
-      const { selector: _selector, ...withoutSelector } = step
-      return withoutSelector
-    }
-    return {
-      ...step,
-      ...(step.type === 'press' ? { key: step.key.trim() } : {}),
-      selector: {
-        ...selector,
-        candidates: candidate ? [candidate] : []
-      }
-    } as RecipeStep
-  })
-}
-
-function recipeStepsCanBeSaved(steps: RecipeStep[]): boolean {
-  return steps.every((step) => {
-    if (step.type === 'acceptCertWarning') return true
-    if (step.type === 'focusChallenge' && !('selector' in step)) return true
-    const selector = manualStepSelector(step).trim()
-    if (!selector) return false
-    return step.type !== 'press' || Boolean(step.key.trim())
-  })
 }
 
 function readFileAsDataUrl(file: File): Promise<string> {

@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process'
+import { execFile, execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 
@@ -19,6 +19,34 @@ const BROWSER_NAMES: Record<string, string> = {
 }
 
 const KNOWN_NON_CHROMIUM = new Set(['firefox.exe', 'iexplore.exe'])
+const browserIconCache = new Map<string, Promise<string | undefined>>()
+
+/** Read the executable's own Windows icon without embedding the path in a script. */
+export function readBrowserIcon(executablePath: string): Promise<string | undefined> {
+  if (process.platform !== 'win32') return Promise.resolve(undefined)
+  const cached = browserIconCache.get(executablePath)
+  if (cached) return cached
+  const pending = new Promise<string | undefined>((resolveIcon) => {
+    const script = '$ErrorActionPreference="Stop"; Add-Type -AssemblyName System.Drawing; $p=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String([Console]::In.ReadLine())); $i=[System.Drawing.Icon]::ExtractAssociatedIcon($p); if ($null -eq $i) { exit 1 }; $b=$i.ToBitmap(); $m=New-Object System.IO.MemoryStream; try { $b.Save($m,[System.Drawing.Imaging.ImageFormat]::Png); [Console]::Out.Write([Convert]::ToBase64String($m.ToArray())) } finally { $m.Dispose(); $b.Dispose(); $i.Dispose() }'
+    const child = execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+      encoding: 'utf8', windowsHide: true, timeout: 5000, maxBuffer: 1024 * 1024
+    }, (error, stdout) => {
+      const encoded = (stdout ?? '').trim()
+      resolveIcon(!error && /^[A-Za-z0-9+/]+={0,2}$/.test(encoded) ? `data:image/png;base64,${encoded}` : undefined)
+    })
+    child.stdin?.on('error', () => undefined)
+    child.stdin?.end(`${Buffer.from(executablePath, 'utf8').toString('base64')}\n`)
+  })
+  browserIconCache.set(executablePath, pending)
+  void pending.then((icon) => {
+    if (icon) return
+    const timer = setTimeout(() => {
+      if (browserIconCache.get(executablePath) === pending) browserIconCache.delete(executablePath)
+    }, 60_000)
+    timer.unref()
+  })
+  return pending
+}
 
 export function discoverDefaultBrowser(overridePath?: string): DefaultBrowser {
   if (overridePath?.trim()) {

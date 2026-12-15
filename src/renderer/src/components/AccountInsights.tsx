@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { FormEvent } from 'react'
 import type { LucideIcon } from 'lucide-react'
+import { LoadingSpinner } from './LoadingSpinner'
 import {
   ArrowDown,
   ArrowUp,
@@ -16,7 +17,6 @@ import {
   Globe2,
   KeyRound,
   Link2,
-  LoaderCircle,
   Lock,
   RefreshCw,
   Search,
@@ -1126,7 +1126,7 @@ export function AccountInsights({
               disabled={!onOpenAccounts || pendingNav !== null}
             >
               {pendingNav === 'accounts' ? (
-                <LoaderCircle size={16} className="spin" />
+                <LoadingSpinner size={16} />
               ) : (
                 <Users size={16} />
               )}
@@ -1139,7 +1139,7 @@ export function AccountInsights({
               disabled={!onOpenBookmarks || pendingNav !== null}
             >
               {pendingNav === 'bookmarks' ? (
-                <LoaderCircle size={16} className="spin" />
+                <LoadingSpinner size={16} />
               ) : (
                 <Bookmark size={16} />
               )}

@@ -1,5 +1,6 @@
 import { memo, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
-import { LoaderCircle, Plus, X } from 'lucide-react'
+import { Plus, X } from 'lucide-react'
+import { LoadingSpinner } from './LoadingSpinner'
 import type { AccountTab, AccountTabSource } from '@shared/types'
 import { useI18n } from '../i18n'
 
@@ -109,7 +110,7 @@ export const AccountTabs = memo(function AccountTabs({
 
 export function DatabaseCreateIcon({ busy }: { busy: boolean }): React.JSX.Element {
   return busy ? (
-    <LoaderCircle size={15} className="spin" />
+    <LoadingSpinner size={15} />
   ) : (
     <Plus size={15} />
   )

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import type { DatabaseLibrary, DatabaseLibraryEntry, LocalDatabaseOpenSelection } from '@shared/types'
 import { useI18n } from '../i18n'
+import { LoadingSpinner } from './LoadingSpinner'
 
 interface DatabaseLibraryMenuProps {
   /** 打开系统文件对话框选一个外部库。 */
@@ -62,6 +63,8 @@ export function DatabaseLibraryMenu({
   const triggerRef = useRef<HTMLButtonElement>(null)
   const menuRef = useRef<HTMLDivElement>(null)
   const searchRef = useRef<HTMLInputElement>(null)
+  const loadBusyRef = useRef(false)
+  const openBusyRef = useRef(false)
   const [anchor, setAnchor] = useState<{ top: number; left?: number; right?: number }>({
     top: 0,
     right: 0
@@ -69,6 +72,8 @@ export function DatabaseLibraryMenu({
   const menuId = useId()
 
   const load = useCallback(async (): Promise<void> => {
+    if (loadBusyRef.current) return
+    loadBusyRef.current = true
     setBusy(true)
     try {
       setLibrary(await window.autologin.data.databaseLibrary())
@@ -80,6 +85,7 @@ export function DatabaseLibraryMenu({
           : tr('读取库列表失败', 'Could not load databases', '讀取資料庫清單失敗')
       )
     } finally {
+      loadBusyRef.current = false
       setBusy(false)
     }
   }, [notify, tr])
@@ -161,6 +167,7 @@ export function DatabaseLibraryMenu({
   }, [open, controlled, anchorRef])
 
   async function openEntry(entry: DatabaseLibraryEntry): Promise<void> {
+    if (openBusyRef.current) return
     if (entry.openTabId) {
       setOpen(false)
       onSwitchTab(entry.openTabId)
@@ -170,6 +177,7 @@ export function DatabaseLibraryMenu({
       relocate(entry)
       return
     }
+    openBusyRef.current = true
     setBusy(true)
     try {
       const selection = await window.autologin.data.openDatabasePath(entry.path)
@@ -192,6 +200,7 @@ export function DatabaseLibraryMenu({
           : tr('打开数据库失败', 'Could not open the database', '開啟資料庫失敗')
       )
     } finally {
+      openBusyRef.current = false
       setBusy(false)
     }
   }
@@ -254,6 +263,7 @@ export function DatabaseLibraryMenu({
             type="button"
             className="db-library__row-open"
             onClick={() => void openEntry(entry)}
+            disabled={busy}
           >
             <span className={`db-library__mark is-${entry.kind}`}>
               {entry.name.slice(0, 1).toLocaleUpperCase()}
@@ -288,6 +298,7 @@ export function DatabaseLibraryMenu({
                   : tr('固定到列表', 'Pin to top', '固定至頂端')
               }
               aria-pressed={entry.pinned}
+              disabled={busy}
               onClick={() => void togglePinned(entry)}
             >
               {entry.pinned ? <PinOff size={14} /> : <Pin size={14} />}
@@ -298,6 +309,7 @@ export function DatabaseLibraryMenu({
                 className="db-library__row-action"
                 aria-label={tr('重新定位…', 'Locate file…', '重新定位…')}
                 onClick={() => relocate(entry)}
+                disabled={busy}
               >
                 <FolderSearch size={14} />
               </button>
@@ -308,6 +320,7 @@ export function DatabaseLibraryMenu({
                 aria-label={tr('在文件夹中显示', 'Show in folder', '在資料夾中顯示')}
                 title={entry.path}
                 onClick={() => void window.autologin.data.revealExportPath(entry.path)}
+                disabled={busy}
               >
                 <FolderOpen size={14} />
               </button>
@@ -318,6 +331,7 @@ export function DatabaseLibraryMenu({
                 className="db-library__row-action"
                 aria-label={tr('从列表移除', 'Remove from list', '從清單移除')}
                 onClick={() => void forget(entry)}
+                disabled={busy}
               >
                 <Trash2 size={14} />
               </button>
@@ -366,6 +380,7 @@ export function DatabaseLibraryMenu({
             className="db-library"
             role="dialog"
             aria-label={tr('库列表', 'Database list', '資料庫清單')}
+            aria-busy={busy}
             style={{
               top: anchor.top,
               ...(anchor.left !== undefined
@@ -377,7 +392,12 @@ export function DatabaseLibraryMenu({
               <span>{tr('数据库', 'Databases', '資料庫')}</span>
               <small>
                 {busy
-                  ? tr('读取中…', 'Loading…', '讀取中…')
+                  ? (
+                      <span className="db-library__loading">
+                        <LoadingSpinner size={13} />
+                        {tr('读取中…', 'Loading…', '讀取中…')}
+                      </span>
+                    )
                   : keyword
                     ? tr(`${matched.length} 个匹配`, `${matched.length} matched`, `${matched.length} 個符合`)
                     : tr(`${entries.length} 个`, `${entries.length} total`, `${entries.length} 個`)}

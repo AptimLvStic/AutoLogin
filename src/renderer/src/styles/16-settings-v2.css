@@ -582,9 +582,6 @@ html[data-color-mode='dark'] .db-shelf__search:focus-within {
   padding: 0 0 16px;
   border-top: 1px solid var(--al-border-subtle);}
 
-.account-drawer.account-editor-page .drawer-setting-rows-body > .drawer-recipes {
-  margin: 0 16px;}
-
 .drawer-setting-rows {
   display: flex;
   flex-direction: column;}

@@ -1,6 +1,7 @@
 import { useId, useRef } from 'react'
 import { createPortal } from 'react-dom'
-import { AlertTriangle, Info, LoaderCircle, X } from 'lucide-react'
+import { AlertTriangle, Info, X } from 'lucide-react'
+import { LoadingSpinner } from './LoadingSpinner'
 import { useI18n } from '../i18n'
 import { useFocusTrap } from './useFocusTrap'
 
@@ -11,7 +12,9 @@ export function Modal({
   onClose,
   width = '560px',
   className = '',
-  placement = 'center'
+  placement = 'center',
+  busy = false,
+  closeWhileBusy = false
 }: {
   title: string
   eyebrow?: string
@@ -20,12 +23,18 @@ export function Modal({
   width?: string
   className?: string
   placement?: 'center' | 'right'
+  busy?: boolean
+  closeWhileBusy?: boolean
 }): React.JSX.Element {
   const { tr } = useI18n()
   const panelRef = useRef<HTMLDivElement>(null)
   const titleId = useId()
+  const closeEnabled = !busy || closeWhileBusy
+  const requestClose = (): void => {
+    if (closeEnabled) onClose()
+  }
 
-  useFocusTrap(panelRef, { onEscape: onClose })
+  useFocusTrap(panelRef, { onEscape: requestClose })
 
   return createPortal(
     <div
@@ -33,15 +42,18 @@ export function Modal({
       role="presentation"
     >
       <button
+        type="button"
         className="modal-backdrop"
         aria-label={tr('关闭', 'Close', '關閉')}
-        onClick={onClose}
+        onClick={requestClose}
+        disabled={!closeEnabled}
       />
       <div
         className={'modal-panel ' + className}
         style={{ '--modal-width': width } as React.CSSProperties}
         role="dialog"
         aria-modal="true"
+        aria-busy={busy}
         aria-labelledby={titleId}
         ref={panelRef}
       >
@@ -52,7 +64,8 @@ export function Modal({
           </div>
           <button
             className="icon-button"
-            onClick={onClose}
+            onClick={requestClose}
+            disabled={!closeEnabled}
             aria-label={tr('关闭', 'Close', '關閉')}
           >
             <X size={18} />
@@ -112,8 +125,11 @@ export function ConfirmPanel({
   const subtitleId = useId()
   const label = confirmLabel ?? tr('确认', 'Confirm', '確認')
   const closeEnabled = !busy || closeWhileBusy
+  const requestClose = (): void => {
+    if (closeEnabled) onClose()
+  }
 
-  useFocusTrap(panelRef, { onEscape: onClose })
+  useFocusTrap(panelRef, { onEscape: requestClose })
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
     if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
@@ -134,7 +150,7 @@ export function ConfirmPanel({
         type="button"
         className="confirm-backdrop"
         aria-label={tr('关闭', 'Close', '關閉')}
-        onClick={onClose}
+        onClick={requestClose}
         tabIndex={-1}
       />
       <div
@@ -142,6 +158,7 @@ export function ConfirmPanel({
         style={{ '--confirm-width': width } as React.CSSProperties}
         role="dialog"
         aria-modal="true"
+        aria-busy={busy}
         aria-labelledby={titleId}
         aria-describedby={subtitle ? subtitleId : undefined}
         ref={panelRef}
@@ -172,7 +189,7 @@ export function ConfirmPanel({
           <button
             type="button"
             className="icon-button confirm-panel__close"
-            onClick={onClose}
+            onClick={requestClose}
             disabled={!closeEnabled}
             aria-label={tr('关闭', 'Close', '關閉')}
           >
@@ -195,7 +212,7 @@ export function ConfirmPanel({
             <button
               type="button"
               className="button button--ghost"
-              onClick={onClose}
+              onClick={requestClose}
               disabled={!closeEnabled}
             >
               {busy && closeWhileBusy
@@ -213,7 +230,7 @@ export function ConfirmPanel({
               data-autofocus={autofocusConfirm ? true : undefined}
             >
               {busy ? (
-                <LoaderCircle size={14} className="spin" />
+                <LoadingSpinner size={14} />
               ) : (
                 confirmIcon
               )}

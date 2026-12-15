@@ -23,11 +23,12 @@ import jsQR from 'jsqr'
 import type { OtpConfig } from '@shared/types'
 import { decodeOtpQrText, normalizeOtpSecretValue } from '@shared/otp-qr'
 import type { OtpQrToken } from '@shared/otp-qr'
+import { parseOtpauthLink } from '@shared/otp-params'
 import type { OtpIssue } from '@shared/otp-params'
 import type { Notify } from './Toast'
 import { useI18n } from '../i18n'
-import { OtpRing, useLiveOtp } from './OtpLiveCode'
-import type { OtpLiveTarget } from './OtpLiveCode'
+import { useLiveOtp } from './OtpLiveCode'
+import { OtpVerification } from './OtpVerification'
 
 /** 两步验证编辑表单的值：账号抽屉和统一账号弹框共用同一套字段。 */
 export interface OtpEditorValue {
@@ -70,8 +71,6 @@ export const OtpSecretEditor = forwardRef<
     /** 调用方自己的错误（例如保存时的校验）也要显示在同一处。 */
     error?: string
     backup?: OtpBackupControls
-    /** 密钥还没输入时，用已保存的密钥出动态码。 */
-    savedTarget?: OtpLiveTarget
     /** 面板里自带的保存按钮；由底部统一保存的宿主（统一账号弹框）不传。 */
     onSave?(): void
     saveLabel?: string
@@ -88,7 +87,6 @@ export const OtpSecretEditor = forwardRef<
     onCancel,
     error,
     backup,
-    savedTarget,
     onSave,
     saveLabel,
     saveBusy
@@ -163,7 +161,20 @@ export const OtpSecretEditor = forwardRef<
       )
     }
     if (payload.kind === 'otpauth') {
-      onChange({ ...latestValue.current, secret: payload.url, configTouched: false })
+      const parsed = parseOtpauthLink(payload.url)
+      if (!parsed.ok) {
+        setTokens([])
+        setSkipped(0)
+        setIssues([parsed.issue])
+        throw new Error(parsed.issue.detail)
+      }
+      const source = normalizeOtpSecretValue(parsed.info.secret) ?? parsed.info.secret
+      onChange({
+        secret: source,
+        issuer: parsed.info.issuer ?? parsed.info.label ?? '',
+        config: parsed.info.config,
+        configTouched: true
+      })
       setTokens([])
       setSkipped(0)
       setIssues([])
@@ -335,12 +346,7 @@ export const OtpSecretEditor = forwardRef<
   const shownError = error || localError
   const typedSecret = value.secret.trim()
   const usingSaved = hasSaved && !cleared && !typedSecret
-  const liveCode = useLiveOtp(
-    typedSecret
-      ? { secret: typedSecret, config: value.config }
-      : (savedTarget ?? {}),
-    Boolean(typedSecret) || (usingSaved && Boolean(savedTarget))
-  )
+  const liveCode = useLiveOtp({ secret: typedSecret, config: value.config }, Boolean(typedSecret))
   const detected = Boolean(typedSecret) && Boolean(liveCode)
   const [moreOpen, setMoreOpen] = useState(false)
 
@@ -400,15 +406,16 @@ export const OtpSecretEditor = forwardRef<
     }
   }
 
-  const periods = liveCode ? liveCode.period : value.config.period
-  const summary = [
-    value.issuer.trim() || null,
-    value.configTouched
-      ? tr('参数已手动指定', 'Parameters set manually', '參數已手動指定')
-      : tr('参数已自动识别', 'Parameters detected', '參數已自動辨識')
-  ]
-    .filter(Boolean)
-    .join(' · ')
+  const summary = typedSecret
+    ? [
+        value.issuer.trim() || null,
+        value.configTouched
+          ? tr('参数已手动指定', 'Parameters set manually', '參數已手動指定')
+          : tr('参数已自动识别', 'Parameters detected', '參數已自動辨識')
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : tr('名称与参数（可选）', 'Name and parameters (optional)', '名稱與參數（可選）')
 
   return (
     <div
@@ -437,6 +444,7 @@ export const OtpSecretEditor = forwardRef<
         <input
           type={showSecret ? 'text' : 'password'}
           value={value.secret}
+          aria-label={tr('两步验证密钥', 'Two-factor secret', '兩步驟驗證密鑰')}
           onChange={(event) => {
             const pasted = (event.nativeEvent as InputEvent | undefined)?.inputType === 'insertFromPaste'
             if (pasted && commitPasted(event.target.value)) return
@@ -450,9 +458,9 @@ export const OtpSecretEditor = forwardRef<
                   '貼上新密鑰，留空則保持不變'
                 )
               : tr(
-                  '粘贴 Base32 / Base64 密钥或链接',
-                  'Paste a Base32 / Base64 secret or link',
-                  '貼上 Base32 / Base64 密鑰或連結'
+                  '粘贴密钥或 otpauth:// 链接',
+                  'Paste a secret or otpauth:// link',
+                  '貼上密鑰或 otpauth:// 連結'
                 )
           }
           autoComplete="off"
@@ -507,24 +515,66 @@ export const OtpSecretEditor = forwardRef<
         </div>
       )}
 
-      {liveCode && (
-        <div className="otp-panel__code">
-          <div
-            className="otp-panel__digits"
-            aria-label={liveCode.code.split('').join(' ')}
-          >
-            {liveCode.code.split('').map((digit, index) => <span key={index}>{digit}</span>)}
-          </div>
-          <OtpRing remaining={liveCode.remaining} period={periods} size={28} />
-          <p className="otp-panel__code-hint">
-            {tr(
-              '与验证器上的码一致，就说明密钥正确',
-              'If it matches your authenticator, the secret is correct',
-              '與驗證器上的碼一致，就說明密鑰正確'
-            )}
-          </p>
-        </div>
+      {typedSecret && liveCode && (
+        <OtpVerification
+          live={liveCode}
+          config={value.config}
+          configTouched={value.configTouched}
+        />
       )}
+
+      <div className="otp-panel__import">
+        <div className="otp-panel__import-head">
+          <span className="otp-panel__import-label">
+            {tr('导入已有令牌', 'Import an existing token', '匯入現有令牌')}
+          </span>
+          <span className="otp-panel__import-hint">
+            {tr('支持拖拽或 Ctrl+V 粘贴', 'Drag in or press Ctrl+V', '支援拖曳或 Ctrl+V 貼上')}
+          </span>
+        </div>
+        <div className="otp-panel__import-actions">
+          <button
+            type="button"
+            className="otp-panel__import-btn"
+            onClick={() => imageInputRef.current?.click()}
+          >
+            <QrCode size={14} />
+            {tr('二维码截图', 'QR screenshot', 'QR code 截圖')}
+          </button>
+          <button
+            type="button"
+            className="otp-panel__import-btn"
+            onClick={() => exportInputRef.current?.click()}
+          >
+            <FileUp size={14} />
+            {tr('令牌文件', 'Token file', '令牌檔案')}
+          </button>
+        </div>
+        {/* 验证器导出的文件常常没有扩展名（阿里云 MFA 就是），这里不放 accept，交给内容判断 */}
+        <input
+          ref={exportInputRef}
+          type="file"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            event.target.value = ''
+            if (!file) return
+            if (backup) backup.onImport(file)
+            else importFile(file)
+          }}
+        />
+        <input
+          ref={imageInputRef}
+          type="file"
+          accept="image/*"
+          hidden
+          onChange={(event) => {
+            const file = event.target.files?.[0]
+            event.target.value = ''
+            if (file) importFile(file)
+          }}
+        />
+      </div>
 
       {/* 名称与参数平时收成一行摘要，展开后才出现，避免弹窗一展开就要内部滚动。 */}
       <div className="otp-panel__more">
@@ -602,53 +652,6 @@ export const OtpSecretEditor = forwardRef<
             </div>
           </div>
         )}
-      </div>
-
-      <div className="otp-panel__import">
-        <span className="otp-panel__import-label">{tr('或导入', 'Or import', '或匯入')}</span>
-        <button
-          type="button"
-          className="otp-panel__import-btn"
-          onClick={() => imageInputRef.current?.click()}
-        >
-          <QrCode size={14} />
-          {tr('截图', 'Screenshot', '截圖')}
-        </button>
-        <button
-          type="button"
-          className="otp-panel__import-btn"
-          onClick={() => exportInputRef.current?.click()}
-        >
-          <FileUp size={14} />
-          {tr('文件', 'File', '檔案')}
-        </button>
-        {/* 验证器导出的文件常常没有扩展名（阿里云 MFA 就是），这里不放 accept，交给内容判断 */}
-        <input
-          ref={exportInputRef}
-          type="file"
-          hidden
-          onChange={(event) => {
-            const file = event.target.files?.[0]
-            event.target.value = ''
-            if (!file) return
-            if (backup) backup.onImport(file)
-            else importFile(file)
-          }}
-        />
-        <span className="otp-panel__import-hint">
-          {tr('可直接 Ctrl+V 粘贴', 'or press Ctrl+V', '或按 Ctrl+V 貼上')}
-        </span>
-        <input
-          ref={imageInputRef}
-          type="file"
-          accept="image/*"
-          hidden
-          onChange={(event) => {
-            const file = event.target.files?.[0]
-            event.target.value = ''
-            if (file) importFile(file)
-          }}
-        />
       </div>
 
       {tokens.length > 0 && (

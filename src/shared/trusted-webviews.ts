@@ -5,12 +5,32 @@
  * 主进程据此判断请求来源；这份列表必须与 `src-tauri/capabilities/default.json`
  * 的 `windows` 保持一致（由 `tests/unit/trusted-webviews.test.ts` 守护）。
  */
-export const TRUSTED_WEBVIEW_LABELS = ['main', 'recording-hud'] as const
+export const TRUSTED_WEBVIEW_LABELS = ['main', 'recording-hud', 'login-status'] as const
 
 export type TrustedWebviewLabel = (typeof TRUSTED_WEBVIEW_LABELS)[number]
 
 export function isTrustedWebviewLabel(value: string): value is TrustedWebviewLabel {
   return (TRUSTED_WEBVIEW_LABELS as readonly string[]).includes(value)
+}
+
+const HUD_CHANNELS = new Set([
+  'login:get-state', 'login:get-batch-state', 'login:start-batch', 'login:cancel-batch',
+  'login:undo-recording-step', 'login:finish-recording', 'login:cancel-recording', 'login:close',
+  'settings:get', 'accounts:list', 'browser:current-page', 'accounts:otp',
+  'accounts:copy-username', 'accounts:copy', 'clipboard:write-secret', 'app:report-ui-failure'
+])
+
+/** 小窗只允许自身功能所需的主进程通道。 */
+export function isWebviewChannelAllowed(label: string | undefined, channel: string, args: unknown[]): boolean {
+  if (label === undefined || label === 'main') return true
+  if (label === 'login-status') return channel === 'app:report-ui-failure'
+  if (label !== 'recording-hud') return false
+  if (channel === 'settings:update') {
+    const value = args[0]
+    return typeof value === 'object' && value !== null &&
+      Object.keys(value).length === 1 && (value as Record<string, unknown>).hudEnabled === false
+  }
+  return HUD_CHANNELS.has(channel)
 }
 
 export interface TrustedSenderCheck {

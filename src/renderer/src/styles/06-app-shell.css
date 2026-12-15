@@ -1165,7 +1165,6 @@ body {
   border-bottom: 1px solid var(--al-border-subtle);
   background: var(--al-bg-canvas);
   color: var(--al-fg-secondary);
-  -webkit-app-region: drag;
   user-select: none;}
 
 .window-titlebar__controls {
@@ -1197,6 +1196,41 @@ body {
 .window-titlebar__controls .window-titlebar__close:hover {
   background: #c42b1c;
   color: #ffffff;}
+
+.window-titlebar__resize-edge {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  z-index: var(--al-z-sticky);
+  width: var(--al-space-8);
+  background: transparent;
+  cursor: ew-resize;
+  touch-action: none;}
+
+.window-titlebar__resize-edge--east {
+  right: 0;}
+
+.window-titlebar__resize-edge--west {
+  left: 0;}
+
+.window-titlebar__resize-edge::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: transparent;
+  content: "";
+  transition: background var(--al-duration-fast) var(--al-ease-standard);}
+
+.window-titlebar__resize-edge--east::after {
+  right: 0;}
+
+.window-titlebar__resize-edge--west::after {
+  left: 0;}
+
+.window-titlebar__resize-edge:hover::after,
+.window-titlebar__resize-edge:active::after {
+  background: var(--al-accent);}
 
 .window-titlebar__logo {
   width: 22px;

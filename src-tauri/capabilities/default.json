@@ -4,10 +4,12 @@
   "description": "enables the default permissions",
   "windows": [
     "main",
-    "recording-hud"
+    "recording-hud",
+    "login-status"
   ],
   "permissions": [
     "core:default",
+    "core:window:allow-start-resize-dragging",
     "core:webview:allow-set-webview-zoom"
   ]
 }

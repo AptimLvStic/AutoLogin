@@ -180,6 +180,7 @@ export interface DefaultBrowserInfo {
   name: string
   executablePath: string
   progId: string
+  iconDataUrl?: string
 }
 
 /** 数据库加密方式的选择（见 shared/vault-crypto）。 */
@@ -199,8 +200,15 @@ export interface AppSettings {
   language: AppLanguage
   interfaceScale: number
   fontSizeScale: number
+  /**
+   * 连续登录未成功达到该次数后转人工处理。0 表示首次失败就转人工。
+   */
+  loginFailureThreshold: number
   accountCopyShortcutEnabled: boolean
+  /** 复制密码；沿用旧字段名以兼容已有设置。 */
   accountCopyShortcut: string
+  accountUsernameCopyShortcut: string
+  accountUrlCopyShortcut: string
   proxy: ProxySettings
   recordingDraftDirectory: string
   defaultLoginBrowser: LoginBrowser
@@ -224,12 +232,16 @@ export interface AppSettings {
   hudLogo: string
   /** 登录时用本地模型离线识别图形验证码并自动填写，识别不出仍然停下来等人工。 */
   captchaOcrEnabled: boolean
+  /** 是否在账号列表持续显示动态码。 */
+  showAccountOtp: boolean
   /** 点击登录提交前，自动勾选页面上与用户协议/隐私协议相关的复选框。 */
   autoAcceptAgreements: boolean
   /** 新建账号时「自动提交」开关的默认值；只影响新账号，不改动已有账号。 */
   defaultAutoSubmit: boolean
   /** 新建数据库时使用的加密方式；已有数据库可在「数据库」页单独切换。 */
   databaseCrypto: VaultCryptoProfile
+  /** 新建数据库时 Windows Hello 解锁确认的默认值，不影响已有数据库。 */
+  defaultDatabaseHello: boolean
   /** 关闭标签后仍保留在库列表中（关闭 = 从标签条移除，记录保留）。 */
   keepClosedDatabases: boolean
   groupOrder: string[]
@@ -306,6 +318,11 @@ export interface VaultStatus {
   /** 解锁前必须先通过 Windows Hello 的库。 */
   helloGates: string[]
   tabs: VaultTabState[]
+}
+
+/** 数据库密钥发生变化后的统一通知；unlocked 为 true 表示仍有其他数据库可用。 */
+export interface VaultLockedEvent {
+  unlocked: boolean
 }
 
 /** Windows Hello（PIN / 人脸 / 指纹）的可用性和结果，来自系统接口。 */
@@ -905,6 +922,8 @@ export interface LoginBatchItem {
   loginBrowser: LoginBrowser
   status: LoginBatchItemStatus
   message: string
+  /** 该人工项是否因连续失败阈值而暂停自动重试；批次状态缺失时可据此恢复操作语义。 */
+  manualHold?: boolean
   embeddedReady?: boolean
   startedAt?: string
   completedAt?: string
@@ -973,7 +992,7 @@ export interface TrialProgress {
 
 /**
  * 账号页右侧「登录状态」栏的状态。跨批次保留：登录成功清零连续失败次数，
- * 同一账号连续 3 次未成功（失败或需人工）后转为人工处理并暂停自动重试。
+ * 同一账号连续未成功（失败或需人工）达到设置阈值后转为人工处理并暂停自动重试。
  */
 export type AccountLoginState =
   | 'idle'
@@ -983,6 +1002,7 @@ export type AccountLoginState =
   | 'submitting'
   | 'authenticated'
   | 'failed'
+  | 'canceled'
   | 'needs_action'
 
 export interface AccountLoginStatus {
@@ -1473,6 +1493,8 @@ export interface AutologinApi {
     getAccountStatuses: () => Promise<AccountLoginStatus[]>
     /** 清除人工处理标记并立即重试单个账号。 */
     retryAccount: (accountId: string) => Promise<LoginBatchState>
+    /** 清除人工处理标记并只启动一个批量任务重试多个账号。 */
+    retryAccounts: (accountIds: string[]) => Promise<LoginBatchState>
     /** 只清除人工处理标记（人工已处理，不立刻重试）。 */
     clearManualHold: (accountId: string) => Promise<AccountLoginStatus[]>
     /** 移除一条登录状态记录（只清展示，不发起登录）。 */
@@ -1522,6 +1544,7 @@ export interface AutologinApi {
     ) => Promise<DataLocationInfo>
     restoreDefaultDataLocation: () => Promise<DataLocationInfo>
     openDataLocation: () => Promise<void>
+    openLogsDirectory: () => Promise<void>
     openRecordingDraftDirectory: () => Promise<void>
     openFailureLog: () => Promise<void>
     listLoginLogs: (query?: LoginLogQuery) => Promise<LoginLogEntry[]>
@@ -1592,7 +1615,7 @@ export interface AutologinApi {
     }) => Promise<void>
   }
   events: {
-    onVaultLocked: (callback: () => void) => () => void
+    onVaultLocked: (callback: (event?: VaultLockedEvent) => void) => () => void
     onLoginState: (callback: (state: LoginViewState) => void) => () => void
     onLoginBatchState: (callback: (state: LoginBatchState) => void) => () => void
     onTrialProgress: (callback: (progress: TrialProgress) => void) => () => void

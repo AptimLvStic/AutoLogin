@@ -12,6 +12,16 @@ const TARGET_HEIGHT = 64
 const BLANK_INDEX = 0
 const SOLVE_TIMEOUT_MS = 8_000
 
+/** 解析前限制压缩体积与 IHDR 尺寸，避免同步解码大图耗尽内存。 */
+export function isSafeCaptchaPng(png: Buffer): boolean {
+  if (png.length < 24 || png.length > 1_500_000) return false
+  if (!png.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) return false
+  if (png.readUInt32BE(8) !== 13 || png.toString('ascii', 12, 16) !== 'IHDR') return false
+  const width = png.readUInt32BE(16)
+  const height = png.readUInt32BE(20)
+  return width > 0 && height > 0 && width <= 2048 && height <= 2048 && width * height <= 2_000_000
+}
+
 interface OcrSession {
   run: (
     feeds: Record<string, unknown>
@@ -237,6 +247,7 @@ export async function recognizeCaptcha(
   png: Buffer,
   options: { uppercase?: boolean } = {}
 ): Promise<string> {
+  if (!isSafeCaptchaPng(png)) return ''
   const { data, width } = preprocessPng(png)
   const engine = await ensureEngine()
   const tensor = new engine.ort.Tensor('float32', data, [1, 1, TARGET_HEIGHT, width])

@@ -12,6 +12,7 @@ export interface TrashConfirmDialogProps {
   titles: string[]
   clearSession: boolean
   onToggleClearSession: (next: boolean) => void
+  busy?: boolean
   onConfirm: () => void
   onClose: () => void
 }
@@ -26,6 +27,7 @@ export function TrashConfirmDialog({
   titles,
   clearSession,
   onToggleClearSession,
+  busy = false,
   onConfirm,
   onClose
 }: TrashConfirmDialogProps): React.JSX.Element | null {
@@ -45,6 +47,7 @@ export function TrashConfirmDialog({
       )}
       icon={<Trash2 size={18} strokeWidth={2.2} />}
       danger
+      busy={busy}
       confirmLabel={tr('移入回收站', 'Move to Trash', '移至資源回收桶')}
       confirmIcon={<Trash2 size={14} aria-hidden="true" />}
       autofocusConfirm
@@ -93,6 +96,7 @@ export function TrashConfirmDialog({
           type="checkbox"
           className="trash-dialog__checkbox"
           checked={clearSession}
+          disabled={busy}
           onChange={(event) => onToggleClearSession(event.target.checked)}
         />
         <span>{tr('同时清除浏览器会话', 'Also clear browser sessions', '同時清除瀏覽器工作階段')}</span>

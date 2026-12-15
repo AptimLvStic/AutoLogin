@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parse } from 'csv-parse/sync'
 import { escapeCsvCell } from '../../src/shared/csv'
 import { buildCsv } from '../../src/renderer/src/insights-csv'
+import { exportRowsToCsv, type AccountExportRow } from '../../src/shared/export'
 
 describe('escapeCsvCell', () => {
   it('六种公式前缀都会先加单引号再包双引号', () => {
@@ -23,6 +24,13 @@ describe('escapeCsvCell', () => {
 })
 
 describe('CSV 导出往返', () => {
+  it('账号导出保护公式前缀并保留特殊字符', () => {
+    const base: AccountExportRow = { site: '', url: '', group: '', username: '', password: '', note: '', otp: '', lastUsedAt: '' }
+    const values = ['=1+1', '+cmd', '-1', '@cmd', '\tcmd', '\rcmd', 'a,"b"\nline']
+    const rows = values.map((site) => ({ ...base, site }))
+    const parsed = parse(exportRowsToCsv(rows, ['site']), { bom: true }) as string[][]
+    expect(parsed).toEqual([['站点'], ...values.map((value, index) => [index < 6 ? `'${value}` : value])])
+  })
   it('含引号、逗号、换行的单元格经 buildCsv 生成后可被 csv-parse 原样读回', () => {
     const header = ['分类', '站点']
     const rows = [

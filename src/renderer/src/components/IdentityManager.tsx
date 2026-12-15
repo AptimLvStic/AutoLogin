@@ -9,15 +9,16 @@ import {
   History,
   KeyRound,
   Link2,
-  LoaderCircle,
   Pencil,
   Plus,
   Power,
   Search,
   ShieldCheck,
   Trash2,
+  UserRound,
   X
 } from 'lucide-react'
+import { LoadingSpinner } from './LoadingSpinner'
 import type {
   IdentityImportCandidate,
   OtpConfig,
@@ -32,6 +33,7 @@ import { InfoTip } from './InfoTip'
 import { ConfirmDialog, Modal } from './Modal'
 import { PLATFORM_TINT, PlatformMark } from './PlatformMark'
 import { OtpCard, type OtpCardStatus } from './OtpCard'
+import { OtpQrDialog, type OtpQrTarget } from './OtpQrDialog'
 import { OtpSecretEditor } from './OtpSecretEditor'
 import { parseOtpBackup, serializeOtpBackup } from '@shared/otp-backup'
 import { DEFAULT_OTP_CONFIG } from '@shared/types'
@@ -71,9 +73,7 @@ type EditorState = {
   otpClear: boolean
   /** 已保存的密钥按需取回，收起时清空，明文只在内存里。 */
   savedOtpSecret: string
-  /** 两步验证卡默认收成一行，只有要改密钥时才展开。 */
-  otpExpanded: boolean
-  /** 展开后显示编辑面板（新增 / 更换密钥）还是已保存摘要。 */
+  /** 显示编辑面板（新增 / 更换密钥）还是已保存摘要。 */
   otpEditing: boolean
   enabled: boolean
   revealPassword: boolean
@@ -121,15 +121,27 @@ export function IdentityManager({
   const [importError, setImportError] = useState('')
   const [selected, setSelected] = useState<Set<number>>(new Set())
   const [convertAccounts, setConvertAccounts] = useState(false)
+  const [toggleBusyIds, setToggleBusyIds] = useState<Set<string>>(() => new Set())
+  const [importCandidatesBusy, setImportCandidatesBusy] = useState(false)
   const [importBusy, setImportBusy] = useState(false)
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<IdentityFilter>('all')
   const [verifyState, setVerifyState] = useState<IdentityVerifyState | null>(null)
   const [otpBackupBusy, setOtpBackupBusy] = useState(false)
+  const [otpBackupAction, setOtpBackupAction] = useState<'export' | 'import' | null>(null)
   const [otpBackupMessage, setOtpBackupMessage] = useState('')
   const [otpSecretBusy, setOtpSecretBusy] = useState(false)
+  const [otpCopyBusy, setOtpCopyBusy] = useState(false)
+  const [otpQrBusy, setOtpQrBusy] = useState(false)
+  const [otpQrTarget, setOtpQrTarget] = useState<OtpQrTarget | null>(null)
   const [otpClearConfirm, setOtpClearConfirm] = useState(false)
+  const otpQrRequestRef = useRef(0)
   const notifiedVerifyRef = useRef('')
+  const toggleBusyIdsRef = useRef(new Set<string>())
+  const editorSubmitBusyRef = useRef(false)
+  const deleteSubmitBusyRef = useRef(false)
+  const importCandidatesBusyRef = useRef(false)
+  const importSubmitBusyRef = useRef(false)
 
   // 编辑弹框里的动态码走和账号行相同的取码 hook：取一次码后本地每秒自减，只读不续期。
   const editorHasSavedOtp = Boolean(editor?.identityId && editor.hasOtp && !editor.otpClear)
@@ -148,6 +160,7 @@ export function IdentityManager({
     : editorHasSavedOtp
       ? 'enabled'
       : 'unset'
+  const editorOtpConfig = editorOtp?.config ?? editor?.otpConfig ?? DEFAULT_OTP_CONFIG
 
   async function copyEditorOtpCode(): Promise<void> {
     if (!editorOtp) return
@@ -182,6 +195,12 @@ export function IdentityManager({
   useEffect(() => {
     void load()
   }, [load])
+
+  useEffect(() => {
+    otpQrRequestRef.current += 1
+    setOtpQrBusy(false)
+    setOtpQrTarget(null)
+  }, [editor?.identityId])
 
   const list = useMemo(() => rows ?? [], [rows])
 
@@ -237,7 +256,8 @@ export function IdentityManager({
 
   /** 导出令牌备份：和账号抽屉里的两步验证卡使用同一份序列化格式。 */
   async function exportIdentityOtpBackup(): Promise<void> {
-    if (!editor?.identityId) return
+    if (!editor?.identityId || otpBackupBusy) return
+    setOtpBackupAction('export')
     setOtpBackupBusy(true)
     setOtpBackupMessage('')
     try {
@@ -292,11 +312,15 @@ export function IdentityManager({
       notify('error', message)
     } finally {
       setOtpBackupBusy(false)
+      setOtpBackupAction(null)
     }
   }
 
   /** 导入令牌备份：先填进表单，点保存才生效。 */
   async function importIdentityOtpBackup(file: File): Promise<void> {
+    if (otpBackupBusy) return
+    setOtpBackupAction('import')
+    setOtpBackupBusy(true)
     setOtpBackupMessage('')
     try {
       const tokens = parseOtpBackup(await file.text())
@@ -340,10 +364,15 @@ export function IdentityManager({
           : tr('导入令牌备份失败', 'Could not import the token backup.', '匯入令牌備份失敗')
       setOtpBackupMessage(message)
       notify('error', message)
+    } finally {
+      setOtpBackupBusy(false)
+      setOtpBackupAction(null)
     }
   }
 
   function openCreate(): void {
+    closeOtpQr()
+    setOtpBackupMessage('')
     setEditor({
       platform: 'github',
       platformName: '',
@@ -357,8 +386,7 @@ export function IdentityManager({
       hasOtp: false,
       otpClear: false,
       savedOtpSecret: '',
-      otpExpanded: false,
-      otpEditing: false,
+      otpEditing: true,
       enabled: true,
       revealPassword: false,
       passwordFetched: false,
@@ -368,6 +396,8 @@ export function IdentityManager({
   }
 
   function openEdit(identity: ReusableIdentityView): void {
+    closeOtpQr()
+    setOtpBackupMessage('')
     setEditor({
       identityId: identity.id,
       platform: identity.platform,
@@ -376,14 +406,13 @@ export function IdentityManager({
       password: '',
       siteUrl: identity.siteUrl ?? '',
       otpSecret: '',
-      otpIssuer: '',
-      otpConfig: DEFAULT_OTP_CONFIG,
+      otpIssuer: identity.otpIssuer ?? '',
+      otpConfig: identity.otpConfig ?? DEFAULT_OTP_CONFIG,
       otpConfigTouched: false,
       hasOtp: identity.hasOtp,
       otpClear: false,
       savedOtpSecret: '',
-      otpExpanded: false,
-      otpEditing: false,
+      otpEditing: !identity.hasOtp,
       enabled: identity.enabled,
       revealPassword: false,
       passwordFetched: false,
@@ -394,7 +423,7 @@ export function IdentityManager({
 
   /** 已保存的两步验证密钥按需取回：展开时读一次，收起立即清空，明文只在内存里。 */
   async function toggleSavedOtpSecret(): Promise<void> {
-    if (!editor) return
+    if (!editor || otpSecretBusy || otpCopyBusy) return
     if (editor.savedOtpSecret) {
       setEditor({ ...editor, savedOtpSecret: '' })
       return
@@ -417,7 +446,8 @@ export function IdentityManager({
   }
 
   async function copyEditorOtpSecret(): Promise<void> {
-    if (!editor) return
+    if (!editor || !editorHasSavedOtp || otpSecretBusy || otpCopyBusy) return
+    setOtpCopyBusy(true)
     try {
       const secret =
         editor.savedOtpSecret ||
@@ -430,7 +460,51 @@ export function IdentityManager({
       )
     } catch (reason) {
       notify('error', reason instanceof Error ? reason.message : tr('复制失败', 'Copy failed', '複製失敗'))
+    } finally {
+      setOtpCopyBusy(false)
     }
+  }
+
+  async function showEditorOtpQr(): Promise<void> {
+    if (!editor?.identityId || !editorHasSavedOtp || otpQrBusy) return
+    const identityId = editor.identityId
+    const platformName = editor.platformName.trim()
+    const fallbackIssuer =
+      editor.otpIssuer.trim() ||
+      platformName ||
+      platformLabel(editor.platform, platformName)
+    const username = editor.username.trim()
+    const requestId = ++otpQrRequestRef.current
+    setOtpQrBusy(true)
+    try {
+      const reveal = await window.autologin.identities.revealOtp(identityId)
+      if (requestId !== otpQrRequestRef.current) return
+      setOtpQrTarget({
+        secret: reveal.secret,
+        issuer: reveal.issuer?.trim() || fallbackIssuer,
+        label: platformName || fallbackIssuer,
+        username: username || undefined,
+        config: reveal.config,
+        expiresAt: reveal.expiresAt
+      })
+    } catch (reason) {
+      if (requestId === otpQrRequestRef.current) {
+        notify(
+          'error',
+          reason instanceof Error
+            ? reason.message
+            : tr('无法读取两步验证密钥', 'Could not read the two-factor secret', '無法讀取兩步驟驗證密鑰')
+        )
+      }
+    } finally {
+      if (requestId === otpQrRequestRef.current) setOtpQrBusy(false)
+    }
+  }
+
+  function closeOtpQr(): void {
+    otpQrRequestRef.current += 1
+    setOtpQrBusy(false)
+    setOtpQrTarget(null)
   }
 
   /** 编辑已保存的统一账号时，眼睛按钮要能看到真实密码，而不是只能看刚输入的字符。 */
@@ -548,7 +622,7 @@ export function IdentityManager({
 
   async function submitEditor(event: React.FormEvent): Promise<void> {
     event.preventDefault()
-    if (!editor) return
+    if (editorSubmitBusyRef.current || !editor) return
     const username = editor.username.trim()
     if (!username) {
       setEditor({ ...editor, error: tr('请填写用户名', 'Enter a username', '請填寫使用者名稱') })
@@ -562,6 +636,7 @@ export function IdentityManager({
       setEditor({ ...editor, error: tr('请填写平台名称', 'Enter a platform name', '請填寫平台名稱') })
       return
     }
+    editorSubmitBusyRef.current = true
     setEditor({ ...editor, busy: true, error: '' })
     try {
       if (editor.identityId) {
@@ -610,29 +685,42 @@ export function IdentityManager({
         current
           ? {
               ...current,
-              busy: false,
               error: reason instanceof Error ? reason.message : tr('保存失败', 'Could not save', '儲存失敗')
             }
           : current
       )
+    } finally {
+      editorSubmitBusyRef.current = false
+      setEditor((current) => (current?.busy ? { ...current, busy: false } : current))
     }
   }
 
   async function toggleEnabled(identity: ReusableIdentityView): Promise<void> {
+    if (toggleBusyIdsRef.current.has(identity.id)) return
+    toggleBusyIdsRef.current.add(identity.id)
+    setToggleBusyIds((current) => new Set(current).add(identity.id))
     try {
       await window.autologin.identities.update(identity.id, { enabled: !identity.enabled })
       await load()
       broadcastLibraryChange()
     } catch (reason) {
       notify('error', reason instanceof Error ? reason.message : tr('操作失败', 'Action failed', '操作失敗'))
+    } finally {
+      toggleBusyIdsRef.current.delete(identity.id)
+      setToggleBusyIds((current) => {
+        const next = new Set(current)
+        next.delete(identity.id)
+        return next
+      })
     }
   }
 
   async function confirmDelete(): Promise<void> {
-    if (!deleting) return
+    if (deleteSubmitBusyRef.current || !deleting) return
     // 没有被引用时不需要选账号出口，按「保留副本」语义走即可（受影响账号为 0）。
     const mode = deleting.mode || (deleting.identity.referenceCount === 0 ? 'keep' : '')
     if (!mode) return
+    deleteSubmitBusyRef.current = true
     setDeleting({ ...deleting, busy: true, error: '' })
     try {
       const result = await window.autologin.identities.remove(deleting.identity.id, mode)
@@ -658,15 +746,20 @@ export function IdentityManager({
         current
           ? {
               ...current,
-              busy: false,
               error: reason instanceof Error ? reason.message : tr('删除失败', 'Could not delete', '刪除失敗')
             }
           : current
       )
+    } finally {
+      deleteSubmitBusyRef.current = false
+      setDeleting((current) => (current?.busy ? { ...current, busy: false } : current))
     }
   }
 
   async function openImport(): Promise<void> {
+    if (importCandidatesBusyRef.current || importSubmitBusyRef.current || importOpen) return
+    importCandidatesBusyRef.current = true
+    setImportCandidatesBusy(true)
     setImportOpen(true)
     setCandidates(null)
     setImportError('')
@@ -682,17 +775,21 @@ export function IdentityManager({
       setImportError(
         reason instanceof Error ? reason.message : tr('读取可导入账号失败', 'Could not read accounts', '讀取可匯入帳號失敗')
       )
+    } finally {
+      importCandidatesBusyRef.current = false
+      setImportCandidatesBusy(false)
     }
   }
 
   async function submitImport(event: React.FormEvent): Promise<void> {
     event.preventDefault()
-    if (!candidates) return
+    if (importSubmitBusyRef.current || !candidates) return
     const picked = candidates.filter((_, index) => selected.has(index))
     if (picked.length === 0) {
       setImportError(tr('请先选择要导入的账号', 'Select at least one account', '請先選擇要匯入的帳號'))
       return
     }
+    importSubmitBusyRef.current = true
     setImportBusy(true)
     setImportError('')
     try {
@@ -720,13 +817,38 @@ export function IdentityManager({
     } catch (reason) {
       setImportError(reason instanceof Error ? reason.message : tr('导入失败', 'Import failed', '匯入失敗'))
     } finally {
+      importSubmitBusyRef.current = false
       setImportBusy(false)
     }
   }
 
-  const editingReferences =
-    editor?.identityId ? (list.find((row) => row.id === editor.identityId)?.referenceCount ?? 0) : 0
-  const editorPlatformName = editor ? platformLabel(editor.platform, editor.platformName) : ''
+  const editorDefaultLoginUrl = editor ? defaultIdentityLoginUrl(editor.platform) : ''
+  const editorCloseBlocked = Boolean(
+    editor?.busy || otpBackupBusy || otpSecretBusy || otpCopyBusy || otpQrBusy
+  )
+
+  function closeEditor(): void {
+    if (editorSubmitBusyRef.current || editorCloseBlocked) return
+    closeOtpQr()
+    setEditor(null)
+  }
+
+  function closeDelete(): void {
+    if (deleteSubmitBusyRef.current || deleting?.busy) return
+    setDeleting(null)
+  }
+
+  function closeImport(): void {
+    if (
+      importCandidatesBusyRef.current ||
+      importSubmitBusyRef.current ||
+      importCandidatesBusy ||
+      importBusy
+    ) {
+      return
+    }
+    setImportOpen(false)
+  }
 
   return (
     <div className="identity-manager">
@@ -734,7 +856,7 @@ export function IdentityManager({
         <div className="identity-manager__intro">
           <h3>
             {tr('统一账号', 'Unified accounts', '統一帳號')}
-            <InfoTip>
+            <InfoTip setting={tr('统一账号', 'Unified accounts', '統一帳號')}>
               {tr(
                 '跨站点复用一份凭据。账号引用统一账号时不再复制密码，改动会同步到所有引用它的账号。',
                 'Reuse one credential across sites. Referencing accounts do not copy the password, and edits sync to every account that references it.',
@@ -742,18 +864,25 @@ export function IdentityManager({
               )}
             </InfoTip>
           </h3>
-          <p>
-            {tr(
-              '一处保存，多处复用。改动会自动同步到所有引用它的账号。',
-              'Store once, reuse everywhere. Edits sync to every account that references it.',
-              '一處儲存，多處重用。改動會自動同步到所有引用它的帳號。'
-            )}
-          </p>
+          {list.length > 0 && (
+            <p>{tr(
+              '被 {count} 个账号引用',
+              'Referenced by {count} account(s)',
+              '被 {count} 個帳號引用',
+              { count: stats.referenced }
+            )}</p>
+          )}
         </div>
         {list.length > 0 && (
         <div className="identity-manager__actions">
-          <button type="button" className="button button--ghost button--small" onClick={() => void openImport()}>
-            <Download size={14} />
+          <button
+            type="button"
+            className="button button--ghost button--small"
+            onClick={() => void openImport()}
+            disabled={importCandidatesBusy || importBusy}
+            aria-busy={importCandidatesBusy || importBusy}
+          >
+            {importCandidatesBusy || importBusy ? <LoadingSpinner size={14} /> : <Download size={14} />}
             {tr('从已有账号导入', 'Import from accounts', '從既有帳號匯入')}
           </button>
           <button type="button" className="button button--primary button--small" onClick={openCreate}>
@@ -768,31 +897,12 @@ export function IdentityManager({
 
       {rows === null && (
         <p className="identity-manager__empty">
-          <LoaderCircle size={14} className="spin" /> {tr('加载中…', 'Loading…', '載入中…')}
+          <LoadingSpinner size={14} /> {tr('加载中…', 'Loading…', '載入中…')}
         </p>
       )}
 
       {rows !== null && list.length > 0 && (
         <>
-          <div className="identity-stats">
-            <div className="identity-stat">
-              <span className="identity-stat__value">{stats.total}</span>
-              <span className="identity-stat__label">{tr('统一账号', 'Unified accounts', '統一帳號')}</span>
-            </div>
-            <div className="identity-stat">
-              <span className="identity-stat__value">{stats.enabled}</span>
-              <span className="identity-stat__label">{tr('已启用', 'Enabled', '已啟用')}</span>
-            </div>
-            <div className="identity-stat">
-              <span className="identity-stat__value">{stats.disabled}</span>
-              <span className="identity-stat__label">{tr('已停用', 'Disabled', '已停用')}</span>
-            </div>
-            <div className="identity-stat">
-              <span className="identity-stat__value">{stats.referenced}</span>
-              <span className="identity-stat__label">{tr('被引用账号', 'Referenced accounts', '被引用帳號')}</span>
-            </div>
-          </div>
-
           <div className="identity-toolbar">
             <label className="identity-search">
               <Search size={14} />
@@ -849,7 +959,14 @@ export function IdentityManager({
               <Plus size={14} />
               {tr('新建统一账号', 'New unified account', '建立統一帳號')}
             </button>
-            <button type="button" className="text-button" onClick={() => void openImport()}>
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => void openImport()}
+              disabled={importCandidatesBusy || importBusy}
+              aria-busy={importCandidatesBusy || importBusy}
+            >
+              {(importCandidatesBusy || importBusy) && <LoadingSpinner size={14} />}
               {tr('从已有账号导入', 'Import from accounts', '從既有帳號匯入')}
             </button>
           </div>
@@ -957,7 +1074,7 @@ export function IdentityManager({
                   }
                 >
                   {verifyState?.active && verifyState.identityId === identity.id ? (
-                    <LoaderCircle size={14} className="spin" />
+                    <LoadingSpinner size={14} />
                   ) : (
                     <ShieldCheck size={14} />
                   )}
@@ -975,10 +1092,12 @@ export function IdentityManager({
                   type="button"
                   className="icon-button"
                   onClick={() => void toggleEnabled(identity)}
+                  disabled={toggleBusyIds.has(identity.id)}
+                  aria-busy={toggleBusyIds.has(identity.id)}
                   aria-label={identity.enabled ? tr('停用', 'Disable', '停用') : tr('启用', 'Enable', '啟用')}
                   title={identity.enabled ? tr('停用', 'Disable', '停用') : tr('启用', 'Enable', '啟用')}
                 >
-                  <Power size={14} />
+                  {toggleBusyIds.has(identity.id) ? <LoadingSpinner size={14} /> : <Power size={14} />}
                 </button>
                 <button
                   type="button"
@@ -998,252 +1117,327 @@ export function IdentityManager({
       {editor && (
         <Modal
           title={editor.identityId ? tr('编辑统一账号', 'Edit unified account', '編輯統一帳號') : tr('新建统一账号', 'New unified account', '建立統一帳號')}
-          onClose={() => setEditor(null)}
-          width="880px"
-          className="identity-form-dialog"
+          eyebrow={tr('统一账号', 'Unified account', '統一帳號')}
+          onClose={closeEditor}
+          busy={editorCloseBlocked}
+          width="960px"
+          className="identity-form-dialog identity-form-dialog--edit"
         >
-          <form className="identity-form" onSubmit={(event) => void submitEditor(event)}>
-            <div className="identity-form__layout">
-              <div className="identity-form__main">
-              <div
-                className="identity-form__banner"
-                style={{ '--identity-tint': PLATFORM_TINT[editor.platform] } as React.CSSProperties}
-              >
-                <span className="identity-form__banner-mark" aria-hidden="true">
-                  <PlatformMark platform={editor.platform} label={editorPlatformName} />
-                </span>
-                <span className="identity-form__banner-text">
-                  <small>
-                    {editor.identityId
-                      ? editingReferences > 0
+          <form
+            className="identity-form"
+            aria-busy={editor.busy}
+            onSubmit={(event) => void submitEditor(event)}
+          >
+            <div className="identity-form__scroll">
+              <div className="identity-form__layout">
+                <section
+                  className="identity-form__section"
+                  aria-labelledby="identity-form-credentials-title"
+                >
+                  <div className="identity-form__section-head">
+                    <span className="identity-form__section-mark" aria-hidden="true">
+                      <KeyRound size={16} />
+                    </span>
+                    <h3 id="identity-form-credentials-title">
+                      {tr('登录凭据', 'Credentials', '登入憑證')}
+                    </h3>
+                  </div>
+
+                  <div className="identity-form__grid">
+                    <div className="field">
+                      <span className="field__label">{tr('平台', 'Platform', '平台')}</span>
+                      <span className="select-shell">
+                        <ThemedSelect
+                          value={editor.platform}
+                          options={PLATFORM_OPTIONS}
+                          ariaLabel={tr('平台', 'Platform', '平台')}
+                          onChange={(value) =>
+                            setEditor({ ...editor, platform: value as IdentityPlatform })
+                          }
+                        />
+                      </span>
+                    </div>
+                    {editor.platform === 'custom' && (
+                      <label className="field">
+                        <span className="field__label">
+                          {tr('平台名称', 'Platform name', '平台名稱')}
+                        </span>
+                        <span className="input-shell">
+                          <input
+                            value={editor.platformName}
+                            onChange={(event) =>
+                              setEditor({ ...editor, platformName: event.target.value })
+                            }
+                            placeholder={tr(
+                              '例如 自建 GitLab',
+                              'e.g. internal GitLab',
+                              '例如 自建 GitLab'
+                            )}
+                            autoComplete="off"
+                          />
+                        </span>
+                      </label>
+                    )}
+                    <label className="field">
+                      <span className="field__label">
+                        {tr('用户名', 'Username', '使用者名稱')}
+                      </span>
+                      <span className="input-shell">
+                        <UserRound size={16} aria-hidden="true" />
+                        <input
+                          value={editor.username}
+                          onChange={(event) =>
+                            setEditor({ ...editor, username: event.target.value })
+                          }
+                          placeholder={tr('邮箱或账号', 'Email or username', '電子郵件或帳號')}
+                          autoComplete="off"
+                          data-autofocus
+                        />
+                      </span>
+                    </label>
+                    <div className="field">
+                      <label className="field__label" htmlFor="identity-form-password">
+                        {tr('密码', 'Password', '密碼')}
+                        {editor.identityId && <small className="identity-form__field-note">{tr('留空不改动', 'Leave blank to keep', '留空不變更')}</small>}
+                      </label>
+                      <span className="input-shell">
+                        <KeyRound size={16} aria-hidden="true" />
+                        <input
+                          id="identity-form-password"
+                          type={editor.revealPassword ? 'text' : 'password'}
+                          value={editor.password}
+                          onChange={(event) =>
+                            setEditor({ ...editor, password: event.target.value })
+                          }
+                          placeholder={
+                            editor.identityId
+                              ? tr(
+                                  '留空则保持当前密码',
+                                  'Leave blank to keep the current password',
+                                  '留空則保持目前密碼'
+                                )
+                              : tr('输入密码', 'Enter password', '輸入密碼')
+                          }
+                          autoComplete="new-password"
+                        />
+                        <button
+                          type="button"
+                          className="input-action"
+                          onClick={() => void togglePasswordVisibility()}
+                          aria-label={
+                            editor.revealPassword
+                              ? tr('隐藏密码', 'Hide password', '隱藏密碼')
+                              : tr('显示密码', 'Show password', '顯示密碼')
+                          }
+                          title={
+                            editor.revealPassword
+                              ? tr('隐藏密码', 'Hide password', '隱藏密碼')
+                              : tr('显示密码', 'Show password', '顯示密碼')
+                          }
+                        >
+                          {editor.revealPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                        </button>
+                      </span>
+                    </div>
+                    <div className="field">
+                      <div className="field__label">
+                        <label htmlFor="identity-form-site-url">
+                          {tr('登录地址', 'Login URL', '登入網址')}
+                        </label>
+                      </div>
+                      <span className="input-shell">
+                        <Link2 size={16} aria-hidden="true" />
+                        <input
+                          id="identity-form-site-url"
+                          value={editor.siteUrl}
+                          onChange={(event) =>
+                            setEditor({ ...editor, siteUrl: event.target.value })
+                          }
+                          placeholder={
+                            editorDefaultLoginUrl ||
+                            tr(
+                              'https://example.com/login',
+                              'https://example.com/login',
+                              'https://example.com/login'
+                            )
+                          }
+                          autoComplete="off"
+                        />
+                      </span>
+                      <small className="identity-form__url-hint">{editorDefaultLoginUrl
+                        ? tr('留空则使用平台默认登录页', 'Leave blank to use the platform default', '留空則使用平台預設登入頁')
+                        : tr('留空则使用引用账号的登录地址', 'Leave blank to use the linked account URL', '留空則使用引用帳號的登入網址')}</small>
+                    </div>
+                  </div>
+
+                </section>
+
+                <div className="identity-form__aside">
+                  <OtpCard
+                    open
+                    onToggle={() => undefined}
+                    collapsible={false}
+                    status={editorOtpStatus}
+                    subtitle={
+                      editor.otpEditing && editorHasSavedOtp
                         ? tr(
-                            '被 ' + editingReferences + ' 个账号引用，保存后同步更新这些账号',
-                            'Referenced by ' + editingReferences + ' account(s); saving updates them all',
-                            '被 ' + editingReferences + ' 個帳號引用，儲存後同步更新這些帳號'
+                            '正在编辑：粘贴新密钥会覆盖已保存的',
+                            'Editing — a new secret replaces the saved one',
+                            '正在編輯：貼上新密鑰會覆蓋已儲存的'
                           )
-                        : tr('还没有账号引用它', 'No account references it yet', '還沒有帳號引用它')
-                      : tr('保存后可以在添加账号时直接引用这份凭据', 'Once saved, accounts can reference this credential', '儲存後可以在新增帳號時直接引用這份憑證')}
-                  </small>
-                </span>
+                        : editorHasSavedOtp
+                          ? tr(
+                              `每 ${editorOtpConfig.period} 秒刷新`,
+                              `Refreshes every ${editorOtpConfig.period} seconds`,
+                              `每 ${editorOtpConfig.period} 秒重新整理`
+                            )
+                          : tr('未设置 · 可选', 'Not set · optional', '未設定 · 可選')
+                    }
+                    config={editorOtpConfig}
+                    configTouched={editor.otpConfigTouched}
+                    live={editorOtp}
+                    onCopyCode={() => void copyEditorOtpCode()}
+                    secret={
+                      editorHasSavedOtp && !editor.otpEditing
+                        ? {
+                            busy: otpSecretBusy,
+                            copyBusy: otpCopyBusy,
+                            shown: Boolean(editor.savedOtpSecret),
+                            value: editor.savedOtpSecret,
+                            onToggle: () => void toggleSavedOtpSecret(),
+                            onCopy: () => void copyEditorOtpSecret()
+                          }
+                        : undefined
+                    }
+                    qr={
+                      editorHasSavedOtp && !editor.otpEditing
+                        ? {
+                            busy: otpQrBusy,
+                            onShow: () => void showEditorOtpQr()
+                          }
+                        : undefined
+                    }
+                    onEdit={() => {
+                      closeOtpQr()
+                      setEditor({ ...editor, otpEditing: true, otpSecret: '' })
+                    }}
+                    onDisable={() => {
+                      closeOtpQr()
+                      setOtpClearConfirm(true)
+                    }}
+                    infoTitle={tr(
+                      '支持 {digits} 位、{period} 秒的 {algorithm} TOTP。密钥只保存在本机加密数据库中，不会上传。',
+                      'Supports {digits}-digit, {period}-second {algorithm} TOTP. The secret stays in the local encrypted vault.',
+                      '支援 {digits} 位、{period} 秒的 {algorithm} TOTP。密鑰只儲存在本機加密資料庫中，不會上傳。',
+                      {
+                        digits: editorOtpConfig.digits,
+                        period: editorOtpConfig.period,
+                        algorithm: editorOtpConfig.algorithm.replace('SHA', 'SHA-')
+                      }
+                    )}
+                    backup={{
+                      canExport: editorHasSavedOtp,
+                      busy: otpBackupBusy,
+                      mode: otpBackupAction,
+                      onExport: () => void exportIdentityOtpBackup(),
+                      onImport: (file) => void importIdentityOtpBackup(file),
+                      message: otpBackupMessage
+                    }}
+                    editor={
+                      editor.otpEditing ? (
+                        <OtpSecretEditor
+                          value={{
+                            secret: editor.otpSecret,
+                            issuer: editor.otpIssuer,
+                            config: editor.otpConfig,
+                            configTouched: editor.otpConfigTouched
+                          }}
+                          onChange={(next) =>
+                            setEditor((current) =>
+                              current
+                                ? {
+                                    ...current,
+                                    otpSecret: next.secret,
+                                    otpIssuer: next.issuer,
+                                    otpConfig: next.config,
+                                    otpConfigTouched: next.configTouched,
+                                    otpClear: next.secret.trim() ? false : current.otpClear
+                                  }
+                                : current
+                            )
+                          }
+                          hasSaved={editorHasSavedOtp}
+                          cleared={editor.otpClear}
+                          onClear={() =>
+                            setEditor({ ...editor, otpSecret: '', otpClear: true })
+                          }
+                          onCancel={
+                            editor.otpClear
+                              ? () => setEditor({ ...editor, otpClear: false })
+                              : editorHasSavedOtp
+                                ? () =>
+                                    setEditor({
+                                      ...editor,
+                                      otpEditing: false,
+                                      otpSecret: ''
+                                    })
+                                : undefined
+                          }
+                          onNotify={notify}
+                        />
+                      ) : undefined
+                    }
+                  />
+                </div>
               </div>
 
-              <div className="identity-form__grid">
-                <label className={'field' + (editor.platform === 'custom' ? '' : ' identity-form__wide')}>
-                  <span className="field__label">{tr('平台', 'Platform', '平台')}</span>
-                  <span className="select-shell">
-                    <ThemedSelect
-                      value={editor.platform}
-                      options={PLATFORM_OPTIONS}
-                      ariaLabel={tr('平台', 'Platform', '平台')}
-                      onChange={(value) =>
-                        setEditor({ ...editor, platform: value as IdentityPlatform })
-                      }
-                    />
-                  </span>
-                </label>
-                {editor.platform === 'custom' && (
-                  <label className="field">
-                    <span className="field__label">{tr('平台名称', 'Platform name', '平台名稱')}</span>
-                    <span className="input-shell">
-                      <input
-                        value={editor.platformName}
-                        onChange={(event) => setEditor({ ...editor, platformName: event.target.value })}
-                        placeholder={tr('例如 自建 GitLab', 'e.g. internal GitLab', '例如 自建 GitLab')}
-                        autoComplete="off"
-                      />
-                    </span>
-                  </label>
-                )}
-                <label className="field">
-                  <span className="field__label">{tr('用户名', 'Username', '使用者名稱')}</span>
-                  <span className="input-shell">
-                    <input
-                      value={editor.username}
-                      onChange={(event) => setEditor({ ...editor, username: event.target.value })}
-                      placeholder={tr('邮箱或账号', 'Email or username', '電子郵件或帳號')}
-                      autoComplete="off"
-                      data-autofocus
-                    />
-                  </span>
-                </label>
-                <label className="field">
-                  <span className="field__label">
-                    {tr('密码', 'Password', '密碼')}
-                    {editor.identityId && (
-                      <small>{tr('留空则保持不变', 'Leave blank to keep current', '留空則保持不變')}</small>
-                    )}
-                  </span>
-                  <span className="input-shell">
-                    <input
-                      type={editor.revealPassword ? 'text' : 'password'}
-                      value={editor.password}
-                      onChange={(event) => setEditor({ ...editor, password: event.target.value })}
-                      placeholder={tr('输入密码', 'Enter password', '輸入密碼')}
-                      autoComplete="new-password"
-                    />
-                    <button
-                      type="button"
-                      className="input-action"
-                      onClick={() => void togglePasswordVisibility()}
-                      aria-label={
-                        editor.revealPassword
-                          ? tr('隐藏密码', 'Hide password', '隱藏密碼')
-                          : tr('显示密码', 'Show password', '顯示密碼')
-                      }
-                      title={
-                        editor.revealPassword
-                          ? tr('隐藏密码', 'Hide password', '隱藏密碼')
-                          : tr('显示密码', 'Show password', '顯示密碼')
-                      }
-                    >
-                      {editor.revealPassword ? <EyeOff size={15} /> : <Eye size={15} />}
-                    </button>
-                  </span>
-                </label>
-                <label className="field identity-form__wide">
-                  <span className="field__label">
-                    {tr('登录地址', 'Login URL', '登入網址')}
-                    <small>{tr('留空使用平台默认登录页', 'Leave blank to use the platform default', '留空使用平台預設登入頁')}</small>
-                  </span>
-                  <span className="input-shell">
-                    <input
-                      value={editor.siteUrl}
-                      onChange={(event) => setEditor({ ...editor, siteUrl: event.target.value })}
-                      placeholder={
-                        defaultIdentityLoginUrl(editor.platform) ||
-                        tr('https://example.com/login', 'https://example.com/login', 'https://example.com/login')
-                      }
-                      autoComplete="off"
-                    />
-                  </span>
-                </label>
-              </div>
-              <label className="identity-toggle">
+              {editor.error && (
+                <p className="form-error identity-form__error" role="alert">
+                  {editor.error}
+                </p>
+              )}
+            </div>
+
+            <div className="modal-actions identity-form__footer">
+              <div className="identity-toggle">
                 <input
                   type="checkbox"
+                  role="switch"
+                  aria-labelledby="identity-form-enabled-label"
+                  aria-describedby="identity-form-enabled-hint"
                   checked={editor.enabled}
                   onChange={(event) => setEditor({ ...editor, enabled: event.target.checked })}
                 />
-                <span>
-                  <strong>{tr('启用', 'Enabled', '啟用')}</strong>
-                  <small>
-                    {tr(
-                      '停用后不再出现在复用区，已引用的账号照常使用',
-                      'Disabled accounts disappear from the reuse list; existing references keep working',
-                      '停用後不再出現在重用區，已引用的帳號照常使用'
-                    )}
-                  </small>
+                <span className="identity-toggle__copy">
+                  <strong id="identity-form-enabled-label">{tr('启用该统一账号', 'Enable this account', '啟用此統一帳號')}</strong>
+                  <small id="identity-form-enabled-hint">{tr('停用后不再出现在复用列表，已有引用仍可使用', 'Disabled accounts disappear from the reuse list; existing references keep working', '停用後不再出現在重用清單，已有引用仍可使用')}</small>
                 </span>
-              </label>
-              {editor.error && <p className="form-error">{editor.error}</p>}
               </div>
-              <div className="identity-form__aside">
-              <OtpCard
-                open={editor.otpExpanded}
-                onToggle={() => {
-                  const opening = !editor.otpExpanded
-                  setEditor({
-                    ...editor,
-                    otpExpanded: opening,
-                    // 没有已保存的密钥时，展开就是要新增，直接进编辑面板。
-                    otpEditing: opening ? !editorHasSavedOtp || editor.otpEditing : editor.otpEditing
-                  })
-                }}
-                status={editorOtpStatus}
-                subtitle={
-                  editor.otpEditing && editorHasSavedOtp
-                    ? tr('正在编辑：粘贴新密钥会覆盖已保存的', 'Editing — a new secret replaces the saved one', '正在編輯：貼上新密鑰會覆蓋已儲存的')
-                    : editorHasSavedOtp
-                      ? tr('每 30 秒刷新', 'Refreshes every 30 seconds', '每 30 秒重新整理')
-                      : tr('未设置 · 可选', 'Not set · optional', '未設定 · 可選')
-                }
-                config={editor.otpConfig}
-                configTouched={editor.otpConfigTouched}
-                live={editorOtp}
-                onCopyCode={() => void copyEditorOtpCode()}
-                secret={
-                  editorHasSavedOtp && !editor.otpEditing
-                    ? {
-                        busy: otpSecretBusy,
-                        shown: Boolean(editor.savedOtpSecret),
-                        value: editor.savedOtpSecret,
-                        onToggle: () => void toggleSavedOtpSecret(),
-                        onCopy: () => void copyEditorOtpSecret()
-                      }
-                    : undefined
-                }
-                onEdit={() => setEditor({ ...editor, otpEditing: true, otpSecret: '' })}
-                onDisable={() => setOtpClearConfirm(true)}
-                infoTitle={tr(
-                  '支持 {digits} 位、{period} 秒的 {algorithm} TOTP。密钥只保存在本机加密数据库中，不会上传。',
-                  'Supports {digits}-digit, {period}-second {algorithm} TOTP. The secret stays in the local encrypted vault.',
-                  '支援 {digits} 位、{period} 秒的 {algorithm} TOTP。密鑰只儲存在本機加密資料庫中，不會上傳。',
-                  {
-                    digits: editor.otpConfig.digits,
-                    period: editor.otpConfig.period,
-                    algorithm: editor.otpConfig.algorithm.replace('SHA', 'SHA-')
-                  }
-                )}
-                backup={{
-                  canExport: editorHasSavedOtp,
-                  busy: otpBackupBusy,
-                  onExport: () => void exportIdentityOtpBackup(),
-                  onImport: (file) => void importIdentityOtpBackup(file),
-                  message: otpBackupMessage
-                }}
-                editor={
-                  editor.otpEditing ? (
-                    <OtpSecretEditor
-                      value={{
-                        secret: editor.otpSecret,
-                        issuer: editor.otpIssuer,
-                        config: editor.otpConfig,
-                        configTouched: editor.otpConfigTouched
-                      }}
-                      onChange={(next) =>
-                        setEditor((current) =>
-                          current
-                            ? {
-                                ...current,
-                                otpSecret: next.secret,
-                                otpIssuer: next.issuer,
-                                otpConfig: next.config,
-                                otpConfigTouched: next.configTouched,
-                                otpClear: next.secret.trim() ? false : current.otpClear
-                              }
-                            : current
-                        )
-                      }
-                      hasSaved={editorHasSavedOtp}
-                      savedTarget={editorHasSavedOtp && editor.identityId ? { identityId: editor.identityId } : undefined}
-                      cleared={editor.otpClear}
-                      onClear={() => setEditor({ ...editor, otpSecret: '', otpClear: true })}
-                      onCancel={
-                        editor.otpClear
-                          ? () => setEditor({ ...editor, otpClear: false })
-                          : editorHasSavedOtp
-                            ? () => setEditor({ ...editor, otpEditing: false, otpSecret: '' })
-                            : undefined
-                      }
-                      onNotify={notify}
-                    />
-                  ) : undefined
-                }
-              />
-              </div>
-            </div>
-            <div className="modal-actions">
-              <button type="button" className="button button--ghost" onClick={() => setEditor(null)}>
+              <button
+                type="button"
+                className="button button--ghost"
+                onClick={closeEditor}
+                disabled={editorCloseBlocked}
+              >
                 {tr('取消', 'Cancel', '取消')}
               </button>
-              <button className="button button--primary" disabled={editor.busy}>
-                {editor.busy ? <LoaderCircle size={14} className="spin" /> : <Check size={14} />}
-                {tr('保存', 'Save', '儲存')}
+              <button
+                type="submit"
+                className="button button--primary"
+                disabled={editor.busy}
+                aria-busy={editor.busy}
+              >
+                {editor.busy ? <LoadingSpinner size={14} /> : <Check size={14} />}
+                {editor.busy
+                  ? tr('保存中…', 'Saving…', '儲存中…')
+                  : tr('保存', 'Save', '儲存')}
               </button>
             </div>
           </form>
         </Modal>
       )}
+
+      {otpQrTarget && <OtpQrDialog target={otpQrTarget} onClose={closeOtpQr} />}
 
       {otpClearConfirm && (
         <ConfirmDialog
@@ -1257,7 +1451,7 @@ export function IdentityManager({
           danger
           onConfirm={() => {
             setEditor((current) =>
-              current ? { ...current, otpSecret: '', otpClear: true, otpEditing: false, otpExpanded: false } : current
+              current ? { ...current, otpSecret: '', otpClear: true, otpEditing: true } : current
             )
             setOtpClearConfirm(false)
           }}
@@ -1278,7 +1472,7 @@ export function IdentityManager({
             <div className={'identity-verify__status is-' + verifyState.status}>
               <span className="identity-verify__icon" aria-hidden="true">
                 {verifyState.active ? (
-                  <LoaderCircle size={15} className="spin" />
+                  <LoadingSpinner size={15} />
                 ) : verifyState.status === 'success' ? (
                   <ShieldCheck size={15} />
                 ) : (
@@ -1331,8 +1525,13 @@ export function IdentityManager({
       )}
 
       {deleting && (
-        <Modal title={tr('删除统一账号', 'Delete unified account', '刪除統一帳號')} onClose={() => setDeleting(null)} width="540px">
-          <div className="identity-delete">
+        <Modal
+          title={tr('删除统一账号', 'Delete unified account', '刪除統一帳號')}
+          onClose={closeDelete}
+          busy={deleting.busy}
+          width="540px"
+        >
+          <div className="identity-delete" aria-busy={deleting.busy}>
             <p className="modal-description">
               {deleting.identity.referenceCount === 0
                 ? tr(
@@ -1353,6 +1552,7 @@ export function IdentityManager({
                     type="radio"
                     name="identity-delete-mode"
                     checked={deleting.mode === 'keep'}
+                    disabled={deleting.busy}
                     onChange={() => setDeleting({ ...deleting, mode: 'keep', error: '' })}
                   />
                   <span>
@@ -1371,6 +1571,7 @@ export function IdentityManager({
                     type="radio"
                     name="identity-delete-mode"
                     checked={deleting.mode === 'remove'}
+                    disabled={deleting.busy}
                     onChange={() => setDeleting({ ...deleting, mode: 'remove', error: '' })}
                   />
                   <span>
@@ -1388,7 +1589,12 @@ export function IdentityManager({
             )}
             {deleting.error && <p className="form-error">{deleting.error}</p>}
             <div className="modal-actions">
-              <button type="button" className="button button--ghost" onClick={() => setDeleting(null)}>
+              <button
+                type="button"
+                className="button button--ghost"
+                onClick={closeDelete}
+                disabled={deleting.busy}
+              >
                 {tr('取消', 'Cancel', '取消')}
               </button>
               <button
@@ -1396,8 +1602,9 @@ export function IdentityManager({
                 className="button button--danger"
                 disabled={deleting.busy || (deleting.identity.referenceCount > 0 && !deleting.mode)}
                 onClick={() => void confirmDelete()}
+                aria-busy={deleting.busy}
               >
-                {deleting.busy ? <LoaderCircle size={14} className="spin" /> : <Trash2 size={14} />}
+                {deleting.busy ? <LoadingSpinner size={14} /> : <Trash2 size={14} />}
                 {tr('删除', 'Delete', '刪除')}
               </button>
             </div>
@@ -1406,8 +1613,17 @@ export function IdentityManager({
       )}
 
       {importOpen && (
-        <Modal title={tr('从已有账号导入', 'Import from existing accounts', '從既有帳號匯入')} onClose={() => setImportOpen(false)} width="620px">
-          <form className="identity-import" onSubmit={(event) => void submitImport(event)}>
+        <Modal
+          title={tr('从已有账号导入', 'Import from existing accounts', '從既有帳號匯入')}
+          onClose={closeImport}
+          busy={importCandidatesBusy || importBusy}
+          width="620px"
+        >
+          <form
+            className="identity-import"
+            aria-busy={importCandidatesBusy || importBusy}
+            onSubmit={(event) => void submitImport(event)}
+          >
             <p className="modal-description">
               {tr(
                 '导入只创建统一账号，历史账号保持原样。需要的话可以顺手把它们改为引用。',
@@ -1417,7 +1633,7 @@ export function IdentityManager({
             </p>
             {candidates === null && (
               <p className="identity-manager__empty">
-                <LoaderCircle size={14} className="spin" /> {tr('正在整理可导入的账号…', 'Collecting accounts…', '正在整理可匯入的帳號…')}
+                <LoadingSpinner size={14} /> {tr('正在整理可导入的账号…', 'Collecting accounts…', '正在整理可匯入的帳號…')}
               </p>
             )}
             {candidates !== null && candidates.length === 0 && (
@@ -1434,6 +1650,7 @@ export function IdentityManager({
                         <input
                           type="checkbox"
                           checked={selected.has(index)}
+                          disabled={importBusy}
                           onChange={(event) =>
                             setSelected((current) => {
                               const next = new Set(current)
@@ -1463,6 +1680,7 @@ export function IdentityManager({
                   <input
                     type="checkbox"
                     checked={convertAccounts}
+                    disabled={importBusy}
                     onChange={(event) => setConvertAccounts(event.target.checked)}
                   />
                   <span>
@@ -1480,14 +1698,21 @@ export function IdentityManager({
             )}
             {importError && <p className="form-error">{importError}</p>}
             <div className="modal-actions">
-              <button type="button" className="button button--ghost" onClick={() => setImportOpen(false)}>
+              <button
+                type="button"
+                className="button button--ghost"
+                onClick={closeImport}
+                disabled={importCandidatesBusy || importBusy}
+              >
                 {tr('取消', 'Cancel', '取消')}
               </button>
               <button
+                type="submit"
                 className="button button--primary"
                 disabled={importBusy || !candidates || candidates.length === 0 || selected.size === 0}
+                aria-busy={importBusy}
               >
-                {importBusy ? <LoaderCircle size={14} className="spin" /> : <Download size={14} />}
+                {importBusy ? <LoadingSpinner size={14} /> : <Download size={14} />}
                 {tr('导入 ' + selected.size + ' 个', 'Import ' + selected.size, '匯入 ' + selected.size + ' 個')}
               </button>
             </div>

@@ -297,9 +297,23 @@
 }
 
 .rec-form {
+  container: rec-form / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--al-space-8);
+}
+
+.rec-form__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(260px, 1fr);
+  align-items: start;
+  gap: var(--al-space-12);
+}
+
+.rec-form__row .rec-field__label {
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold, 600);
 }
 
 .rec-field {
@@ -319,6 +333,53 @@
   width: 100%;
 }
 
+.rec-form__row .rec-field__select.themed-select__trigger {
+  min-height: var(--al-control-h-lg);
+  padding: 0 var(--al-space-12);
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  background: var(--al-bg-surface);
+  border-color: var(--al-border-default);
+  border-radius: var(--al-radius-control);
+}
+
+.rec-form__row .rec-field__select .themed-select__label {
+  color: var(--al-fg-primary);
+}
+
+.rec-form__row .rec-field__select.themed-select__trigger:focus-visible {
+  border-color: var(--al-accent);
+  box-shadow: var(--al-focus-ring);
+}
+
+.rec-field--candidates {
+  gap: var(--al-space-8);
+}
+
+.rec-candidate__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--al-space-8);
+  min-width: 0;
+}
+
+.rec-candidate__title {
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold, 600);
+  line-height: var(--al-leading-snug);
+}
+
+.rec-candidate__count {
+  flex: 0 0 auto;
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-variant-numeric: tabular-nums;
+  line-height: var(--al-leading-snug);
+  white-space: nowrap;
+}
+
 .rec-candidate {
   display: flex;
   align-items: center;
@@ -327,15 +388,93 @@
 }
 
 .rec-candidate__slot {
-  flex: 0 0 52px;
+  flex: 0 0 auto;
   color: var(--al-fg-tertiary);
   font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);
   white-space: nowrap;
 }
 
 .rec-candidate__input {
   flex: 1 1 auto;
   min-width: 0;
+  height: var(--al-control-h-lg);
+  min-height: var(--al-control-h-lg);
+  gap: var(--al-space-8);
+  padding: 0 var(--al-space-12);
+  border-color: var(--al-border-default);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-surface);
+}
+
+.rec-candidate__input:focus-within {
+  border-color: var(--al-accent);
+  box-shadow: var(--al-focus-ring);
+}
+
+.rec-candidate__input > svg {
+  flex: 0 0 auto;
+  color: var(--al-fg-secondary);
+}
+
+.rec-candidate__input input {
+  height: var(--al-control-h-md);
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);
+}
+
+.rec-candidate__remove {
+  flex: 0 0 auto;
+  color: var(--al-fg-tertiary);
+}
+
+.rec-candidate__remove:hover:not(:disabled) {
+  color: var(--al-fg-primary);
+  background: var(--al-bg-hover);
+}
+
+.rec-candidate__remove:active:not(:disabled) {
+  background: var(--al-bg-active);
+}
+
+.rec-candidate__add {
+  display: flex;
+  width: 100%;
+  min-height: var(--al-control-h-lg);
+  align-items: center;
+  justify-content: center;
+  gap: var(--al-space-6);
+  padding: var(--al-space-8) var(--al-space-12);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-medium, 500);
+  line-height: var(--al-leading-snug);
+  background: transparent;
+  border: 1px dashed var(--al-border-default);
+  border-radius: var(--al-radius-control);
+  cursor: pointer;
+  transition:
+    color var(--al-duration-fast) var(--al-ease-standard),
+    background var(--al-duration-fast) var(--al-ease-standard),
+    border-color var(--al-duration-fast) var(--al-ease-standard);
+}
+
+.rec-candidate__add:hover:not(:disabled) {
+  color: var(--al-fg-primary);
+  background: var(--al-bg-hover);
+  border-color: var(--al-border-strong);
+}
+
+.rec-candidate__add:focus-visible {
+  outline: 0;
+  border-color: var(--al-accent);
+  box-shadow: var(--al-focus-ring);
+}
+
+.rec-candidate__add:disabled {
+  color: var(--al-fg-disabled);
+  cursor: not-allowed;
 }
 
 .rec-note {
@@ -384,14 +523,24 @@
 .rec-policy {
   display: inline-flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: var(--al-space-4);
+}
+
+.rec-form__row .rec-policy {
+  flex-wrap: nowrap;
 }
 
 .rec-policy__option {
-  min-height: 28px;
+  display: inline-flex;
+  min-height: var(--al-control-h-lg);
+  align-items: center;
+  justify-content: center;
   padding: 0 var(--al-space-12);
   color: var(--al-fg-secondary);
-  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-medium, 500);
+  line-height: var(--al-leading-snug);
+  white-space: nowrap;
   background: var(--al-bg-surface);
   border: 1px solid var(--al-border-default);
   border-radius: var(--al-radius-control);
@@ -400,13 +549,18 @@
 
 .rec-policy__option:hover:not(:disabled) {
   color: var(--al-fg-primary);
-  background: var(--al-bg-subtle);
+  background: var(--al-bg-hover);
 }
 
 .rec-policy__option.is-active {
   color: var(--al-accent);
   background: var(--al-accent-subtle);
   border-color: var(--al-accent-border);
+}
+
+.rec-policy__option:focus-visible {
+  outline: 0;
+  box-shadow: var(--al-focus-ring);
 }
 
 .rec-policy__option:disabled {
@@ -417,6 +571,7 @@
 .rec-policy__hint {
   color: var(--al-fg-tertiary);
   font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);
 }
 
 /* ---------- 智能合并横幅 ---------- */
@@ -707,7 +862,25 @@
   line-height: var(--al-leading-snug, 1.5);
 }
 
+.rec-footer__hint.is-loading {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--al-space-6);
+  cursor: wait;
+}
+
 /* ---------- 窄容器回退：单栏堆叠 ---------- */
+
+@container rec-form (max-width: 560px) {
+  .rec-form__row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--al-space-8);
+  }
+
+  .rec-form__row .rec-policy {
+    flex-wrap: wrap;
+  }
+}
 
 @container rec-editor (max-width: 480px) {
   .rec-editor__body {

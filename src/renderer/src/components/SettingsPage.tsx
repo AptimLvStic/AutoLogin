@@ -3,30 +3,20 @@ import type { Notify } from './Toast'
 import {
   ArchiveRestore,
   Check,
-  ChevronRight,
-  CircleDot,
+  ChevronDown,
   Database,
   Download,
   FolderOpen,
   Globe2,
-  Info,
-  KeyRound,
-  Keyboard,
-  Languages,
-  LoaderCircle,
-  Monitor,
+  Info,  Monitor,
   Moon,
   Network,
   RefreshCw,
   RotateCcw,
-  ScanText,
-  Search,
   ShieldCheck,
   SlidersHorizontal,
-  Sparkles,
   Sun,
   TriangleAlert,
-  Type,
   UserRound,
   X
 } from 'lucide-react'
@@ -82,37 +72,20 @@ import { SettingsSearch } from './SettingsSearch'
 import { UpdateProgress } from './UpdateDialog'
 import { LoadingSpinner } from './LoadingSpinner'
 import { ThemedSelect } from './ThemedSelect'
+import {
+  hudLogoDataUrlFromFile,
+  normalizeHudLogoDataUrl
+} from '../hud-logo'
 import appLogoUrl from '../assets/app-logo.png'
 
 export type SettingsModule =
   | 'general'
+  | 'browser'
+  | 'security'
   | 'accounts'
   | 'databases'
   | 'data'
   | 'about'
-
-type SettingsSection = 'browser' | 'floating' | 'captcha' | 'appearance' | 'auto-lock'
-
-const GENERAL_SECTION_STORAGE_KEY = 'autologin.settings.general-section'
-
-/** 记住上次停留的常规分区，关闭再打开设置页时接着看。 */
-function initialGeneralSection(): SettingsSection {
-  try {
-    const stored = window.localStorage.getItem(GENERAL_SECTION_STORAGE_KEY)
-    if (
-      stored === 'browser' ||
-      stored === 'floating' ||
-      stored === 'captcha' ||
-      stored === 'appearance' ||
-      stored === 'auto-lock'
-    ) {
-      return stored
-    }
-  } catch {
-    // localStorage 不可用时退回默认分区。
-  }
-  return 'browser'
-}
 
 type SettingSavePhase = 'saving' | 'saved' | 'error'
 
@@ -152,21 +125,10 @@ export function SettingsPage({
   notify: Notify
 }): React.JSX.Element {
   const { tr } = useI18n()
-  const [section, setSection] = useState<SettingsSection>(initialGeneralSection)
-
-  function selectSection(next: SettingsSection): void {
-    setSection(next)
-    try {
-      window.localStorage.setItem(GENERAL_SECTION_STORAGE_KEY, next)
-    } catch {
-      // 忽略无法持久化的环境。
-    }
-  }
-
   const [autoLock, setAutoLock] = useState<AutoLockMinutes>(settings.autoLockMinutes)
   const [browserInfo, setBrowserInfo] = useState<DefaultBrowserInfo | null>(null)
   const [browserProbing, setBrowserProbing] = useState(false)
-  const [choosingBrowser, setChoosingBrowser] = useState(false)
+  const [browserAction, setBrowserAction] = useState<'choose' | 'reset' | null>(null)
   const [about, setAbout] = useState<AboutInfo | null>(null)
   const [dataLocation, setDataLocation] = useState<DataLocationInfo | null>(null)
   const [dataLocationLoading, setDataLocationLoading] = useState(true)
@@ -181,6 +143,7 @@ export function SettingsPage({
   const [locationConflictBusy, setLocationConflictBusy] =
     useState<DataLocationConflictAction | null>(null)
   const [openingDataLocation, setOpeningDataLocation] = useState(false)
+  const [openingLogsDirectory, setOpeningLogsDirectory] = useState(false)
   const [recordingDraftBusy, setRecordingDraftBusy] = useState(false)
   const [openingRecordingDraftDirectory, setOpeningRecordingDraftDirectory] =
     useState(false)
@@ -207,14 +170,43 @@ export function SettingsPage({
   const [restoringBackup, setRestoringBackup] = useState(false)
   const [resettingSettings, setResettingSettings] = useState(false)
   const [trashRetentionSaving, setTrashRetentionSaving] = useState(false)
+  const [trashRetentionPending, setTrashRetentionPending] =
+    useState<TrashRetentionDays | null>(null)
   const scaleSaveTimer = useRef<number | null>(null)
   const fontSizeSaveTimer = useRef<number | null>(null)
   const hudLogoInputRef = useRef<HTMLInputElement | null>(null)
+  const browserProbeRequestRef = useRef(0)
   const [hudLogoBusy, setHudLogoBusy] = useState(false)
+  const [normalizedHudLogo, setNormalizedHudLogo] = useState<string | null>(null)
   const [saveStates, setSaveStates] = useState<
     Record<string, { phase: SettingSavePhase; message?: string }>
   >({})
   const saveTimers = useRef<Record<string, number>>({})
+
+  useEffect(() => {
+    const storedLogo = settings.hudLogo.trim()
+    if (!storedLogo) {
+      setNormalizedHudLogo(null)
+      return
+    }
+    let active = true
+    setNormalizedHudLogo(null)
+    void normalizeHudLogoDataUrl(storedLogo).then(
+      (next) => {
+        if (active) setNormalizedHudLogo(next)
+      },
+      () => {
+        if (active) setNormalizedHudLogo(storedLogo)
+      }
+    )
+    return () => {
+      active = false
+    }
+  }, [settings.hudLogo])
+
+  const displayedHudLogo = settings.hudLogo
+    ? normalizedHudLogo ?? settings.hudLogo
+    : appLogoUrl
 
   function setSaveState(key: string, phase: SettingSavePhase, message?: string): void {
     if (saveTimers.current[key]) {
@@ -251,6 +243,7 @@ export function SettingsPage({
   }
 
   async function pickHudLogo(file: File | undefined): Promise<void> {
+    if (hudLogoBusy) return
     if (!file) return
     if (!file.type.startsWith('image/')) {
       notify(
@@ -297,11 +290,17 @@ export function SettingsPage({
   }
 
   async function resetHudLogo(): Promise<void> {
-    if (!(await saveInstant({ hudLogo: '' }))) return
-    notify(
-      'success',
-      tr('已恢复软件默认图标', 'Back to the app logo', '已恢復軟體預設圖示')
-    )
+    if (hudLogoBusy || !settings.hudLogo) return
+    setHudLogoBusy(true)
+    try {
+      if (!(await saveInstant({ hudLogo: '' }))) return
+      notify(
+        'success',
+        tr('已恢复软件默认图标', 'Back to the app logo', '已恢復軟體預設圖示')
+      )
+    } finally {
+      setHudLogoBusy(false)
+    }
   }
 
   useEffect(() => {
@@ -321,6 +320,7 @@ export function SettingsPage({
 
   useEffect(() => {
     return () => {
+      browserProbeRequestRef.current += 1
       if (scaleSaveTimer.current) window.clearTimeout(scaleSaveTimer.current)
       if (fontSizeSaveTimer.current) window.clearTimeout(fontSizeSaveTimer.current)
       for (const timer of Object.values(saveTimers.current)) {
@@ -452,11 +452,19 @@ export function SettingsPage({
   }
 
   async function resetFontSize(): Promise<void> {
-    await changeFontSize(100)
+    if (fontSizeSaveTimer.current) {
+      window.clearTimeout(fontSizeSaveTimer.current)
+      fontSizeSaveTimer.current = null
+    }
+    await changeFontSize(DEFAULT_APP_SETTINGS.fontSizeScale)
   }
 
   async function updateCopyShortcut(enabled: boolean): Promise<void> {
     await saveInstant({ accountCopyShortcutEnabled: enabled })
+  }
+
+  async function changeLoginFailureThreshold(value: number): Promise<void> {
+    await saveInstant({ loginFailureThreshold: value })
   }
 
   async function changeDefaultLoginBrowser(
@@ -471,20 +479,21 @@ export function SettingsPage({
 
   /** 读取当前生效的登录浏览器（自定义可执行文件或系统默认）。 */
   async function refreshBrowserInfo(): Promise<void> {
+    const requestId = ++browserProbeRequestRef.current
     setBrowserProbing(true)
     try {
       const info = await window.autologin.app.getDefaultBrowser()
-      setBrowserInfo(info)
+      if (requestId === browserProbeRequestRef.current) setBrowserInfo(info)
     } catch {
-      setBrowserInfo(null)
+      if (requestId === browserProbeRequestRef.current) setBrowserInfo(null)
     } finally {
-      setBrowserProbing(false)
+      if (requestId === browserProbeRequestRef.current) setBrowserProbing(false)
     }
   }
 
   async function chooseBrowserExecutable(): Promise<void> {
-    if (choosingBrowser) return
-    setChoosingBrowser(true)
+    if (browserAction || browserProbing) return
+    setBrowserAction('choose')
     try {
       const executablePath = await window.autologin.app.chooseBrowserExecutable()
       if (!executablePath) return
@@ -502,21 +511,26 @@ export function SettingsPage({
           : tr('选择浏览器失败', 'Could not choose a browser', '選擇瀏覽器失敗')
       )
     } finally {
-      setChoosingBrowser(false)
+      setBrowserAction(null)
     }
   }
 
   async function resetBrowserExecutable(): Promise<void> {
-    if (!settings.browserExecutablePath) return
-    if (await saveInstant({ browserExecutablePath: '' })) {
-      notify(
-        'success',
-        tr(
-          '已恢复为系统默认浏览器',
-          'Back to the system default browser',
-          '已恢復為系統預設瀏覽器'
+    if (browserAction || browserProbing || !settings.browserExecutablePath) return
+    setBrowserAction('reset')
+    try {
+      if (await saveInstant({ browserExecutablePath: '' })) {
+        notify(
+          'success',
+          tr(
+            '已恢复为系统默认浏览器',
+            'Back to the system default browser',
+            '已恢復為系統預設瀏覽器'
+          )
         )
-      )
+      }
+    } finally {
+      setBrowserAction(null)
     }
   }
 
@@ -543,6 +557,10 @@ export function SettingsPage({
   }
 
   async function captureCopyShortcut(
+    field:
+      | 'accountCopyShortcut'
+      | 'accountUsernameCopyShortcut'
+      | 'accountUrlCopyShortcut',
     event: React.KeyboardEvent<HTMLInputElement>
   ): Promise<void> {
     if (['Alt', 'Control', 'Meta', 'Shift'].includes(event.key)) return
@@ -559,7 +577,27 @@ export function SettingsPage({
       )
       return
     }
-    await saveInstant({ accountCopyShortcut: shortcut })
+    const shortcuts: Record<typeof field, string> = {
+      accountCopyShortcut: settings.accountCopyShortcut,
+      accountUsernameCopyShortcut: settings.accountUsernameCopyShortcut,
+      accountUrlCopyShortcut: settings.accountUrlCopyShortcut
+    }
+    if (
+      Object.entries(shortcuts).some(
+        ([key, value]) => key !== field && value === shortcut
+      )
+    ) {
+      notify(
+        'error',
+        tr(
+          '这个组合键已用于其他复制操作',
+          'That shortcut is already used by another copy action.',
+          '這個組合鍵已用於其他複製操作'
+        )
+      )
+      return
+    }
+    await saveInstant({ [field]: shortcut })
   }
 
   async function resetAllSettings(): Promise<void> {
@@ -586,8 +624,12 @@ export function SettingsPage({
           language: DEFAULT_APP_SETTINGS.language,
           interfaceScale: DEFAULT_APP_SETTINGS.interfaceScale,
           fontSizeScale: DEFAULT_APP_SETTINGS.fontSizeScale,
+          loginFailureThreshold: DEFAULT_APP_SETTINGS.loginFailureThreshold,
           accountCopyShortcutEnabled: DEFAULT_APP_SETTINGS.accountCopyShortcutEnabled,
           accountCopyShortcut: DEFAULT_APP_SETTINGS.accountCopyShortcut,
+          accountUsernameCopyShortcut:
+            DEFAULT_APP_SETTINGS.accountUsernameCopyShortcut,
+          accountUrlCopyShortcut: DEFAULT_APP_SETTINGS.accountUrlCopyShortcut,
           proxy: DEFAULT_APP_SETTINGS.proxy,
           recordingDraftDirectory: DEFAULT_APP_SETTINGS.recordingDraftDirectory,
           defaultLoginBrowser: DEFAULT_APP_SETTINGS.defaultLoginBrowser,
@@ -598,9 +640,9 @@ export function SettingsPage({
         },
         translate(
           settings.language,
-          '所有设置已恢复默认',
-          'All settings reset to defaults.',
-          '所有設定已恢復預設'
+          '部分设置已恢复默认',
+          'Preferences reset to defaults.',
+          '部分設定已恢復預設'
         )
       )
     } finally {
@@ -609,6 +651,7 @@ export function SettingsPage({
   }
 
   async function chooseLocation(): Promise<void> {
+    if (locationBusy || openingDataLocation || dataLocationLoading) return
     setLocationBusy(true)
     try {
       const result = await window.autologin.app.chooseDataLocation()
@@ -676,7 +719,15 @@ export function SettingsPage({
   }
 
   async function restoreDefaultLocation(): Promise<void> {
-    if (!dataLocation || dataLocation.isDefault || locationBusy) return
+    if (
+      !dataLocation ||
+      dataLocation.isDefault ||
+      locationBusy ||
+      openingDataLocation ||
+      dataLocationLoading
+    ) {
+      return
+    }
     setLocationBusy(true)
     try {
       const next = await window.autologin.app.restoreDefaultDataLocation()
@@ -768,11 +819,13 @@ export function SettingsPage({
   async function changeTrashRetention(days: TrashRetentionDays): Promise<void> {
     if (trashRetentionSaving) return
     if (settings.trashRetentionDays === days) return
+    setTrashRetentionPending(days)
     setTrashRetentionSaving(true)
     try {
       await saveInstant({ trashRetentionDays: days })
     } finally {
       setTrashRetentionSaving(false)
+      setTrashRetentionPending(null)
     }
   }
 
@@ -789,6 +842,7 @@ export function SettingsPage({
   }
 
   async function saveProxy(): Promise<void> {
+    if (proxySaving) return
     setProxySaving(true)
     setSaveState('proxy', 'saving')
     try {
@@ -829,6 +883,7 @@ export function SettingsPage({
   }
 
   async function loadBackups(): Promise<void> {
+    if (backupsLoading || restoringBackup) return
     setBackupsLoading(true)
     setBackupsError('')
     try {
@@ -851,7 +906,7 @@ export function SettingsPage({
   }
 
   async function openDataLocation(): Promise<void> {
-    if (openingDataLocation) return
+    if (openingDataLocation || openingLogsDirectory || locationBusy || dataLocationLoading) return
     setOpeningDataLocation(true)
     try {
       await window.autologin.app.openDataLocation()
@@ -868,8 +923,33 @@ export function SettingsPage({
     }
   }
 
+  async function openLogsDirectory(): Promise<void> {
+    if (openingLogsDirectory || openingDataLocation || locationBusy || dataLocationLoading) return
+    setOpeningLogsDirectory(true)
+    try {
+      await window.autologin.app.openLogsDirectory()
+      notify('success', tr('已打开日志目录', 'Logs folder opened.', '已開啟日誌目錄'))
+    } catch (error) {
+      notify(
+        'error',
+        error instanceof Error
+          ? error.message
+          : tr('无法打开日志目录', 'Could not open the logs folder.', '無法開啟日誌目錄')
+      )
+    } finally {
+      setOpeningLogsDirectory(false)
+    }
+  }
+
   async function chooseBackupLocation(): Promise<void> {
-    if (choosingBackupLocation) return
+    if (
+      choosingBackupLocation ||
+      openingBackupLocation ||
+      backupsLoading ||
+      restoringBackup
+    ) {
+      return
+    }
     setChoosingBackupLocation(true)
     try {
       const next = await window.autologin.app.chooseBackupLocation()
@@ -902,7 +982,14 @@ export function SettingsPage({
   }
 
   async function openBackupLocation(): Promise<void> {
-    if (openingBackupLocation) return
+    if (
+      openingBackupLocation ||
+      choosingBackupLocation ||
+      backupsLoading ||
+      restoringBackup
+    ) {
+      return
+    }
     setOpeningBackupLocation(true)
     try {
       await window.autologin.app.openBackupLocation()
@@ -927,7 +1014,15 @@ export function SettingsPage({
   }
 
   async function restoreDefaultBackupLocation(): Promise<void> {
-    if (choosingBackupLocation || !backupLocation) return
+    if (
+      choosingBackupLocation ||
+      openingBackupLocation ||
+      backupsLoading ||
+      restoringBackup ||
+      !backupLocation
+    ) {
+      return
+    }
     setChoosingBackupLocation(true)
     try {
       const next = await window.autologin.app.restoreDefaultBackupLocation()
@@ -959,7 +1054,7 @@ export function SettingsPage({
   }
 
   async function chooseRecordingDraftDirectory(): Promise<void> {
-    if (recordingDraftBusy) return
+    if (recordingDraftBusy || openingRecordingDraftDirectory) return
     setRecordingDraftBusy(true)
     try {
       const directory = await window.autologin.app.chooseRecordingDraftDirectory()
@@ -990,7 +1085,13 @@ export function SettingsPage({
   }
 
   async function resetRecordingDraftDirectory(): Promise<void> {
-    if (recordingDraftBusy || !settings.recordingDraftDirectory) return
+    if (
+      recordingDraftBusy ||
+      openingRecordingDraftDirectory ||
+      !settings.recordingDraftDirectory
+    ) {
+      return
+    }
     setRecordingDraftBusy(true)
     try {
       await onSettingsChange({ recordingDraftDirectory: '' })
@@ -1019,7 +1120,7 @@ export function SettingsPage({
   }
 
   async function openRecordingDraftDirectory(): Promise<void> {
-    if (openingRecordingDraftDirectory) return
+    if (openingRecordingDraftDirectory || recordingDraftBusy) return
     setOpeningRecordingDraftDirectory(true)
     try {
       await window.autologin.app.openRecordingDraftDirectory()
@@ -1077,7 +1178,7 @@ export function SettingsPage({
   }
 
   async function restoreBackup(): Promise<void> {
-    if (!confirmBackup) return
+    if (!confirmBackup || restoringBackup || backupsLoading) return
     setRestoringBackup(true)
     try {
       await window.autologin.data.restoreBackup(confirmBackup.id)
@@ -1102,124 +1203,338 @@ export function SettingsPage({
     }
   }
 
-  const settingsModules: Array<[SettingsModule, string]> = [
-    ['general', tr('常规', 'General', '一般設定')],
-    ['accounts', tr('账号管理', 'Accounts', '帳號管理')],
-    ['databases', tr('数据库', 'Databases', '資料庫')],
-    ['data', tr('数据与备份', 'Data & backups', '資料與備份')],
-    ['about', tr('关于与更新', 'About & updates', '關於與更新')]
-  ]
-  const settingsSections: Array<[SettingsSection, string]> = [
-    ['browser', tr('浏览器', 'Browser', '瀏覽器')],
-    ['floating', tr('悬浮球', 'Floating badge', '懸浮球')],
-    ['captcha', tr('验证码', 'Captchas', '驗證碼')],
-    ['appearance', tr('外观', 'Appearance', '外觀')],
-    ['auto-lock', tr('自动锁定', 'Auto-lock', '自動鎖定')]
-  ]
-  const activeModuleLabel =
-    settingsModules.find(([value]) => value === module)?.[1] ?? ''
-  const activeSectionLabel =
-    settingsSections.find(([value]) => value === section)?.[1] ?? ''
-  return (
-    <>
-      <section className="page-section settings-page settings-page--controlled settings-page--sidebar">
-        <aside className="settings-side">
-          <div className="settings-nav__heading">{tr('设置', 'Settings', '設定')}</div>
-          <nav
-            className="settings-nav"
-            role="tablist"
-            aria-label={tr('设置分类', 'Settings sections', '設定分類')}
-          >
-            {settingsModules.map(([nextModule, label]) => (
-              <button
-                type="button"
-                role="tab"
-                key={nextModule}
-                aria-selected={module === nextModule}
-                className={module === nextModule ? 'is-active' : ''}
-                onClick={() => onModuleChange(nextModule)}
-              >
-                {label}
-              </button>
-            ))}
-          </nav>
-        </aside>
-
-        <div className="settings-workspace">
-        <header className="settings-toolbar">
-          <nav
-            className="settings-breadcrumb"
-            aria-label={tr('当前位置', 'Location', '目前位置')}
-          >
-            <span>{tr('设置', 'Settings', '設定')}</span>
-            <ChevronRight size={12} aria-hidden="true" />
-            <strong>{activeModuleLabel}</strong>
-            {module === 'general' && (
-              <>
-                <ChevronRight size={12} aria-hidden="true" />
-                <span>{activeSectionLabel}</span>
-              </>
-            )}
-          </nav>
-          <SettingsSearch onModuleChange={onModuleChange} inline />
-          <div className="settings-toolbar__actions">
-            <span className="settings-autosave-note">
-              <Check size={13} aria-hidden="true" />
-              {tr('改动即时保存', 'Saved as you go', '變更即時儲存')}
-            </span>
-            <button
-              type="button"
-              className="settings-reset-button"
-              onClick={() => void resetAllSettings()}
-              disabled={resettingSettings}
-            >
-              {resettingSettings ? (
-                <LoaderCircle size={14} className="spin" />
-              ) : (
-                <RotateCcw size={14} />
-              )}
-              {resettingSettings
-                ? tr('正在恢复…', 'Restoring…', '正在恢復…')
-                : tr('恢复默认', 'Restore defaults', '恢復預設')}
-            </button>
-          </div>
-        </header>
-        <div className="settings-page__body">
-        {module === 'general' && (
-          <SettingsPanel
-            icon={<SlidersHorizontal size={18} />}
-            title={tr('常规', 'General', '一般設定')}
-            description={tr(
-              '控制浏览器、外观、快捷键和网络代理等全局默认配置。',
-              'Control global defaults such as browser, appearance, shortcuts and the network proxy.',
-              '控制瀏覽器、外觀、快速鍵和網路代理等全域預設設定。'
-            )}
-          >
-            <nav
-              className="settings-subtabs"
-              aria-label={tr('常规分区', 'General sections', '一般設定分區')}
-            >
-              {settingsSections.map(([value, label]) => (
-                <button
-                  key={value}
-                  type="button"
-                  className={
-                    'settings-subtabs__item' + (section === value ? ' is-active' : '')
-                  }
-                  aria-current={section === value ? 'page' : undefined}
-                  onClick={() => selectSection(value)}
+  function renderSettingsModule(): React.JSX.Element {
+    switch (module) {
+      case 'general':
+        return (
+          <>
+            <SettingsDomainCard title={tr('外观', 'Appearance', '外觀')}>
+              <SettingsRow label={tr('主题', 'Theme', '主題')}>
+                <div
+                  className="segmented-control"
+                  role="group"
+                  aria-label={tr('主题', 'Theme', '主題')}
                 >
-                  {label}
+                  <button
+                    type="button"
+                    aria-pressed={settings.colorMode === 'light'}
+                    className={settings.colorMode === 'light' ? 'is-active' : ''}
+                    onClick={() => void changeColorMode('light')}
+                  >
+                    <Sun size={13} />
+                    {tr('亮色', 'Light', '亮色')}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={settings.colorMode === 'dark'}
+                    className={settings.colorMode === 'dark' ? 'is-active' : ''}
+                    onClick={() => void changeColorMode('dark')}
+                  >
+                    <Moon size={13} />
+                    {tr('暗色', 'Dark', '暗色')}
+                  </button>
+                  <button
+                    type="button"
+                    aria-pressed={settings.colorMode === 'system'}
+                    className={settings.colorMode === 'system' ? 'is-active' : ''}
+                    onClick={() => void changeColorMode('system')}
+                  >
+                    <Monitor size={13} />
+                    {tr('跟随系统', 'Follow system', '跟隨系統')}
+                  </button>
+                </div>
+              </SettingsRow>
+              <SettingsRow label={tr('界面语言', 'Language', '介面語言')}>
+                <ThemedSelect
+                  className="settings-row__select"
+                  ariaLabel={tr('界面语言', 'Language', '介面語言')}
+                  value={settings.language}
+                  onChange={(value) => void changeLanguage(value as AppLanguage)}
+                  options={[
+                    { value: 'zh-CN', label: '简体中文' },
+                    { value: 'en', label: 'English' },
+                    { value: 'zh-TW', label: '繁體中文' }
+                  ]}
+                />
+              </SettingsRow>
+              <SettingsRow
+                label={tr('界面缩放', 'Interface scale', '介面縮放')}
+                hint={tr(
+                  '调整整个界面和控件的大小。范围 70%–115%。',
+                  'Scales the whole window and its controls. Range 70%–115%.',
+                  '調整整個介面和控制項的大小。範圍 70%–115%。'
+                )}
+              >
+                <div className="settings-slider">
+                  <input
+                    className="settings-slider__range"
+                    type="range"
+                    min={INTERFACE_SCALE_DISPLAY_MIN}
+                    max={INTERFACE_SCALE_DISPLAY_MAX}
+                    step={INTERFACE_SCALE_STEP}
+                    value={interfaceScale}
+                    onChange={(event) =>
+                      scheduleScaleSave(Number(event.target.value))
+                    }
+                    aria-label={tr('界面缩放', 'Interface scale', '介面縮放')}
+                  />
+                  <output className="settings-slider__value">{interfaceScale}%</output>
+                </div>
+                <button
+                  type="button"
+                  className="settings-reset-icon"
+                  disabled={interfaceScale === interfaceScaleActualToDisplay(DEFAULT_APP_SETTINGS.interfaceScale)}
+                  onClick={() => void resetScale()}
+                  title={tr('恢复默认缩放', 'Reset scale', '恢復預設縮放')}
+                  aria-label={tr('恢复默认缩放', 'Reset scale', '恢復預設縮放')}
+                >
+                  <RotateCcw size={13} />
                 </button>
-              ))}
-            </nav>
+              </SettingsRow>
+              <SettingsRow
+                label={tr('文字大小', 'Text size', '文字大小')}
+                hint={tr(
+                  '只改文字，不改窗口尺寸。范围 90%–120%。',
+                  'Scales text only, not the layout. Range 90%–120%.',
+                  '只改文字，不改視窗尺寸。範圍 90%–120%。'
+                )}
+              >
+                <div className="settings-slider">
+                  <input
+                    className="settings-slider__range"
+                    type="range"
+                    min={FONT_SIZE_SCALE_MIN}
+                    max={FONT_SIZE_SCALE_MAX}
+                    step={FONT_SIZE_SCALE_STEP}
+                    value={fontSizeScale}
+                    onChange={(event) =>
+                      scheduleFontSizeSave(Number(event.target.value))
+                    }
+                    aria-label={tr('文字大小', 'Text size', '文字大小')}
+                  />
+                  <output className="settings-slider__value">{fontSizeScale}%</output>
+                </div>
+                <button
+                  type="button"
+                  className="settings-reset-icon"
+                  disabled={fontSizeScale === DEFAULT_APP_SETTINGS.fontSizeScale}
+                  onClick={() => void resetFontSize()}
+                  title={tr('恢复默认文字大小', 'Reset text size', '恢復預設文字大小')}
+                  aria-label={tr('恢复默认文字大小', 'Reset text size', '恢復預設文字大小')}
+                >
+                  <RotateCcw size={13} />
+                </button>
+              </SettingsRow>
+            </SettingsDomainCard>
 
-            {section === 'browser' && (
             <SettingsDomainCard
-              icon={<Monitor size={16} />}
-              title={tr('浏览器', 'Browser', '瀏覽器')}
-              description={tr(
-                '新建和导入账号时，默认用什么方式登录。',
+              title={tr('快捷键', 'Keyboard shortcuts', '快速鍵')}
+            >
+              <SettingsRow
+                label={tr('启用内部快捷键', 'Enable shortcuts', '啟用內部快速鍵')}
+                hint={tr(
+                  '复制快捷键只在 AutoLogin 内生效，不占用系统快捷键。',
+                  'The copy shortcut works only in AutoLogin and leaves system shortcuts unchanged.',
+                  '複製快速鍵只在 AutoLogin 內生效，不佔用系統快速鍵。'
+                )}
+              >
+                <label className="switch-row__hit">
+                  <input
+                    type="checkbox"
+                    checked={settings.accountCopyShortcutEnabled}
+                    onChange={(event) =>
+                      void updateCopyShortcut(event.target.checked)
+                    }
+                    aria-label={tr('启用内部快捷键', 'Enable shortcuts', '啟用內部快速鍵')}
+                  />
+                  <span className="switch" aria-hidden="true" />
+                </label>
+              </SettingsRow>
+              <SettingsRow
+                label={tr('复制密码', 'Copy password', '複製密碼')}
+                hint={tr(
+                  '选中一个账号后，将密码复制到系统剪贴板。',
+                  'Copy the selected account password to the system clipboard.',
+                  '選取一個帳號後，將密碼複製到系統剪貼簿。'
+                )}
+                dimmed={!settings.accountCopyShortcutEnabled}
+              >
+                <input
+                  className="shortcut-capture-input"
+                  value={displayKeyboardShortcut(settings.accountCopyShortcut)}
+                  readOnly
+                  disabled={!settings.accountCopyShortcutEnabled}
+                  onKeyDown={(event) =>
+                    void captureCopyShortcut('accountCopyShortcut', event)
+                  }
+                  onFocus={(event) => event.currentTarget.select()}
+                  aria-label={tr('复制密码快捷键', 'Copy password shortcut', '複製密碼快速鍵')}
+                  title={tr(
+                    '点击后按下新的组合键',
+                    'Click and press a new key combination',
+                    '點擊後按下新的組合鍵'
+                  )}
+                />
+              </SettingsRow>
+              <SettingsRow
+                label={tr('复制账号', 'Copy account', '複製帳號')}
+                hint={tr(
+                  '选中一个账号后，将用户名复制到系统剪贴板。',
+                  'Copy the selected account username to the system clipboard.',
+                  '選取一個帳號後，將使用者名稱複製到系統剪貼簿。'
+                )}
+                dimmed={!settings.accountCopyShortcutEnabled}
+              >
+                <input
+                  className="shortcut-capture-input"
+                  value={displayKeyboardShortcut(settings.accountUsernameCopyShortcut)}
+                  readOnly
+                  disabled={!settings.accountCopyShortcutEnabled}
+                  onKeyDown={(event) =>
+                    void captureCopyShortcut('accountUsernameCopyShortcut', event)
+                  }
+                  onFocus={(event) => event.currentTarget.select()}
+                  aria-label={tr('复制账号快捷键', 'Copy account shortcut', '複製帳號快速鍵')}
+                  title={tr(
+                    '点击后按下新的组合键',
+                    'Click and press a new key combination',
+                    '點擊後按下新的組合鍵'
+                  )}
+                />
+              </SettingsRow>
+              <SettingsRow
+                label={tr('复制 URL', 'Copy URL', '複製 URL')}
+                hint={tr(
+                  '选中一个账号后，将站点 URL 复制到系统剪贴板。',
+                  'Copy the selected account site URL to the system clipboard.',
+                  '選取一個帳號後，將站點 URL 複製到系統剪貼簿。'
+                )}
+                dimmed={!settings.accountCopyShortcutEnabled}
+              >
+                <input
+                  className="shortcut-capture-input"
+                  value={displayKeyboardShortcut(settings.accountUrlCopyShortcut)}
+                  readOnly
+                  disabled={!settings.accountCopyShortcutEnabled}
+                  onKeyDown={(event) =>
+                    void captureCopyShortcut('accountUrlCopyShortcut', event)
+                  }
+                  onFocus={(event) => event.currentTarget.select()}
+                  aria-label={tr('复制 URL 快捷键', 'Copy URL shortcut', '複製 URL 快速鍵')}
+                  title={tr(
+                    '点击后按下新的组合键',
+                    'Click and press a new key combination',
+                    '點擊後按下新的組合鍵'
+                  )}
+                />
+              </SettingsRow>
+            </SettingsDomainCard>
+
+            <SettingsDomainCard
+              title={tr('悬浮球', 'Floating badge', '懸浮球')}
+            >
+              <SettingsRow
+                label={tr('显示悬浮球', 'Show the floating badge', '顯示懸浮球')}
+                hint={tr(
+                  '悬浮在桌面上的圆形小图标，点一下就能复制账号密码。关掉后它不再出现，登录时也不弹。',
+                  'The round badge floating above other windows: click it to copy the account or password. Turn it off and it never appears, not even while signing in.',
+                  '浮在桌面上的圓形小圖示，點一下就能複製帳號密碼。關掉後它不再出現，登入時也不彈。'
+                )}
+              >
+                <label className="switch-row__hit">
+                  <input
+                    type="checkbox"
+                    checked={settings.hudEnabled}
+                    onChange={(event) => void changeHudEnabled(event.target.checked)}
+                    aria-label={tr('显示悬浮球', 'Show the floating badge', '顯示懸浮球')}
+                  />
+                  <span className="switch" aria-hidden="true" />
+                </label>
+              </SettingsRow>
+              <SettingsRow
+                label={tr('悬浮球图标', 'Floating badge icon', '懸浮球圖示')}
+                hint={tr(
+                  '默认用软件 logo。想换的话选一张图片，会自动裁掉透明或纯色留白并缩到 192px 存进保险库。',
+                  'The app logo by default. Pick your own image; padding is trimmed automatically and the result is stored at 192px.',
+                  '預設用軟體 logo。想換的話選一張圖片，會自動裁掉留白並縮到 192px 存進保險庫。'
+                )}
+                dimmed={!settings.hudEnabled}
+              >
+                <div className="hud-logo-picker">
+                  <span className="hud-logo-picker__preview">
+                    <img
+                      className={settings.hudLogo.trim() ? 'is-custom' : undefined}
+                      src={displayedHudLogo}
+                      alt=""
+                    />
+                  </span>
+                  <button
+                    type="button"
+                    className="button button--soft button--small"
+                    onClick={() => hudLogoInputRef.current?.click()}
+                    disabled={hudLogoBusy}
+                    aria-busy={hudLogoBusy}
+                  >
+                    {hudLogoBusy ? <LoadingSpinner size={13} /> : null}
+                    {hudLogoBusy
+                      ? tr('处理中…', 'Working…', '處理中…')
+                      : tr('选择图片', 'Choose image', '選擇圖片')}
+                  </button>
+                  {settings.hudLogo ? (
+                    <button
+                      type="button"
+                      className="button button--ghost button--small"
+                      onClick={() => void resetHudLogo()}
+                      disabled={hudLogoBusy}
+                      aria-busy={hudLogoBusy}
+                    >
+                      {hudLogoBusy ? <LoadingSpinner size={13} /> : null}
+                      {hudLogoBusy
+                        ? tr('正在恢复…', 'Restoring…', '正在恢復…')
+                        : tr('恢复默认', 'Use the app logo', '恢復預設')}
+                    </button>
+                  ) : null}
+                  <input
+                    ref={hudLogoInputRef}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp,image/gif,image/bmp"
+                    className="hud-logo-picker__input"
+                    onChange={(event) => void pickHudLogo(event.target.files?.[0])}
+                    disabled={hudLogoBusy}
+                  />
+                </div>
+              </SettingsRow>
+              <SettingsRow
+                label={tr('按网页自动匹配', 'Match from the open page', '依網頁自動比對')}
+                hint={tr(
+                  '开着时，浏览网页会读当前浏览器地址栏，认出是哪个站点就把浮条换成那个站点的账号。',
+                  'When on, the floating bar reads the browser address bar and offers the matching account for the site you are on.',
+                  '開著時，瀏覽網頁會讀目前瀏覽器網址列，認出是哪個站點就把浮條換成該站點的帳號。'
+                )}
+                dimmed={!settings.hudEnabled}
+              >
+                <label className="switch-row__hit">
+                  <input
+                    type="checkbox"
+                    checked={settings.browserUrlMatching}
+                    onChange={(event) =>
+                      void changeBrowserUrlMatching(event.target.checked)
+                    }
+                    aria-label={tr('按网页自动匹配', 'Match from the open page', '依網頁自動比對')}
+                  />
+                  <span className="switch" aria-hidden="true" />
+                </label>
+              </SettingsRow>
+            </SettingsDomainCard>
+          </>
+        )
+      case 'browser':
+        return (
+          <>
+            <SettingsDomainCard
+              title={tr('登录偏好', 'Sign-in preferences', '登入偏好')}
+              tip={tr(
+                '设置新建和导入账号的默认登录方式。',
                 'The default way to sign in for new and imported accounts.',
                 '新建和匯入帳號時，預設用什麼方式登入。'
               )}
@@ -1227,8 +1542,8 @@ export function SettingsPage({
               <SettingsRow
                 label={tr('默认登录方式', 'Default browser', '預設登入方式')}
                 hint={tr(
-                  '内嵌的不用切窗口；独立的能用已装好的扩展。',
-                  'Built-in stays in the window; standalone can use installed extensions.',
+                  '内嵌浏览器可在当前窗口使用，独立浏览器支持已安装的扩展。',
+                  'Stay in this window with the built-in browser or use installed extensions in a standalone browser.',
                   '內嵌的不需要切換視窗；獨立的能用已安裝的擴充功能。'
                 )}
               >
@@ -1268,15 +1583,30 @@ export function SettingsPage({
                 )}
               >
                 <div className="settings-browser-pick">
-                  <div className="settings-browser-pick__meta">
-                    <strong>
-                      {settings.browserExecutablePath
-                        ? browserInfo?.name ??
-                          tr('自定义浏览器', 'Custom browser', '自訂瀏覽器')
-                        : browserProbing
-                          ? tr('检测中…', 'Detecting…', '偵測中…')
-                          : browserInfo?.name ??
-                            tr('系统默认浏览器', 'System default', '系統預設瀏覽器')}
+                  <span className="settings-browser-pick__icon" aria-hidden="true">
+                    {browserInfo?.iconDataUrl && !browserProbing && (
+                      <img key={browserInfo.iconDataUrl} src={browserInfo.iconDataUrl} alt="" onError={(event) => { event.currentTarget.hidden = true }} />
+                    )}
+                    <Globe2 size={18} />
+                  </span>
+                  <div
+                    className="settings-browser-pick__meta"
+                    aria-busy={browserProbing}
+                    aria-live="polite"
+                  >
+                    <strong className={browserProbing ? 'settings-busy-inline' : undefined}>
+                      {browserProbing ? (
+                        <>
+                          <LoadingSpinner size={13} />
+                          {tr('检测中…', 'Detecting…', '偵測中…')}
+                        </>
+                      ) : settings.browserExecutablePath ? (
+                        browserInfo?.name ??
+                        tr('自定义浏览器', 'Custom browser', '自訂瀏覽器')
+                      ) : (
+                        browserInfo?.name ??
+                        tr('系统默认浏览器', 'System default', '系統預設瀏覽器')
+                      )}
                     </strong>
                     <span
                       className="settings-browser-pick__path"
@@ -1294,17 +1624,30 @@ export function SettingsPage({
                       type="button"
                       className="settings-browser-pick__button"
                       onClick={() => void chooseBrowserExecutable()}
-                      disabled={choosingBrowser}
+                      disabled={browserAction !== null || browserProbing}
+                      aria-busy={browserAction === 'choose'}
                     >
-                      {tr('选择浏览器', 'Choose', '選擇瀏覽器')}
+                      {browserAction === 'choose' ? (
+                        <LoadingSpinner size={13} />
+                      ) : null}
+                      {browserAction === 'choose'
+                        ? tr('选择中…', 'Choosing…', '選擇中…')
+                        : tr('更换', 'Change', '更換')}
                     </button>
                     {settings.browserExecutablePath && (
                       <button
                         type="button"
                         className="settings-browser-pick__button is-quiet"
                         onClick={() => void resetBrowserExecutable()}
+                        disabled={browserAction !== null || browserProbing}
+                        aria-busy={browserAction === 'reset'}
                       >
-                        {tr('恢复默认', 'Reset', '恢復預設')}
+                        {browserAction === 'reset' ? (
+                          <LoadingSpinner size={13} />
+                        ) : null}
+                        {browserAction === 'reset'
+                          ? tr('正在恢复…', 'Resetting…', '正在恢復…')
+                          : tr('恢复默认', 'Reset', '恢復預設')}
                       </button>
                     )}
                   </div>
@@ -1370,113 +1713,15 @@ export function SettingsPage({
                   <span className="switch" aria-hidden="true" />
                 </label>
               </SettingsRow>
-
-            </SettingsDomainCard>
-            )}
-
-            {section === 'floating' && (
-            <SettingsDomainCard
-              icon={<CircleDot size={16} />}
-              title={tr('悬浮球', 'Floating badge', '懸浮球')}
-              description={tr(
-                '桌面上那个圆形小图标，以及它跟网页的联动。',
-                'The round badge on your desktop and how it follows the page you are on.',
-                '桌面上那個圓形小圖示，以及它跟網頁的連動。'
-              )}
-            >
               <SettingsRow
-                label={tr('显示悬浮球', 'Show the floating badge', '顯示懸浮球')}
-                hint={tr(
-                  '悬浮在桌面上的圆形小图标，点一下就能复制账号密码。关掉后它不再出现，登录时也不弹。',
-                  'The round badge floating above other windows: click it to copy the account or password. Turn it off and it never appears, not even while signing in.',
-                  '浮在桌面上的圓形小圖示，點一下就能複製帳號密碼。關掉後它不再出現，登入時也不彈。'
-                )}
+                label={tr('在账号列表显示动态码', 'Show codes in account list', '在帳號列表顯示動態碼')}
+                hint={tr('关闭时动态码默认遮罩，点击可复制并显示 10 秒。', 'When off, codes are masked; click to copy and reveal for 10 seconds.', '關閉時動態碼預設遮罩，點擊可複製並顯示 10 秒。')}
               >
                 <label className="switch-row__hit">
-                  <input
-                    type="checkbox"
-                    checked={settings.hudEnabled}
-                    onChange={(event) => void changeHudEnabled(event.target.checked)}
-                    aria-label={tr('显示悬浮球', 'Show the floating badge', '顯示懸浮球')}
-                  />
+                  <input type="checkbox" checked={settings.showAccountOtp} onChange={(event) => void saveInstant({ showAccountOtp: event.target.checked })} aria-label={tr('在账号列表显示动态码', 'Show codes in account list', '在帳號列表顯示動態碼')} />
                   <span className="switch" aria-hidden="true" />
                 </label>
               </SettingsRow>
-              <SettingsRow
-                label={tr('悬浮球图标', 'Floating badge icon', '懸浮球圖示')}
-                hint={tr(
-                  '默认用软件 logo。想换的话选一张图片（建议正方形），会自动缩到 192px 存进保险库。',
-                  'The app logo by default. Pick your own square image and it is scaled to 192px and stored in the vault.',
-                  '預設用軟體 logo。想換的話選一張圖片（建議正方形），會自動縮到 192px 存進保險庫。'
-                )}
-                dimmed={!settings.hudEnabled}
-              >
-                <div className="hud-logo-picker">
-                  <span className="hud-logo-picker__preview">
-                    <img src={settings.hudLogo || appLogoUrl} alt="" />
-                  </span>
-                  <button
-                    type="button"
-                    className="button button--soft button--small"
-                    onClick={() => hudLogoInputRef.current?.click()}
-                    disabled={hudLogoBusy}
-                  >
-                    {hudLogoBusy
-                      ? tr('处理中…', 'Working…', '處理中…')
-                      : tr('选择图片', 'Choose image', '選擇圖片')}
-                  </button>
-                  {settings.hudLogo ? (
-                    <button
-                      type="button"
-                      className="button button--ghost button--small"
-                      onClick={() => void resetHudLogo()}
-                    >
-                      {tr('恢复默认', 'Use the app logo', '恢復預設')}
-                    </button>
-                  ) : null}
-                  <input
-                    ref={hudLogoInputRef}
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp,image/gif,image/bmp"
-                    className="hud-logo-picker__input"
-                    onChange={(event) => void pickHudLogo(event.target.files?.[0])}
-                  />
-                </div>
-              </SettingsRow>
-              <SettingsRow
-                label={tr('按网页自动匹配', 'Match from the open page', '依網頁自動比對')}
-                hint={tr(
-                  '开着时，浏览网页会读当前浏览器地址栏，认出是哪个站点就把浮条换成那个站点的账号。',
-                  'When on, the floating bar reads the browser address bar and offers the matching account for the site you are on.',
-                  '開著時，瀏覽網頁會讀目前瀏覽器網址列，認出是哪個站點就把浮條換成該站點的帳號。'
-                )}
-                dimmed={!settings.hudEnabled}
-              >
-                <label className="switch-row__hit">
-                  <input
-                    type="checkbox"
-                    checked={settings.browserUrlMatching}
-                    onChange={(event) =>
-                      void changeBrowserUrlMatching(event.target.checked)
-                    }
-                    aria-label={tr('按网页自动匹配', 'Match from the open page', '依網頁自動比對')}
-                  />
-                  <span className="switch" aria-hidden="true" />
-                </label>
-              </SettingsRow>
-            </SettingsDomainCard>
-            )}
-
-            {section === 'captcha' && (
-            <SettingsDomainCard
-              icon={<ScanText size={16} />}
-              title={tr('验证码', 'Captchas', '驗證碼')}
-              description={tr(
-                '页面上出现图形验证码时，交给内置的离线模型认字。',
-                'Hand picture captchas to the built-in offline model.',
-                '頁面上出現圖形驗證碼時，交給內建的離線模型辨識。'
-              )}
-            >
               <SettingsRow
                 label={tr('自动识别验证码', 'Fill the captcha automatically', '自動辨識驗證碼')}
                 hint={tr(
@@ -1497,209 +1742,12 @@ export function SettingsPage({
                   <span className="switch" aria-hidden="true" />
                 </label>
               </SettingsRow>
-
             </SettingsDomainCard>
-            )}
 
-            {section === 'appearance' && (
-            <SettingsDomainCard
-              icon={<Sun size={16} />}
-              title={tr('外观', 'Appearance', '外觀')}
-              description={tr(
-                '主题、语言、界面缩放和文字大小都在这里。',
-                'Theme, language, interface scale and text size.',
-                '主題、語言、介面縮放和文字大小都在這裡。'
-              )}
-              footer={
-                <p className="settings-note">
-                  <Info size={14} />
-                  <span>
-                    {tr(
-                      '两个滑块的区别：界面缩放会带着输入框、按钮一起变大；文字大小只放大文字。想把界面整体放大用上面的。',
-                      'Difference: interface scale grows inputs and buttons too; text size enlarges text only. Use the upper slider to make the whole app bigger.',
-                      '兩個滑桿的差別：介面縮放會連輸入框、按鈕一起變大；文字大小只放大文字。想放大整個介面請用上面那個。'
-                    )}
-                  </span>
-                </p>
-              }
-            >
-              <SettingsRow label={tr('主题', 'Theme', '主題')}>
-                <div
-                  className="segmented-control"
-                  role="group"
-                  aria-label={tr('主题', 'Theme', '主題')}
-                >
-                  <button
-                    type="button"
-                    className={settings.colorMode === 'light' ? 'is-active' : ''}
-                    onClick={() => void changeColorMode('light')}
-                  >
-                    <Sun size={13} />
-                    {tr('亮色', 'Light', '亮色')}
-                  </button>
-                  <button
-                    type="button"
-                    className={settings.colorMode === 'dark' ? 'is-active' : ''}
-                    onClick={() => void changeColorMode('dark')}
-                  >
-                    <Moon size={13} />
-                    {tr('暗色', 'Dark', '暗色')}
-                  </button>
-                  <button
-                    type="button"
-                    className={settings.colorMode === 'system' ? 'is-active' : ''}
-                    onClick={() => void changeColorMode('system')}
-                  >
-                    <Monitor size={13} />
-                    {tr('跟随系统', 'Follow system', '跟隨系統')}
-                  </button>
-                </div>
-              </SettingsRow>
-              <SettingsRow label={tr('界面语言', 'Language', '介面語言')}>
-                <ThemedSelect
-                  className="settings-row__select"
-                  ariaLabel={tr('界面语言', 'Language', '介面語言')}
-                  value={settings.language}
-                  onChange={(value) => void changeLanguage(value as AppLanguage)}
-                  options={[
-                    { value: 'zh-CN', label: '简体中文' },
-                    { value: 'en', label: 'English' },
-                    { value: 'zh-TW', label: '繁體中文' }
-                  ]}
-                />
-              </SettingsRow>
-              <SettingsRow
-                label={tr('界面缩放', 'Interface scale', '介面縮放')}
-                hint={tr(
-                  '整体放大窗口与控件。范围 70%–115%。',
-                  'Scales the whole window and its controls. Range 70%–115%.',
-                  '整體放大視窗與控制項。範圍 70%–115%。'
-                )}
-              >
-                <div className="settings-slider">
-                  <input
-                    className="settings-slider__range"
-                    type="range"
-                    min={INTERFACE_SCALE_DISPLAY_MIN}
-                    max={INTERFACE_SCALE_DISPLAY_MAX}
-                    step={INTERFACE_SCALE_STEP}
-                    value={interfaceScale}
-                    onChange={(event) =>
-                      scheduleScaleSave(Number(event.target.value))
-                    }
-                    aria-label={tr('界面缩放', 'Interface scale', '介面縮放')}
-                  />
-                  <output className="settings-slider__value">{interfaceScale}%</output>
-                </div>
-                <button
-                  type="button"
-                  className="settings-reset-icon"
-                  onClick={() => void resetScale()}
-                  title={tr('恢复默认缩放', 'Reset scale', '恢復預設縮放')}
-                  aria-label={tr('恢复默认缩放', 'Reset scale', '恢復預設縮放')}
-                >
-                  <RotateCcw size={13} />
-                </button>
-              </SettingsRow>
-              <SettingsRow
-                label={tr('文字大小', 'Text size', '文字大小')}
-                hint={tr(
-                  '只改文字，不改窗口尺寸。范围 90%–120%。',
-                  'Scales text only, not the layout. Range 90%–120%.',
-                  '只改文字，不改視窗尺寸。範圍 90%–120%。'
-                )}
-              >
-                <div className="settings-slider">
-                  <input
-                    className="settings-slider__range"
-                    type="range"
-                    min={FONT_SIZE_SCALE_MIN}
-                    max={FONT_SIZE_SCALE_MAX}
-                    step={FONT_SIZE_SCALE_STEP}
-                    value={fontSizeScale}
-                    onChange={(event) =>
-                      scheduleFontSizeSave(Number(event.target.value))
-                    }
-                    aria-label={tr('文字大小', 'Text size', '文字大小')}
-                  />
-                  <output className="settings-slider__value">{fontSizeScale}%</output>
-                </div>
-                <button
-                  type="button"
-                  className="settings-reset-icon"
-                  onClick={() => void resetFontSize()}
-                  title={tr('恢复默认文字大小', 'Reset text size', '恢復預設文字大小')}
-                  aria-label={tr('恢复默认文字大小', 'Reset text size', '恢復預設文字大小')}
-                >
-                  <RotateCcw size={13} />
-                </button>
-              </SettingsRow>
-            </SettingsDomainCard>
-            )}
-
-            {section === 'appearance' && (
-            <SettingsDomainCard
-              icon={<Keyboard size={16} />}
-              title={tr('快捷键', 'Keyboard shortcuts', '快速鍵')}
-              description={tr(
-                '只管 AutoLogin 内部，不占用系统快捷键。',
-                'Only inside AutoLogin; system shortcuts stay untouched.',
-                '只管 AutoLogin 內部，不佔用系統快速鍵。'
-              )}
-            >
-              <SettingsRow
-                label={tr('启用内部快捷键', 'Enable shortcuts', '啟用內部快速鍵')}
-                hint={tr(
-                  '默认关闭。开启后下面各项才生效。',
-                  'Off by default. The copy row below only works when this is on.',
-                  '預設關閉。開啟後下面各項才生效。'
-                )}
-              >
-                <label className="switch-row__hit">
-                  <input
-                    type="checkbox"
-                    checked={settings.accountCopyShortcutEnabled}
-                    onChange={(event) =>
-                      void updateCopyShortcut(event.target.checked)
-                    }
-                    aria-label={tr('启用内部快捷键', 'Enable shortcuts', '啟用內部快速鍵')}
-                  />
-                  <span className="switch" aria-hidden="true" />
-                </label>
-              </SettingsRow>
-              <SettingsRow
-                label={tr('复制账号', 'Copy accounts', '複製帳號')}
-                hint={tr(
-                  '复制后按 Ctrl+V 粘贴账号密码。',
-                  'After copying, press Ctrl+V to paste accounts.',
-                  '複製後按 Ctrl+V 貼上帳號密碼。'
-                )}
-                dimmed={!settings.accountCopyShortcutEnabled}
-              >
-                <input
-                  className="shortcut-capture-input"
-                  value={displayKeyboardShortcut(settings.accountCopyShortcut)}
-                  readOnly
-                  disabled={!settings.accountCopyShortcutEnabled}
-                  onKeyDown={(event) => void captureCopyShortcut(event)}
-                  onFocus={(event) => event.currentTarget.select()}
-                  aria-label={tr('账号复制快捷键', 'Account copy shortcut', '帳號複製快速鍵')}
-                  title={tr(
-                    '点击后按下新的组合键',
-                    'Click and press a new key combination',
-                    '點擊後按下新的組合鍵'
-                  )}
-                />
-              </SettingsRow>
-            </SettingsDomainCard>
-            )}
-
-            {section === 'browser' && (
             <section className="settings-card settings-card--domain proxy-card">
               <SettingsCardHeading
-                icon={<Network size={16} />}
-                title={tr('代理模式', 'Proxy mode', '代理模式')}
-                description={tr(
+                title={tr('网络代理', 'Network proxy', '網路代理')}
+                tip={tr(
                   '跟随系统时会自动读取 Windows 当前代理设置；自定义代理只作用于 AutoLogin 与其启动的浏览器。',
                   'Follow system reads the current Windows proxy. A custom proxy applies only to AutoLogin and browsers it launches.',
                   '跟隨系統會自動讀取 Windows 目前代理設定；自訂代理只作用於 AutoLogin 與其啟動的瀏覽器。'
@@ -1862,32 +1910,49 @@ export function SettingsPage({
                       className="button button--primary button--small"
                       onClick={() => void saveProxy()}
                       disabled={proxySaving}
+                      aria-busy={proxySaving}
                     >
                       {proxySaving ? (
-                        <LoaderCircle size={15} className="spin" />
+                        <LoadingSpinner size={15} />
                       ) : (
                         <Check size={15} />
                       )}
                       {proxySaving
                         ? tr('保存中…', 'Saving…', '儲存中…')
-                        : tr('保存', 'Save', '儲存')}
+                        : tr('保存代理设置', 'Save proxy settings', '儲存代理設定')}
                     </button>
                   </div>
                 </div>
               </div>
             </section>
-            )}
-
-            {section === 'auto-lock' && (
-            <SettingsDomainCard
-              icon={<ShieldCheck size={16} />}
-              title={tr('安全', 'Security', '安全')}
-              description={tr(
-                '没人操作时自动把内容藏起来，网页登录状态不受影响。',
-                'Hide vault contents when idle; website logins stay signed in.',
-                '沒人操作時自動把內容藏起來，網頁登入狀態不受影響。'
-              )}
-            >
+          </>
+        )
+      case 'security':
+        return (
+          <>
+            <SettingsDomainCard>
+              <SettingsRow
+                label={tr('新数据库默认使用 Windows Hello', 'Windows Hello for new databases', '新資料庫預設使用 Windows Hello')}
+                hint={tr(
+                  '仅影响新建数据库的默认选项；建库时仍可单独更改，不影响已有数据库。',
+                  'Sets the default for new databases. You can change it when creating one; existing databases are unaffected.',
+                  '僅影響新建資料庫的預設選項；建庫時仍可個別變更，不影響已有資料庫。'
+                )}
+              >
+                <div className="segmented-control" role="group" aria-label={tr('新数据库默认使用 Windows Hello', 'Windows Hello for new databases', '新資料庫預設使用 Windows Hello')}>
+                  {[true, false].map((enabled) => (
+                    <button
+                      key={String(enabled)}
+                      type="button"
+                      className={settings.defaultDatabaseHello === enabled ? 'is-active' : ''}
+                      aria-pressed={settings.defaultDatabaseHello === enabled}
+                      onClick={() => void saveInstant({ defaultDatabaseHello: enabled })}
+                    >
+                      {enabled ? tr('开启', 'On', '開啟') : tr('关闭', 'Off', '關閉')}
+                    </button>
+                  ))}
+                </div>
+              </SettingsRow>
               <SettingsRow
                 label={tr('自动锁定', 'Auto-lock', '自動鎖定')}
                 hint={tr(
@@ -1913,6 +1978,46 @@ export function SettingsPage({
                   ))}
                 </div>
               </SettingsRow>
+              <SettingsRow
+                label={tr(
+                  '自动登录失败阈值',
+                  'Sign-in failure threshold',
+                  '自動登入失敗閾值'
+                )}
+                hint={tr(
+                  '连续失败达到该次数后转为人工处理。设为 0 时，首次失败就转人工。',
+                  'Move an account to manual handling after this many consecutive failures. At 0, the first failure is handed to you.',
+                  '連續失敗達到此次數後轉為人工處理。設為 0 時，首次失敗就轉人工。'
+                )}
+              >
+                <ThemedSelect
+                  className="settings-row__select"
+                  compactMenu
+                  ariaLabel={tr(
+                    '自动登录失败阈值',
+                    'Sign-in failure threshold',
+                    '自動登入失敗閾值'
+                  )}
+                  value={String(settings.loginFailureThreshold)}
+                  onChange={(value) =>
+                    void changeLoginFailureThreshold(Number(value))
+                  }
+                  options={Array.from({ length: 11 }, (_, value) => ({
+                    value: String(value),
+                    label: tr(`${value} 次`, `${value}`, `${value} 次`)
+                  }))}
+                />
+              </SettingsRow>
+            </SettingsDomainCard>
+
+            <SettingsDomainCard
+              title={tr('新数据库加密', 'Encryption for new databases', '新資料庫加密')}
+              description={tr(
+                '已有数据库的加密方式可在「数据库」中单独更改。',
+                'Change encryption for existing databases individually under Databases.',
+                '已有資料庫的加密方式可在「資料庫」中單獨變更。'
+              )}
+            >
               <SettingsRow
                 label={tr('加密算法', 'Cipher', '加密演算法')}
                 hint={tr(
@@ -1981,129 +2086,86 @@ export function SettingsPage({
               </SettingsRow>
               <p className="settings-hint settings-hint--crypto">
                 {tr(
-                  `对新建的数据库生效：${kdfParamsFor(settings.databaseCrypto.kdf).memoryKiB / 1024} MiB 内存 · ${kdfParamsFor(settings.databaseCrypto.kdf).iterations} 轮。已有数据库在「数据库」页的「⋯」里可以单独切换。`,
-                  `Applies to new databases: ${kdfParamsFor(settings.databaseCrypto.kdf).memoryKiB / 1024} MiB memory · ${kdfParamsFor(settings.databaseCrypto.kdf).iterations} rounds. Existing databases can be switched from the "⋯" menu on the Databases page.`,
-                  `對新建的資料庫生效：${kdfParamsFor(settings.databaseCrypto.kdf).memoryKiB / 1024} MiB 記憶體 · ${kdfParamsFor(settings.databaseCrypto.kdf).iterations} 輪。已有資料庫在「資料庫」頁的「⋯」裡可以單獨切換。`
+                  `${kdfParamsFor(settings.databaseCrypto.kdf).memoryKiB / 1024} MiB 内存 · ${kdfParamsFor(settings.databaseCrypto.kdf).iterations} 轮。`,
+                  `${kdfParamsFor(settings.databaseCrypto.kdf).memoryKiB / 1024} MiB memory · ${kdfParamsFor(settings.databaseCrypto.kdf).iterations} rounds.`,
+                  `${kdfParamsFor(settings.databaseCrypto.kdf).memoryKiB / 1024} MiB 記憶體 · ${kdfParamsFor(settings.databaseCrypto.kdf).iterations} 輪。`
                 )}
               </p>
             </SettingsDomainCard>
-            )}
-
-            <div className="settings-card settings-card--split">
-              <div>
-                <h4>{tr('重置默认配置', 'Reset defaults', '重設預設設定')}</h4>
-                <p>
-                  {tr(
-                    '恢复亮色主题、简体中文、100% 界面缩放、100% 文字大小、10 分钟自动锁定和直连网络。',
-                    'Restore the light theme, Simplified Chinese, 100% interface scale, 100% text size, a 10-minute auto-lock and direct networking.',
-                    '恢復亮色主題、簡體中文、100% 介面縮放、100% 文字大小、10 分鐘自動鎖定和直連網路。'
-                  )}
-                </p>
-              </div>
-              <button
-                type="button"
-                className="reset-setting-button"
-                onClick={() => void resetAllSettings()}
-                disabled={resettingSettings}
-              >
-                {resettingSettings ? (
-                  <LoaderCircle size={15} className="spin" />
-                ) : (
-                  <RotateCcw size={15} />
-                )}
-                {resettingSettings
-                  ? tr('正在恢复…', 'Restoring…', '正在恢復…')
-                  : tr('恢复默认设置', 'Restore defaults', '恢復預設設定')}
-              </button>
-            </div>
-
-          </SettingsPanel>
-        )}
-
-        {module === 'accounts' && (
-          <SettingsPanel
-            icon={<UserRound size={18} />}
-            title={tr('账号管理', 'Accounts', '帳號管理')}
-            description={tr(
-              '统一账号跨站点复用一份凭据；引用它的账号不再复制密码。',
-              'Unified accounts share one credential across sites; referencing accounts no longer copy the password.',
-              '統一帳號跨站點重用一份憑證；引用它的帳號不再複製密碼。'
-            )}
-          >
-            <div className="settings-card">
-              <IdentityManager tabId={activeTabId} notify={notify} />
-            </div>
-          </SettingsPanel>
-        )}
-
-        {module === 'databases' && (
-          <SettingsPanel
-            icon={<Database size={18} />}
-            title={tr('数据库', 'Databases', '資料庫')}
-            description={tr(
-              '管理标签条与启动页里出现的库：固定、移除、在文件夹中查看，并决定启动时是否恢复上次的库。',
-              'Manage the databases shown in the tab bar and start screen: pin, remove, reveal on disk, and decide whether to restore the last one.',
-              '管理標籤條與啟動頁裡出現的資料庫：固定、移除、在資料夾中檢視，並決定啟動時是否恢復上次的資料庫。'
-            )}
-          >
-            <DatabaseSettings
-              settings={settings}
-              onSettingsChange={onSettingsChange}
-              onDatabasesChanged={onDatabasesChanged}
-              onVaultStatusChange={onVaultStatusChange}
-              onUnlockDatabase={onUnlockDatabase}
-              notify={notify}
-            />
-          </SettingsPanel>
-        )}
-
-        {module === 'data' && (
-          <SettingsPanel
-            icon={<Database size={18} />}
-            title={tr('数据与备份', 'Data and backups', '資料與備份')}
-            description={tr(
-              '管理本地数据目录和启动时的自动备份。账号导入与配置导出已移至账号标签栏。',
-              'Manage the local data directory and startup backups. Account import and configuration export are available from the account tab bar.',
-              '管理本機資料目錄和啟動時的自動備份。帳號匯入與設定匯出已移至帳號標籤列。'
-            )}
-          >
+          </>
+        )
+      case 'accounts':
+        return (
+          <div className="settings-card">
+            <IdentityManager tabId={activeTabId} notify={notify} />
+          </div>
+        )
+      case 'databases':
+        return (
+          <DatabaseSettings
+            settings={settings}
+            onSettingsChange={onSettingsChange}
+            onDatabasesChanged={onDatabasesChanged}
+            onVaultStatusChange={onVaultStatusChange}
+            onUnlockDatabase={onUnlockDatabase}
+            notify={notify}
+          />
+        )
+      case 'data':
+        return (
+          <>
             <div className="settings-card settings-storage">
               <SettingsCardHeading
-                icon={<FolderOpen size={17} />}
                 title={tr('存储位置', 'Storage locations', '儲存位置')}
                 tip={tr(
-                  '数据、录制副本和自动备份各占一行；只有改过位置的行才会出现「恢复默认」。备份保持加密，切换目录不会搬走已有的备份。',
-                  'Data, recording drafts and backups each get one row; “Restore default” only appears on rows that were changed. Backups stay encrypted, and switching folders does not move existing ones.',
-                  '資料、錄製副本和自動備份各佔一列；只有改過位置的列才會出現「恢復預設」。備份保持加密，切換目錄不會搬走既有的備份。'
+                  '只有改过位置的目录才会显示「恢复默认」。更改备份目录不会移动已有的加密备份。',
+                  'Only changed folders show “Restore default”. Changing the backup folder leaves existing encrypted backups in place.',
+                  '只有改過位置的目錄才會顯示「恢復預設」。變更備份目錄不會移動既有的加密備份。'
                 )}
               />
               <div className="settings-storage__table">
                 <div className="settings-storage__row">
                   <div className="settings-storage__what">
                     <strong>{tr('数据与日志', 'Data and logs', '資料與日誌')}</strong>
-                    <small>
+                    <InfoTip setting={tr('数据与日志', 'Data and logs', '資料與日誌')}>
                       {tr(
-                        '保险库、账号、登录日志和浏览器会话',
-                        'Vault, accounts, logs and browser sessions',
-                        '保險庫、帳號、登入日誌和瀏覽器工作階段'
+                        '保险库、账号、登录与错误日志和浏览器会话',
+                        'Vault, accounts, login and error logs, and browser sessions',
+                        '保險庫、帳號、登入與錯誤日誌和瀏覽器工作階段'
                       )}
-                    </small>
+                    </InfoTip>
                   </div>
-                  <code className="settings-storage__path" title={dataLocation?.directory ?? undefined}>
-                    {dataLocationLoading
-                      ? tr('正在读取…', 'Loading…', '正在讀取…')
-                      : dataLocationError
-                        ? tr('读取失败', 'Could not load', '讀取失敗')
-                        : dataLocation?.directory}
+                  <code
+                    className="settings-storage__path"
+                    title={dataLocation?.directory ?? undefined}
+                    aria-busy={dataLocationLoading}
+                  >
+                    {dataLocationLoading ? (
+                      <span className="settings-busy-inline">
+                        <LoadingSpinner size={12} />
+                        {tr('正在读取…', 'Loading…', '正在讀取…')}
+                      </span>
+                    ) : dataLocationError ? (
+                      tr('读取失败', 'Could not load', '讀取失敗')
+                    ) : (
+                      dataLocation?.directory
+                    )}
                   </code>
                   <div className="settings-storage__ops">
                     <button
                       type="button"
                       className="text-button"
                       onClick={() => void openDataLocation()}
-                      disabled={openingDataLocation || dataLocationLoading || Boolean(dataLocationError)}
+                      disabled={
+                        openingDataLocation ||
+                        openingLogsDirectory ||
+                        locationBusy ||
+                        dataLocationLoading ||
+                        Boolean(dataLocationError)
+                      }
                       aria-busy={openingDataLocation}
                     >
+                      {openingDataLocation ? <LoadingSpinner size={13} /> : null}
                       {openingDataLocation
                         ? tr('打开中…', 'Opening…', '開啟中…')
                         : tr('打开目录', 'Open folder', '開啟目錄')}
@@ -2111,10 +2173,34 @@ export function SettingsPage({
                     <button
                       type="button"
                       className="text-button"
+                      onClick={() => void openLogsDirectory()}
+                      disabled={
+                        openingLogsDirectory ||
+                        openingDataLocation ||
+                        locationBusy ||
+                        dataLocationLoading ||
+                        Boolean(dataLocationError)
+                      }
+                      aria-busy={openingLogsDirectory}
+                    >
+                      {openingLogsDirectory ? <LoadingSpinner size={13} /> : null}
+                      {openingLogsDirectory
+                        ? tr('打开中…', 'Opening…', '開啟中…')
+                        : tr('打开日志目录', 'Open logs folder', '開啟日誌目錄')}
+                    </button>
+                    <button
+                      type="button"
+                      className="text-button"
                       onClick={() => void chooseLocation()}
-                      disabled={locationBusy}
+                      disabled={
+                        locationBusy ||
+                        openingDataLocation ||
+                        openingLogsDirectory ||
+                        dataLocationLoading
+                      }
                       aria-busy={locationBusy}
                     >
+                      {locationBusy ? <LoadingSpinner size={13} /> : null}
                       {locationBusy
                         ? tr('正在迁移…', 'Moving…', '正在遷移…')
                         : tr('更改', 'Change', '變更')}
@@ -2124,8 +2210,15 @@ export function SettingsPage({
                         type="button"
                         className="text-button settings-storage__reset"
                         onClick={() => setRestoreLocationOpen(true)}
-                        disabled={locationBusy}
+                        disabled={
+                          locationBusy ||
+                          openingDataLocation ||
+                          openingLogsDirectory ||
+                          dataLocationLoading
+                        }
+                        aria-busy={locationBusy}
                       >
+                        {locationBusy ? <LoadingSpinner size={13} /> : null}
                         {tr('恢复默认', 'Restore default', '恢復預設')}
                       </button>
                     )}
@@ -2135,13 +2228,13 @@ export function SettingsPage({
                 <div className="settings-storage__row">
                   <div className="settings-storage__what">
                     <strong>{tr('录制副本', 'Recording drafts', '錄製副本')}</strong>
-                    <small>
+                    <InfoTip setting={tr('录制副本', 'Recording drafts', '錄製副本')}>
                       {tr(
                         '保存前先写一份副本，失败可补回',
                         'A draft is written first so a failed save can be recovered',
                         '儲存前先寫一份副本，失敗可補回'
                       )}
-                    </small>
+                    </InfoTip>
                   </div>
                   <code
                     className="settings-storage__path"
@@ -2169,6 +2262,9 @@ export function SettingsPage({
                       disabled={openingRecordingDraftDirectory || recordingDraftBusy}
                       aria-busy={openingRecordingDraftDirectory}
                     >
+                      {openingRecordingDraftDirectory ? (
+                        <LoadingSpinner size={13} />
+                      ) : null}
                       {openingRecordingDraftDirectory
                         ? tr('打开中…', 'Opening…', '開啟中…')
                         : tr('打开目录', 'Open folder', '開啟目錄')}
@@ -2177,9 +2273,10 @@ export function SettingsPage({
                       type="button"
                       className="text-button"
                       onClick={() => void chooseRecordingDraftDirectory()}
-                      disabled={recordingDraftBusy}
+                      disabled={recordingDraftBusy || openingRecordingDraftDirectory}
                       aria-busy={recordingDraftBusy}
                     >
+                      {recordingDraftBusy ? <LoadingSpinner size={13} /> : null}
                       {recordingDraftBusy
                         ? tr('正在保存…', 'Saving…', '正在儲存…')
                         : tr('更改', 'Change', '變更')}
@@ -2189,8 +2286,10 @@ export function SettingsPage({
                         type="button"
                         className="text-button settings-storage__reset"
                         onClick={() => void resetRecordingDraftDirectory()}
-                        disabled={recordingDraftBusy}
+                        disabled={recordingDraftBusy || openingRecordingDraftDirectory}
+                        aria-busy={recordingDraftBusy}
                       >
+                        {recordingDraftBusy ? <LoadingSpinner size={13} /> : null}
                         {tr('恢复默认', 'Restore default', '恢復預設')}
                       </button>
                     )}
@@ -2200,20 +2299,29 @@ export function SettingsPage({
                 <div className="settings-storage__row">
                   <div className="settings-storage__what">
                     <strong>{tr('自动备份', 'Automatic backups', '自動備份')}</strong>
-                    <small>
+                    <InfoTip setting={tr('自动备份', 'Automatic backups', '自動備份')}>
                       {tr(
                         '每次启动静默备份，滚动保留最新 3 份',
                         'A silent backup on every launch, keeping the latest three copies',
                         '每次啟動靜默備份，滾動保留最新 3 份'
                       )}
-                    </small>
+                    </InfoTip>
                   </div>
-                  <code className="settings-storage__path" title={backupLocation?.directory ?? undefined}>
-                    {backupLocationLoading
-                      ? tr('正在读取…', 'Loading…', '正在讀取…')
-                      : backupLocationError
-                        ? tr('读取失败', 'Could not load', '讀取失敗')
-                        : backupLocation?.directory}
+                  <code
+                    className="settings-storage__path"
+                    title={backupLocation?.directory ?? undefined}
+                    aria-busy={backupLocationLoading}
+                  >
+                    {backupLocationLoading ? (
+                      <span className="settings-busy-inline">
+                        <LoadingSpinner size={12} />
+                        {tr('正在读取…', 'Loading…', '正在讀取…')}
+                      </span>
+                    ) : backupLocationError ? (
+                      tr('读取失败', 'Could not load', '讀取失敗')
+                    ) : (
+                      backupLocation?.directory
+                    )}
                   </code>
                   <div className="settings-storage__ops">
                     <button
@@ -2222,11 +2330,15 @@ export function SettingsPage({
                       onClick={() => void openBackupLocation()}
                       disabled={
                         openingBackupLocation ||
+                        choosingBackupLocation ||
+                        backupsLoading ||
+                        restoringBackup ||
                         backupLocationLoading ||
                         Boolean(backupLocationError)
                       }
                       aria-busy={openingBackupLocation}
                     >
+                      {openingBackupLocation ? <LoadingSpinner size={13} /> : null}
                       {openingBackupLocation
                         ? tr('打开中…', 'Opening…', '開啟中…')
                         : tr('打开目录', 'Open folder', '開啟目錄')}
@@ -2235,9 +2347,16 @@ export function SettingsPage({
                       type="button"
                       className="text-button"
                       onClick={() => void chooseBackupLocation()}
-                      disabled={choosingBackupLocation || backupLocationLoading}
+                      disabled={
+                        choosingBackupLocation ||
+                        openingBackupLocation ||
+                        backupsLoading ||
+                        restoringBackup ||
+                        backupLocationLoading
+                      }
                       aria-busy={choosingBackupLocation}
                     >
+                      {choosingBackupLocation ? <LoadingSpinner size={13} /> : null}
                       {choosingBackupLocation
                         ? tr('正在保存…', 'Saving…', '正在儲存…')
                         : tr('更改', 'Change', '變更')}
@@ -2247,8 +2366,15 @@ export function SettingsPage({
                         type="button"
                         className="text-button settings-storage__reset"
                         onClick={() => void restoreDefaultBackupLocation()}
-                        disabled={choosingBackupLocation}
+                        disabled={
+                          choosingBackupLocation ||
+                          openingBackupLocation ||
+                          backupsLoading ||
+                          restoringBackup
+                        }
+                        aria-busy={choosingBackupLocation}
                       >
+                        {choosingBackupLocation ? <LoadingSpinner size={13} /> : null}
                         {tr('恢复默认', 'Restore default', '恢復預設')}
                       </button>
                     )}
@@ -2288,8 +2414,9 @@ export function SettingsPage({
                     className="text-button"
                     onClick={() => void restartApp()}
                     disabled={restartingApp}
+                    aria-busy={restartingApp}
                   >
-                    {restartingApp ? <LoaderCircle size={13} className="spin" /> : null}
+                    {restartingApp ? <LoadingSpinner size={13} /> : null}
                     {restartingApp
                       ? tr('正在重启…', 'Restarting…', '正在重新啟動…')
                       : tr('立即重启', 'Restart now', '立即重新啟動')}
@@ -2311,15 +2438,20 @@ export function SettingsPage({
                 <button
                   className="icon-button icon-button--small backup-refresh"
                   onClick={() => void loadBackups()}
-                  disabled={backupsLoading}
+                  disabled={backupsLoading || restoringBackup}
+                  aria-busy={backupsLoading}
                   aria-label={tr('刷新备份列表', 'Refresh backups', '重新整理備份')}
                 >
-                  <RefreshCw size={14} className={backupsLoading ? 'spin' : ''} />
+                  {backupsLoading ? (
+                    <LoadingSpinner size={14} />
+                  ) : (
+                    <RefreshCw size={14} />
+                  )}
                 </button>
               </div>
               {backupsLoading ? (
                 <div className="backup-empty">
-                  <LoaderCircle size={18} className="spin" />
+                  <LoadingSpinner size={18} />
                   {tr('正在读取备份…', 'Loading backups…', '正在讀取備份…')}
                 </div>
               ) : backupsError ? (
@@ -2363,27 +2495,20 @@ export function SettingsPage({
               )}
             </div>
 
-            <SettingsDomainCard
-              icon={<ArchiveRestore size={17} />}
-              title={tr('回收站', 'Trash', '資源回收筒')}
-              description={tr(
-                '删除的账号和书签先放进回收站，超过保留天数后自动清除。',
-                'Deleted accounts and bookmarks go to the trash first and are cleared for good once the retention period passes.',
-                '刪除的帳號和書籤先放進資源回收筒，超過保留天數後自動清除。'
-              )}
-            >
+            <SettingsDomainCard>
               <SettingsRow
-                label={tr('保留天数', 'Keep for', '保留天數')}
+                label={tr('回收站保留天数', 'Trash retention', '資源回收筒保留天數')}
                 hint={tr(
-                  '回收站里超过这个天数的内容会被永久清除。',
-                  'Anything in the trash older than this is deleted permanently.',
-                  '資源回收筒裡超過這個天數的內容會被永久清除。'
+                  '回收站中的账号和书签超过保留天数后会被永久清除。',
+                  'Accounts and bookmarks in the trash are permanently deleted after this period.',
+                  '資源回收筒中的帳號和書籤超過保留天數後會被永久清除。'
                 )}
               >
                 <div
                   className="segmented-control"
                   role="group"
-                  aria-label={tr('保留天数', 'Keep for', '保留天數')}
+                  aria-label={tr('回收站保留天数', 'Trash retention', '資源回收筒保留天數')}
+                  aria-busy={trashRetentionSaving}
                 >
                   {TRASH_RETENTION_OPTIONS.map((days) => (
                     <button
@@ -2392,67 +2517,170 @@ export function SettingsPage({
                       className={settings.trashRetentionDays === days ? 'is-active' : ''}
                       aria-pressed={settings.trashRetentionDays === days}
                       disabled={trashRetentionSaving}
+                      aria-busy={
+                        trashRetentionSaving && trashRetentionPending === days
+                      }
                       onClick={() => void changeTrashRetention(days)}
                     >
+                      {trashRetentionSaving && trashRetentionPending === days ? (
+                        <LoadingSpinner size={13} />
+                      ) : null}
                       {tr(`${days} 天`, `${days} days`, `${days} 天`)}
                     </button>
                   ))}
                 </div>
               </SettingsRow>
             </SettingsDomainCard>
-
-          </SettingsPanel>
-        )}
-
-        {module === 'about' && (
-          <SettingsPanel
-            icon={<Info size={18} />}
-            title={tr('关于与更新', 'About & updates', '關於與更新')}
-            description={tr(
-              '版本信息、产品介绍与更新检查。',
-              'Version, product overview and update checks.',
-              '版本資訊、產品介紹與更新檢查。'
-            )}
-          >
-            <section className="about-hero" aria-label={tr('产品信息', 'Product information', '產品資訊')}>
-              <span className="about-hero__glow" aria-hidden="true" />
-              <div className="about-hero__brand">
-                <span className="about-hero__logo">
-                  <img src={appLogoUrl} alt="" />
-                </span>
+          </>
+        )
+      case 'about':
+        return (
+          <>
+            <div className="settings-card about-update">
+              <section className="about-hero" aria-label={tr('产品信息', 'Product information', '產品資訊')}>
+                <img className="about-hero__logo" src={appLogoUrl} alt="" />
                 <div className="about-hero__identity">
-                  <h2>
-                    AutoLogin
-                    <span className="about-hero__version">v{about?.version ?? appVersion}</span>
-                  </h2>
-                  <p>
-                    {tr(
-                      '本地优先的密码保险库：账号、密码和两步验证都加密保存在这台电脑上，打开网站就能自动登录。',
-                      'A local-first password vault. Accounts, passwords and 2FA live encrypted on this device, and sites sign in for you.',
-                      '本機優先的密碼保險庫：帳號、密碼和兩步驗證都加密保存在這台電腦上，開啟網站就能自動登入。'
-                    )}
-                  </p>
+                  <h3>AutoLogin</h3>
+                  <span className="about-hero__version">
+                    {tr('当前版本', 'Current version', '目前版本')} v{about?.version ?? appVersion}
+                  </span>
                 </div>
-              </div>
-              <span className="about-hero__seal" aria-hidden="true">
-                <ShieldCheck size={44} strokeWidth={1.5} />
-              </span>
-            </section>
-
-            <div className="settings-card about-intro">
-              <SettingsCardHeading
-                icon={<Sparkles size={17} />}
-                title={tr('AutoLogin 能做什么', 'What AutoLogin does', 'AutoLogin 能做什麼')}
-                description={tr(
-                  '一个入口管住所有网站账号，数据始终留在本机。',
-                  'One place for every site account, with the data kept on this device.',
-                  '一個入口管理所有網站帳號，資料始終留在本機。'
+                <button
+                  className={'button button--soft button--small' + (checkingUpdates ? ' is-loading' : '')}
+                  title={tr(
+                    '从官方更新源获取版本信息，不会上传本地数据。',
+                    'Check the official update source without uploading local data.',
+                    '從官方更新來源取得版本資訊，不會上傳本機資料。'
+                  )}
+                  onClick={() => void checkUpdates()}
+                  disabled={checkingUpdates}
+                  aria-busy={checkingUpdates}
+                >
+                  {checkingUpdates ? <LoadingSpinner /> : <RefreshCw size={14} />}
+                  {checkingUpdates
+                    ? tr('正在检查…', 'Checking…', '正在檢查…')
+                    : tr('检查更新', 'Check now', '檢查更新')}
+                </button>
+              </section>
+              {updateResult && (
+                <div className={`settings-update-status is-${updateResult.status}`}>
+                  {updateResult.status === 'available' ? (
+                    <Download size={16} />
+                  ) : updateResult.status === 'up-to-date' ? (
+                    <Check size={16} />
+                  ) : (
+                    <TriangleAlert size={16} />
+                  )}
+                  <span>
+                    <strong>{updateResult.message}</strong>
+                    {updateResult.latestVersion && (
+                      <small>
+                        {tr(
+                          `当前 v${updateResult.currentVersion} · 最新 v${updateResult.latestVersion}`,
+                          `Current v${updateResult.currentVersion} · Latest v${updateResult.latestVersion}`,
+                          `目前 v${updateResult.currentVersion} · 最新 v${updateResult.latestVersion}`
+                        )}
+                      </small>
+                    )}
+                  </span>
+                </div>
+              )}
+              {updateState &&
+                (updateState.phase === 'available' ||
+                  updateState.phase === 'downloading' ||
+                  updateState.phase === 'downloaded' ||
+                  updateState.phase === 'error') && (
+                  <section
+                    className={`settings-active-update is-${updateState.phase}`}
+                    aria-label={tr('应用内更新状态', 'In-app update status', '應用程式內更新狀態')}
+                  >
+                    <div className="settings-active-update__summary">
+                      <span className="settings-active-update__icon">
+                        {updateState.phase === 'downloading' ||
+                        downloadUpdateBusy ||
+                        installUpdateBusy ? (
+                          <LoadingSpinner size={16} />
+                        ) : updateState.phase === 'downloaded' ? (
+                          <Check size={16} />
+                        ) : updateState.phase === 'error' ? (
+                          <TriangleAlert size={16} />
+                        ) : (
+                          <Download size={16} />
+                        )}
+                      </span>
+                      <span>
+                        <strong>
+                          {updateState.latestVersion
+                            ? tr(
+                                `版本 v${updateState.latestVersion}`,
+                                `Version v${updateState.latestVersion}`,
+                                `版本 v${updateState.latestVersion}`
+                              )
+                            : tr('应用更新', 'Application update', '應用程式更新')}
+                        </strong>
+                        <small>
+                          {updateState.message ??
+                            tr('更新状态已同步', 'Update status synchronized', '更新狀態已同步')}
+                        </small>
+                      </span>
+                      {updateState.phase === 'available' && (
+                        <button
+                          type="button"
+                          className="button button--primary button--small"
+                          onClick={() => void startUpdateDownload()}
+                          disabled={downloadUpdateBusy || cancelUpdateBusy || installUpdateBusy}
+                          aria-busy={downloadUpdateBusy}
+                        >
+                          {downloadUpdateBusy ? (
+                            <LoadingSpinner size={13} />
+                          ) : (
+                            <Download size={13} />
+                          )}
+                          {tr('立即更新', 'Update now', '立即更新')}
+                        </button>
+                      )}
+                      {updateState.phase === 'downloaded' && (
+                        <button
+                          type="button"
+                          className="button button--primary button--small"
+                          onClick={() => void installDownloadedUpdate()}
+                          disabled={downloadUpdateBusy || cancelUpdateBusy || installUpdateBusy}
+                          aria-busy={installUpdateBusy}
+                        >
+                          {installUpdateBusy ? (
+                            <LoadingSpinner size={13} />
+                          ) : (
+                            <RefreshCw size={13} />
+                          )}
+                          {tr('重启并安装', 'Restart and install', '重新啟動並安裝')}
+                        </button>
+                      )}
+                    </div>
+                    {(updateState.phase === 'downloading' ||
+                      updateState.phase === 'downloaded') && (
+                      <UpdateProgress
+                        className="settings-update-progress"
+                        state={updateState}
+                        cancelling={cancelUpdateBusy}
+                        onCancel={
+                          updateState.phase === 'downloading'
+                            ? () => void cancelUpdateDownload()
+                            : undefined
+                        }
+                      />
+                    )}
+                  </section>
                 )}
-              />
+            </div>
+
+            <details className="settings-card about-intro">
+              <summary>
+                {tr('功能介绍', 'Features', '功能介紹')}
+                <ChevronDown aria-hidden="true" />
+              </summary>
               <ul className="about-features">
                 {[
                   {
-                    icon: <ShieldCheck size={16} />,
                     title: tr('本地加密保险库', 'Encrypted local vault', '本機加密保險庫'),
                     copy: tr(
                       '主密码派生密钥，账号密码以 AES-256-GCM 加密保存，不上传任何服务器。',
@@ -2461,7 +2689,6 @@ export function SettingsPage({
                     )
                   },
                   {
-                    icon: <KeyRound size={16} />,
                     title: tr('打开网站自动登录', 'Automatic sign-in', '開啟網站自動登入'),
                     copy: tr(
                       '识别登录表单并自动填好用户名和密码，需要两步验证时也能自动补上。',
@@ -2470,7 +2697,6 @@ export function SettingsPage({
                     )
                   },
                   {
-                    icon: <ScanText size={16} />,
                     title: tr('离线图片验证码', 'Offline captcha solving', '離線圖片驗證碼'),
                     copy: tr(
                       '本机 ONNX 模型识别图片验证码，图片不落盘、不出本机。',
@@ -2479,7 +2705,6 @@ export function SettingsPage({
                     )
                   },
                   {
-                    icon: <Globe2 size={16} />,
                     title: tr('内置浏览器', 'Built-in browser', '內建瀏覽器'),
                     copy: tr(
                       '不用装插件，用独立会话打开站点；也可以继续用自己习惯的浏览器。',
@@ -2488,7 +2713,6 @@ export function SettingsPage({
                     )
                   },
                   {
-                    icon: <CircleDot size={16} />,
                     title: tr('悬浮球', 'Floating badge', '懸浮球'),
                     copy: tr(
                       '登录时浮在页面边上，随时复制当前站点的用户名、密码和 2FA 验证码。',
@@ -2497,7 +2721,6 @@ export function SettingsPage({
                     )
                   },
                   {
-                    icon: <Database size={16} />,
                     title: tr('多数据库与备份', 'Multiple vaults and backups', '多資料庫與備份'),
                     copy: tr(
                       '工作、个人各用一个库，各自独立密码；数据自动加密备份到本地。',
@@ -2507,9 +2730,6 @@ export function SettingsPage({
                   }
                 ].map((feature) => (
                   <li className="about-feature" key={feature.title}>
-                    <span className="about-feature__icon" aria-hidden="true">
-                      {feature.icon}
-                    </span>
                     <div className="about-feature__text">
                       <strong>{feature.title}</strong>
                       <p>{feature.copy}</p>
@@ -2517,18 +2737,12 @@ export function SettingsPage({
                   </li>
                 ))}
               </ul>
-            </div>
-
-            <div className="settings-card privacy-summary">
-              <SettingsCardHeading
-                icon={<ShieldCheck size={17} />}
-                title={tr('隐私与数据安全', 'Privacy and data safety', '隱私與資料安全')}
-                description={tr(
-                  '数据只留在本机，不含遥测与广告追踪。',
-                  'Data stays on this device — no telemetry, no ad tracking.',
-                  '資料只留在本機，不含遙測與廣告追蹤。'
-                )}
-              />
+            </details>
+            <details className="settings-card privacy-summary">
+              <summary>
+                {tr('隐私与数据安全', 'Privacy and data safety', '隱私與資料安全')}
+                <ChevronDown aria-hidden="true" />
+              </summary>
               <ul className="privacy-points">
                 {[
                   {
@@ -2570,166 +2784,141 @@ export function SettingsPage({
                   </li>
                 ))}
               </ul>
-              <div className="privacy-summary__foot">
-                <span>
-                  {tr(
-                    '完整条款以随安装包发布的隐私说明为准。',
-                    'The notice shipped with the installer is the authoritative version.',
-                    '完整條款以隨安裝包發布的隱私說明為準。'
-                  )}
-                </span>
+            </details>
+            <div className="privacy-summary__foot">
+              <span>
+                {tr(
+                  '完整条款以随安装包发布的隐私说明为准。',
+                  'The notice shipped with the installer is the authoritative version.',
+                  '完整條款以隨安裝包發布的隱私說明為準。'
+                )}
+              </span>
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => void openPrivacyFile()}
+                disabled={openingPrivacyFile}
+                aria-busy={openingPrivacyFile}
+              >
+                {openingPrivacyFile ? <LoadingSpinner size={13} /> : null}
+                {openingPrivacyFile
+                  ? tr('打开中…', 'Opening…', '開啟中…')
+                  : tr('打开完整隐私说明', 'Open the full notice', '開啟完整隱私說明')}
+              </button>
+            </div>
+          </>
+        )
+    }
+  }
+
+  const modules = {
+    general: { label: tr('常规', 'General', '一般設定'), icon: SlidersHorizontal },
+    browser: { label: tr('浏览器与登录', 'Browser & sign-in', '瀏覽器與登入'), icon: Globe2 },
+    security: { label: tr('安全', 'Security', '安全'), icon: ShieldCheck },
+    accounts: { label: tr('统一账号', 'Unified accounts', '統一帳號'), icon: UserRound },
+    databases: { label: tr('数据库', 'Databases', '資料庫'), icon: Database },
+    data: { label: tr('数据与备份', 'Data & backups', '資料與備份'), icon: FolderOpen },
+    about: { label: tr('关于与更新', 'About & updates', '關於與更新'), icon: Info }
+  }
+  const moduleIds = Object.keys(modules) as SettingsModule[]
+
+  function navigateSettings(event: React.KeyboardEvent<HTMLElement>): void {
+    const index = moduleIds.indexOf(module)
+    let next: number
+    switch (event.key) {
+      case 'ArrowDown':
+        next = (index + 1) % moduleIds.length
+        break
+      case 'ArrowUp':
+        next = (index + moduleIds.length - 1) % moduleIds.length
+        break
+      case 'Home':
+        next = 0
+        break
+      case 'End':
+        next = moduleIds.length - 1
+        break
+      default:
+        return
+    }
+    event.preventDefault()
+    const id = moduleIds[next]
+    if (!id) return
+    event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus()
+    onModuleChange(id)
+  }
+
+  return (
+    <>
+      <section className="page-section settings-page settings-page--controlled settings-page--sidebar">
+        <aside className="settings-side">
+          <div className="settings-nav__heading">{tr('设置', 'Settings', '設定')}</div>
+          <nav
+            className="settings-nav"
+            role="tablist"
+            aria-orientation="vertical"
+            onKeyDown={navigateSettings}
+            aria-label={tr('设置分类', 'Settings sections', '設定分類')}
+          >
+            {moduleIds.map((id) => {
+              const { label, icon: Icon } = modules[id]
+              return (
                 <button
                   type="button"
-                  className="text-button"
-                  onClick={() => void openPrivacyFile()}
-                  disabled={openingPrivacyFile}
+                  role="tab"
+                  key={id}
+                  aria-selected={module === id}
+                  tabIndex={module === id ? 0 : -1}
+                  aria-controls="settings-panel"
+                  className={module === id ? 'is-active' : ''}
+                  onClick={() => onModuleChange(id)}
                 >
-                  {openingPrivacyFile ? <LoaderCircle size={13} className="spin" /> : null}
-                  {openingPrivacyFile
-                    ? tr('打开中…', 'Opening…', '開啟中…')
-                    : tr('打开完整隐私说明', 'Open the full notice', '開啟完整隱私說明')}
+                  <Icon aria-hidden="true" />
+                  <span>{label}</span>
                 </button>
-              </div>
-            </div>
-            <div className="settings-card">
-              <SettingsCardHeading
-                icon={<RefreshCw size={17} />}
-                title={tr('版本与更新', 'Version and updates', '版本與更新')}
-                description={tr(
-                  '从官方更新源获取版本信息，不会上传任何本地数据。',
-                  'Read version information from the official update source without uploading local data.',
-                  '從官方更新來源取得版本資訊，不會上傳任何本機資料。'
-                )}
-                action={
-                  <div className="about-update__action">
-                    <button
-                      className={'button button--soft button--small' + (checkingUpdates ? ' is-loading' : '')}
-                      onClick={() => void checkUpdates()}
-                      disabled={checkingUpdates}
-                      aria-busy={checkingUpdates}
-                    >
-                      {checkingUpdates ? <LoadingSpinner /> : <RefreshCw size={14} />}
-                      {checkingUpdates
-                        ? tr('正在检查…', 'Checking…', '正在檢查…')
-                        : tr('检查更新', 'Check now', '檢查更新')}
-                    </button>
-                  </div>
-                }
-              />
-              {updateResult && (
-                <div className={`settings-update-status is-${updateResult.status}`}>
-                  {updateResult.status === 'available' ? (
-                    <Download size={16} />
-                  ) : updateResult.status === 'up-to-date' ? (
-                    <Check size={16} />
-                  ) : (
-                    <TriangleAlert size={16} />
-                  )}
-                  <span>
-                    <strong>{updateResult.message}</strong>
-                    {updateResult.latestVersion && (
-                      <small>
-                        {tr(
-                          `当前 v${updateResult.currentVersion} · 最新 v${updateResult.latestVersion}`,
-                          `Current v${updateResult.currentVersion} · Latest v${updateResult.latestVersion}`,
-                          `目前 v${updateResult.currentVersion} · 最新 v${updateResult.latestVersion}`
-                        )}
-                      </small>
-                    )}
-                  </span>
-                </div>
+              )
+            })}
+          </nav>
+          <div className="settings-side__footer">
+            <button
+              type="button"
+              className="settings-reset-button"
+              title={tr(
+                '恢复主题、语言、缩放、复制快捷键、自动锁定、登录失败阈值、浏览器、代理、录制副本目录和分组排序的默认设置',
+                'Reset theme, language, scaling, copy shortcuts, auto-lock, sign-in failure threshold, browser, proxy, recording draft folder and group order',
+                '恢復主題、語言、縮放、複製快速鍵、自動鎖定、登入失敗閾值、瀏覽器、代理、錄製副本目錄和分組排序的預設設定'
               )}
-              {updateState &&
-                (updateState.phase === 'available' ||
-                  updateState.phase === 'downloading' ||
-                  updateState.phase === 'downloaded' ||
-                  updateState.phase === 'error') && (
-                  <section
-                    className={`settings-active-update is-${updateState.phase}`}
-                    aria-label={tr('应用内更新状态', 'In-app update status', '應用程式內更新狀態')}
-                  >
-                    <div className="settings-active-update__summary">
-                      <span className="settings-active-update__icon">
-                        {updateState.phase === 'downloading' ||
-                        downloadUpdateBusy ||
-                        installUpdateBusy ? (
-                          <LoaderCircle size={16} className="spin" />
-                        ) : updateState.phase === 'downloaded' ? (
-                          <Check size={16} />
-                        ) : updateState.phase === 'error' ? (
-                          <TriangleAlert size={16} />
-                        ) : (
-                          <Download size={16} />
-                        )}
-                      </span>
-                      <span>
-                        <strong>
-                          {updateState.latestVersion
-                            ? tr(
-                                `版本 v${updateState.latestVersion}`,
-                                `Version v${updateState.latestVersion}`,
-                                `版本 v${updateState.latestVersion}`
-                              )
-                            : tr('应用更新', 'Application update', '應用程式更新')}
-                        </strong>
-                        <small>
-                          {updateState.message ??
-                            tr('更新状态已同步', 'Update status synchronized', '更新狀態已同步')}
-                        </small>
-                      </span>
-                      {updateState.phase === 'available' && (
-                        <button
-                          type="button"
-                          className="button button--primary button--small"
-                          onClick={() => void startUpdateDownload()}
-                          disabled={downloadUpdateBusy || cancelUpdateBusy || installUpdateBusy}
-                        >
-                          {downloadUpdateBusy ? (
-                            <LoaderCircle size={13} className="spin" />
-                          ) : (
-                            <Download size={13} />
-                          )}
-                          {tr('立即更新', 'Update now', '立即更新')}
-                        </button>
-                      )}
-                      {updateState.phase === 'downloaded' && (
-                        <button
-                          type="button"
-                          className="button button--primary button--small"
-                          onClick={() => void installDownloadedUpdate()}
-                          disabled={downloadUpdateBusy || cancelUpdateBusy || installUpdateBusy}
-                        >
-                          {installUpdateBusy ? (
-                            <LoaderCircle size={13} className="spin" />
-                          ) : (
-                            <RefreshCw size={13} />
-                          )}
-                          {tr('重启并安装', 'Restart and install', '重新啟動並安裝')}
-                        </button>
-                      )}
-                    </div>
-                    {(updateState.phase === 'downloading' ||
-                      updateState.phase === 'downloaded') && (
-                      <UpdateProgress
-                        className="settings-update-progress"
-                        state={updateState}
-                        cancelling={cancelUpdateBusy}
-                        onCancel={
-                          updateState.phase === 'downloading'
-                            ? () => void cancelUpdateDownload()
-                            : undefined
-                        }
-                      />
-                    )}
-                  </section>
-                )}
-            </div>
+              onClick={() => void resetAllSettings()}
+              disabled={resettingSettings}
+              aria-busy={resettingSettings}
+            >
+              {resettingSettings ? (
+                <LoadingSpinner size={14} />
+              ) : (
+                <RotateCcw size={14} />
+              )}
+              {resettingSettings
+                ? tr('正在恢复…', 'Restoring…', '正在恢復…')
+                : tr('恢复默认设置', 'Restore defaults', '恢復預設設定')}
+            </button>
+          </div>
+        </aside>
 
-          </SettingsPanel>
-        )}
+        <div className="settings-workspace">
+          <header className="settings-toolbar">
+            <h2 id="settings-title">{modules[module].label}</h2>
+            <SettingsSearch modules={modules} onModuleChange={onModuleChange} />
+          </header>
+          <section
+            key={module}
+            id="settings-panel"
+            className="settings-page__body settings-panel"
+            role="tabpanel"
+            aria-labelledby="settings-title"
+          >
+            <div className="settings-panel__body">{renderSettingsModule()}</div>
+          </section>
         </div>
-        </div>
-
       </section>
 
       {locationConflict && (
@@ -2777,9 +2966,10 @@ export function SettingsPage({
               className="button button--ghost"
               onClick={() => void resolveLocationConflict('load')}
               disabled={Boolean(locationConflictBusy)}
+              aria-busy={locationConflictBusy === 'load'}
             >
               {locationConflictBusy === 'load' ? (
-                <LoaderCircle size={15} className="spin" />
+                <LoadingSpinner size={15} />
               ) : (
                 <FolderOpen size={15} />
               )}
@@ -2791,9 +2981,10 @@ export function SettingsPage({
               className="button button--primary"
               onClick={() => void resolveLocationConflict('overwrite')}
               disabled={Boolean(locationConflictBusy)}
+              aria-busy={locationConflictBusy === 'overwrite'}
             >
               {locationConflictBusy === 'overwrite' ? (
-                <LoaderCircle size={15} className="spin" />
+                <LoadingSpinner size={15} />
               ) : (
                 <ArchiveRestore size={15} />
               )}
@@ -2809,14 +3000,16 @@ export function SettingsPage({
         <ConfirmDialog
           title={tr('恢复这份备份？', 'Restore this backup?', '還原這份備份？')}
           description={tr(
-            '当前保险库会被所选加密备份替换，应用随后锁定。请使用该备份对应的主密码重新解锁。',
-            'The current vault will be replaced by the selected encrypted backup and the app will lock. Unlock with the master password that matches that backup.',
-            '目前保險庫會被所選加密備份取代，應用程式隨後鎖定。請使用該備份對應的主密碼重新解鎖。'
+            '当前保险库会被所选加密备份替换，应用随后锁定。请使用该备份对应的主密码重新解锁。恢复前的保险库副本会保留在数据目录，文件名以 vault.json.pre-restore- 开头，可能包含未加密数据，请妥善保管。',
+            'The selected backup replaces the current vault and locks the app. Unlock with the backup’s master password. A pre-restore copy remains in the data folder with a vault.json.pre-restore- prefix and may contain unencrypted data; keep it secure.',
+            '目前保險庫會被所選加密備份取代，應用程式隨後鎖定。請使用該備份對應的主密碼重新解鎖。還原前的保險庫副本會保留在資料目錄，檔名以 vault.json.pre-restore- 開頭，可能包含未加密資料，請妥善保管。'
           )}
           confirmLabel={tr('确认恢复', 'Restore backup', '確認還原')}
           busy={restoringBackup}
           onConfirm={() => void restoreBackup()}
-          onClose={() => setConfirmBackup(null)}
+          onClose={() => {
+            if (!restoringBackup) setConfirmBackup(null)
+          }}
         />
       )}
 
@@ -2845,21 +3038,6 @@ export function SettingsPage({
   )
 }
 
-function SettingsPanel({
-  children
-}: {
-  icon: React.ReactNode
-  title: string
-  description: string
-  children: React.ReactNode
-}): React.JSX.Element {
-  return (
-    <section className="settings-panel">
-      <div className="settings-panel__body">{children}</div>
-    </section>
-  )
-}
-
 function SettingSaveHint({
   state
 }: {
@@ -2879,31 +3057,33 @@ function SettingSaveHint({
       role="status"
       aria-live="polite"
       title={state.message || text}
+      aria-busy={state.phase === 'saving'}
     >
-      <i aria-hidden="true" />
+      {state.phase === 'saving' ? (
+        <LoadingSpinner size={12} />
+      ) : (
+        <i aria-hidden="true" />
+      )}
       {text}
     </span>
   )
 }
 
 function SettingsDomainCard({
-  icon,
   title,
+  tip,
   description,
-  footer,
   children
 }: {
-  icon: React.ReactNode
-  title: string
-  description: string
-  footer?: React.ReactNode
+  title?: string
+  tip?: string
+  description?: string
   children: React.ReactNode
 }): React.JSX.Element {
   return (
     <section className="settings-card settings-card--domain">
-      <SettingsCardHeading icon={icon} title={title} description={description} />
+      {title && <SettingsCardHeading title={title} tip={tip} description={description} />}
       <div className="settings-domain__rows">{children}</div>
-      {footer ? <div className="settings-domain__footer">{footer}</div> : null}
     </section>
   )
 }
@@ -2923,7 +3103,7 @@ function SettingsRow({
     <div className={`settings-row${dimmed ? ' settings-row--disabled' : ''}`}>
       <div className="settings-row__label">
         <strong>{label}</strong>
-        {hint ? <small>{hint}</small> : null}
+        {hint && <InfoTip setting={label}>{hint}</InfoTip>}
       </div>
       <div className="settings-row__control">{children}</div>
     </div>
@@ -2931,13 +3111,11 @@ function SettingsRow({
 }
 
 function SettingsCardHeading({
-  icon,
   title,
   description,
   tip,
   action
 }: {
-  icon: React.ReactNode
   title: string
   description?: string
   tip?: React.ReactNode
@@ -2945,12 +3123,11 @@ function SettingsCardHeading({
 }): React.JSX.Element {
   return (
     <div className="settings-card__heading">
-      {icon}
       <div>
-        <h4>
+        <h3>
           {title}
-          {tip ? <InfoTip>{tip}</InfoTip> : null}
-        </h4>
+          {tip && <InfoTip setting={title}>{tip}</InfoTip>}
+        </h3>
         {description ? <p>{description}</p> : null}
       </div>
       {action}
@@ -2966,56 +3143,7 @@ async function waitForLoadingFeedback(startedAt: number): Promise<void> {
   }
 }
 
-// 悬浮球图标统一缩成 192px 的正方形 PNG：圆球只有 40px，2 倍屏也够用，
-// 存进保险库一个 30~60 KB 的 data URL，不会把库文件撑大。
-const HUD_LOGO_SIZE = 192
 const HUD_LOGO_MAX_SOURCE_BYTES = 8 * 1024 * 1024
-
-function readFileAsDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () =>
-      typeof reader.result === 'string'
-        ? resolve(reader.result)
-        : reject(new Error('无法读取图片'))
-    reader.onerror = () => reject(reader.error ?? new Error('无法读取图片'))
-    reader.readAsDataURL(file)
-  })
-}
-
-function loadImageElement(dataUrl: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const image = new Image()
-    image.onload = () => resolve(image)
-    image.onerror = () => reject(new Error('这张图片打不开'))
-    image.src = dataUrl
-  })
-}
-
-async function hudLogoDataUrlFromFile(file: File): Promise<string> {
-  const raw = await readFileAsDataUrl(file)
-  const image = await loadImageElement(raw)
-  const canvas = window.document.createElement('canvas')
-  canvas.width = HUD_LOGO_SIZE
-  canvas.height = HUD_LOGO_SIZE
-  const context = canvas.getContext('2d')
-  if (!context) throw new Error('无法处理这张图片')
-  context.clearRect(0, 0, HUD_LOGO_SIZE, HUD_LOGO_SIZE)
-  const scale = Math.min(
-    HUD_LOGO_SIZE / (image.naturalWidth || HUD_LOGO_SIZE),
-    HUD_LOGO_SIZE / (image.naturalHeight || HUD_LOGO_SIZE)
-  )
-  const width = Math.max(1, Math.round((image.naturalWidth || HUD_LOGO_SIZE) * scale))
-  const height = Math.max(1, Math.round((image.naturalHeight || HUD_LOGO_SIZE) * scale))
-  context.drawImage(
-    image,
-    (HUD_LOGO_SIZE - width) / 2,
-    (HUD_LOGO_SIZE - height) / 2,
-    width,
-    height
-  )
-  return canvas.toDataURL('image/png')
-}
 
 function formatBytes(value: number): string {
   if (value < 1024) return `${value} B`

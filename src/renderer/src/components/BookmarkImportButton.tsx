@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Notify } from './Toast'
-import { Bookmark, Download, LoaderCircle, MoreHorizontal, Plus } from 'lucide-react'
+import { Bookmark, Download, MoreHorizontal, Plus } from 'lucide-react'
+import { LoadingSpinner } from './LoadingSpinner'
 import type { DataImportResult } from '@shared/types'
 import { useI18n } from '../i18n'
 
@@ -52,7 +53,7 @@ export function BookmarkImportButton({
       aria-busy={busy}
     >
       {busy ? (
-        <LoaderCircle size={showLabel ? 16 : 15} className="spin" />
+        <LoadingSpinner size={showLabel ? 16 : 15} />
       ) : (
         <Bookmark size={showLabel ? 16 : 15} />
       )}
@@ -116,7 +117,7 @@ export function BookmarkExportButton({
       title={tr('导出浏览器书签', 'Export browser bookmarks', '匯出瀏覽器書籤')}
       aria-busy={busy}
     >
-      {busy ? <LoaderCircle size={15} className="spin" /> : <Download size={15} />}
+      {busy ? <LoadingSpinner size={15} /> : <Download size={15} />}
       {showLabel && (
         <span>
           {busy
@@ -224,7 +225,7 @@ export function BookmarkTransferControls({
         aria-label={tr('新增书签标签页', 'New bookmark tab', '新增書籤標籤頁')}
         title={tr('新增书签标签页', 'New bookmark tab', '新增書籤標籤頁')}
       >
-        {creating ? <LoaderCircle size={16} className="spin" /> : <Plus size={16} />}
+        {creating ? <LoadingSpinner size={16} /> : <Plus size={16} />}
       </button>
       <div className="account-tabs__tool-group" ref={groupRef}>
         <button
@@ -238,7 +239,7 @@ export function BookmarkTransferControls({
           aria-expanded={menuOpen}
         >
           {creating || importBusy || exportBusy ? (
-            <LoaderCircle size={16} className="spin" />
+            <LoadingSpinner size={16} />
           ) : (
             <MoreHorizontal size={17} />
           )}

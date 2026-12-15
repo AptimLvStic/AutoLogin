@@ -6,7 +6,6 @@ import {
   EyeOff,
   KeyRound,
   LogIn,
-  LoaderCircle,
   ShieldCheck,
   Square,
   Undo2,
@@ -25,6 +24,8 @@ import type {
 import { matchAccountsForUrl } from '@shared/site-match'
 import { I18nProvider, useI18n } from '../i18n'
 import appLogoUrl from '../assets/app-logo.png'
+import { normalizeHudLogoDataUrl } from '../hud-logo'
+import { LoadingSpinner } from './LoadingSpinner'
 
 interface ShortcutPayload {
   action?: 'copy-username' | 'copy-password' | 'copy-otp' | 'finish-recording'
@@ -156,7 +157,10 @@ function RecordingHudContent({
   const [pageUrl, setPageUrl] = useState('')
   const [otp, setOtp] = useState<OtpCode | null>(null)
   // 圆球上的图标：默认用软件 logo，设置里换过就是那张图的 data URL。
-  const hudLogo = settings?.hudLogo?.trim() ? settings.hudLogo : appLogoUrl
+  const customHudLogo = settings?.hudLogo?.trim() ? settings.hudLogo : ''
+  const isCustomHudLogo = Boolean(customHudLogo)
+  const storedHudLogo = customHudLogo || appLogoUrl
+  const [hudLogo, setHudLogo] = useState(storedHudLogo)
   // 图片读不出来时退回站点首字母，不要把圆球留成空白。
   const [logoBroken, setLogoBroken] = useState(false)
   const menuRef = useRef<HTMLDivElement | null>(null)
@@ -178,8 +182,24 @@ function RecordingHudContent({
   }, [open])
 
   useEffect(() => {
+    let active = true
+    setHudLogo(storedHudLogo)
     setLogoBroken(false)
-  }, [hudLogo])
+    if (!settings?.hudLogo?.trim()) {
+      return () => {
+        active = false
+      }
+    }
+    void normalizeHudLogoDataUrl(storedHudLogo).then(
+      (next) => {
+        if (active) setHudLogo(next)
+      },
+      () => undefined
+    )
+    return () => {
+      active = false
+    }
+  }, [settings?.hudLogo, storedHudLogo])
 
   // 窗口尺寸由 Rust 端建窗时的尺寸决定，但系统对无边框窗口有个最小宽度，
   // 所以这里显式把浮条收成圆形窗口大小，保证载入后就是个圆球。
@@ -798,7 +818,7 @@ function RecordingHudContent({
         label: tr('复制2FA', 'Copy 2FA', '複製 2FA'),
         icon:
           busy === 'otp' ? (
-            <LoaderCircle size={13} className="hud-menu__spin" />
+            <LoadingSpinner size={13} />
           ) : (
             <ShieldCheck size={13} />
           ),
@@ -873,7 +893,7 @@ function RecordingHudContent({
             </span>
           ) : (
             <img
-              className="recording-hud__logo"
+              className={`recording-hud__logo${isCustomHudLogo ? ' is-custom' : ''}`}
               src={hudLogo}
               alt=""
               draggable={false}

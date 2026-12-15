@@ -13,6 +13,7 @@ import {
   type IpcMainInvokeEvent
 } from '../tauri/backend-runtime'
 import { invalidateSystemProxyCache, requestNative } from '../tauri/backend-runtime'
+import { readLimitedResponse } from './limited-response'
 import {
   copyFileSync,
   existsSync,
@@ -258,7 +259,8 @@ import {
 } from './login-session'
 import {
   assertChromiumBrowser,
-  discoverDefaultBrowser
+  discoverDefaultBrowser,
+  readBrowserIcon
 } from './browser-discovery'
 import { ExternalBrowserHost } from './external-browser'
 import { EmbeddedBrowserController } from './embedded-browser'
@@ -301,6 +303,8 @@ let loginManager: LoginSessionManager | null = null
 let batchManager: LoginBatchManager | null = null
 let accountStatuses: AccountLoginStatusStore | null = null
 let identityVerifier: IdentityVerifier | null = null
+let closingLoginManagers: Promise<void> | null = null
+const LOGIN_MANAGER_CLOSE_TIMEOUT_MS = 5_000
 const embeddedBrowserController = new EmbeddedBrowserController((tabs) => {
   sendToRenderer('browser:tabs', tabs)
 })
@@ -609,8 +613,33 @@ function initializeDataStores(): void {
     })
   }
   vault = new VaultManager(dataDirectory, () => {
-    void closeLoginManagers()
-    sendToRenderer('vault:locked')
+    const currentVault = vault
+    const unlocked = currentVault.status().unlocked
+    const closing = closeLoginManagers()
+    if (!unlocked) {
+      // 全库锁定立即通知界面清空登录区；close() 已静默收口，不会再有旧状态回填。
+      sendToRenderer('vault:locked', { unlocked: false })
+      return
+    }
+    // 单库锁定时其他数据库仍可用。等待旧登录运行时完全释放后再重建，
+    // 避免旧嵌入浏览器关闭动作误伤新管理器。
+    void closing
+      .then(async () => {
+        if (vault !== currentVault || !vault.status().unlocked) return
+        await ensureLoginManagersReady()
+        if (vault !== currentVault || !vault.status().unlocked) return
+        sendToRenderer('vault:locked', { unlocked: true })
+      })
+      .catch((error: unknown) => {
+        appendAppLog(dataDirectory, {
+          level: 'error',
+          category: 'error',
+          message: '部分数据库锁定后重建登录管理器失败',
+          details: sanitizeLogDetails(
+            error instanceof Error ? error.message : String(error)
+          )
+        })
+      })
   })
   vault.setBeforeSaveListener((data) => {
     pruneMissingDatabaseTabs(data)
@@ -883,6 +912,7 @@ function ensureAccountStatuses(): AccountLoginStatusStore {
 }
 
 function ensureLoginManagers(): void {
+  if (closingLoginManagers) return
   if (!loginManager) {
     loginManager = new LoginSessionManager(
       vault,
@@ -933,7 +963,19 @@ function ensureLoginManagers(): void {
   }
 }
 
+async function ensureLoginManagersReady(): Promise<void> {
+  while (closingLoginManagers) {
+    await closingLoginManagers
+  }
+  ensureLoginManagers()
+}
+
+function sendVaultLockedState(): void {
+  sendToRenderer('vault:locked', { unlocked: vault.status().unlocked })
+}
+
 async function closeLoginManagers(): Promise<void> {
+  if (closingLoginManagers) return closingLoginManagers
   const currentLoginManager = loginManager
   const currentBatchManager = batchManager
   const currentVerifier = identityVerifier
@@ -941,12 +983,46 @@ async function closeLoginManagers(): Promise<void> {
   batchManager = null
   identityVerifier = null
   accountStatuses = null
-  await currentVerifier?.dispose().catch(() => undefined)
-  await Promise.allSettled([
-    currentLoginManager?.close() ?? Promise.resolve(),
-    currentBatchManager?.close() ?? Promise.resolve()
-  ])
-  embeddedBrowserController.closeAll()
+  const task = (async () => {
+    await Promise.allSettled([
+      settleWithin(
+        currentVerifier?.dispose() ?? Promise.resolve(),
+        LOGIN_MANAGER_CLOSE_TIMEOUT_MS
+      ),
+      settleWithin(
+        currentLoginManager?.close() ?? Promise.resolve(),
+        LOGIN_MANAGER_CLOSE_TIMEOUT_MS
+      ),
+      settleWithin(
+        currentBatchManager?.close() ?? Promise.resolve(),
+        LOGIN_MANAGER_CLOSE_TIMEOUT_MS
+      )
+    ])
+    embeddedBrowserController.closeAll()
+  })()
+  closingLoginManagers = task
+  void task.finally(() => {
+    if (closingLoginManagers === task) closingLoginManagers = null
+  })
+  return task
+}
+
+async function settleWithin(promise: Promise<unknown>, milliseconds: number): Promise<void> {
+  let timer: NodeJS.Timeout | null = null
+  try {
+    await Promise.race([
+      promise.then(
+        () => undefined,
+        () => undefined
+      ),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, milliseconds)
+        timer.unref()
+      })
+    ])
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
 }
 
 function registerIpc(): void {
@@ -968,7 +1044,7 @@ function registerIpc(): void {
       message: '本地保险库已创建'
     })
     sessionIndex.replace([])
-    ensureLoginManagers()
+    await ensureLoginManagersReady()
     applyInterfaceScale(vault.getSettings().interfaceScale)
     await applySystemProxy(vault.getSettings().proxy)
     reconcileTabDatabaseFiles()
@@ -976,7 +1052,6 @@ function registerIpc(): void {
   })
   ipcMain.handle('vault:lock', (event) => {
     assertTrustedSender(event)
-    void closeLoginManagers()
     const status = vault.lock()
     appendAppLog(dataDirectory, {
       level: 'info',
@@ -1036,7 +1111,7 @@ function registerIpc(): void {
         }
       }
     }
-    ensureLoginManagers()
+    await ensureLoginManagersReady()
     applyInterfaceScale(vault.getSettings().interfaceScale)
     sessionIndex.replace(vault.requireData().accounts.map((account) => account.id))
     return status
@@ -1085,7 +1160,6 @@ function registerIpc(): void {
   ipcMain.handle('vault:tab-lock', (event, tabId: unknown): VaultStatus => {
     assertTrustedSender(event)
     const id = requireId(tabId)
-    void closeLoginManagers()
     return vault.lockTab(id)
   })
   ipcMain.handle('vault:tab-password', async (event, payload: unknown): Promise<void> => {
@@ -1185,8 +1259,8 @@ function registerIpc(): void {
     if (!parsed.success) {
       throw new Error(firstIssue(parsed.error))
     }
-    // 默认开启：只有调用方显式传 false（用户取消勾选）才不要求 Hello。
-    const wantsHelloGate = parsed.data?.helloGate !== false
+    // 显式选择优先；未指定时使用新数据库的默认设置。
+    const wantsHelloGate = parsed.data?.helloGate ?? vault.getSettings().defaultDatabaseHello
     if (wantsHelloGate && parsed.data?.source !== 'bookmarks') {
       // 先确认身份再落库：用户取消就什么都不创建。
       await requireWindowsHello(`新建数据库「${parsed.data?.name ?? '新数据库'}」`)
@@ -1563,7 +1637,7 @@ function registerIpc(): void {
     assertTrustedSender(event)
     await ensureVaultSecrets()
     const id = requireId(identityId)
-    ensureLoginManagers()
+    await ensureLoginManagersReady()
     if (!identityVerifier) throw new Error('统一账号验证器尚未准备好')
     return identityVerifier.start(id)
   })
@@ -1732,6 +1806,7 @@ function registerIpc(): void {
     await loginManager?.clearSession(id)
     await clearManagedSessionDirectoriesWithRetry(dataDirectory, id)
     moveAccountsToTrash([id])
+    ensureAccountStatuses().removeMany([id])
     sessionIndex.remove(id)
     appendAppLog(dataDirectory, {
       level: 'warning',
@@ -1763,6 +1838,7 @@ function registerIpc(): void {
       }
       const deletedSet = new Set(existingIds)
       moveAccountsToTrash(existingIds)
+      ensureAccountStatuses().removeMany(existingIds)
       for (const id of existingIds) sessionIndex.remove(id)
       appendAppLog(dataDirectory, {
         level: 'warning',
@@ -1809,7 +1885,9 @@ function registerIpc(): void {
   })
   ipcMain.handle('accounts:purge', (event, accountId: unknown) => {
     assertTrustedSender(event)
-    purgeDeletedAccount(requireId(accountId))
+    const id = requireId(accountId)
+    purgeDeletedAccount(id)
+    ensureAccountStatuses().removeMany([id])
     appendAppLog(dataDirectory, {
       level: 'warning',
       category: 'data',
@@ -1823,6 +1901,7 @@ function registerIpc(): void {
       throw new Error(firstIssue(parsed.error))
     }
     const deleted = purgeDeletedAccounts(parsed.data)
+    ensureAccountStatuses().removeMany(parsed.data)
     appendAppLog(dataDirectory, {
       level: 'warning',
       category: 'data',
@@ -2091,11 +2170,11 @@ function registerIpc(): void {
     if (parsed.data.mode !== 'record') {
       throw new Error('普通登录已改为批量打开默认浏览器，请使用批量登录入口')
     }
+    await ensureLoginManagersReady()
     if (batchManager?.getState()?.active) {
       throw new Error('批量打开进行中，请等待任务结束后再录制')
     }
     await batchManager?.closeAccount(parsed.data.accountId)
-    ensureLoginManagers()
     if (!loginManager) {
       throw new Error('登录窗口尚未准备好')
     }
@@ -2111,10 +2190,10 @@ function registerIpc(): void {
     if (!parsed.success) {
       throw new Error(firstIssue(parsed.error))
     }
+    await ensureLoginManagersReady()
     if (loginManager?.getState().active) {
       throw new Error('录制进行中，请先结束录制')
     }
-    ensureLoginManagers()
     if (!batchManager) {
       throw new Error('批量登录尚未准备好')
     }
@@ -2132,7 +2211,7 @@ function registerIpc(): void {
     if (!parsed.success) {
       throw new Error(firstIssue(parsed.error))
     }
-    ensureLoginManagers()
+    await ensureLoginManagersReady()
     if (!loginManager) {
       throw new Error('登录窗口尚未准备好')
     }
@@ -2140,7 +2219,7 @@ function registerIpc(): void {
   })
   ipcMain.handle('login:trial-continue', async (event) => {
     assertTrustedSender(event)
-    ensureLoginManagers()
+    await ensureLoginManagersReady()
     if (!loginManager) {
       throw new Error('登录窗口尚未准备好')
     }
@@ -2173,18 +2252,17 @@ function registerIpc(): void {
   ipcMain.handle('login:retry-account', async (event, payload: unknown) => {
     assertTrustedSender(event)
     const accountId = requireId(payload)
+    await ensureLoginManagersReady()
     if (loginManager?.getState().active) {
       throw new Error('录制进行中，请先结束录制')
     }
-    ensureLoginManagers()
     if (!batchManager) {
       throw new Error('批量登录尚未准备好')
     }
     if (batchManager.getState()?.active) {
       throw new Error('批量登录进行中，请稍后再试')
     }
-    accountStatuses?.clearManualHold(accountId)
-    const state = await batchManager.start([accountId])
+    const state = await batchManager.start([accountId], { retryHeld: true })
     appendAppLog(dataDirectory, {
       level: 'info',
       category: 'login',
@@ -2192,8 +2270,33 @@ function registerIpc(): void {
     })
     return state
   })
+  ipcMain.handle('login:retry-accounts', async (event, payload: unknown) => {
+    assertTrustedSender(event)
+    const parsed = loginBatchStartSchema.safeParse(payload)
+    if (!parsed.success) {
+      throw new Error(firstIssue(parsed.error))
+    }
+    await ensureLoginManagersReady()
+    if (loginManager?.getState().active) {
+      throw new Error('录制进行中，请先结束录制')
+    }
+    if (!batchManager) {
+      throw new Error('批量登录尚未准备好')
+    }
+    if (batchManager.getState()?.active) {
+      throw new Error('批量登录进行中，请稍后再试')
+    }
+    const state = await batchManager.start(parsed.data, { retryHeld: true })
+    appendAppLog(dataDirectory, {
+      level: 'info',
+      category: 'login',
+      message: `已批量重试 ${parsed.data.length} 个账号的自动登录`
+    })
+    return state
+  })
   ipcMain.handle('login:cancel-batch', async (event) => {
     assertTrustedSender(event)
+    await ensureLoginManagersReady()
     if (!batchManager) {
       throw new Error('没有可中断的批量登录任务')
     }
@@ -2202,7 +2305,7 @@ function registerIpc(): void {
   ipcMain.handle('login:close', async (event) => {
     assertTrustedSender(event)
     await closeRecordingManager()
-    ensureLoginManagers()
+    await ensureLoginManagersReady()
   })
   ipcMain.handle('login:retry', async (event) => {
     assertTrustedSender(event)
@@ -3257,7 +3360,7 @@ function registerIpc(): void {
     vault.lock()
     await vault.restoreEncryptedFrom(backupPath)
     sessionIndex.clear()
-    ensureLoginManagers()
+    await ensureLoginManagersReady()
     appendAppLog(dataDirectory, {
       level: 'success',
       category: 'backup',
@@ -3346,7 +3449,7 @@ function registerIpc(): void {
       return chooseBrowserExecutable()
     }
   )
-  ipcMain.handle('app:get-default-browser', (event): DefaultBrowserInfo | null => {
+  ipcMain.handle('app:get-default-browser', (event): Promise<DefaultBrowserInfo | null> => {
     assertTrustedSender(event)
     return describeDefaultBrowser()
   })
@@ -3357,7 +3460,7 @@ function registerIpc(): void {
       vault.getSettings().recordingDraftDirectory
     )
     mkdirSync(directory, { recursive: true })
-    const error = await shell.openPath(directory)
+    const error = await shell.openConfiguredDirectory(directory)
     if (error) {
       throw new Error(`无法打开录制副本目录：${error}`)
     }
@@ -3387,15 +3490,24 @@ function registerIpc(): void {
   ipcMain.handle('app:open-data-location', async (event) => {
     assertTrustedSender(event)
     mkdirSync(dataDirectory, { recursive: true })
-    const error = await shell.openPath(dataDirectory)
+    const error = await shell.openConfiguredDirectory(dataDirectory)
     if (error) {
       throw new Error(`无法打开数据目录：${error}`)
+    }
+  })
+  ipcMain.handle('app:open-logs-directory', async (event) => {
+    assertTrustedSender(event)
+    const directory = join(dataDirectory, 'logs')
+    mkdirSync(directory, { recursive: true })
+    const error = await shell.openConfiguredDirectory(directory)
+    if (error) {
+      throw new Error(`无法打开日志目录：${error}`)
     }
   })
   ipcMain.handle('app:open-backup-location', async (event) => {
     assertTrustedSender(event)
     mkdirSync(backupDirectory, { recursive: true })
-    const error = await shell.openPath(backupDirectory)
+    const error = await shell.openConfiguredDirectory(backupDirectory)
     if (error) {
       throw new Error(`无法打开自动备份目录：${error}`)
     }
@@ -3517,7 +3629,7 @@ function registerIpc(): void {
     vault.clearAllFiles()
     backupManager.clear()
     rmSync(join(dataDirectory, 'tabs'), { recursive: true, force: true })
-    ensureLoginManagers()
+    await ensureLoginManagersReady()
     appendAppLog(dataDirectory, {
       level: 'warning',
       category: 'data',
@@ -5503,6 +5615,7 @@ async function purgeAccountTab(
       await loginManager?.clearSession(accountId)
       clearManagedSessionDirectories(dataDirectory, accountId)
       sessionIndex.remove(accountId)
+      ensureAccountStatuses().removeMany([accountId])
     } catch (error) {
       appendAppLog(dataDirectory, {
         level: 'warning',
@@ -6682,13 +6795,14 @@ async function chooseBrowserExecutable(): Promise<string | null> {
   return target
 }
 
-function describeDefaultBrowser(): DefaultBrowserInfo | null {
+async function describeDefaultBrowser(): Promise<DefaultBrowserInfo | null> {
   try {
     const browser = discoverDefaultBrowser(resolveBrowserExecutableOverride())
     return {
       name: browser.name,
       executablePath: browser.executablePath,
-      progId: browser.progId
+      progId: browser.progId,
+      iconDataUrl: await readBrowserIcon(browser.executablePath)
     }
   } catch {
     return null
@@ -6785,8 +6899,8 @@ async function applyDataLocationChange(
     dataDirectory = target
     initializeBackupLocation()
     initializeDataStores()
-    ensureLoginManagers()
-    sendToRenderer('vault:locked')
+    await ensureLoginManagersReady()
+    sendVaultLockedState()
     return dataLocationInfo(true)
   } catch (error) {
     // A failed migration may still have committed the location pointer. Reload
@@ -6798,8 +6912,8 @@ async function applyDataLocationChange(
     )
     initializeBackupLocation()
     initializeDataStores()
-    ensureLoginManagers()
-    sendToRenderer('vault:locked')
+    await ensureLoginManagersReady()
+    sendVaultLockedState()
     throw error
   }
 }
@@ -6818,8 +6932,8 @@ async function restoreDefaultDataLocation(): Promise<DataLocationInfo> {
     dataDirectory = target
     initializeBackupLocation()
     initializeDataStores()
-    ensureLoginManagers()
-    sendToRenderer('vault:locked')
+    await ensureLoginManagersReady()
+    sendVaultLockedState()
     return dataLocationInfo(true)
   } catch (error) {
     dataDirectory = readDataDirectory(
@@ -6829,8 +6943,8 @@ async function restoreDefaultDataLocation(): Promise<DataLocationInfo> {
     )
     initializeBackupLocation()
     initializeDataStores()
-    ensureLoginManagers()
-    sendToRenderer('vault:locked')
+    await ensureLoginManagersReady()
+    sendVaultLockedState()
     throw error
   }
 }
@@ -7510,13 +7624,15 @@ async function fetchSiteIcon(
         contentType.toLowerCase().includes('html') &&
         (!Number.isFinite(contentLength) || contentLength <= PAGE_ICON_SCAN_MAX_BYTES)
       ) {
-        const htmlBuffer = await pageResponse.arrayBuffer()
+        const htmlBuffer = await readLimitedResponse(pageResponse.body, PAGE_ICON_SCAN_MAX_BYTES)
         if (htmlBuffer.byteLength <= PAGE_ICON_SCAN_MAX_BYTES) {
           const html = new TextDecoder().decode(htmlBuffer)
           for (const iconUrl of extractDeclaredIconUrls(html, pageBaseUrl)) {
             candidates.add(iconUrl)
           }
         }
+      } else {
+        await pageResponse.body?.cancel().catch(() => undefined)
       }
     } catch (error) {
       if (error instanceof Error && error.name === 'AbortError') throw error
@@ -7538,14 +7654,18 @@ async function fetchSiteIcon(
         if (!response.ok) continue
         const contentLength = Number(response.headers.get('content-length') ?? 0)
         if (Number.isFinite(contentLength) && contentLength > SITE_ICON_MAX_BYTES) {
+          await response.body?.cancel().catch(() => undefined)
           continue
         }
         const mime = resolveIconMime(
           response.headers.get('content-type'),
           response.url || candidate
         )
-        if (!mime) continue
-        const iconBuffer = Buffer.from(await response.arrayBuffer())
+        if (!mime) {
+          await response.body?.cancel().catch(() => undefined)
+          continue
+        }
+        const iconBuffer = await readLimitedResponse(response.body, SITE_ICON_MAX_BYTES)
         if (iconBuffer.byteLength === 0 || iconBuffer.byteLength > SITE_ICON_MAX_BYTES) {
           continue
         }

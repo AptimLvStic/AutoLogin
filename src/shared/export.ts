@@ -1,3 +1,5 @@
+import { escapeCsvCell } from './csv'
+
 export type AccountExportFormat = 'csv' | 'json' | 'md'
 
 export type AccountExportField =
@@ -47,22 +49,15 @@ export const DEFAULT_EXPORT_FIELDS: AccountExportField[] = [
   'lastUsedAt'
 ]
 
-function cell(value: string): string {
-  if (/[",\r\n]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`
-  }
-  return value
-}
-
 export function exportRowsToCsv(
   rows: AccountExportRow[],
   fields: AccountExportField[]
 ): string {
   const header = fields
     .map((field) => ACCOUNT_EXPORT_FIELDS.find((entry) => entry.key === field)?.label ?? field)
-    .map(cell)
+    .map(escapeCsvCell)
     .join(',')
-  const body = rows.map((row) => fields.map((field) => cell(row[field] ?? '')).join(','))
+  const body = rows.map((row) => fields.map((field) => escapeCsvCell(row[field] ?? '')).join(','))
   return `\uFEFF${[header, ...body].join('\r\n')}\r\n`
 }
 

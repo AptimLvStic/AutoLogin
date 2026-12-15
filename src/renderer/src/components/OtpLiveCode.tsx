@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { OtpCode, OtpConfig } from '@shared/types'
 
 /** 动态码的取值来源：账号库、统一账号，或编辑中尚未保存的密钥。 */
@@ -21,9 +21,8 @@ function readCode(target: OtpLiveTarget): Promise<OtpCode> {
  * 编辑态输入到一半的密钥必然解析失败，失败后停在这一轮不重试，等密钥变化再试。
  */
 export function useLiveOtp(target: OtpLiveTarget, active = true): OtpCode | null {
-  const { accountId = '', identityId = '', secret = '' } = target
-  const configRef = useRef(target.config)
-  configRef.current = target.config
+  const { accountId = '', identityId = '', secret = '', config } = target
+  const configKey = config ? JSON.stringify(config) : ''
   const [code, setCode] = useState<OtpCode | null>(null)
 
   useEffect(() => {
@@ -31,6 +30,7 @@ export function useLiveOtp(target: OtpLiveTarget, active = true): OtpCode | null
       setCode(null)
       return
     }
+    setCode(null)
     let cancelled = false
     let expiresAt = 0
     let failed = false
@@ -40,7 +40,7 @@ export function useLiveOtp(target: OtpLiveTarget, active = true): OtpCode | null
       if (busy || failed) return
       busy = true
       try {
-        const next = await readCode({ accountId, identityId, secret, config: configRef.current })
+        const next = await readCode({ accountId, identityId, secret, config })
         if (cancelled) return
         expiresAt = Date.now() + Math.max(1, next.remaining) * 1000
         setCode(next)
@@ -66,7 +66,7 @@ export function useLiveOtp(target: OtpLiveTarget, active = true): OtpCode | null
       window.clearTimeout(delay)
       window.clearInterval(timer)
     }
-  }, [active, accountId, identityId, secret])
+  }, [active, accountId, configKey, identityId, secret])
 
   return code
 }
@@ -135,7 +135,8 @@ export function OtpLiveCode({
   title,
   ariaLabel,
   active = true,
-  label
+  label,
+  masked = false
 }: {
   target: OtpLiveTarget
   onCopy?: () => void
@@ -145,12 +146,19 @@ export function OtpLiveCode({
   active?: boolean
   /** 徽标前缀，用来说明这串数字是两步验证动态码（账号表、统一账号卡带，弹窗里贴着「两步验证」就不带）。 */
   label?: string
+  masked?: boolean
 }): React.JSX.Element {
   const code = useLiveOtp(target, active)
+  const [revealed, setRevealed] = useState(false)
+  useEffect(() => {
+    if (!revealed) return
+    const timer = window.setTimeout(() => setRevealed(false), 10000)
+    return () => window.clearTimeout(timer)
+  }, [revealed])
   const body = (
     <>
       {label ? <span className="otp-live__label">{label}</span> : null}
-      <span className="otp-live__digits">{code ? formatOtpDigits(code.code) : '••• •••'}</span>
+      <span className="otp-live__digits">{code && (!masked || revealed) ? formatOtpDigits(code.code) : '••• •••'}</span>
       <OtpRing remaining={code ? code.remaining : 1} period={code ? code.period : 30} />
     </>
   )
@@ -170,6 +178,7 @@ export function OtpLiveCode({
       aria-label={ariaLabel}
       onClick={(event) => {
         event.stopPropagation()
+        if (masked) setRevealed(true)
         onCopy()
       }}
     >

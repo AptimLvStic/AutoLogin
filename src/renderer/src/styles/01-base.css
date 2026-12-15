@@ -578,9 +578,22 @@ html[lang='en'] .eyebrow {
   object-fit: cover;
   border-radius: inherit;}
 
-.spin {
-  animation: spin 800ms linear infinite;
+.spin,
+.lucide-loader-circle {
+  animation: spin 1s linear infinite;
   transform-origin: center;}
+
+button:has(.lucide-loader-circle) {
+  cursor: wait;}
+
+button:has(.lucide-loader-circle):not(:disabled),
+button[aria-busy='true'] {
+  pointer-events: none;
+  cursor: wait;}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);}}
 
 .modal-layer {
   position: fixed;
@@ -659,7 +672,7 @@ html[lang='en'] .eyebrow {
 
 .toast {
   position: fixed;
-  z-index: 400;
+  z-index: var(--al-z-toast);
   top: 52px;
   left: 50%;
   display: flex;
@@ -674,7 +687,7 @@ html[lang='en'] .eyebrow {
   color: var(--al-fg-primary);
   box-shadow: var(--al-shadow-1);
   font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
-  pointer-events: none;
+  pointer-events: auto;
   translate: -50% 0;
   animation: toast-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;}
 
@@ -861,3 +874,28 @@ input[type='password']::-ms-clear {
   display: none;
 }
 
+/* 根组件渲染失败时的恢复入口。 */
+.app-render-error {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: 100vh;
+  gap: var(--al-space-16);
+  padding: var(--al-space-24);
+  background: var(--al-bg-canvas);
+  color: var(--al-fg-primary);
+  text-align: center;
+}
+
+.app-render-error h1, .app-render-error p { margin: 0; }
+.app-render-error p { color: var(--al-fg-secondary); }
+.app-render-error button {
+  min-height: var(--al-control-h-lg);
+  padding: 0 var(--al-space-16);
+  border: 0;
+  border-radius: var(--al-radius-control);
+  background: var(--al-accent);
+  color: var(--al-accent-on);
+  cursor: pointer;
+}
+.app-render-error button:focus-visible { box-shadow: var(--al-focus-ring); }

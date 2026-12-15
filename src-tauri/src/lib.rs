@@ -1913,8 +1913,14 @@ fn normalize_sha256_fingerprint(raw: &str) -> Option<String> {
 fn verify_installer_signature_policy(path: &Path) -> Result<SignatureReport, String> {
     #[cfg(windows)]
     {
-        match std::env::var("AUTOLOGIN_UPDATE_SIGNER_SHA256") {
-            Ok(raw) if !raw.trim().is_empty() => {
+        // 发布构建可内嵌指纹，避免已配置版本依赖运行时环境变量。
+        // 开发构建仍可通过环境变量测试，未配置时保留当前更新行为。
+        let configured = option_env!("AUTOLOGIN_UPDATE_SIGNER_SHA256")
+            .filter(|value| !value.trim().is_empty())
+            .map(str::to_owned)
+            .or_else(|| std::env::var("AUTOLOGIN_UPDATE_SIGNER_SHA256").ok());
+        match configured {
+            Some(raw) if !raw.trim().is_empty() => {
                 let expected = normalize_sha256_fingerprint(&raw).ok_or_else(|| {
                     "AUTOLOGIN_UPDATE_SIGNER_SHA256 不是有效的 SHA-256 指纹（需要 64 位十六进制）"
                         .to_string()

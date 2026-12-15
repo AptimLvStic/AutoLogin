@@ -14,6 +14,7 @@ import {
 } from '../tauri/backend-runtime'
 import { invalidateSystemProxyCache, requestNative } from '../tauri/backend-runtime'
 import { readLimitedResponse } from './limited-response'
+import { registerDirectoryIpc } from './directory-ipc'
 import {
   copyFileSync,
   existsSync,
@@ -285,7 +286,7 @@ import {
 import { encryptBufferWithPassword, VaultManager } from './vault'
 
 /** 每次发布前更新，用于在日志里识别 Tauri 后台构建版本。 */
-const BUILD_TAG = '2026-12-03.v1.0.18'
+const BUILD_TAG = '2026-12-15.v1.0.19'
 const backendEntryPath = process.argv[1]
   ? resolve(process.argv[1])
   : 'unknown'
@@ -1026,6 +1027,12 @@ async function settleWithin(promise: Promise<unknown>, milliseconds: number): Pr
 }
 
 function registerIpc(): void {
+  registerDirectoryIpc({
+    assertTrustedSender,
+    dataDirectory: () => dataDirectory,
+    backupDirectory: () => backupDirectory,
+    recordingDraftDirectory: () => vault.getSettings().recordingDraftDirectory
+  })
   ipcMain.handle('vault:status', (event) => {
     assertTrustedSender(event)
     return vault.status()
@@ -3453,18 +3460,6 @@ function registerIpc(): void {
     assertTrustedSender(event)
     return describeDefaultBrowser()
   })
-  ipcMain.handle('app:open-recording-draft-directory', async (event) => {
-    assertTrustedSender(event)
-    const directory = resolveRecordingDraftDirectory(
-      dataDirectory,
-      vault.getSettings().recordingDraftDirectory
-    )
-    mkdirSync(directory, { recursive: true })
-    const error = await shell.openConfiguredDirectory(directory)
-    if (error) {
-      throw new Error(`无法打开录制副本目录：${error}`)
-    }
-  })
   ipcMain.handle(
     'app:resolve-data-location-conflict',
     async (event, payload: unknown): Promise<DataLocationInfo> => {
@@ -3487,31 +3482,6 @@ function registerIpc(): void {
       return restoreDefaultBackupLocation()
     }
   )
-  ipcMain.handle('app:open-data-location', async (event) => {
-    assertTrustedSender(event)
-    mkdirSync(dataDirectory, { recursive: true })
-    const error = await shell.openConfiguredDirectory(dataDirectory)
-    if (error) {
-      throw new Error(`无法打开数据目录：${error}`)
-    }
-  })
-  ipcMain.handle('app:open-logs-directory', async (event) => {
-    assertTrustedSender(event)
-    const directory = join(dataDirectory, 'logs')
-    mkdirSync(directory, { recursive: true })
-    const error = await shell.openConfiguredDirectory(directory)
-    if (error) {
-      throw new Error(`无法打开日志目录：${error}`)
-    }
-  })
-  ipcMain.handle('app:open-backup-location', async (event) => {
-    assertTrustedSender(event)
-    mkdirSync(backupDirectory, { recursive: true })
-    const error = await shell.openConfiguredDirectory(backupDirectory)
-    if (error) {
-      throw new Error(`无法打开自动备份目录：${error}`)
-    }
-  })
   ipcMain.handle('app:open-failure-log', async (event) => {
     assertTrustedSender(event)
     const path = failureLogPath(dataDirectory)

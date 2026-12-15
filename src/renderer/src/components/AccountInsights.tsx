@@ -28,6 +28,7 @@ import {
 import type { AccountTabSource, AccountWithSite } from '@shared/types'
 import { useI18n } from '../i18n'
 import { buildCsv } from '../insights-csv'
+import { InsightsOverview } from './InsightsOverview'
 import { fileToastActions } from '../toast-actions'
 import { SiteMark } from './SiteMark'
 import type { Notify } from './Toast'
@@ -1211,13 +1212,19 @@ export function AccountInsights({
           <div className="insights-page-head">
             <h2>{tr('统计', 'Insights', '統計')}</h2>
             <p>
-              {tr(
-                '本库的账号健康度、重复密码与登录趋势。',
-                'Account health, duplicate passwords and login trends for this library.',
-                '本庫的帳號健康度、重複密碼與登入趨勢。'
-              )}
+              {dataset === 'accounts'
+                ? tr('查看本库账号分布与需要关注的项目。', 'Review this database’s accounts and items needing attention.', '查看本庫帳號分布與需要關注的項目。')
+                : tr('查看本库书签分布与凭证情况。', 'Review this library’s bookmarks and credentials.', '查看本庫書籤分布與憑證情況。')}
             </p>
           </div>
+          <InsightsOverview
+            title={tr('本库概览', 'Library overview', '本庫概覽')}
+            totalLabel={dataset === 'accounts' ? tr('账号总数', 'Total accounts', '帳號總數') : tr('书签总数', 'Total bookmarks', '書籤總數')}
+            total={total}
+            metrics={kpis}
+            selected={activeFilters}
+            onToggle={toggleFilter}
+          />
           <div className="insights-toolbar">
             <label className="insights-search">
               <Search size={15} />
@@ -1269,8 +1276,7 @@ export function AccountInsights({
                           <button
                             key={item.id}
                             type="button"
-                            role="selected"
-                            aria-checked={active}
+                            aria-pressed={active}
                             className={`insights-filters__row${active ? ' is-active' : ''}`}
                             onClick={() => toggleFilter(item.id)}
                             disabled={locked}

@@ -26,6 +26,7 @@ import { I18nProvider, translate } from './i18n'
 import { LoginStatusWindow } from './components/LoginStatusWindow'
 import { LoadingSpinner } from './components/LoadingSpinner'
 import { WindowTitlebar, type WindowAction } from './components/WindowTitlebar'
+import { reportUiNonFatal } from './report-ui-nonfatal'
 
 // PERF-09：账号库与录制浮层拆成异步 chunk，首屏（启动 / 解锁）只加载壳层。
 // 保险库解锁后才会挂载 LibraryScreen，因此这里按需加载不会拖慢解锁交互。
@@ -278,9 +279,7 @@ export default function App(): React.JSX.Element {
           '锁定后刷新失败，请重新载入界面',
           'Refresh after locking failed. Reload the interface.',
           '鎖定後重新整理失敗，請重新載入介面'))
-        void window.autologin.app.reportUiFailure({
-          context: 'vault-lock-refresh', message: 'Refresh after vault lock failed'
-        }).catch(() => undefined)
+        reportUiNonFatal('vault-lock-refresh')
       })
     })
     const unsubscribeBatch = window.autologin.events.onLoginBatchState((state) => {
@@ -305,7 +304,7 @@ export default function App(): React.JSX.Element {
     let cancelled = false
     void window.autologin.login.getState().then((state) => {
       if (!cancelled && !loginEventsLockedRef.current) setLoginState(state)
-    }).catch(() => undefined)
+    }).catch(() => { if (!cancelled) reportUiNonFatal('login-state-load') })
     const unsubscribe = window.autologin.events.onLoginState((state) => {
       if (!cancelled && !loginEventsLockedRef.current) setLoginState(state)
     })
@@ -348,7 +347,7 @@ export default function App(): React.JSX.Element {
         .then((next) => {
           if (!disposed) setSettings(next)
         })
-        .catch(() => undefined)
+        .catch(() => { if (!disposed) reportUiNonFatal('settings-refresh') })
     })
     return () => {
       disposed = true
@@ -377,7 +376,10 @@ export default function App(): React.JSX.Element {
         void window.autologin.accounts
           .getOtp(accountId)
           .then((code) => window.autologin.clipboard.writeSecret(code.code))
-          .catch(() => undefined)
+          .catch(() => {
+            reportUiNonFatal('recording-copy-otp')
+            notify('error', translate(languageRef.current, '复制动态码失败', 'Could not copy the code', '複製動態碼失敗'))
+          })
       }
     }).then((dispose) => {
       if (disposed) dispose()
@@ -402,7 +404,7 @@ export default function App(): React.JSX.Element {
     void window.autologin.app
       .getUpdateState()
       .then(applyUpdateState)
-      .catch(() => undefined)
+      .catch(() => { if (!cancelled) reportUiNonFatal('update-state-load') })
     const unsubscribe = window.autologin.events.onUpdateState(applyUpdateState)
     return () => {
       cancelled = true

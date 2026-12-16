@@ -1,4 +1,5 @@
 import type { ProxySettings } from '@shared/types'
+import { win32 } from 'node:path'
 
 /** Environment fallback so packaged deployments can pin intranet CAs. */
 export const TRUSTED_SPKI_ENV = 'AUTOLOGIN_TLS_SPKI_LIST'
@@ -7,6 +8,7 @@ export const TRUSTED_SPKI_ENV = 'AUTOLOGIN_TLS_SPKI_LIST'
 const SPKI_PATTERN = /^[A-Za-z0-9+/]{40,50}={0,2}$/
 
 export interface BrowserLaunchArgumentsInput {
+  browser?: { executablePath: string }
   profileDirectory: string
   headless: boolean
   proxy?: ProxySettings
@@ -73,6 +75,9 @@ export function buildBrowserArguments(
     '--remote-debugging-port=0',
     '--no-first-run',
     '--no-default-browser-check',
+    ...(options.browser && win32.basename(options.browser.executablePath).toLowerCase() === 'msedge.exe'
+      ? ['--edge-skip-compat-layer-relaunch']
+      : []),
     '--disable-background-mode',
     ...(options.pureMode !== false
       ? [

@@ -310,6 +310,19 @@ afterEach(() => {
 })
 
 describe('login batch runtime lifecycle', () => {
+  it('共享浏览器启动失败时批次只启动一次，之后的新批次仍可重试', async () => {
+    const manager = new LoginBatchManager(makeVault(['a', 'b', 'c', 'd', 'e']).vault, makeDirectory(), undefined, true, () => undefined)
+    mocks.launchHost.mockRejectedValue(new BrowserStartupExitedError(0))
+    await manager.start(['a', 'b', 'c', 'd', 'e'])
+    await vi.waitFor(() => expect(manager.getState()?.active).toBe(false))
+    expect(mocks.launchHost).toHaveBeenCalledTimes(1)
+    expect(mocks.launchHost.mock.calls[0]?.[0].initialUrl).toBe('https://site-a.example.test/login')
+    expect(manager.getState()?.failed).toBe(5)
+    await manager.start(['a'])
+    await vi.waitFor(() => expect(manager.getState()?.active).toBe(false))
+    expect(mocks.launchHost).toHaveBeenCalledTimes(2)
+    await manager.close()
+  })
   it('浏览器以代码 21 退出时使用独立配置重试一次', async () => {
     const manager = new LoginBatchManager(makeVault().vault, makeDirectory(), undefined, true, () => undefined)
     const host = makeFakeHost()

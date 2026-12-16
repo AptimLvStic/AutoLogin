@@ -68,6 +68,7 @@ export class LoginBatchManager {
   private browserRevision = 0
   private readonly retiredHosts = new Map<string, ExternalBrowserHost>()
   private hostStart: { generation: number; revision: number; executableKey: string; promise: Promise<ExternalBrowserHost> } | null = null
+  private hostFailure: { generation: number; revision: number; executableKey: string; error: unknown } | null = null
   private queue: string[] = []
   private readonly inFlight = new Set<string>()
   private readonly progressSignatures = new Map<string, string>()
@@ -546,7 +547,8 @@ export class LoginBatchManager {
     let host: ExternalBrowserHost | null = null
     try {
       if (!builtin) {
-        host = await this.ensureHost(undefined, generation)
+        const site = this.vault.requireData().sites.find((entry) => entry.id === account.siteId)
+        host = await this.ensureHost(site?.startUrl, generation)
       }
     } catch (error) {
       if (generation === this.generation) {
@@ -1139,6 +1141,11 @@ export class LoginBatchManager {
     const browserInfo = discoverDefaultBrowser(this.browserExecutableOverride)
     assertChromiumBrowser(browserInfo)
     const executableKey = browserInfo.executablePath.toLowerCase()
+    if (this.state?.active && this.hostFailure?.generation === expectedGeneration &&
+        this.hostFailure.revision === this.browserRevision &&
+        this.hostFailure.executableKey === executableKey) {
+      throw this.hostFailure.error
+    }
     if (this.host && !this.host.isClosed() && this.hostExecutableKey === executableKey) {
       return this.host
     }
@@ -1205,6 +1212,11 @@ export class LoginBatchManager {
     this.hostStart = entry
     try {
       return await start
+    } catch (error) {
+      if (this.state?.active && !this.disposed && expectedGeneration === this.generation && revision === this.browserRevision) {
+        this.hostFailure = { generation: expectedGeneration, revision, executableKey, error }
+      }
+      throw error
     } finally {
       if (this.hostStart === entry) {
         this.hostStart = null

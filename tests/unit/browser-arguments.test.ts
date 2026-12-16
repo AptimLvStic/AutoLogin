@@ -89,6 +89,12 @@ describe('parseTrustedCertificateSpkiList', () => {
 })
 
 describe('buildBrowserArguments · 其余参数保持不变', () => {
+  it('仅对 Edge 显式禁止兼容层重启，避免启动进程提前退出', () => {
+    const edge = buildBrowserArguments({ ...base, browser: { executablePath: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe' } }, {})
+    const chrome = buildBrowserArguments({ ...base, browser: { executablePath: 'C:\\Chrome\\chrome.exe' } }, {})
+    expect(edge).toContain('--edge-skip-compat-layer-relaunch')
+    expect(chrome).not.toContain('--edge-skip-compat-layer-relaunch')
+  })
   it('保留远程调试与固定开关', () => {
     const args = buildBrowserArguments(base, {})
     expect(args).toContain('--remote-debugging-address=127.0.0.1')

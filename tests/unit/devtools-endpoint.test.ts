@@ -1,13 +1,34 @@
 import { describe, expect, it } from 'vitest'
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
 import {
   devToolsWebSocketUrl,
+  embeddedDevToolsPortFiles,
   isDevToolsEndpointUrl,
   isEmbeddedBrowserProduct,
   parseDevToolsActivePort,
+  readDevToolsEndpoint,
   verifyEmbeddedDevToolsVersion
 } from '../../src/main/devtools-endpoint'
 
 const ENDPOINT = { port: 9222, webSocketPath: '/devtools/browser/x' }
+
+it('从 WebView2 的 EBWebView 目录发现调试端点，并兼容旧目录', () => {
+  const root = mkdtempSync(join(tmpdir(), 'autologin-webview-port-'))
+  try {
+    const [webviewPort, legacyPort] = embeddedDevToolsPortFiles(root)
+    mkdirSync(join(root, 'EBWebView'))
+    writeFileSync(legacyPort, '9223\n/devtools/browser/legacy')
+    expect(readDevToolsEndpoint([webviewPort, legacyPort])?.port).toBe(9223)
+    writeFileSync(webviewPort, '9222\n/devtools/browser/x')
+    expect(readDevToolsEndpoint([webviewPort, legacyPort])).toEqual(ENDPOINT)
+    writeFileSync(webviewPort, 'incomplete')
+    expect(readDevToolsEndpoint([webviewPort, legacyPort])?.port).toBe(9223)
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
 
 describe('parseDevToolsActivePort · 端点文件解析', () => {
   it('接受端口 + 浏览器级 DevTools 路径', () => {

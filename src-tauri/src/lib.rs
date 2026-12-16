@@ -63,6 +63,9 @@ fn is_private_network_url(value: &str) -> bool {
 mod browser_page;
 
 #[cfg(windows)]
+mod recording_hotkeys;
+
+#[cfg(windows)]
 mod tls_trust;
 
 #[cfg(windows)]
@@ -501,10 +504,7 @@ mod tests {
 #[cfg(windows)]
 fn install_private_network_certificate_policy(webview: &tauri::Webview) -> tauri::Result<()> {
     webview.with_webview(|platform| {
-        use crate::tls_trust::{
-            CertificateErrorDecision, certificate_spki_fingerprint, decide_certificate_error_action,
-            trusted_spki_snapshot,
-        };
+        use crate::tls_trust::{CertificateErrorDecision, decide_certificate_error_action};
         use webview2_com::Microsoft::Web::WebView2::Win32::{
             COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_ALWAYS_ALLOW,
             COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_DEFAULT, ICoreWebView2_14,
@@ -529,39 +529,7 @@ fn install_private_network_certificate_policy(webview: &tauri::Webview) -> tauri
                         return Ok(());
                     }
                     let request_uri = take_pwstr(request_uri);
-                    // 只有内网自签证书才有讨论放行的余地：公网站点一律默认拒绝，
-                    // 免得一张被信任的内网证书就能顶替任意域名。
-                    if !is_private_network_url(&request_uri) {
-                        arguments.SetAction(
-                            COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_DEFAULT,
-                        )?;
-                        return Ok(());
-                    }
-                    let mut pem = PWSTR::null();
-                    let fingerprint = match arguments.ServerCertificate() {
-                        Ok(certificate) => match certificate.ToPemEncoding(&mut pem) {
-                            Ok(()) => match certificate_spki_fingerprint(&take_pwstr(pem)) {
-                                Ok(fingerprint) => Some(fingerprint),
-                                Err(error) => {
-                                    eprintln!("读取内嵌浏览器证书指纹失败：{error}");
-                                    None
-                                }
-                            },
-                            Err(error) => {
-                                eprintln!("读取内嵌浏览器证书失败：{error}");
-                                None
-                            }
-                        },
-                        Err(error) => {
-                            eprintln!("读取内嵌浏览器证书失败：{error}");
-                            None
-                        }
-                    };
-                    let action = decide_certificate_error_action(
-                        &request_uri,
-                        &trusted_spki_snapshot(),
-                        fingerprint.as_deref(),
-                    );
+                    let action = decide_certificate_error_action(&request_uri);
                     let native_action = match action {
                         CertificateErrorDecision::Allow => {
                             COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_ALWAYS_ALLOW
@@ -2312,6 +2280,7 @@ fn open_embedded_browser(app: &tauri::AppHandle, payload: &Value) -> Result<Valu
     // --remote-allow-origins=* 放行任意来源。改成 0 让 Chromium 自己挑端口，
     // 实际端点由数据目录里的 DevToolsActivePort 交给主进程校验后再连接。
     let _ = std::fs::remove_file(profile_directory.join("DevToolsActivePort"));
+    let _ = std::fs::remove_file(profile_directory.join("EBWebView").join("DevToolsActivePort"));
     let browser_args = format!(
         "--user-data-dir={} \
          --disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection \
@@ -3267,53 +3236,12 @@ fn exit_app(app: &tauri::AppHandle) {
     app.exit(0);
 }
 
-#[cfg(windows)]
-fn install_recording_hotkeys(app: tauri::AppHandle) {
-    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
-        RegisterHotKey, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, VK_O, VK_P, VK_RETURN, VK_U,
-    };
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetMessageW, MSG, WM_HOTKEY,
-    };
-
-    std::thread::spawn(move || {
-        const COPY_USERNAME_ID: i32 = 0xA101;
-        const COPY_PASSWORD_ID: i32 = 0xA102;
-        const COPY_OTP_ID: i32 = 0xA104;
-        const FINISH_ID: i32 = 0xA103;
-        let modifiers = MOD_CONTROL | MOD_SHIFT | MOD_NOREPEAT;
-        unsafe {
-            RegisterHotKey(std::ptr::null_mut(), COPY_USERNAME_ID, modifiers, VK_U as u32);
-            RegisterHotKey(std::ptr::null_mut(), COPY_PASSWORD_ID, modifiers, VK_P as u32);
-            RegisterHotKey(std::ptr::null_mut(), COPY_OTP_ID, modifiers, VK_O as u32);
-            RegisterHotKey(std::ptr::null_mut(), FINISH_ID, modifiers, VK_RETURN as u32);
-            let mut message: MSG = std::mem::zeroed();
-            while GetMessageW(&mut message, std::ptr::null_mut(), 0, 0) > 0 {
-                if message.message != WM_HOTKEY {
-                    continue;
-                }
-                let action = match message.wParam as i32 {
-                    COPY_USERNAME_ID => "copy-username",
-                    COPY_PASSWORD_ID => "copy-password",
-                    COPY_OTP_ID => "copy-otp",
-                    FINISH_ID => "finish-recording",
-                    _ => continue,
-                };
-                let target = if action == "finish-recording"
-                    || app.get_webview_window("recording-hud").is_none()
-                {
-                    "main"
-                } else {
-                    "recording-hud"
-                };
-                let _ = app.emit_to(
-                    target,
-                    "autologin://recording-shortcut",
-                    json!({ "action": action }),
-                );
-            }
-        }
-    });
+#[tauri::command]
+fn set_recording_hotkey(action: String, shortcut: String) -> Result<(), String> {
+    #[cfg(windows)]
+    { recording_hotkeys::update(action, shortcut) }
+    #[cfg(not(windows))]
+    { let _ = (action, shortcut); Err("当前系统不支持全局快捷键".into()) }
 }
 
 static LOGIN_STATUS_VISIBLE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -3518,7 +3446,8 @@ pub fn run() {
         set_hud_size,
         start_hud_drag,
         take_hud_drag_moved,
-        request_recording_finish
+        request_recording_finish,
+        set_recording_hotkey
     ]);
     #[cfg(not(feature = "devtools"))]
     let builder = builder.invoke_handler(tauri::generate_handler![
@@ -3532,7 +3461,8 @@ pub fn run() {
         set_hud_size,
         start_hud_drag,
         take_hud_drag_moved,
-        request_recording_finish
+        request_recording_finish,
+        set_recording_hotkey
     ]);
 
     let app = builder
@@ -3541,7 +3471,7 @@ pub fn run() {
                 .map_err(|error| -> Box<dyn std::error::Error> { error.into() })?;
             app.manage(BackendState(Arc::new(backend)));
             #[cfg(windows)]
-            install_recording_hotkeys(app.handle().clone());
+            recording_hotkeys::install(app.handle().clone());
             #[cfg(windows)]
             register_database_file_icon(app.handle());
             #[cfg(windows)]

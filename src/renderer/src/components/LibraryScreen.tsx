@@ -1424,6 +1424,14 @@ export function LibraryScreen({
     () => accounts.filter((account) => selectedIds.has(account.id)),
     [accounts, selectedIds]
   )
+  const selectedHasPendingLogin = Boolean(batchState?.active && batchState.items.some(
+    (item) => selectedIds.has(item.accountId) &&
+      ['queued', 'opening', 'filling', 'submitting'].includes(item.status)
+  ))
+  const selectedSharesPendingSite = Boolean(batchState?.active && batchState.items.some(
+    (item) => ['queued', 'opening', 'filling', 'submitting'].includes(item.status) &&
+      selectedAccounts.some((account) => account.site.id === item.siteId)
+  ))
   const drawerAccount =
     drawer?.mode === 'edit'
       ? accounts.find((account) => account.id === drawer.accountId) ?? null
@@ -3981,6 +3989,10 @@ export function LibraryScreen({
 
   async function applyBatchStrategy(): Promise<void> {
     if (batchSessionClearBusy || batchIconFetchBusy) return
+    if (selectedSharesPendingSite) {
+      setBatchStrategyError(tr('所选站点有账号正在登录，请等待完成后再修改。', 'An account on a selected site is signing in. Wait until it finishes.', '所選站點有帳號正在登入，請等待完成後再修改。'))
+      return
+    }
     const normalizedSteps = normalizeManualSteps(batchSteps)
     const stepsProvided = normalizedSteps.length > 0
     if (
@@ -4288,17 +4300,14 @@ export function LibraryScreen({
 
   async function deleteSelectedAccounts(): Promise<void> {
     if (selectedIds.size === 0 || deleteSelectedBusyRef.current) return
+    if (selectedHasPendingLogin) {
+      notify('info', tr('所选账号正在登录，请等待完成后再移入回收站。', 'A selected account is signing in. Wait until it finishes.', '所選帳號正在登入，請等待完成後再移至回收站。'))
+      return
+    }
     deleteSelectedBusyRef.current = true
     setDeleteSelectedBusy(true)
     const ids = [...selectedIds]
     try {
-      if (deleteClearSession) {
-        await Promise.allSettled(
-          ids.map((accountId) =>
-            withSessionClearTimeout(window.autologin.login.clearSession(accountId))
-          )
-        )
-      }
       const result = await window.autologin.accounts.deleteMany(ids)
       setDeleteSelectedOpen(false)
       setDeleteClearSession(false)
@@ -5492,7 +5501,7 @@ export function LibraryScreen({
                     type="button"
                     className="button button--ghost button--small"
                     onClick={() => setBatchSessionClearConfirm(true)}
-                    disabled={batchSessionClearBusy || batchStrategyBusy}
+                    disabled={Boolean(batchState?.active) || batchSessionClearBusy || batchStrategyBusy}
                   >
                     {batchSessionClearBusy ? (
                       <LoadingSpinner size={14} />
@@ -5991,7 +6000,8 @@ export function LibraryScreen({
         titles={selectedAccounts.map((account) =>
           account.username ? `${account.site.name} · ${account.username}` : account.site.name
         )}
-        clearSession={deleteClearSession}
+        clearSession={deleteClearSession && !batchState?.active}
+        clearSessionDisabled={Boolean(batchState?.active)}
         onToggleClearSession={setDeleteClearSession}
         busy={deleteSelectedBusy}
         onConfirm={() => void deleteSelectedAccounts()}
@@ -7334,7 +7344,6 @@ export function LibraryScreen({
       {isAccountCollectionView &&
         !showDatabaseEmptyState &&
         !accountEditorOpen &&
-        !batchState?.active &&
         selectedAccountCount > 0 && (
           <div className="selection-dock" role="toolbar" aria-label={tr('批量操作', 'Batch actions', '批次操作')}>
             <span className="selection-dock__count" aria-live="polite">
@@ -7358,7 +7367,7 @@ export function LibraryScreen({
                 <button
                   type="button"
                   onClick={openBatchStrategy}
-                  disabled={Boolean(batchState?.active)}
+                  disabled={selectedSharesPendingSite}
                 >
                   <SlidersHorizontal size={15} />
                   {tr('批量操作', 'Batch actions', '批次操作')}
@@ -7394,7 +7403,7 @@ export function LibraryScreen({
             <button
               type="button"
               onClick={() => setDeleteSelectedOpen(true)}
-              disabled={Boolean(batchState?.active) || bookmarkBatchOpenBusy}
+              disabled={selectedHasPendingLogin || bookmarkBatchOpenBusy}
             >
               <Trash2 size={15} />
               {tr('移入回收站', 'Move to Recycle Bin', '移至回收站')}
@@ -7411,7 +7420,7 @@ export function LibraryScreen({
             </button>
           </div>
         )}
-                  {!(isAccountCollectionView && !showDatabaseEmptyState && !accountEditorOpen && !batchState?.active && selectedAccountCount > 0) && <span aria-live="polite">
+                  {!(isAccountCollectionView && !showDatabaseEmptyState && !accountEditorOpen && selectedAccountCount > 0) && <span aria-live="polite">
                     {tr(
                       view === 'bookmarks'
                         ? selectedAccountCount > 0

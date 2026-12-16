@@ -48,6 +48,7 @@ vi.mock('../../src/tauri/backend-runtime', () => ({
 }))
 
 import { AccountLoginStatusStore } from '../../src/main/account-login-status'
+import { BrowserStartupExitedError } from '../../src/main/browser-startup-error'
 import {
   LoginBatchManager,
   readLoginLogs
@@ -309,6 +310,57 @@ afterEach(() => {
 })
 
 describe('login batch runtime lifecycle', () => {
+  it('浏览器以代码 21 退出时使用独立配置重试一次', async () => {
+    const manager = new LoginBatchManager(makeVault().vault, makeDirectory(), undefined, true, () => undefined)
+    const host = makeFakeHost()
+    mocks.prepareProfile.mockImplementation(async (_browser, profileDirectory) => ({ profileDirectory }))
+    mocks.launchHost.mockRejectedValueOnce(new BrowserStartupExitedError(21)).mockResolvedValueOnce(host)
+
+    await expect(asInternals(manager).ensureHost()).resolves.toBe(host)
+    const paths = mocks.launchHost.mock.calls.map(([options]) => options.profileDirectory)
+    expect(paths).toHaveLength(2)
+    expect(paths[1]).not.toBe(paths[0])
+    expect(paths[1]).toMatch(/personal-[a-f0-9]{16}$/)
+    await manager.close()
+  })
+
+  it('其他启动退出错误直接显示并保留退出代码', async () => {
+    const manager = new LoginBatchManager(makeVault().vault, makeDirectory(), undefined, true, () => undefined)
+    mocks.launchHost.mockRejectedValueOnce(new BrowserStartupExitedError(42))
+    await expect(asInternals(manager).ensureHost()).rejects.toThrow('退出代码 42')
+    expect(mocks.launchHost).toHaveBeenCalledOnce()
+  })
+
+  it('切换浏览器后使用新浏览器并保留旧窗口，切回时可复用旧窗口', async () => {
+    const directory = makeDirectory()
+    const { vault } = makeVault(['a'])
+    const manager = new LoginBatchManager(vault, directory, 'C:\\Edge\\msedge.exe', true, () => undefined)
+    const internals = asInternals(manager)
+    const edge = makeFakeHost()
+    const chrome = makeFakeHost()
+    mocks.discoverBrowser.mockImplementation((path?: string) => ({
+      name: path?.includes('Chrome') ? 'Chrome' : 'Edge',
+      executablePath: path ?? 'C:\\Edge\\msedge.exe',
+      progId: 'test'
+    }))
+    mocks.prepareProfile.mockImplementation(async (_browser, profileDirectory) => ({ profileDirectory }))
+    mocks.launchHost.mockResolvedValueOnce(edge).mockResolvedValueOnce(chrome)
+
+    await expect(internals.ensureHost()).resolves.toBe(edge)
+    manager.setBrowserExecutableOverride('C:\\Chrome\\chrome.exe')
+    await expect(internals.ensureHost()).resolves.toBe(chrome)
+    expect(edge.close).not.toHaveBeenCalled()
+    const [firstPath, secondPath] = mocks.prepareProfile.mock.calls.map((call) => call[1])
+    expect(firstPath).not.toBe(secondPath)
+    expect(secondPath).toMatch(/personal-[a-f0-9]{16}$/)
+    manager.setBrowserExecutableOverride('C:\\Edge\\msedge.exe')
+    await expect(internals.ensureHost()).resolves.toBe(edge)
+    expect(mocks.launchHost).toHaveBeenCalledTimes(2)
+    expect(chrome.close).not.toHaveBeenCalled()
+    await manager.close()
+    expect(edge.close).toHaveBeenCalledOnce()
+    expect(chrome.close).toHaveBeenCalledOnce()
+  })
   it('关闭待处理账号时记录日志、不累计失败，并释放槽位继续排队账号', async () => {
     const directory = makeDirectory()
     const { vault } = makeVault(['a', 'b', 'c', 'd'])

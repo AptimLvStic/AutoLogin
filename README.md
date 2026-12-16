@@ -5,8 +5,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.19">
-    <img alt="Version" src="https://img.shields.io/badge/version-1.0.19-5457E5" />
+  <a href="https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.20">
+    <img alt="Version" src="https://img.shields.io/badge/version-1.0.20-5457E5" />
   </a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4" />
   <img alt="Tauri" src="https://img.shields.io/badge/Tauri-2-24C8DB" />
@@ -28,7 +28,7 @@ AutoLogin 不只是一个密码本。除了记住账号密码，它还能把你�
 
 整个软件只有桌面端：没有云账号，没有同步，没有遥测。密码和登录流程都留在你自己的电脑上。
 
-当前版本：`1.0.19`。
+当前版本：`1.0.20`。
 
 ---
 
@@ -42,7 +42,7 @@ AutoLogin 不只是一个密码本。除了记住账号密码，它还能把你�
 
 ## 三分钟上手
 
-1. **下载安装**：[最新版 v1.0.19](https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.19)，安装包为 `AutoLogin_1.0.19_x64-setup.exe`。
+1. **下载安装**：[最新版 v1.0.20](https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.20)，安装包为 `AutoLogin_1.0.20_x64-setup.exe`。
 2. **新建数据库**：第一次打开时建一个数据库，设一个只有你知道的密码。这个密码保护库里所有账号，忘了无法找回；可开启 Windows Hello，在输入密码后使用指纹、人脸或 PIN 二次确认。
 3. **把账号放进去**：手动新建，或从 KDBX、CSV、浏览器书签导入。
 4. **登录一次给它看**：第一次点「登录」，按平时的习惯正常操作，AutoLogin 会把步骤录下来；也可以登录后点「录制新流程」补录。
@@ -110,7 +110,7 @@ AutoLogin 不只是一个密码本。除了记住账号密码，它还能把你�
 
 - 绿点表示当前网站有对应账号，红点表示没匹配到。
 - 点开可以复制用户名、密码、当前两步验证码；同一站点有多个账号时可以切换。
-- 支持 `Ctrl+Shift+U` / Ctrl+Shift+P / `Ctrl+Shift+O` 三个系统级快捷键。
+- 复制账号、密码、验证码和完成录制的全局快捷键可在「设置 → 常规 → 快捷键」中自定义。
 - 不想要了可以在设置里关掉，或右键菜单里直接隐藏。
 
 ### 账号体检
@@ -142,7 +142,7 @@ AutoLogin 不只是一个密码本。除了记住账号密码，它还能把你�
   <sub>按分类调整外观、浏览器、安全和数据备份等选项</sub>
 </p>
 
-设置分为常规、浏览器与登录、安全、统一账号、数据库、数据与备份、关于与更新七个分类，包含登录方式、悬浮球、主题、语言、网络代理、自动锁定以及数据与备份位置等选项。安全设置可调整新建数据库的 Windows Hello 默认选项；已有数据库不受影响。
+设置分为常规、浏览器与登录、安全、统一账号、数据库、数据与备份、关于与更新七个分类，包含登录方式、悬浮球、主题、语言、网络代理、自动锁定以及数据与备份位置等选项。自动锁定可选择「从不」；安全设置可调整新建数据库的 Windows Hello 默认选项，已有数据库不受影响。
 
 ---
 
@@ -165,7 +165,7 @@ AutoLogin 不只是一个密码本。除了记住账号密码，它还能把你�
 | 剪贴板 | 复制密码 30 秒后，若内容没有被改动会自动清空 |
 | 验证码识别 | 本机离线 ONNX 模型，图片与识别结果都不出本机 |
 
-受管浏览器默认校验 TLS 证书。内网自签名证书可通过明确配置的 SPKI 指纹信任；请先核验指纹，避免信任错误的证书。
+独立受控浏览器默认校验 TLS 证书。内置浏览器会自动跳过可识别内网地址的证书错误；这些连接无法通过证书验证服务器身份。公网地址仍执行正常校验；普通域名即使解析到内网也不会自动放行。
 
 > **注意导出格式。** 账号报表可导出为 CSV、JSON 或 Markdown；选择包含密码时需要验证数据库密码，导出文件仍是明文，请妥善保管。加密传输使用独立的加密导出流程。
 
@@ -198,8 +198,8 @@ AutoLogin 提供两种打开方式，默认用内置浏览器，也可以按账�
 
 ## 下载与安装
 
-- 最新版本：[AutoLogin v1.0.19](https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.19)
-- 安装包：`AutoLogin_1.0.19_x64-setup.exe`
+- 最新版本：[AutoLogin v1.0.20](https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.20)
+- 安装包：`AutoLogin_1.0.20_x64-setup.exe`
 - 安装向导也是 AutoLogin 自己的界面，欢迎页可以自选是否创建桌面快捷方式与开始菜单项。
 - 安装包目前没有 Authenticode 签名，Windows SmartScreen 可能提示「未知发布者」，选择「仍要运行」即可。
 - 安装版支持应用内更新，更新源优先走项目 CDN，失败时回退到 GitHub Releases。
@@ -331,7 +331,7 @@ npm run build
 ```powershell
 cd installer
 npm ci
-node scripts/sync-version.mjs   # 把根 package.json 的版本号同步进安装器
+node installer/scripts/sync-version.mjs   # 把根 package.json 的版本号同步进安装器
 node scripts/pack-tauri.mjs     # 把程序与运行期资源打成 payload.tar.br
 npm run tauri:build
 ```

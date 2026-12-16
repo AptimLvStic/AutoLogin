@@ -11,6 +11,7 @@ export interface TrashConfirmDialogProps {
   /** 每个待移入回收站账号的展示文案（名称 + 用户名）。 */
   titles: string[]
   clearSession: boolean
+  clearSessionDisabled?: boolean
   onToggleClearSession: (next: boolean) => void
   busy?: boolean
   onConfirm: () => void
@@ -26,6 +27,7 @@ export function TrashConfirmDialog({
   accountLabel,
   titles,
   clearSession,
+  clearSessionDisabled = false,
   onToggleClearSession,
   busy = false,
   onConfirm,
@@ -96,10 +98,12 @@ export function TrashConfirmDialog({
           type="checkbox"
           className="trash-dialog__checkbox"
           checked={clearSession}
-          disabled={busy}
+          disabled={busy || clearSessionDisabled}
           onChange={(event) => onToggleClearSession(event.target.checked)}
         />
-        <span>{tr('同时清除浏览器会话', 'Also clear browser sessions', '同時清除瀏覽器工作階段')}</span>
+        <span>{clearSessionDisabled
+          ? tr('登录进行中，暂不能清除浏览器会话', 'Browser sessions cannot be cleared during sign-in', '登入進行中，暫不能清除瀏覽器工作階段')
+          : tr('同时清除浏览器会话', 'Also clear browser sessions', '同時清除瀏覽器工作階段')}</span>
       </label>
     </ConfirmPanel>
   )

@@ -1,5 +1,6 @@
 import {
   appendFileSync,
+  existsSync,
   mkdirSync,
   readFileSync,
   renameSync,
@@ -8,7 +9,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { join } from 'node:path'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { appendAppLog } from './app-log'
 import { shell } from '../tauri/backend-runtime'
 import type {
@@ -33,8 +34,9 @@ import {
   discoverDefaultBrowser
 } from './browser-discovery'
 import { prepareUserBrowserProfile } from './browser-profile'
+import { BrowserStartupExitedError } from './browser-startup-error'
 import { ExternalBrowserHost } from './external-browser'
-import { browserProfileDirectory } from './session-index'
+import { browserProfileDirectory, discoverManagedBrowserProfileIds } from './session-index'
 import { VaultManager } from './vault'
 import {
   MANUAL_HOLD_THRESHOLD,
@@ -62,7 +64,10 @@ export class LoginBatchManager {
   private readonly loggedResults = new Map<string, { id: string; status: LoginLogEntry['status'] }>()
   private readonly activeBatchAccountIds = new Set<string>()
   private host: ExternalBrowserHost | null = null
-  private hostStart: { generation: number; promise: Promise<ExternalBrowserHost> } | null = null
+  private hostExecutableKey = ''
+  private browserRevision = 0
+  private readonly retiredHosts = new Map<string, ExternalBrowserHost>()
+  private hostStart: { generation: number; revision: number; executableKey: string; promise: Promise<ExternalBrowserHost> } | null = null
   private queue: string[] = []
   private readonly inFlight = new Set<string>()
   private readonly progressSignatures = new Map<string, string>()
@@ -88,6 +93,9 @@ export class LoginBatchManager {
 
   /** 设置页更改「登录浏览器」后立即生效，无需重建批量任务。 */
   setBrowserExecutableOverride(path: string | undefined): void {
+    if ((this.browserExecutableOverride ?? '').trim().toLowerCase() !== (path ?? '').trim().toLowerCase()) {
+      this.browserRevision += 1
+    }
     this.browserExecutableOverride = path
   }
 
@@ -232,7 +240,10 @@ export class LoginBatchManager {
     await withTimeout(this.closeRuntime(), SESSION_RUNTIME_CLOSE_TIMEOUT_MS)
     await Promise.all([
       clearManagedSessionDirectoriesWithRetry(this.userDataPath, 'personal'),
-      clearManagedSessionDirectoriesWithRetry(this.userDataPath, 'batch')
+      clearManagedSessionDirectoriesWithRetry(this.userDataPath, 'batch'),
+      ...discoverManagedBrowserProfileIds(this.userDataPath)
+        .filter((id) => /^personal-[a-f0-9]{16}$/.test(id))
+        .map((id) => clearManagedSessionDirectoriesWithRetry(this.userDataPath, id))
     ])
   }
 
@@ -1125,21 +1136,39 @@ export class LoginBatchManager {
     if (expectedGeneration !== this.generation || this.disposed) {
       throw new Error('批量登录任务已结束')
     }
-    if (this.host && !this.host.isClosed()) {
+    const browserInfo = discoverDefaultBrowser(this.browserExecutableOverride)
+    assertChromiumBrowser(browserInfo)
+    const executableKey = browserInfo.executablePath.toLowerCase()
+    if (this.host && !this.host.isClosed() && this.hostExecutableKey === executableKey) {
       return this.host
     }
-    if (this.hostStart?.generation === expectedGeneration) {
+    const differentActiveHost = Boolean(this.host && !this.host.isClosed())
+    if (this.host && !this.host.isClosed()) this.retiredHosts.set(this.hostExecutableKey, this.host)
+    this.host = null
+    const matchingHost = this.retiredHosts.get(executableKey)
+    if (matchingHost) {
+      this.retiredHosts.delete(executableKey)
+      if (!matchingHost.isClosed()) {
+        this.host = matchingHost
+        this.hostExecutableKey = executableKey
+        return matchingHost
+      }
+    }
+    if (this.hostStart?.generation === expectedGeneration && this.hostStart.revision === this.browserRevision && this.hostStart.executableKey === executableKey) {
       return this.hostStart.promise
     }
 
+    const revision = this.browserRevision
     const start = (async () => {
-      const browserInfo = discoverDefaultBrowser(this.browserExecutableOverride)
-      assertChromiumBrowser(browserInfo)
-      const profile = await prepareUserBrowserProfile(
+      const browserKey = createHash('sha256').update(executableKey).digest('hex').slice(0, 16)
+      const isolated = browserProfileDirectory(this.userDataPath, `personal-${browserKey}`)
+      let profile = await prepareUserBrowserProfile(
         browserInfo,
-        browserProfileDirectory(this.userDataPath, 'personal')
+        revision > 0 || differentActiveHost || this.retiredHosts.size > 0 || existsSync(isolated)
+          ? isolated
+          : browserProfileDirectory(this.userDataPath, 'personal')
       )
-      const host = await ExternalBrowserHost.launch({
+      const launch = () => ExternalBrowserHost.launch({
         browser: browserInfo,
         profileDirectory: profile.profileDirectory,
         headless: this.headlessBrowser,
@@ -1149,14 +1178,30 @@ export class LoginBatchManager {
         // 走到这里说明本次批量里都是开启纯净模式的账号：受控浏览器一定带调试端口。
         pureMode: true
       })
-      if (this.disposed || expectedGeneration !== this.generation) {
+      let host: ExternalBrowserHost
+      try {
+        host = await launch()
+      } catch (error) {
+        // Chromium may exit with code 21 when another process owns the profile.
+        // Retry once with a separate managed profile; leave the old windows intact.
+        if (!(error instanceof BrowserStartupExitedError) || error.exitCode !== 21 ||
+            this.disposed || expectedGeneration !== this.generation || revision !== this.browserRevision) throw error
+        const fallbackKey = createHash('sha256').update(randomUUID()).digest('hex').slice(0, 16)
+        profile = await prepareUserBrowserProfile(
+          browserInfo,
+          browserProfileDirectory(this.userDataPath, `personal-${fallbackKey}`)
+        )
+        host = await launch()
+      }
+      if (this.disposed || expectedGeneration !== this.generation || revision !== this.browserRevision || (this.hostStart && this.hostStart.executableKey !== executableKey)) {
         await host.close().catch(() => undefined)
-        throw new Error('批量登录任务已结束')
+        throw new Error(revision !== this.browserRevision ? '登录浏览器已更改，请重试' : '批量登录任务已结束')
       }
       this.host = host
+      this.hostExecutableKey = executableKey
       return host
     })()
-    const entry = { generation: expectedGeneration, promise: start }
+    const entry = { generation: expectedGeneration, revision, executableKey, promise: start }
     this.hostStart = entry
     try {
       return await start
@@ -1193,6 +1238,8 @@ export class LoginBatchManager {
       if (label) labels.add(label)
     }
     const host = this.host
+    const retiredHosts = [...this.retiredHosts.values()]
+    this.retiredHosts.clear()
     const pendingHostStart = this.hostStart?.promise
     this.managers.clear()
     this.embeddedLabels.clear()
@@ -1213,6 +1260,9 @@ export class LoginBatchManager {
             )
           ]
         : []),
+      ...retiredHosts.map((oldHost) =>
+        withTimeout(oldHost.close().catch(() => undefined), SESSION_RUNTIME_CLOSE_TIMEOUT_MS)
+      ),
       ...(pendingHostStart
         ? [
             withTimeout(

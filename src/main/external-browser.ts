@@ -1,19 +1,21 @@
 import { spawn, type ChildProcess } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ProxySettings, RecipeStep } from '@shared/types'
 import { isHttpUrl } from '@shared/url'
 import pageAgentSource from 'virtual:page-agent-source'
 import type { DefaultBrowser } from './browser-discovery'
 import { buildBrowserArguments } from './browser-arguments'
+import { BrowserStartupExitedError } from './browser-startup-error'
 import { sanitizeProfilePreferences } from './browser-profile'
 import { CdpClient } from './cdp-client'
 import {
   type DevToolsEndpoint,
   devToolsWebSocketUrl,
   DEVTOOLS_ACTIVE_PORT_FILE,
+  embeddedDevToolsPortFiles,
   isEmbeddedBrowserProduct,
-  parseDevToolsActivePort,
+  readDevToolsEndpoint,
   verifyEmbeddedDevToolsVersion
 } from './devtools-endpoint'
 
@@ -210,7 +212,7 @@ export class ExternalBrowserHost {
   private constructor(
     private readonly child: ChildProcess | null,
     private readonly options: ExternalBrowserHostOptions,
-    private readonly portFile: string | null
+    private readonly portFiles: string[]
   ) {
     child?.once('exit', () => {
       this.closed = true
@@ -236,7 +238,7 @@ export class ExternalBrowserHost {
       stdio: 'ignore',
       windowsHide: false
     })
-    const host = new ExternalBrowserHost(child, options, portFile)
+    const host = new ExternalBrowserHost(child, options, [portFile])
     try {
       await host.connect()
       return host
@@ -257,7 +259,7 @@ export class ExternalBrowserHost {
         profileDirectory: options.profileDirectory,
         headless: false
       },
-      join(options.profileDirectory, DEVTOOLS_ACTIVE_PORT_FILE)
+      embeddedDevToolsPortFiles(options.profileDirectory)
     )
     try {
       const endpoint = await host.waitForDevToolsEndpoint()
@@ -518,18 +520,10 @@ export class ExternalBrowserHost {
     const deadline = Date.now() + 15_000
     while (Date.now() < deadline) {
       if (this.child?.exitCode !== null && this.child?.exitCode !== undefined) {
-        throw new Error('默认浏览器启动后立即退出')
+        throw new BrowserStartupExitedError(this.child.exitCode)
       }
-      if (this.portFile && existsSync(this.portFile)) {
-        try {
-          const endpoint = parseDevToolsActivePort(readFileSync(this.portFile, 'utf8'))
-          if (endpoint) {
-            return endpoint
-          }
-        } catch {
-          // Chrome may still be writing the file.
-        }
-      }
+      const endpoint = readDevToolsEndpoint(this.portFiles)
+      if (endpoint) return endpoint
       await delay(100)
     }
     throw new Error(

@@ -27,6 +27,7 @@ import { LoginStatusWindow } from './components/LoginStatusWindow'
 import { LoadingSpinner } from './components/LoadingSpinner'
 import { WindowTitlebar, type WindowAction } from './components/WindowTitlebar'
 import { reportUiNonFatal } from './report-ui-nonfatal'
+import { HUD_SHORTCUT_ACTIONS, type HudShortcutField } from '@shared/shortcuts'
 
 // PERF-09：账号库与录制浮层拆成异步 chunk，首屏（启动 / 解锁）只加载壳层。
 // 保险库解锁后才会挂载 LibraryScreen，因此这里按需加载不会拖慢解锁交互。
@@ -335,6 +336,22 @@ export default function App(): React.JSX.Element {
       }
     })
   }, [authState, settings.hudEnabled])
+
+  useEffect(() => {
+    if (!isTauri() || authState !== 'ready') return
+    let disposed = false
+    void (async () => {
+      for (const field of Object.keys(HUD_SHORTCUT_ACTIONS) as HudShortcutField[]) {
+        if (disposed) return
+        try {
+          await invoke('set_recording_hotkey', { action: HUD_SHORTCUT_ACTIONS[field], shortcut: settings[field] })
+        } catch {
+          if (!disposed) notify('error', tr(`悬浮球快捷键 ${settings[field]} 注册失败，可能已被占用。`, `Could not register ${settings[field]}; it may already be in use.`, `懸浮球快速鍵 ${settings[field]} 註冊失敗，可能已被佔用。`))
+        }
+      }
+    })()
+    return () => { disposed = true }
+  }, [authState, settings.hudUsernameShortcut, settings.hudPasswordShortcut, settings.hudOtpShortcut, settings.hudFinishShortcut])
 
   // 悬浮球自己也能改设置：右键「隐藏悬浮球」会写 hudEnabled=false 并发这条事件。
   // 这里跟着重读一次，免得设置页还显示开关是打开的。

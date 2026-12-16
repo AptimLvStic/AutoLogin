@@ -177,8 +177,8 @@ export function SettingsSearch({
         id: 'shortcuts',
         module: 'general',
         label: tr('内部快捷键', 'Shortcuts', '內部快速鍵'),
-        keywords: ['快捷键', '内部快捷键', '键盘', 'Enable shortcuts', 'shortcut', 'hotkey', '快速鍵'],
-        match: ['启用内部快捷键', 'Enable shortcuts', '啟用內部快速鍵']
+        keywords: ['快捷键', '内部快捷键', '悬浮球快捷键', '全局快捷键', '键盘', 'Enable shortcuts', 'shortcut', 'hotkey', '快速鍵'],
+        match: ['启用内部快捷键', 'Enable shortcuts', '啟用內部快速鍵', '悬浮球：复制账号', '悬浮球：复制密码', '悬浮球：复制验证码', '悬浮球：完成录制', 'Floating badge: copy username', 'Floating badge: copy password', 'Floating badge: copy code', 'Floating badge: finish recording', '懸浮球：複製帳號', '懸浮球：複製密碼', '懸浮球：複製驗證碼', '懸浮球：完成錄製']
       },
       {
         id: 'copy-password-shortcut',

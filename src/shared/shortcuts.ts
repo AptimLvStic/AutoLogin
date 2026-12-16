@@ -8,6 +8,15 @@ export interface KeyboardShortcutLike {
 
 const MODIFIER_KEYS = new Set(['Alt', 'Control', 'Meta', 'Shift'])
 
+export const HUD_SHORTCUT_ACTIONS = {
+  hudUsernameShortcut: 'copy-username',
+  hudPasswordShortcut: 'copy-password',
+  hudOtpShortcut: 'copy-otp',
+  hudFinishShortcut: 'finish-recording'
+} as const
+
+export type HudShortcutField = keyof typeof HUD_SHORTCUT_ACTIONS
+
 export function shortcutFromKeyboardEvent(
   event: KeyboardShortcutLike
 ): string | null {

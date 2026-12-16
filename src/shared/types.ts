@@ -5,7 +5,7 @@ import type {
   VaultKdfPreset
 } from './vault-crypto'
 
-export const AUTO_LOCK_OPTIONS = [5, 10, 15, 30] as const
+export const AUTO_LOCK_OPTIONS = [5, 10, 15, 30, 0] as const
 export type AutoLockMinutes = (typeof AUTO_LOCK_OPTIONS)[number]
 
 export const COLOR_MODES = ['light', 'dark', 'system'] as const
@@ -209,6 +209,10 @@ export interface AppSettings {
   accountCopyShortcut: string
   accountUsernameCopyShortcut: string
   accountUrlCopyShortcut: string
+  hudUsernameShortcut: string
+  hudPasswordShortcut: string
+  hudOtpShortcut: string
+  hudFinishShortcut: string
   proxy: ProxySettings
   recordingDraftDirectory: string
   defaultLoginBrowser: LoginBrowser
@@ -219,8 +223,8 @@ export interface AppSettings {
   browserExecutablePath: string
   pureBrowserMode: boolean
   /**
-   * 放行内嵌/受控浏览器 TLS 证书错误的公钥指纹（证书 SPKI 的 SHA-256 base64）。
-   * 默认空数组：保持严格校验；只有明确登记的内网自签证书才会被放行。
+   * 独立受控浏览器使用的证书 SPKI SHA-256 指纹白名单。
+   * 内嵌浏览器使用独立的内网地址证书策略。
    */
   trustedCertificateSpki: string[]
   restoreLastDatabase: boolean

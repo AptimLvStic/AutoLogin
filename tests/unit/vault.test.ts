@@ -462,6 +462,41 @@ describe('VaultManager', () => {
     )
   })
 
+  it('从不自动锁定会取消已有计时器，重新设置时恢复计时', async () => {
+    const { manager, onLocked } = createManager()
+    await manager.create()
+    await openDemoTab(manager)
+    await manager.flushShellWrite()
+    vi.useFakeTimers()
+    try {
+      manager.updateSettings({ autoLockMinutes: 5 })
+      vi.advanceTimersByTime(4 * 60_000)
+      manager.updateSettings({ autoLockMinutes: 0 })
+      vi.advanceTimersByTime(60 * 60_000)
+      expect(onLocked).not.toHaveBeenCalled()
+      expect(manager.status().tabs.find((tab) => tab.id === 'local')?.locked).toBe(false)
+      manager.updateSettings({ autoLockMinutes: 5 })
+      vi.advanceTimersByTime(5 * 60_000)
+      expect(onLocked).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('从不自动锁定可持久保存且不影响手动锁定', async () => {
+    const { manager, directory } = createManager()
+    await manager.create()
+    await openDemoTab(manager)
+    manager.updateSettings({ autoLockMinutes: 0 })
+    await manager.flushShellWrite()
+    manager.lock()
+    expect(manager.status().tabs.find((tab) => tab.id === 'local')?.locked).toBe(true)
+    const fresh = new VaultManager(directory, () => undefined)
+    managers.push(fresh)
+    fresh.status()
+    expect(fresh.getSettings().autoLockMinutes).toBe(0)
+  })
+
   it('keeps the tab list after lock', async () => {
     const { manager } = createManager()
     await manager.create()
@@ -496,6 +531,10 @@ describe('VaultManager', () => {
       accountCopyShortcut: 'Ctrl+C',
       accountUsernameCopyShortcut: 'Ctrl+B',
       accountUrlCopyShortcut: 'Ctrl+U',
+      hudUsernameShortcut: 'Ctrl+Shift+U',
+      hudPasswordShortcut: 'Ctrl+Shift+P',
+      hudOtpShortcut: 'Ctrl+Shift+O',
+      hudFinishShortcut: 'Ctrl+Shift+Enter',
       defaultLoginBrowser: 'builtin',
       pureBrowserMode: true,
       restoreLastDatabase: true,
@@ -525,6 +564,21 @@ describe('VaultManager', () => {
       recentDatabases: [],
       trustedCertificateSpki: []
     })
+  })
+
+  it('persists customized floating badge shortcuts across restart', async () => {
+    const { manager, directory } = createManager()
+    await manager.create()
+    manager.updateSettings({ hudUsernameShortcut: 'Ctrl+Alt+U', hudFinishShortcut: 'Alt+Shift+F12' })
+    await manager.flushShellWrite()
+    const fresh = new VaultManager(directory, () => undefined)
+    managers.push(fresh)
+    fresh.status()
+    expect(fresh.getSettings()).toEqual(expect.objectContaining({
+      hudUsernameShortcut: 'Ctrl+Alt+U',
+      hudPasswordShortcut: 'Ctrl+Shift+P',
+      hudFinishShortcut: 'Alt+Shift+F12'
+    }))
   })
 
   it('re-encrypts a database with a new password', async () => {

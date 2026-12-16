@@ -43,15 +43,22 @@ describe('PERF-11 内嵌页 profile 释放探测', () => {
     expect(requestNativeMock).toHaveBeenCalledTimes(2)
   })
 
-  it('持续占用时 2 秒后报“另一个窗口正在使用该账号”，不无限等待', async () => {
+  it('持续无法创建页面时 2 秒后保留原始错误，不推断具体原因', async () => {
     requestNativeMock.mockRejectedValue(new Error('无法创建页面标签：锁定'))
     const controller = new EmbeddedBrowserController()
     const assertion = expect(controller.open(input)).rejects.toThrow(
-      '另一个窗口正在使用该账号'
+      '无法创建页面标签：锁定（已重试 2000ms）'
     )
     await vi.advanceTimersByTimeAsync(2000)
     await assertion
     // 首次 + 40 次每 50ms 重试，总等待 2 秒后退出。
     expect(requestNativeMock.mock.calls.length).toBe(41)
   }, 10_000)
+
+  it('其他错误直接保留原始信息，不错误提示账号正在被占用', async () => {
+    requestNativeMock.mockRejectedValue(new Error('无法初始化页面安全策略'))
+    const controller = new EmbeddedBrowserController()
+    await expect(controller.open(input)).rejects.toThrow('无法初始化页面安全策略')
+    expect(requestNativeMock).toHaveBeenCalledOnce()
+  })
 })

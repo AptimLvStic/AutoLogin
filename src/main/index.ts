@@ -1838,10 +1838,20 @@ function registerIpc(): void {
         return { deleted: 0 }
       }
 
+      const batch = batchManager?.getState()
+      if (batch?.active && batch.items.some((item) =>
+        requestedIds.has(item.accountId) && ['queued', 'opening', 'filling', 'submitting'].includes(item.status)
+      )) {
+        throw new Error('所选账号正在登录，请等待完成后再移入回收站')
+      }
       for (const id of existingIds) {
-        await batchManager?.clearSession(id)
-        await loginManager?.clearSession(id)
-        clearManagedSessionDirectories(dataDirectory, id)
+        // Batch accounts share a managed profile. During an active batch,
+        // preserve sessions instead of closing the shared browser.
+        if (!batchManager?.getState()?.active) {
+          await batchManager?.clearSession(id)
+          await loginManager?.clearSession(id)
+          clearManagedSessionDirectories(dataDirectory, id)
+        }
       }
       const deletedSet = new Set(existingIds)
       moveAccountsToTrash(existingIds)
@@ -4873,6 +4883,13 @@ function setAccountStrategyBatch(
     if (!siteMap.has(account.siteId)) throw new Error('所选账号包含失效的站点')
     return account
   })
+  const batch = batchManager?.getState()
+  if (batch?.active && batch.items.some((item) =>
+    ['queued', 'opening', 'filling', 'submitting'].includes(item.status) &&
+    accounts.some((account) => account.id === item.accountId || account.siteId === item.siteId)
+  )) {
+    throw new Error('所选站点有账号正在登录，请等待完成后再修改')
+  }
   const sharedSelectors = normalizeManualSelectors(input.manualSelectors)
   const sharedSteps = input.manualSteps?.length
     ? structuredClone(input.manualSteps)

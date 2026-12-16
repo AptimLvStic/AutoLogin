@@ -114,7 +114,7 @@ export class EmbeddedBrowserController implements EmbeddedBrowserProvider {
       }
     }
     const detail = lastError instanceof Error ? lastError.message : String(lastError)
-    throw new Error(`${detail}（另一个窗口正在使用该账号，已等待 ${waitedMs}ms）`)
+    throw new Error(waitedMs > 0 ? `${detail}（已重试 ${waitedMs}ms）` : detail)
   }
 
   async openUrl(url: string): Promise<EmbeddedBrowserTab> {

@@ -4,7 +4,31 @@
  * 主进程只从这份自己可控的数据目录里读取端点，不再提前占端口再交给浏览器
  * （避免 bind→释放→交付的 TOCTOU 抢占窗口）。
  */
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 export const DEVTOOLS_ACTIVE_PORT_FILE = 'DevToolsActivePort'
+
+/** WebView2 stores its browser data inside EBWebView on Windows. */
+export function embeddedDevToolsPortFiles(profileDirectory: string): [string, string] {
+  return [
+    join(profileDirectory, 'EBWebView', DEVTOOLS_ACTIVE_PORT_FILE),
+    join(profileDirectory, DEVTOOLS_ACTIVE_PORT_FILE)
+  ]
+}
+
+export function readDevToolsEndpoint(portFiles: string[]): DevToolsEndpoint | null {
+  for (const portFile of portFiles) {
+    if (!existsSync(portFile)) continue
+    try {
+      const endpoint = parseDevToolsActivePort(readFileSync(portFile, 'utf8'))
+      if (endpoint) return endpoint
+    } catch {
+      // Chromium may still be writing the file.
+    }
+  }
+  return null
+}
 
 const DEVTOOLS_PATH_PREFIX = '/devtools/browser/'
 

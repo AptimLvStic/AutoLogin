@@ -158,6 +158,10 @@ describe('shared input schemas', () => {
       accountCopyShortcut: 'Ctrl+C',
       accountUsernameCopyShortcut: 'Ctrl+B',
       accountUrlCopyShortcut: 'Ctrl+U',
+      hudUsernameShortcut: 'Ctrl+Shift+U',
+      hudPasswordShortcut: 'Ctrl+Shift+P',
+      hudOtpShortcut: 'Ctrl+Shift+O',
+      hudFinishShortcut: 'Ctrl+Shift+Enter',
       proxy: {
         mode: 'custom',
         enabled: true,

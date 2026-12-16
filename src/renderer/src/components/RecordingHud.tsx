@@ -130,6 +130,10 @@ function sameSettings(left: AppSettings, right: AppSettings): boolean {
     left.colorMode === right.colorMode &&
     left.fontSizeScale === right.fontSizeScale &&
     left.hudLogo === right.hudLogo &&
+    left.hudUsernameShortcut === right.hudUsernameShortcut &&
+    left.hudPasswordShortcut === right.hudPasswordShortcut &&
+    left.hudOtpShortcut === right.hudOtpShortcut &&
+    left.hudFinishShortcut === right.hudFinishShortcut &&
     left.browserUrlMatching === right.browserUrlMatching
   )
 }
@@ -800,7 +804,7 @@ function RecordingHudContent({
       key: 'username',
       label: tr('复制用户名', 'Copy username', '複製使用者名稱'),
       icon: busy === 'username' ? <Check size={13} /> : <UserRound size={13} />,
-      hint: 'Ctrl+Shift+U',
+      hint: settings?.hudUsernameShortcut ?? 'Ctrl+Shift+U',
       disabled: busy !== null,
       onSelect: () => void copyCredential('username')
     })
@@ -808,7 +812,7 @@ function RecordingHudContent({
       key: 'password',
       label: tr('复制密码', 'Copy password', '複製密碼'),
       icon: busy === 'password' ? <Check size={13} /> : <KeyRound size={13} />,
-      hint: 'Ctrl+Shift+P',
+      hint: settings?.hudPasswordShortcut ?? 'Ctrl+Shift+P',
       disabled: busy !== null,
       onSelect: () => void copyCredential('password')
     })
@@ -822,7 +826,7 @@ function RecordingHudContent({
           ) : (
             <ShieldCheck size={13} />
           ),
-        hint: otp ? otp.code + ' · ' + String(otp.remaining) + 's' : undefined,
+        hint: otp ? otp.code + ' · ' + String(otp.remaining) + 's' : (settings?.hudOtpShortcut ?? 'Ctrl+Shift+O'),
         disabled: busy !== null,
         onSelect: () => void copyOtp()
       })
@@ -840,7 +844,7 @@ function RecordingHudContent({
       key: 'finish',
       label: tr('结束录制', 'Finish recording', '結束錄製'),
       icon: <Square size={11} fill="currentColor" />,
-      hint: 'Ctrl+Shift+Enter',
+      hint: settings?.hudFinishShortcut ?? 'Ctrl+Shift+Enter',
       danger: true,
       onSelect: () => void finish()
     })

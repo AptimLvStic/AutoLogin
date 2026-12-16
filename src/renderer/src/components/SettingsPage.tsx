@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { invoke, isTauri } from '@tauri-apps/api/core'
 import type { Notify } from './Toast'
 import {
   ArchiveRestore,
@@ -55,6 +56,8 @@ import {
 } from '@shared/theme'
 import {
   displayKeyboardShortcut,
+  HUD_SHORTCUT_ACTIONS,
+  type HudShortcutField,
   shortcutFromKeyboardEvent
 } from '@shared/shortcuts'
 import {
@@ -585,7 +588,7 @@ export function SettingsPage({
     if (
       Object.entries(shortcuts).some(
         ([key, value]) => key !== field && value === shortcut
-      )
+      ) || Object.keys(HUD_SHORTCUT_ACTIONS).some((key) => settings[key as HudShortcutField] === shortcut)
     ) {
       notify(
         'error',
@@ -598,6 +601,31 @@ export function SettingsPage({
       return
     }
     await saveInstant({ [field]: shortcut })
+  }
+
+  async function captureHudShortcut(field: HudShortcutField, event: React.KeyboardEvent<HTMLInputElement>): Promise<void> {
+    if (['Alt', 'Control', 'Meta', 'Shift'].includes(event.key)) return
+    event.preventDefault()
+    const shortcut = shortcutFromKeyboardEvent(event.nativeEvent)
+    if (!shortcut || !/^(?:(?:Ctrl|Alt|Shift)\+)+(?:[A-Z0-9]|Enter|Space|F(?:[1-9]|1[0-2]))$/.test(shortcut)) {
+      notify('error', tr('请使用 Ctrl、Alt 或 Shift 搭配字母、数字、回车、空格或 F1–F12。', 'Use Ctrl, Alt or Shift with a letter, number, Enter, Space or F1–F12.', '請使用 Ctrl、Alt 或 Shift 搭配字母、數字、Enter、空格或 F1–F12。'))
+      return
+    }
+    const otherShortcuts = [settings.accountCopyShortcut, settings.accountUsernameCopyShortcut, settings.accountUrlCopyShortcut,
+      ...Object.keys(HUD_SHORTCUT_ACTIONS).filter((key) => key !== field).map((key) => settings[key as HudShortcutField])]
+    if (otherShortcuts.some((value) => value.toLowerCase() === shortcut.toLowerCase())) {
+      notify('error', tr('这个组合键已用于其他快捷操作。', 'That shortcut is already used by another action.', '此組合鍵已用於其他快速操作。'))
+      return
+    }
+    if (!isTauri()) { notify('error', tr('全局快捷键仅支持桌面应用。', 'Global shortcuts are only available in the desktop app.', '全域快速鍵僅支援桌面應用程式。')); return }
+    try {
+      await invoke('set_recording_hotkey', { action: HUD_SHORTCUT_ACTIONS[field], shortcut })
+      if (!await saveInstant({ [field]: shortcut })) {
+        await invoke('set_recording_hotkey', { action: HUD_SHORTCUT_ACTIONS[field], shortcut: settings[field] })
+      }
+    } catch (error) {
+      notify('error', String(error))
+    }
   }
 
   async function resetAllSettings(): Promise<void> {
@@ -630,6 +658,10 @@ export function SettingsPage({
           accountUsernameCopyShortcut:
             DEFAULT_APP_SETTINGS.accountUsernameCopyShortcut,
           accountUrlCopyShortcut: DEFAULT_APP_SETTINGS.accountUrlCopyShortcut,
+          hudUsernameShortcut: DEFAULT_APP_SETTINGS.hudUsernameShortcut,
+          hudPasswordShortcut: DEFAULT_APP_SETTINGS.hudPasswordShortcut,
+          hudOtpShortcut: DEFAULT_APP_SETTINGS.hudOtpShortcut,
+          hudFinishShortcut: DEFAULT_APP_SETTINGS.hudFinishShortcut,
           proxy: DEFAULT_APP_SETTINGS.proxy,
           recordingDraftDirectory: DEFAULT_APP_SETTINGS.recordingDraftDirectory,
           defaultLoginBrowser: DEFAULT_APP_SETTINGS.defaultLoginBrowser,
@@ -1428,6 +1460,19 @@ export function SettingsPage({
                   )}
                 />
               </SettingsRow>
+              {([
+                ['hudUsernameShortcut', tr('悬浮球：复制账号', 'Floating badge: copy username', '懸浮球：複製帳號')],
+                ['hudPasswordShortcut', tr('悬浮球：复制密码', 'Floating badge: copy password', '懸浮球：複製密碼')],
+                ['hudOtpShortcut', tr('悬浮球：复制验证码', 'Floating badge: copy code', '懸浮球：複製驗證碼')],
+                ['hudFinishShortcut', tr('悬浮球：完成录制', 'Floating badge: finish recording', '懸浮球：完成錄製')]
+              ] as [HudShortcutField, string][]).map(([field, label]) => (
+                <SettingsRow key={field} label={label} hint={tr('全局快捷键，在其他应用中也可使用。', 'Global shortcut, available in other applications.', '全域快速鍵，在其他應用程式中也可使用。')}>
+                  <input className="shortcut-capture-input" value={displayKeyboardShortcut(settings[field])} readOnly
+                    onKeyDown={(event) => void captureHudShortcut(field, event)}
+                    onFocus={(event) => event.currentTarget.select()} aria-label={label}
+                    title={tr('点击后按下新的组合键', 'Click and press a new key combination', '點擊後按下新的組合鍵')} />
+                </SettingsRow>
+              ))}
             </SettingsDomainCard>
 
             <SettingsDomainCard
@@ -1577,9 +1622,9 @@ export function SettingsPage({
               <SettingsRow
                 label={tr('登录浏览器', 'Sign-in browser', '登入瀏覽器')}
                 hint={tr(
-                  '默认使用系统默认浏览器；需要固定某个内核时，可以指定本机的 Chrome 或 Edge 程序。',
-                  'Uses the system default browser by default. Point to a local Chrome or Edge executable to pin one.',
-                  '預設使用系統預設瀏覽器；需要固定某個核心時，可以指定本機的 Chrome 或 Edge 程式。'
+                  '用于纯净模式的独立浏览器登录。更换后保留已打开的窗口；关闭纯净模式时使用系统默认浏览器。',
+                  'Used for standalone sign-ins in clean mode. Existing windows stay open when changed; normal mode uses the system default browser.',
+                  '用於純淨模式的獨立瀏覽器登入。更換後保留已開啟的視窗；關閉純淨模式時使用系統預設瀏覽器。'
                 )}
               >
                 <div className="settings-browser-pick">
@@ -1971,9 +2016,12 @@ export function SettingsPage({
                       key={minutes}
                       type="button"
                       className={autoLock === minutes ? 'is-active' : ''}
+                      aria-pressed={autoLock === minutes}
                       onClick={() => void changeAutoLock(minutes)}
                     >
-                      {tr(`${minutes} 分钟`, `${minutes} min`, `${minutes} 分鐘`)}
+                      {minutes === 0
+                        ? tr('从不', 'Never', '永不')
+                        : tr(`${minutes} 分钟`, `${minutes} min`, `${minutes} 分鐘`)}
                     </button>
                   ))}
                 </div>

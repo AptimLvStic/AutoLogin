@@ -306,7 +306,8 @@ const autoLockMinutesSchema = z.union([
   z.literal(AUTO_LOCK_OPTIONS[0]),
   z.literal(AUTO_LOCK_OPTIONS[1]),
   z.literal(AUTO_LOCK_OPTIONS[2]),
-  z.literal(AUTO_LOCK_OPTIONS[3])
+  z.literal(AUTO_LOCK_OPTIONS[3]),
+  z.literal(AUTO_LOCK_OPTIONS[4])
 ])
 
 const colorModeSchema = z.enum(COLOR_MODES)
@@ -390,6 +391,10 @@ export const appSettingsSchema = z.object({
   accountCopyShortcut: z.string().trim().min(1).max(40).default('Ctrl+C'),
   accountUsernameCopyShortcut: z.string().trim().min(1).max(40).default('Ctrl+B'),
   accountUrlCopyShortcut: z.string().trim().min(1).max(40).default('Ctrl+U'),
+  hudUsernameShortcut: z.string().trim().min(1).max(40).default('Ctrl+Shift+U'),
+  hudPasswordShortcut: z.string().trim().min(1).max(40).default('Ctrl+Shift+P'),
+  hudOtpShortcut: z.string().trim().min(1).max(40).default('Ctrl+Shift+O'),
+  hudFinishShortcut: z.string().trim().min(1).max(40).default('Ctrl+Shift+Enter'),
   proxy: proxySettingsSchema.default(defaultProxySettings),
   recordingDraftDirectory: z.string().trim().max(4096).default(''),
   defaultLoginBrowser: z.enum(LOGIN_BROWSERS).default('builtin'),
@@ -437,6 +442,10 @@ export const appSettingsPatchSchema = z
     accountCopyShortcut: z.string().trim().min(1).max(40).optional(),
     accountUsernameCopyShortcut: z.string().trim().min(1).max(40).optional(),
     accountUrlCopyShortcut: z.string().trim().min(1).max(40).optional(),
+    hudUsernameShortcut: z.string().trim().min(1).max(40).optional(),
+    hudPasswordShortcut: z.string().trim().min(1).max(40).optional(),
+    hudOtpShortcut: z.string().trim().min(1).max(40).optional(),
+    hudFinishShortcut: z.string().trim().min(1).max(40).optional(),
     proxy: proxySettingsSchema.optional(),
     recordingDraftDirectory: z.string().trim().max(4096).optional(),
     defaultLoginBrowser: z.enum(LOGIN_BROWSERS).optional(),

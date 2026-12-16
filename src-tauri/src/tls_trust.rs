@@ -1,9 +1,7 @@
-//! 内嵌浏览器证书错误策略：只有「私有网络地址 + 用户信任的 SPKI 指纹」才放行。
+//! 内嵌浏览器证书错误策略：仅对可识别的私有网络地址放行。
 //!
-//! Chromium 的 `--ignore-certificate-errors-spki-list` 条目是
-//! `base64(SHA-256(SubjectPublicKeyInfo DER))`。这里用同一套算法给 WebView2 的
-//! 证书错误处理器做白名单比对，避免为了内网自签证书而全局关掉 TLS 校验：
-//! 业务系统如果是自签证书，用户把它的公钥指纹填进设置即可，公网站点仍然严格校验。
+//! 公网地址继续遵守 WebView2 的证书校验。此模块也保留独立浏览器使用的
+//! SPKI 指纹格式和信任列表支持。
 
 use std::sync::Mutex;
 
@@ -69,26 +67,14 @@ pub(crate) fn trusted_spki_snapshot() -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// 只有私有网络地址且指纹命中信任表时才放行证书错误。
+/// 仅对私有网络地址放行证书错误；公网站点仍由 WebView2 默认处理。
 ///
-/// 公网地址一律默认处理：即使指纹在表里，也不能让 `example.com` 之类的站点
-/// 用一张被信任的内网证书绕过校验。
-pub(crate) fn decide_certificate_error_action(
-    request_uri: &str,
-    trusted_spki: &[String],
-    fingerprint: Option<&str>,
-) -> CertificateErrorDecision {
+/// 公网地址一律默认处理，单标签主机名不自动视为私有网络。
+pub(crate) fn decide_certificate_error_action(request_uri: &str) -> CertificateErrorDecision {
     if !crate::is_private_network_url(request_uri) {
         return CertificateErrorDecision::Default;
     }
-    let Some(fingerprint) = fingerprint else {
-        return CertificateErrorDecision::Default;
-    };
-    if trusted_spki.iter().any(|trusted| trusted == fingerprint) {
-        CertificateErrorDecision::Allow
-    } else {
-        CertificateErrorDecision::Default
-    }
+    CertificateErrorDecision::Allow
 }
 
 /// 计算 PEM 证书的 SPKI SHA-256 指纹（base64），与 Chromium 白名单条目一致。
@@ -408,65 +394,29 @@ mod tests {
     }
 
     #[test]
-    fn certificate_errors_need_private_network_and_trusted_spki() {
-        let trusted = vec![TEST_CERTIFICATE_SPKI.to_string()];
-
+    fn certificate_errors_allow_private_network_only() {
         assert_eq!(
-            decide_certificate_error_action(
-                "https://127.0.0.1/login",
-                &trusted,
-                Some(TEST_CERTIFICATE_SPKI),
-            ),
+            decide_certificate_error_action("https://127.0.0.1/login"),
             CertificateErrorDecision::Allow
         );
         assert_eq!(
-            decide_certificate_error_action(
-                "https://firewall.local/login",
-                &trusted,
-                Some(TEST_CERTIFICATE_SPKI),
-            ),
+            decide_certificate_error_action("https://firewall.local/login"),
             CertificateErrorDecision::Allow
         );
 
-        // 未命中信任表。
+        // 公网站点仍执行证书校验。
         assert_eq!(
-            decide_certificate_error_action(
-                "https://127.0.0.1/login",
-                &trusted,
-                Some("A".repeat(43).as_str()),
-            ),
-            CertificateErrorDecision::Default
-        );
-        // 读不出证书指纹。
-        assert_eq!(
-            decide_certificate_error_action("https://127.0.0.1/login", &trusted, None),
-            CertificateErrorDecision::Default
-        );
-        // 公网站点即使指纹命中也不放行。
-        assert_eq!(
-            decide_certificate_error_action(
-                "https://example.com/login",
-                &trusted,
-                Some(TEST_CERTIFICATE_SPKI),
-            ),
+            decide_certificate_error_action("https://example.com/login"),
             CertificateErrorDecision::Default
         );
         // 单标签主机名不再算私有网络。
         assert_eq!(
-            decide_certificate_error_action(
-                "https://intranet/login",
-                &trusted,
-                Some(TEST_CERTIFICATE_SPKI),
-            ),
+            decide_certificate_error_action("https://intranet/login"),
             CertificateErrorDecision::Default
         );
         // 明文 HTTP 不会触发证书错误，保持严格策略。
         assert_eq!(
-            decide_certificate_error_action(
-                "http://127.0.0.1/login",
-                &trusted,
-                Some(TEST_CERTIFICATE_SPKI),
-            ),
+            decide_certificate_error_action("http://127.0.0.1/login"),
             CertificateErrorDecision::Default
         );
     }

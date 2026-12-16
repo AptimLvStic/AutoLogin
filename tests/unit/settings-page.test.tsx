@@ -69,6 +69,12 @@ afterEach(() => {
 })
 
 describe('设置分类', () => {
+  it('自动锁定可选择从不并保存', async () => {
+    fireEvent.click(screen.getByRole('tab', { name: '安全' }))
+    const group = screen.getByRole('group', { name: '自动锁定' })
+    await act(async () => { fireEvent.click(within(group).getByRole('button', { name: '从不' })) })
+    expect(save).toHaveBeenCalledWith({ autoLockMinutes: 0 })
+  })
   it('安全设置中的 Windows Hello 默认开关只保存新数据库默认值', async () => {
     fireEvent.click(screen.getByRole('tab', { name: '安全' }))
     const group = screen.getByRole('group', { name: '新数据库默认使用 Windows Hello' })

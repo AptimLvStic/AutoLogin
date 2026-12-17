@@ -5,6 +5,7 @@ import {
   Check,
   EyeOff,
   KeyRound,
+  Link2,
   LogIn,
   ShieldCheck,
   Square,
@@ -33,8 +34,8 @@ interface ShortcutPayload {
 
 // 前台窗口换了页面要能跟上，但不必太勤：读地址栏本身要跨进程问一次。
 const PAGE_POLL_MS = 1500
-const HUD_MENU_WIDTH = 236
-// 只看得到站点标题、没有可复制项时，菜单不需要那么宽。
+const HUD_MENU_WIDTH = 260
+// 右键菜单只显示少量操作，不需要完整菜单宽度。
 const HUD_MENU_WIDTH_COMPACT = 200
 // .recording-hud-root 的四周留白，窗口尺寸要把它算进去。
 const HUD_ROOT_PADDING = 4
@@ -153,6 +154,7 @@ function RecordingHudContent({
   const [temporaryMessage, setTemporaryMessage] = useState('')
   const [busy, setBusy] = useState<'username' | 'password' | 'otp' | 'undo' | null>(null)
   const [open, setOpen] = useState(false)
+  const [menuKind, setMenuKind] = useState<'actions' | 'context'>('actions')
   const [placement, setPlacement] = useState<'below' | 'above'>('below')
   // 同一个站点底下可能存着好几个账号，这里保留整份命中列表，菜单里可以切。
   const [pageAccounts, setPageAccounts] = useState<AccountWithSite[]>([])
@@ -759,7 +761,10 @@ function RecordingHudContent({
     // 按下那一下已经把菜单收掉了：这一声 click 就是「关掉菜单」本身，别再打开。
     if (closedAtPress) return
     if (openedRef.current) closeMenu()
-    else openMenu()
+    else {
+      setMenuKind('actions')
+      openMenu()
+    }
   }
 
   // 右键菜单里的「隐藏悬浮球」：写进设置（下次启动也不再出现），再把窗口收掉。
@@ -866,7 +871,6 @@ function RecordingHudContent({
     (recording ? '' : siteMatched ? ' is-site-matched' : ' is-site-missing')
 
   return (
-    // 浮条上不弹原生右键菜单，右键就是什么都没发生。
     <div
       className="recording-hud-root"
       data-placement={placement}
@@ -881,13 +885,22 @@ function RecordingHudContent({
         className="recording-hud-anchor"
         role="button"
         tabIndex={-1}
-        title={bubbleLabel}
         aria-label={
           bubbleLabel + ' · ' + tr('点击展开菜单', 'Click to open the menu', '點擊展開選單')
         }
         aria-expanded={open}
         onMouseDown={beginDrag}
         onClick={handleBubbleClick}
+        onContextMenu={(event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          if (openedRef.current && menuKind === 'context') {
+            closeMenu()
+          } else {
+            setMenuKind('context')
+            openMenu()
+          }
+        }}
       >
         <span className={bubbleClass} aria-hidden="true">
           <span className="recording-hud__dot" aria-hidden="true" />
@@ -909,23 +922,29 @@ function RecordingHudContent({
       {open ? (
         <div
           ref={menuRef}
-          className="hud-menu"
-          style={{ width: items.length === 0 ? HUD_MENU_WIDTH_COMPACT : HUD_MENU_WIDTH }}
+          className={`hud-menu${menuKind === 'context' ? ' hud-menu--context' : ''}`}
+          style={{ width: menuKind === 'context' ? HUD_MENU_WIDTH_COMPACT : HUD_MENU_WIDTH }}
           role="menu"
           aria-label={bubbleLabel}
         >
+          {menuKind === 'context' ? (
+            <button type="button" role="menuitem" className="hud-menu__item" onClick={() => void hideHud()}>
+              <span className="hud-menu__icon"><EyeOff size={13} /></span>
+              <span className="hud-menu__label">{tr('隐藏悬浮球', 'Hide the badge', '隱藏懸浮球')}</span>
+            </button>
+          ) : (<>
           <div className="hud-menu__head">
+            {mode === 'page' ? <span className="hud-menu__eyebrow">{tr('当前页面', 'Current page', '目前頁面')}</span> : null}
             <strong className="hud-menu__title">{title}</strong>
-            <span
-              className={'hud-menu__sub' + (temporaryMessage ? ' is-toast' : '')}
-              title={subtitle}
-            >
-              {subtitle}
+            <span className={'hud-menu__sub' + (temporaryMessage ? ' is-toast' : '')} title={subtitle}>
+              {mode === 'page' && !temporaryMessage ? <Link2 size={14} aria-hidden="true" /> : null}
+              <span>{mode === 'page' && !temporaryMessage ? subtitle.replace(/^https?:\/\//i, '') : subtitle}</span>
             </span>
           </div>
           <div className="hud-menu__divider" />
-          {siteAccounts.length > 1 ? (
+          {siteAccounts.length > 0 ? (
             <>
+              <div className="hud-menu__section-label">{tr(`站点账号 · ${siteAccounts.length}`, `Site accounts · ${siteAccounts.length}`, `站點帳號 · ${siteAccounts.length}`)}</div>
               <div
                 className="hud-menu__accounts"
                 role="group"
@@ -943,9 +962,10 @@ function RecordingHudContent({
                     title={entry.label + ' · ' + entry.username}
                     onClick={() => setPageAccountId(entry.id)}
                   >
+                    <span className="hud-menu__account-radio" aria-hidden="true" />
                     <span className="hud-menu__account-label">{entry.label}</span>
-                    <span className="hud-menu__account-user">{entry.username}</span>
-                    {entry.id === accountId ? <Check size={12} /> : null}
+                    <span className="hud-menu__account-user">{entry.username || '—'}</span>
+                    {entry.id === accountId ? <span className="hud-menu__account-check"><Check size={12} aria-hidden="true" /></span> : null}
                   </button>
                 ))}
               </div>
@@ -978,20 +998,7 @@ function RecordingHudContent({
               )}
             </div>
           )}
-          <div className="hud-menu__divider" />
-          <button
-            type="button"
-            role="menuitem"
-            className="hud-menu__item"
-            onClick={() => void hideHud()}
-          >
-            <span className="hud-menu__icon">
-              <EyeOff size={13} />
-            </span>
-            <span className="hud-menu__label">
-              {tr('隐藏悬浮球', 'Hide the badge', '隱藏懸浮球')}
-            </span>
-          </button>
+          </>)}
         </div>
       ) : null}
     </div>

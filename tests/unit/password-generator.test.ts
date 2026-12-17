@@ -42,6 +42,9 @@ describe('password generator', () => {
     expect(
       generatePassword({ ...ALL_TYPES, length: PASSWORD_GENERATOR_MAX_LENGTH + 50 })
     ).toHaveLength(PASSWORD_GENERATOR_MAX_LENGTH)
+    expect(passwordGeneratorEntropy({ ...ALL_TYPES, length: 500 })).toBe(passwordGeneratorEntropy({ ...ALL_TYPES, length: PASSWORD_GENERATOR_MAX_LENGTH }))
+    expect(passwordGeneratorEntropy({ ...ALL_TYPES, length: 1 })).toBe(passwordGeneratorEntropy({ ...ALL_TYPES, length: PASSWORD_GENERATOR_MIN_LENGTH }))
+    expect(passwordGeneratorEntropy({ ...ALL_TYPES, length: 12.7 })).toBe(passwordGeneratorEntropy({ ...ALL_TYPES, length: 13 }))
   })
 
   it('rejects an empty character selection', () => {

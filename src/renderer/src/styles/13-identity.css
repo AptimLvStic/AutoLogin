@@ -485,7 +485,7 @@ html[data-color-mode='dark'] .library-database-locked-state__mark {
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--al-accent) 22%, transparent);}
 .account-insights .insights-kpi.is-active svg {
   background: var(--al-accent);
-  color: #ffffff;}
+  color: var(--al-accent-on);}
 .account-insights .insights-search {
   border-color: var(--al-border-strong);
   transition: border-color 150ms ease, box-shadow 150ms ease;}

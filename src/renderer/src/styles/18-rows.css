@@ -5,23 +5,64 @@
   flex: 0 1 auto;
   min-width: 0;}
 
+.account-row .account-identity > div {
+  width: 0;
+  flex: 1 1 0;
+  overflow: hidden;
+  container-name: account-site-copy;
+  container-type: inline-size;}
+
+.account-row .account-name-line,
+.account-row .account-site-domain {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;}
+
+.account-row .account-name-line {
+  overflow: visible;}
+
 .account-row .account-site-domain {
   display: flex;
   align-items: center;
-  min-width: 0;
   gap: 6px;}
 
 .account-row .account-site-domain__text {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;}
+
+.account-row .account-name-line .account-otp-badge {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: none;
+  overflow: visible;}
+
+.account-row .account-name-line .account-otp-badge .otp-live__digits {
+  flex: 0 0 auto;
+  min-width: 0;
+  overflow: visible;
+  text-overflow: clip;}
 
 .account-row .account-site-domain .account-needs-badge {
   flex: 0 0 auto;
   height: 16px;
   padding: 0 6px;
   font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
+
+/* 站点列缩窄后，验证码徽标不能继续按完整内容的宽度撑出列外。
+   遮罩态只保留「2FA + 倒计时环」；明确显示验证码时改成「数字 + 倒计时环」。 */
+@container account-site-copy (max-width: 150px) {
+  .account-row .account-name-line .account-otp-badge {
+    gap: 3px;
+    padding: 0 5px;
+    letter-spacing: 0.02em;}
+
+  .account-row .account-name-line .account-otp-badge .otp-live__ring {
+    width: 12px;
+    height: 12px;}}
 
 .otp-card {
   display: flex;

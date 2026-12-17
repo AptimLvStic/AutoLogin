@@ -1,0 +1,253 @@
+/* 与上方表单同宽：两列铺满整行，不再收窄居中。 */
+.account-drawer.account-editor-page .drawer-setting-grid {
+  max-width: none;
+  margin-inline: 0;
+  gap: 16px 24px;}
+
+/* 2026-12-10 设置项说明：整格 hover 反色气泡已移除，说明改为标签右侧的 InfoTip 按钮。
+   问号与文字用 inline-flex 垂直居中，间距取间距令牌；min-width: 0 保证窄宽下文字
+   仍可换行，不把开关挤出单元格。 */
+.drawer-setting-cell__label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--al-space-4);
+  min-width: 0;}
+
+/* 2026-12-14 · 账号编辑抽屉最终排版
+   画布上使用三张主卡：账号信息、两步验证、登录方式。内部控件统一使用
+   design token 的间距、圆角和语义色，避免历史规则叠加后出现平铺与断层。 */
+.account-drawer.account-editor-page {
+  background: var(--al-bg-canvas);
+}
+
+.account-drawer.account-editor-page .account-drawer__header {
+  padding: var(--al-space-16) var(--al-space-24);
+  border-bottom-color: var(--al-border-subtle);
+  background: var(--al-bg-surface);
+}
+
+.account-drawer.account-editor-page .account-drawer__header h2 {
+  font-size: calc(var(--al-text-xl) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);
+}
+
+.account-drawer.account-editor-page .account-drawer__header .details-identity {
+  gap: var(--al-space-12);
+}
+
+.account-drawer__status {
+  gap: var(--al-space-8);
+  padding: var(--al-space-8) var(--al-space-24);
+  border-bottom: 0;
+  background: var(--al-bg-subtle);
+}
+
+.account-drawer__status-chip {
+  min-height: var(--al-control-h-sm);
+  padding: 0 var(--al-space-8);
+  border: 1px solid var(--al-border-subtle);
+  border-radius: var(--al-radius-pill);
+  background: var(--al-bg-surface);
+}
+
+.account-drawer__status-chip.is-on {
+  border-color: var(--al-accent-border);
+  background: var(--al-accent-subtle);
+}
+
+.account-drawer__status-time {
+  padding-left: var(--al-space-8);
+  color: var(--al-fg-tertiary);
+}
+
+.account-drawer.account-editor-page .account-drawer__body {
+  gap: var(--al-space-16);
+  padding: var(--al-space-16) var(--al-space-24) var(--al-space-24);
+  background: var(--al-bg-canvas);
+  scrollbar-gutter: stable;
+}
+
+.account-drawer.account-editor-page
+  .account-drawer__body
+  > .account-form__section,
+.account-drawer.account-editor-page
+  .account-drawer__body
+  > .account-otp-section {
+  margin: 0;
+  padding: var(--al-space-24);
+  border: 1px solid var(--al-border-subtle);
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-surface);
+  box-shadow: var(--al-shadow-1);
+}
+
+.account-drawer.account-editor-page
+  .account-drawer__body
+  > .account-form__section
+  + .account-form__section {
+  margin-top: 0;
+  padding-top: var(--al-space-24);
+  border-top: 1px solid var(--al-border-subtle);
+}
+
+.account-drawer.account-editor-page .account-form__section-head--plain {
+  padding: 0 0 var(--al-space-16);
+}
+
+.account-drawer.account-editor-page .account-form__section-title {
+  padding: 0;
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-lg) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
+  line-height: var(--al-leading-snug);
+}
+
+.account-drawer.account-editor-page .account-form__section-meta {
+  padding: var(--al-space-2) var(--al-space-8);
+  border-radius: var(--al-radius-pill);
+  background: var(--al-bg-subtle);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-medium);
+  line-height: var(--al-leading-snug);
+}
+
+.account-drawer.account-editor-page .account-form__section-body {
+  gap: 0;
+  padding: 0;
+  border-top: 0;
+}
+
+.account-drawer.account-editor-page .account-form__grid {
+  gap: var(--al-space-16);
+}
+
+.account-drawer.account-editor-page .account-form .field {
+  gap: var(--al-space-6);
+}
+
+.account-drawer.account-editor-page .input-shell,
+.account-drawer.account-editor-page .site-picker__trigger,
+.account-drawer.account-editor-page .themed-select__trigger,
+.account-drawer.account-editor-page .account-note-input,
+.account-drawer.account-editor-page .account-note__preview {
+  border-color: var(--al-border-default);
+  border-radius: var(--al-radius-control);
+}
+
+.account-drawer.account-editor-page .input-shell:focus-within,
+.account-drawer.account-editor-page .site-picker__trigger:focus-visible,
+.account-drawer.account-editor-page .select-control:focus,
+.account-drawer.account-editor-page .account-note-input:focus-visible,
+.account-drawer.account-editor-page .themed-select__trigger:focus-visible {
+  border-color: var(--al-accent);
+  box-shadow: var(--al-focus-ring);
+}
+
+.account-drawer.account-editor-page .account-note-input,
+.account-drawer.account-editor-page .account-note__preview {
+  min-height: calc(var(--al-space-32) + var(--al-space-48));
+}
+
+.account-drawer.account-editor-page .drawer-setting-grid {
+  gap: var(--al-space-16) var(--al-space-24);
+  padding: 0;
+}
+
+.account-drawer.account-editor-page .drawer-setting-cell {
+  gap: var(--al-space-6);
+}
+
+.account-drawer.account-editor-page
+  .drawer-setting-cell
+  .themed-select__trigger {
+  min-height: var(--al-control-h-lg);
+  border-color: var(--al-border-default);
+  border-radius: var(--al-radius-control);
+}
+
+.account-drawer.account-editor-page .otp-card {
+  padding: 0;
+}
+
+.account-drawer.account-editor-page .otp-card__head {
+  padding: 0 0 var(--al-space-16);
+}
+
+.account-drawer.account-editor-page .otp-card__toggle {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 0;
+}
+
+.account-drawer.account-editor-page .otp-card__titles strong {
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-lg) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
+  line-height: var(--al-leading-snug);
+}
+
+.account-drawer.account-editor-page .otp-card__body {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+:is(.account-drawer.account-editor-page, .login-status-rail__recording) .drawer-recipes {
+  margin: var(--al-space-16) 0 0;
+  padding: var(--al-space-12);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-surface);
+  box-shadow: none;
+}
+
+:is(.account-drawer.account-editor-page, .login-status-rail__recording) .drawer-recipes__header strong,
+.account-drawer.account-editor-page
+  .drawer-recipe-row.is-active
+  .drawer-recipe-row__identity
+  strong {
+  color: var(--al-fg-primary);
+}
+
+.account-drawer.account-editor-page .account-drawer__footer {
+  min-height: var(--al-row-h-loose);
+  padding: var(--al-space-12) var(--al-space-24);
+  border-top-color: var(--al-border-subtle);
+  background: var(--al-bg-surface);
+}
+
+.account-drawer.account-editor-page .account-drawer__dirty-dot {
+  border-radius: var(--al-radius-pill);
+  background: var(--al-warning);
+}
+
+@media (max-width: 640px) {
+  .account-drawer.account-editor-page .account-drawer__status {
+    padding-right: var(--al-space-16);
+    padding-left: var(--al-space-16);
+  }
+
+  .account-drawer.account-editor-page .account-drawer__body {
+    gap: var(--al-space-12);
+    padding: var(--al-space-12);
+  }
+
+  .account-drawer.account-editor-page
+    .account-drawer__body
+    > .account-form__section,
+  .account-drawer.account-editor-page
+    .account-drawer__body
+    > .account-otp-section {
+    padding: var(--al-space-16);
+  }
+
+  .account-drawer.account-editor-page .account-form__grid,
+  .account-drawer.account-editor-page .drawer-setting-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .account-drawer.account-editor-page .account-drawer__footer {
+    padding-right: var(--al-space-16);
+    padding-left: var(--al-space-16);
+  }
+}

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 describe('account subgroup guide-line geometry', () => {
   const depth = 2 // 隔离区: level 3, --group-depth = level - 1
   const guideLineLeft = 12 * depth - 2
-  const toggleSlotLeft = 8 + 12 * depth // 20-req1.css
+  const toggleSlotLeft = 8 + 12 * depth // 20-account-workspace-refinements.css
   const toggleSlotWidth = 24
 
   it('keeps the vertical guide line outside the chevron hit area', () => {

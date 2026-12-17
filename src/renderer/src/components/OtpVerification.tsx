@@ -48,11 +48,6 @@ export function OtpVerification({
           </span>
           <span
             className={'otp-card__params' + (configTouched ? ' is-manual' : '')}
-            title={
-              configTouched
-                ? tr('已手动指定参数', 'Parameters set manually', '已手動指定參數')
-                : tr('参数由密钥自动识别', 'Parameters detected from the secret', '參數由密鑰自動辨識')
-            }
           >
             {shown.algorithm.replace('SHA', 'SHA-')}
             {' · '}
@@ -65,7 +60,6 @@ export function OtpVerification({
             type="button"
             className="otp-card__copy"
             onClick={onCopyCode}
-            title={tr('复制动态码', 'Copy the code', '複製動態碼')}
             aria-label={tr('复制动态码', 'Copy the code', '複製動態碼')}
           >
             <Copy size={13} />

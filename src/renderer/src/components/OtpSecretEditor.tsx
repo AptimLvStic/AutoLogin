@@ -15,7 +15,6 @@ import {
   KeyRound,
   ClipboardPaste,
   QrCode,
-  StickyNote,
   Trash2,
   Upload
 } from 'lucide-react'
@@ -348,7 +347,6 @@ export const OtpSecretEditor = forwardRef<
   const usingSaved = hasSaved && !cleared && !typedSecret
   const liveCode = useLiveOtp({ secret: typedSecret, config: value.config }, Boolean(typedSecret))
   const detected = Boolean(typedSecret) && Boolean(liveCode)
-  const [moreOpen, setMoreOpen] = useState(false)
 
   /**
    * 粘贴进来的可能不止是 {{SECRET_pw7jzzsa}}：可能是 otpauth 链接、验证器导出的 JSON，
@@ -406,17 +404,6 @@ export const OtpSecretEditor = forwardRef<
     }
   }
 
-  const summary = typedSecret
-    ? [
-        value.issuer.trim() || null,
-        value.configTouched
-          ? tr('参数已手动指定', 'Parameters set manually', '參數已手動指定')
-          : tr('参数已自动识别', 'Parameters detected', '參數已自動辨識')
-      ]
-        .filter(Boolean)
-        .join(' · ')
-    : tr('名称与参数（可选）', 'Name and parameters (optional)', '名稱與參數（可選）')
-
   return (
     <div
       className="otp-panel"
@@ -470,7 +457,6 @@ export const OtpSecretEditor = forwardRef<
           type="button"
           className="input-action"
           onClick={() => void pasteFromClipboard()}
-          title={tr('粘贴', 'Paste', '貼上')}
           aria-label={tr('粘贴密钥', 'Paste the secret', '貼上密鑰')}
         >
           <ClipboardPaste size={15} />
@@ -496,7 +482,6 @@ export const OtpSecretEditor = forwardRef<
               onClear()
             }}
             disabled={cleared}
-            title={tr('清除已保存的密钥', 'Remove the saved secret', '清除已儲存的密鑰')}
             aria-label={tr('清除两次验证密钥', 'Remove the two-factor secret', '清除兩步驟驗證密鑰')}
           >
             <Trash2 size={15} />
@@ -576,83 +561,48 @@ export const OtpSecretEditor = forwardRef<
         />
       </div>
 
-      {/* 名称与参数平时收成一行摘要，展开后才出现，避免弹窗一展开就要内部滚动。 */}
-      <div className="otp-panel__more">
-        <div className="otp-panel__more-head">
+      <div className="otp-panel__params">
+        <ParamMenu
+          label={tr('算法', 'Algorithm', '演算法')}
+          value={value.config.algorithm}
+          options={[
+            { value: 'SHA1', label: 'SHA-1' },
+            { value: 'SHA256', label: 'SHA-256' },
+            { value: 'SHA512', label: 'SHA-512' }
+          ]}
+          onChange={(next) => overrideConfig({ algorithm: next as OtpConfig['algorithm'] })}
+        />
+        <ParamMenu
+          label={tr('位数', 'Digits', '位數')}
+          value={String(value.config.digits)}
+          options={['6', '7', '8'].map((item) => ({ value: item, label: item }))}
+          onChange={(next) => overrideConfig({ digits: Number(next) as OtpConfig['digits'] })}
+        />
+        <ParamMenu
+          label={tr('周期', 'Period', '週期')}
+          value={String(value.config.period)}
+          options={[
+            { value: '30', label: '30s' },
+            { value: '60', label: '60s' },
+            { value: '15', label: '15s' }
+          ]}
+          onChange={(next) => overrideConfig({ period: Number(next) as OtpConfig['period'] })}
+        />
+        {value.configTouched && (
           <button
             type="button"
-            className="otp-panel__more-toggle"
-            aria-expanded={moreOpen}
-            onClick={() => setMoreOpen((current) => !current)}
+            className="otp-panel__param-reset"
+            onClick={() => patch({ configTouched: false })}
           >
-            <span>{tr('更多设置', 'More options', '更多設定')}</span>
-            <small>{summary}</small>
-            <ChevronDown size={13} className="otp-panel__more-chevron" />
+            {tr('恢复自动识别', 'Reset to detected', '恢復自動辨識')}
           </button>
-          {/* 取消紧贴摘要行，不单独占一行，展开编辑时也不用滚动。 */}
-          {onCancel && (
-            <button type="button" className="otp-panel__cancel" onClick={onCancel}>
-              {tr('取消', 'Cancel', '取消')}
-            </button>
-          )}
-        </div>
-        {moreOpen && (
-          <div className="otp-panel__more-body">
-            <label className="field otp-panel__name">
-              <span className="field__label">
-                {tr('显示名称', 'Display name', '顯示名稱')}
-              </span>
-              <span className="input-shell">
-                <StickyNote size={16} />
-                <input
-                  value={value.issuer}
-                  onChange={(event) => patch({ issuer: event.target.value })}
-                  maxLength={120}
-                  placeholder="GitHub / user@example.com"
-                  autoComplete="off"
-                />
-              </span>
-            </label>
-            <div className="otp-panel__params">
-              <ParamMenu
-                label={tr('算法', 'Algorithm', '演算法')}
-                value={value.config.algorithm}
-                options={[
-                  { value: 'SHA1', label: 'SHA-1' },
-                  { value: 'SHA256', label: 'SHA-256' },
-                  { value: 'SHA512', label: 'SHA-512' }
-                ]}
-                onChange={(next) => overrideConfig({ algorithm: next as OtpConfig['algorithm'] })}
-              />
-              <ParamMenu
-                label={tr('位数', 'Digits', '位數')}
-                value={String(value.config.digits)}
-                options={['6', '7', '8'].map((item) => ({ value: item, label: item }))}
-                onChange={(next) => overrideConfig({ digits: Number(next) as OtpConfig['digits'] })}
-              />
-              <ParamMenu
-                label={tr('周期', 'Period', '週期')}
-                value={String(value.config.period)}
-                options={[
-                  { value: '30', label: '30s' },
-                  { value: '60', label: '60s' },
-                  { value: '15', label: '15s' }
-                ]}
-                onChange={(next) => overrideConfig({ period: Number(next) as OtpConfig['period'] })}
-              />
-              {value.configTouched && (
-                <button
-                  type="button"
-                  className="otp-panel__param-reset"
-                  onClick={() => patch({ configTouched: false })}
-                >
-                  {tr('恢复自动识别', 'Reset to detected', '恢復自動辨識')}
-                </button>
-              )}
-            </div>
-          </div>
         )}
       </div>
+      {onCancel && (
+        <button type="button" className="otp-panel__cancel" onClick={onCancel}>
+          {tr('取消', 'Cancel', '取消')}
+        </button>
+      )}
 
       {tokens.length > 0 && (
         <div className="account-otp__tokens">

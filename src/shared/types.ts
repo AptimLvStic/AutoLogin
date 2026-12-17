@@ -147,6 +147,8 @@ export interface SelectorTestInput {
   field: SelectorTestField
   selector: string
   url?: string
+  /** 测试前需要先回放的前置步骤（例如先点击登录入口再测用户名输入框）。 */
+  steps?: RecipeStep[]
 }
 
 export interface SelectorTestResult {
@@ -1475,6 +1477,8 @@ export interface AutologinApi {
     startBatch: (accountIds: string[]) => Promise<LoginBatchState>
     cancelBatch: () => Promise<LoginBatchState>
     getBatchState: () => Promise<LoginBatchState | null>
+    focusBatchAccount: (accountId: string) => Promise<'embedded' | 'external'>
+    confirmManualComplete: (accountId: string) => Promise<void>
     close: () => Promise<void>
     retry: () => Promise<void>
     trustCurrentOrigin: () => Promise<void>
@@ -1486,7 +1490,7 @@ export interface AutologinApi {
     pauseRecording: () => Promise<LoginViewState>
     resumeRecording: () => Promise<LoginViewState>
     testSelector: (input: SelectorTestInput) => Promise<SelectorTestResult>
-    trialStart: (options?: { openTarget?: boolean }) => Promise<TrialReport>
+    trialStart: (options?: { openTarget?: boolean; accountId?: string }) => Promise<TrialReport>
     trialContinue: () => Promise<TrialReport>
     clearSession: (accountId: string) => Promise<void>
     getState: () => Promise<LoginViewState>

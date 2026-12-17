@@ -95,6 +95,9 @@ interface RailHandlers {
   dismiss?: (id: string) => Promise<void>
   dismissFinished?: () => Promise<void>
   locate?: (id: string) => void
+  focusPage?: (id: string) => Promise<void>
+  confirmComplete?: (id: string) => Promise<void>
+  accountHosts?: Record<string, string>
   openChange?: (open: boolean) => void
 }
 
@@ -123,6 +126,9 @@ function renderRail(
         onDismissStatus={handlers.dismiss}
         onDismissFinished={handlers.dismissFinished}
         onLocate={handlers.locate}
+        onFocusPage={handlers.focusPage}
+        onConfirmComplete={handlers.confirmComplete}
+        accountHosts={handlers.accountHosts}
       />
     )
   })
@@ -188,9 +194,54 @@ function buttonByLabel(label: string): HTMLButtonElement | undefined {
 }
 
 describe('LoginStatusRail', () => {
+  it('可按账号对应的 IP 地址搜索状态', async () => {
+    renderRail([status({ accountId: 'a1', state: 'failed' }), status({ accountId: 'a2', state: 'failed' })], { accountHosts: { a1: '10.111.4.6', a2: '10.111.4.7' } })
+    const input = container.querySelector('input[aria-label="搜索登录记录"]')!
+    await act(async () => { fireEvent.change(input, { target: { value: '10.111.4.6' } }); await new Promise((resolve) => setTimeout(resolve, 160)) })
+    expect(rows().map((row) => row.dataset.accountId)).toEqual(['a1'])
+  })
+  it('需人工账号可打开对应页面并手动确认完成', async () => {
+    const focusPage = vi.fn(async () => undefined)
+    const confirmComplete = vi.fn(async () => undefined)
+    renderRail([status({ accountId: 'manual-1', state: 'needs_action', message: '等待人工' })], { focusPage, confirmComplete })
+    const buttons = [...container.querySelectorAll('button')]
+    const open = buttons.find((button) => button.textContent?.includes('打开页面'))
+    const complete = [...rows()[0]!.querySelectorAll('button')].find((button) => button.textContent?.includes('标记已完成'))
+    expect(open).toBeTruthy()
+    expect(complete).toBeTruthy()
+    await act(async () => { fireEvent.click(open!); fireEvent.click(complete!) })
+    expect(focusPage).toHaveBeenCalledWith('manual-1')
+    expect(confirmComplete).toHaveBeenCalledWith('manual-1')
+  })
+  it('批量标记仅处理选中的需人工账号，失败项保留选择以便重试', async () => {
+    const confirmComplete = vi.fn(async (id: string) => { if (id === 'b') throw new Error('failed') })
+    renderRail([
+      status({ accountId: 'a', accountLabel: '甲', state: 'needs_action' }),
+      status({ accountId: 'b', accountLabel: '乙', state: 'needs_action' }),
+      status({ accountId: 'c', accountLabel: '丙', state: 'failed' })
+    ], { confirmComplete })
+    expect(container.querySelector('[aria-label="选择 丙"]')).toBeNull()
+    const selectAll = [...container.querySelectorAll('label')].find((label) => label.textContent?.includes('全选当前需人工'))!
+    fireEvent.click(selectAll.querySelector('input')!)
+    const mark = [...container.querySelectorAll('button')].find((button) => button.textContent?.includes('标记已完成（2）'))!
+    await act(async () => { fireEvent.click(mark) })
+    expect(confirmComplete.mock.calls.map(([id]) => id).sort()).toEqual(['a', 'b'])
+    expect((container.querySelector('[aria-label="选择 甲"]') as HTMLInputElement).checked).toBe(false)
+    expect((container.querySelector('[aria-label="选择 乙"]') as HTMLInputElement).checked).toBe(true)
+    expect(container.textContent).toContain('1 条记录标记失败')
+  })
+  it('成功、失败和进行中状态也提供打开页面', async () => {
+    const focusPage = vi.fn(async () => undefined)
+    renderRail([status({ accountId: 'a', state: 'authenticated' }), status({ accountId: 'b', state: 'failed' }), status({ accountId: 'c', state: 'filling' })], { focusPage }, activeBatch([batchItem('c', 'filling')]))
+    fireEvent.click(container.querySelector('.login-status-rail__group-toggle') as HTMLButtonElement)
+    for (const id of ['a', 'b', 'c']) {
+      const row = rows().find((item) => item.dataset.accountId === id)!
+      const button = [...row.querySelectorAll('button')].find((item) => item.textContent?.includes('打开页面'))!
+      await act(async () => { fireEvent.click(button) })
+    }
+    expect(focusPage.mock.calls.map(([id]) => id)).toEqual(['a', 'b', 'c'])
+  })
   it('按状态展示账号：已登录、进行中、连续失败次数与需人工', () => {
-    // 宽松密度才展开「连续失败 N/3」这一行，标准密度只保留原因。
-    window.localStorage.setItem('autologin.login-status-rail.density', 'comfy')
     renderRail(
       [
         status({ accountId: 'a1', accountLabel: '甲账号', state: 'authenticated' }),
@@ -214,21 +265,20 @@ describe('LoginStatusRail', () => {
       ])
     )
 
+    fireEvent.click(container.querySelector('.login-status-rail__group-toggle') as HTMLButtonElement)
     const text = container.textContent ?? ''
     expect(text).toContain('甲账号')
     expect(text).toContain('已登录')
     expect(text).toContain('进行中')
     expect(text).toContain('正在填写账号密码')
-    expect(text).toContain('连续失败 2/3，再失败 1 次转人工')
+    expect(text).toContain('连续失败 2/3')
     expect(text).toContain('需人工')
     expect(text).toContain('已转人工处理')
-    expect(text).toContain('需处理 2')
     expect(text).toContain('停止当前批次')
     expect(rows()).toHaveLength(4)
   })
 
-  it('阈值为 0 时说明首次失败即转人工，不显示 1/0 进度', () => {
-    window.localStorage.setItem('autologin.login-status-rail.density', 'comfy')
+  it('阈值为 0 时需人工原因保留语义，不显示 1/0 进度', () => {
     renderRail(
       [
         status({
@@ -243,7 +293,7 @@ describe('LoginStatusRail', () => {
       0
     )
 
-    expect(container.textContent).toContain('首次失败即转人工')
+    expect(container.textContent).toContain('已转人工处理')
     expect(container.textContent).not.toContain('1/0')
   })
 
@@ -318,27 +368,27 @@ describe('LoginStatusRail', () => {
     expect(rows().every((row) => row.dataset.state === 'failed')).toBe(true)
   })
 
-  it('页脚只保留「重试未完成」与「导出」两个按钮', () => {
+  it('单条待重试时不显示页脚，导出收进头部菜单', async () => {
     renderRail([status({ accountId: 'a1', state: 'failed' })])
-    const buttons = [
-      ...container.querySelectorAll<HTMLButtonElement>('.login-status-rail__footer button')
-    ]
-    expect(buttons).toHaveLength(2)
+    expect(container.querySelector('.login-status-rail__footer')).toBeNull()
+    await act(async () => {
+      fireEvent.click(buttonByLabel('更多操作') as HTMLButtonElement)
+    })
+    expect([...container.querySelectorAll('[role="menu"] button')].map((button) => button.textContent)).toEqual([
+      expect.stringContaining('定位进行中'),
+      expect.stringContaining('选择要清理的状态'),
+      expect.stringContaining('导出 CSV')
+    ])
     expect(container.querySelector('.login-status-rail__pager')).toBeNull()
     expect(container.querySelector('.login-status-rail__page-size')).toBeNull()
     expect(container.querySelector('.login-status-rail__hint')).toBeNull()
   })
 
-  it('行密度按 标准 → 宽松 → 紧凑 循环', () => {
+  it.each(['normal', 'compact', 'comfy'])('固定宽松样式并忽略旧的 %s 密度设置', (oldDensity) => {
+    window.localStorage.setItem('autologin.login-status-rail.density', oldDensity)
     renderRail([status({ accountId: 'a1', accountLabel: '甲账号' })])
-    const densityButton = buttonByLabel('行密度：标准')
-    expect(densityButton).toBeTruthy()
-
-    fireEvent.click(densityButton as HTMLButtonElement)
     expect(rows()[0]?.className).toContain('login-status-rail__row--comfy')
-
-    fireEvent.click(buttonByLabel('行密度：宽松') as HTMLButtonElement)
-    expect(rows()[0]?.className).toContain('login-status-rail__row--compact')
+    expect(container.querySelector('[aria-label^="行密度"]')).toBeNull()
   })
 
   it('重试未完成只发起一次批量重试，覆盖需人工与失败账号', async () => {
@@ -367,10 +417,16 @@ describe('LoginStatusRail', () => {
   it('导出 CSV 走 saveText 桥并包含表头与记录', async () => {
     const saveText = vi.fn(async (_payload: SaveTextPayload) => ({ canceled: false }))
     Object.assign(window, { autologin: { data: { saveText } } })
-    renderRail([status({ accountId: 'a1', accountLabel: '甲账号', siteName: '工单系统' })])
+    renderRail([
+      status({ accountId: 'a1', accountLabel: '甲账号', siteName: '工单系统' }),
+      status({ accountId: 'a2', accountLabel: '乙账号', siteName: '邮件系统', state: 'failed' })
+    ])
 
     await act(async () => {
-      fireEvent.click(buttonByLabel('导出结果') as HTMLButtonElement)
+      fireEvent.click(buttonByLabel('更多操作') as HTMLButtonElement)
+    })
+    await act(async () => {
+      fireEvent.click([...container.querySelectorAll('[role="menu"] button')].find((button) => button.textContent?.includes('导出 CSV')) as HTMLButtonElement)
     })
     expect(saveText).toHaveBeenCalledTimes(1)
     const payload = saveText.mock.calls[0]?.[0]
@@ -380,7 +436,7 @@ describe('LoginStatusRail', () => {
     expect(payload.content).toContain('工单系统')
   })
 
-  it('已结束记录超过 6 条时收成一行，进行中的记录始终可见，展开后可逐条查看', () => {
+  it('已结束记录默认收成一行，进行中的记录始终可见，展开后可逐条查看', () => {
     renderRail(
       [
         status({ accountId: 'run', state: 'filling', accountLabel: '进行中账号' }),
@@ -401,12 +457,12 @@ describe('LoginStatusRail', () => {
       ])
     )
 
-    // 进行中的记录保持独立一行，已结束的 30 条折叠成汇总行。
+    // 进行中的记录保持独立一行，已结束的 30 条默认折叠成汇总行。
     expect(rows()).toHaveLength(1)
     expect(rows()[0]?.dataset.accountId).toBe('run')
 
     const toggle = container.querySelector<HTMLButtonElement>('.login-status-rail__group-toggle')
-    expect(toggle?.textContent).toContain('已结束 30 条')
+    expect(toggle?.textContent).toContain('已结束 · 30')
     expect(toggle?.getAttribute('aria-expanded')).toBe('false')
 
     fireEvent.click(toggle as HTMLButtonElement)
@@ -415,6 +471,41 @@ describe('LoginStatusRail', () => {
 
     fireEvent.click(container.querySelector('.login-status-rail__group-toggle') as HTMLButtonElement)
     expect(rows()).toHaveLength(1)
+  })
+
+  it('单条已结束记录也提供展开收起，并在搜索时自动展开', async () => {
+    renderRail([
+      status({
+        accountId: 'ok-1',
+        accountLabel: '已登录账号',
+        state: 'authenticated'
+      })
+    ])
+
+    const toggle = container.querySelector<HTMLButtonElement>(
+      '.login-status-rail__group-toggle'
+    )
+    expect(toggle?.textContent).toContain('已结束 · 1')
+    expect(toggle?.getAttribute('aria-expanded')).toBe('false')
+    expect(rows()).toHaveLength(0)
+
+    fireEvent.click(toggle as HTMLButtonElement)
+    expect(rows()).toHaveLength(1)
+    expect(rows()[0]?.textContent).not.toContain('会话已保存')
+    expect(toggle?.getAttribute('aria-expanded')).toBe('true')
+
+    fireEvent.click(toggle as HTMLButtonElement)
+    expect(rows()).toHaveLength(0)
+
+    const input = container.querySelector<HTMLInputElement>('.login-status-rail__search input')!
+    await act(async () => {
+      fireEvent.change(input, { target: { value: '已登录账号' } })
+      await new Promise((resolve) => window.setTimeout(resolve, 160))
+    })
+    expect(rows()).toHaveLength(1)
+    expect(
+      container.querySelector('.login-status-rail__group-toggle')?.getAttribute('aria-expanded')
+    ).toBe('true')
   })
 
   it('失败记录同时展示账号与失败原因', () => {
@@ -429,8 +520,8 @@ describe('LoginStatusRail', () => {
     ])
 
     const row = rows()[0]
-    expect(row?.textContent).toContain('账号：ops@corp')
-    expect(row?.textContent).toContain('原因：验证码识别失败')
+    expect(row?.textContent).toContain('ops@corp')
+    expect(row?.textContent).toContain('验证码识别失败')
   })
 
   it('失败但未记录原因时给出可读的兜底说明', () => {
@@ -439,11 +530,10 @@ describe('LoginStatusRail', () => {
     expect(rows()[0]?.textContent).toContain('未记录失败原因（连续失败 2 次）')
   })
 
-  it('展开态/密度按约定的 localStorage 键记忆', () => {
+  it('展开态按约定的 localStorage 键记忆', () => {
     renderRail([status({ accountId: 'a1' })])
 
     expect(window.localStorage.getItem('autologin.login-status-rail.open')).toBe('1')
-    expect(window.localStorage.getItem('autologin.login-status-rail.density')).toBe('normal')
 
     resetRoot()
     act(() => {
@@ -487,23 +577,62 @@ describe('LoginStatusRail', () => {
     expect(rows()).toHaveLength(1)
   })
 
-  it('头部清理按钮汇总已结束记录，并在汇总为 0 时禁用', async () => {
-    const dismissFinished = vi.fn(async () => undefined)
+  it('选择状态清理时只清理勾选的记录', async () => {
+    const dismiss = vi.fn(async () => undefined)
     renderRail(
       [
         status({ accountId: 'a1', state: 'authenticated' }),
         status({ accountId: 'a2', state: 'failed' }),
-        status({ accountId: 'a3', state: 'filling' })
+        status({ accountId: 'a3', state: 'filling' }),
+        status({ accountId: 'a4', state: 'needs_action' })
       ],
-      { dismissFinished }
+      { dismiss },
+      activeBatch([batchItem('a3', 'filling')])
     )
 
-    const clear = buttonByLabel('清理已结束的记录')
+    await act(async () => {
+      fireEvent.click(buttonByLabel('更多操作') as HTMLButtonElement)
+    })
+    const clear = [...container.querySelectorAll('[role="menu"] button')].find((button) => button.textContent?.includes('选择要清理的状态'))
     expect(clear?.disabled).toBe(false)
     await act(async () => {
       fireEvent.click(clear as HTMLButtonElement)
     })
-    expect(dismissFinished).toHaveBeenCalledTimes(1)
+    const group = container.querySelector('[aria-label="选择清理状态"]')!
+    const labels = [...group.querySelectorAll('label')]
+    const failed = labels.find((label) => label.textContent?.includes('失败'))!
+    await act(async () => { fireEvent.click(failed.querySelector('input')!) })
+    const apply = [...group.querySelectorAll('button')].find((button) => button.textContent?.includes('清理所选状态'))!
+    await act(async () => { fireEvent.click(apply) })
+    expect(dismiss).toHaveBeenCalledTimes(1)
+    expect(dismiss).toHaveBeenCalledWith('a2')
+  })
+
+  it('所有状态均可选择，活动任务隐藏后继续运行并在状态变化时重新显示', async () => {
+    const dismiss = vi.fn(async () => undefined)
+    const statuses = [status({ accountId: 'a1', state: 'filling' }), status({ accountId: 'a2', state: 'needs_action' })]
+    const handlers = { dismiss }
+    renderRail(statuses, handlers, activeBatch([batchItem('a1', 'filling')]))
+    await act(async () => {
+      fireEvent.click(buttonByLabel('更多操作') as HTMLButtonElement)
+    })
+    fireEvent.click([...container.querySelectorAll('[role="menu"] button')].find((button) => button.textContent?.includes('选择要清理的状态'))!)
+    const group = container.querySelector('[aria-label="选择清理状态"]')!
+    const labels = [...group.querySelectorAll('label')]
+    for (const name of ['已登录', '失败', '需人工', '排队', '进行中', '已取消', '未登录']) {
+      expect(labels.some((label) => label.textContent?.includes(name))).toBe(true)
+    }
+    for (const name of ['进行中', '需人工']) {
+      const label = labels.find((entry) => entry.textContent?.includes(name))!
+      fireEvent.click(label.querySelector('input')!)
+    }
+    const apply = [...group.querySelectorAll('button')].find((button) => button.textContent?.includes('清理所选状态'))!
+    await act(async () => { fireEvent.click(apply) })
+    expect(dismiss).toHaveBeenCalledTimes(1)
+    expect(dismiss).toHaveBeenCalledWith('a2')
+    expect(rows().some((row) => row.dataset.accountId === 'a1')).toBe(false)
+    renderRail(statuses, handlers, activeBatch([batchItem('a1', 'submitting')]))
+    expect(rows().some((row) => row.dataset.accountId === 'a1')).toBe(true)
   })
 
   it('只给已结束的记录提供移除按钮，进行中的记录不能移除', async () => {
@@ -522,6 +651,7 @@ describe('LoginStatusRail', () => {
       ])
     )
 
+    fireEvent.click(container.querySelector('.login-status-rail__group-toggle') as HTMLButtonElement)
     expect(container.querySelectorAll('[aria-label="移除这条登录状态记录"]')).toHaveLength(2)
     const runningRow = rows().find((row) => row.dataset.accountId === 'a3')
     expect(runningRow?.querySelector('.login-status-rail__dismiss')).toBeNull()
@@ -536,10 +666,14 @@ describe('LoginStatusRail', () => {
     expect(dismiss).toHaveBeenCalledTimes(1)
   })
 
-  it('未提供清理回调时不渲染移除按钮，清理按钮保持禁用', () => {
+  it('未提供清理回调时不渲染移除按钮，菜单中的清理入口保持禁用', async () => {
     renderRail([status({ accountId: 'a1', state: 'failed' })])
     expect(container.querySelector('.login-status-rail__dismiss')).toBeNull()
-    expect(buttonByLabel('清理已结束的记录')?.disabled).toBe(true)
+    await act(async () => {
+      fireEvent.click(buttonByLabel('更多操作') as HTMLButtonElement)
+    })
+    const clear = [...container.querySelectorAll('[role="menu"] button')].find((button) => button.textContent?.includes('选择要清理的状态'))
+    expect(clear?.disabled).toBe(true)
   })
 
   it('活动批次实时合并步骤与真实排队位置，摘要不再遗漏排队项', () => {
@@ -572,9 +706,8 @@ describe('LoginStatusRail', () => {
 
     const text = container.textContent ?? ''
     expect(text).toContain('0/3')
-    expect(text).toContain('批次已完成')
-    expect(text).toContain('进行中 1')
-    expect(text).toContain('排队 2')
+    expect(text).toContain('进行中')
+    expect(text).toContain('排队')
     expect(rows()).toHaveLength(3)
     expect(rows()[0]?.dataset.accountId).toBe('a1')
     expect(rows()[0]?.textContent).toContain('正在填写账号密码')
@@ -621,6 +754,7 @@ describe('LoginStatusRail', () => {
       ])
     )
 
+    fireEvent.click(container.querySelector('.login-status-rail__group-toggle') as HTMLButtonElement)
     expect(rows()).toHaveLength(1)
     expect(rows()[0]?.dataset.state).toBe('idle')
     expect(rows()[0]?.textContent).not.toContain('需人工')
@@ -685,19 +819,14 @@ describe('LoginStatusRail', () => {
         finishedAt: '2026-12-14T08:01:00.000Z'
       })
     )
-    const retryAll = container.querySelector<HTMLButtonElement>(
-      '.login-status-rail__retry-all:not(.is-danger)'
-    )
-    expect(retryAll?.disabled).toBe(true)
-    expect(retryAll?.textContent).toContain('正在清理浏览器')
+    expect(container.querySelector('.login-status-rail__retry-all:not(.is-danger)')).toBeNull()
     expect(buttonByLabel('重新自动登录')?.disabled).toBe(true)
 
     await act(async () => {
       finishClose?.()
       await Promise.resolve()
     })
-    expect(retryAll?.disabled).toBe(false)
-    expect(retryAll?.textContent).toContain('重试未完成（1）')
+    expect(container.querySelector('.login-status-rail__retry-all:not(.is-danger)')).toBeNull()
     expect(buttonByLabel('重新自动登录')?.disabled).toBe(false)
   })
 
@@ -718,7 +847,7 @@ describe('LoginStatusRail', () => {
     expect(rows()).toHaveLength(1)
     expect(rows()[0]?.dataset.accountId).toBe('failed-1')
     expect(container.querySelector('.login-status-rail__group-toggle')?.textContent).toContain(
-      '已结束 20 条'
+      '已结束 · 20'
     )
   })
 
@@ -747,7 +876,6 @@ describe('LoginStatusToolbarButton', () => {
           open={false}
           pending={0}
           label="登录状态"
-          title="登录状态（Ctrl+J）"
           onToggle={() => undefined}
           {...props}
         />

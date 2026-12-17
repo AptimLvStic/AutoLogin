@@ -27,6 +27,7 @@ import { LoginStatusWindow } from './components/LoginStatusWindow'
 import { LoadingSpinner } from './components/LoadingSpinner'
 import { WindowTitlebar, type WindowAction } from './components/WindowTitlebar'
 import { reportUiNonFatal } from './report-ui-nonfatal'
+import { createActivityReporter } from '@shared/activity-reporter'
 import { HUD_SHORTCUT_ACTIONS, type HudShortcutField } from '@shared/shortcuts'
 
 // PERF-09：账号库与录制浮层拆成异步 chunk，首屏（启动 / 解锁）只加载壳层。
@@ -486,17 +487,11 @@ export default function App(): React.JSX.Element {
   ])
 
   useEffect(() => {
-    let lastReport = 0
-    const reportActivity = (): void => {
-      const now = Date.now()
-      if (now - lastReport < 15_000) {
-        return
-      }
-      lastReport = now
-      window.autologin.app.reportActivity()
-    }
+    const reporter = createActivityReporter(() => window.autologin.app.reportActivity())
+    const reportActivity = reporter.activity
     const events: Array<keyof WindowEventMap> = [
       'pointerdown',
+      'pointermove',
       'keydown',
       'wheel',
       'touchstart'
@@ -505,6 +500,7 @@ export default function App(): React.JSX.Element {
       window.addEventListener(eventName, reportActivity, { passive: true })
     }
     return () => {
+      reporter.dispose()
       for (const eventName of events) {
         window.removeEventListener(eventName, reportActivity)
       }
@@ -962,7 +958,9 @@ export default function App(): React.JSX.Element {
         </div>
       )}
 
-      <TooltipLayer />
+      {/* 2026-12-17 全局悬停 tooltip 已按需求移除：title 提示不再渲染气泡。
+          需要恢复时把下面的开关改回 true 即可，组件本身保留。 */}
+      {false && <TooltipLayer />}
     </>
     </I18nProvider>
   )

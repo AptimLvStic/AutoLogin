@@ -1,9 +1,9 @@
 [package]
 name = "autologin-tauri"
-version = "1.0.20"
+version = "1.0.21"
 description = "AutoLogin desktop application"
 authors = ["AutoLogin"]
-license = "UNLICENSED"
+license = "MIT"
 repository = ""
 edition = "2024"
 rust-version = "1.90"
@@ -44,6 +44,7 @@ windows-sys = { version = "0.61.2", features = [
   "Win32_System_Memory",
   "Win32_System_Ole",
   "Win32_System_Registry",
+  "Win32_System_RemoteDesktop",
   "Win32_UI_Input_KeyboardAndMouse",
   "Win32_UI_Shell",
   "Win32_UI_WindowsAndMessaging"

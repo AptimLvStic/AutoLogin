@@ -318,7 +318,6 @@ export function DatabaseLibraryMenu({
                 type="button"
                 className="db-library__row-action"
                 aria-label={tr('在文件夹中显示', 'Show in folder', '在資料夾中顯示')}
-                title={entry.path}
                 onClick={() => void window.autologin.data.revealExportPath(entry.path)}
                 disabled={busy}
               >
@@ -367,7 +366,6 @@ export function DatabaseLibraryMenu({
             setOpen(!open)
           }}
           aria-label={tr('库列表', 'Database list', '資料庫清單')}
-          title={tr('库列表：新建或切换数据库', 'Databases: create or switch', '資料庫清單：新增或切換資料庫')}
         >
           <ChevronDown size={15} />
         </button>

@@ -28,6 +28,10 @@ type Notify = (
   message: string,
   actions?: Array<{ label: string; onClick: () => void }>
 ) => void
+export interface BrowserFocusRequest {
+  accountId: string
+  token: number
+}
 const BROWSER_TAB_COLORS = [
   '#4A55E0',
   '#0E9F6E',
@@ -107,10 +111,14 @@ function tabDensity(count: number): 'relaxed' | 'standard' | 'compact' {
 
 export function BrowserWorkspace({
   notify,
-  onOpenAccounts
+  onOpenAccounts,
+  focusRequest = null,
+  onFocusRequestHandled
 }: {
   notify: Notify
   onOpenAccounts: () => void
+  focusRequest?: BrowserFocusRequest | null
+  onFocusRequestHandled?: (token: number) => void
 }): React.JSX.Element {
   const { tr } = useI18n()
   const [tabs, setTabs] = useState<EmbeddedBrowserTab[]>([])
@@ -140,6 +148,9 @@ export function BrowserWorkspace({
   const copyFeedbackTimerRef = useRef<number | null>(null)
   const newTabDraftRef = useRef(false)
   const activeBeforeDraftRef = useRef('')
+  const focusRequestRef = useRef<BrowserFocusRequest | null>(null)
+  const handledFocusRequestRef = useRef<number | null>(null)
+  focusRequestRef.current = focusRequest
   const active = tabs.find((tab) => tab.label === activeLabel) ?? null
   const siteAccounts = active
     ? accounts.filter((item) => item.siteId === active.siteId)
@@ -160,13 +171,14 @@ export function BrowserWorkspace({
     const applyTabs = (next: EmbeddedBrowserTab[]): void => {
       if (cancelled) return
       setTabs(next)
-      setActiveLabel((current) =>
-        newTabDraftRef.current
-          ? ''
-          : next.some((tab) => tab.label === current)
-          ? current
-          : next[0]?.label ?? ''
-      )
+      setActiveLabel((current) => {
+        if (newTabDraftRef.current) return ''
+        if (next.some((tab) => tab.label === current)) return current
+        const requested = focusRequestRef.current
+          ? next.find((tab) => tab.accountId === focusRequestRef.current?.accountId)
+          : undefined
+        return requested?.label ?? next[0]?.label ?? ''
+      })
     }
     void window.autologin.browser
       .listTabs()
@@ -227,6 +239,30 @@ export function BrowserWorkspace({
       void window.autologin.browser.hideAll()
     }
   }, [notify, tr])
+
+  useEffect(() => {
+    if (
+      !focusRequest ||
+      loadingTabs ||
+      handledFocusRequestRef.current === focusRequest.token
+    ) {
+      return
+    }
+    const target = tabs.find((tab) => tab.accountId === focusRequest.accountId)
+    if (!target) return
+    handledFocusRequestRef.current = focusRequest.token
+    setDraftOpen(false)
+    setActiveLabel(target.label)
+    onFocusRequestHandled?.(focusRequest.token)
+    void window.autologin.browser.activate(target.label).catch((error) => {
+      notify(
+        'error',
+        error instanceof Error
+          ? error.message
+          : tr('无法切换到该页面', 'Could not switch pages.', '無法切換至該頁面')
+      )
+    })
+  }, [focusRequest, loadingTabs, notify, onFocusRequestHandled, tabs, tr])
 
   useEffect(() => {
     if (document.activeElement === addressInputRef.current) return

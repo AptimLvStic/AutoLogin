@@ -1,0 +1,380 @@
+/* 17-fixes: split from the former styles.css (cascade order preserved). */
+/* 2026-11-30 设置页按钮统一：安全 / 数据与备份 / 关于与更新的按钮跟「通用配置」同一口径——
+   小号 32px、右侧一条轴，能和标题或说明并排就并排。 */
+.settings-page--controlled .settings-card__heading {
+  align-items: center;}
+
+.settings-page--controlled .settings-card__heading > div {
+  min-width: 0;
+  flex: 1 1 auto;}
+
+.settings-page--controlled .settings-card__heading > .button {
+  flex: 0 0 auto;
+  margin-top: 0;
+  margin-left: auto;}
+
+.library-content-scroll:has(.account-insights) {
+  overflow: hidden;
+  padding-bottom: 0;}
+
+.page-section.account-insights {
+  height: 100%;
+  min-height: 0;
+  padding-bottom: 0;}
+
+.account-insights .insights-layout {
+  height: 100%;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;}
+
+.account-insights .insights-nav-shell {
+  height: 100%;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;}
+
+.account-insights .insights-main {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 4px;}
+
+.hud-logo-picker {
+  display: flex;
+  align-items: center;
+  gap: 8px;}
+
+.hud-logo-picker__preview {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-surface);}
+
+.hud-logo-picker__preview img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;}
+
+.hud-logo-picker__input {
+  display: none;}
+
+html,
+body {
+  -webkit-user-select: none;
+  user-select: none;}
+
+input,
+textarea,
+select,
+[contenteditable='true'] {
+  -webkit-user-select: text;
+  user-select: text;}
+
+pre,
+code,
+kbd,
+.app-log-table,
+.app-log-table *,
+.log-table,
+.log-table *,
+.log-detail-summary,
+.log-detail-summary *,
+.log-detail-grid,
+.log-detail-grid *,
+.log-detail-reason,
+.log-detail-reason * {
+  -webkit-user-select: text;
+  user-select: text;}
+
+.insights-nav__heading {
+  gap: 8px;}
+
+.insights-nav__heading svg {
+  flex: 0 0 auto;
+  color: var(--al-fg-tertiary);}
+
+.insights-nav__item {
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  column-gap: 8px;}
+
+.insights-nav__count {
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--al-weight-medium);
+  letter-spacing: 0.01em;}
+
+.insights-nav__item.is-active .insights-nav__count {
+  color: var(--al-accent-hover);}
+
+.insights-nav__footer {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+  padding: 12px 8px 2px;
+  border-top: 1px solid var(--al-border-subtle);}
+
+.insights-nav__footer-label {
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-bold);
+  letter-spacing: 0.04em;}
+
+.insights-nav__footer-stat {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
+
+.insights-nav__footer-stat strong {
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--al-weight-semibold);}
+
+.insights-nav {
+  min-height: 100%;
+  box-sizing: border-box;}
+
+.insights-nav__summary {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+  padding: 16px 8px 2px;
+  border-top: 1px solid var(--al-border-subtle);}
+
+.insights-nav__tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;}
+
+.insights-nav__tile {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
+  padding: 8px 8px;
+  border: 1px solid var(--al-border-subtle);
+  border-radius: var(--al-radius-card);
+  background: color-mix(in srgb, var(--al-fg-primary) 2%, transparent);}
+
+.insights-nav__tile > span {
+  overflow: hidden;
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  letter-spacing: 0.01em;
+  text-overflow: ellipsis;
+  white-space: nowrap;}
+
+.insights-nav__tile > strong {
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--al-weight-semibold);}
+
+.settings-page--controlled .settings-icon-action {
+  display: inline-flex;
+  width: 26px;
+  height: 26px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--al-radius-control);
+  background: transparent;
+  color: var(--al-fg-secondary);
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;}
+
+.settings-page--controlled .settings-icon-action:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--al-fg-primary) 5%, transparent);
+  color: var(--al-fg-primary);}
+
+.settings-page--controlled .settings-icon-action:focus-visible {
+  outline: 2px solid var(--al-focus-color);
+  outline-offset: 2px;}
+
+.settings-page--controlled .settings-icon-action:disabled {
+  opacity: var(--state-disabled-opacity);
+  cursor: progress;}
+
+.settings-page--controlled .settings-icon-action.is-busy {
+  color: var(--al-accent-hover);}
+
+.settings-page--controlled .settings-busy-inline,
+.data-location-conflict-dialog .settings-busy-inline {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--al-space-4);}
+
+.settings-page--controlled .settings-browser-pick__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--al-space-4);}
+
+.settings-page--controlled button[aria-busy='true'],
+.data-location-conflict-dialog button[aria-busy='true'] {
+  cursor: wait !important;}
+
+.settings-page--controlled .proxy-card__footer-row {
+  justify-content: flex-end;}
+
+/* 2026-11-30 账号侧边栏折叠按钮：改成和页头其它图标按钮同一套外观（32×32 白底描边、悬停浅灰底），
+   原来的无边框小图标挤在面包屑左边，既看不出是按钮，也认不出图标含义。 */
+.account-subnav-collapse-toggle,
+.account-subnav-collapse-toggle.is-collapsed {
+  width: 32px;
+  height: 32px;
+  flex: 0 0 32px;
+  align-self: center;
+  padding: 0;
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-secondary);
+  box-shadow: none;
+  transition:
+    background 150ms ease,
+    border-color 150ms ease,
+    color 150ms ease;}
+
+.account-subnav-collapse-toggle:hover {
+  border-color: var(--al-border-default);
+  background: color-mix(in srgb, var(--al-fg-primary) 5%, transparent);
+  color: var(--al-fg-primary);}
+
+.account-subnav-collapse-toggle:active {
+  background: color-mix(in srgb, var(--al-fg-primary) 10%, transparent);}
+
+.account-subnav-collapse-toggle:focus-visible {
+  outline: none;
+  border-color: color-mix(in srgb, var(--al-accent) 52%, var(--al-border-default));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--al-accent) 12%, transparent);}
+
+.account-subnav-collapse-toggle svg {
+  box-sizing: border-box;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;}
+
+.account-subnav-collapse-toggle:hover svg,
+.account-subnav-collapse-toggle:focus-visible svg {
+  background: transparent;}
+
+html[data-color-mode='dark'] .account-subnav-collapse-toggle,
+html[data-color-mode='dark'] .account-subnav-collapse-toggle.is-collapsed {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: var(--al-bg-surface);}
+
+html[data-color-mode='dark'] .account-subnav-collapse-toggle:hover {
+  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--al-fg-primary);}
+
+/* 2026-11-30 账号表头去掉竖分割线：`--al-fg-secondary 62%` 的细竖线比页面里任何一条分隔线都深，
+   在整套「只用横向细线分隔」的风格里非常跳；列宽与左对齐本身已经能区分列。
+   日志 / 回收站表头仍保留分割线，但同一枚令牌已经调浅到 22%，不再抢眼。 */
+.accounts-table__header > [data-column-key]:not(.account-col--actions)::after {
+  content: none;}
+
+/* 2026-12-01 账号表头「操作」与操作按钮对齐：齿轮按钮原来是 margin-left: auto 把
+   「操作」挤到列首，而下方的登录按钮靠右（悬停时让出 ⋯ 的位置），两者对不上。
+   现在把「操作 + 齿轮」当成一个靠右的簇：齿轮右缘与行内 ⋯ 按钮右缘重合，
+   「操作」落在登录按钮正上方（中文/英文下都基本居中）。 */
+.accounts-table__header > .account-col--actions {
+  justify-content: flex-end;}
+
+.account-list__header .account-column-settings {
+  margin-right: 0;
+  margin-left: 8px;}
+
+/* 窄窗（≤620px 容器）下行内登录按钮收成 34px 图标，右侧只剩图标本身：
+   把齿轮挪到「操作」左边，文字右缘贴住按钮右缘，避免文字落在按钮左侧的空处。 */
+@container account-main (max-width: 620px) {
+  .accounts-table__header > .account-col--actions .account-column-settings {
+    order: -1;
+    margin-right: 8px;
+    margin-left: 0;}}
+
+/* 2026-12-01 统计页：搜索 / 筛选 / 导出这一行吸顶，不随内容滚走。
+   .insights-main 是滚动容器（overflow-y: auto），原来的 margin 改成 padding，
+   让吸顶时的位置与未滚动时完全一致（不留跳动），并用页面底色当不透明背景。 */
+.account-insights .insights-main > .insights-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  margin: 0 -4px 0 0;
+  padding: 16px 4px 12px 0;
+  background: var(--al-bg-surface);
+  transition: box-shadow 140ms ease;}
+
+html[data-color-mode='dark'] .account-insights .insights-main > .insights-toolbar {
+  background: var(--al-bg-canvas);}
+
+/* 滚动之后在吸顶栏底部补一条发丝线，让被压在下面的卡片有个明确的边界。
+   未滚动时提前用 JS 打 .is-scrolled，避免静止状态下凭空多一条线。 */
+.account-insights .insights-main.is-scrolled > .insights-toolbar {
+  box-shadow: 0 1px 0 var(--al-border-subtle);}
+
+/* 2026-12-01 日志页表头对齐账号页表头：账号页表头是 42px、11px 小字、
+   --al-fg-tertiary 颜色、上下各一条 --al-border-default 细线，列与列之间不画竖线，只靠留白分列；
+   日志页原来是 34px、12px、--al-fg-secondary，而且每列之间有 18px 高的竖分割线，
+   并排看像两套表格。这里把日志页（登录日志 + 软件日志）换成同一套口径：
+   1) 高度 / 字号 / 颜色 / 字重都和账号页一致；
+   2) 去掉列间竖线，鼠标悬停或拖拽列宽时仍然显示蓝线，保留改列宽的可发现性；
+   3) 「操作」和齿轮一起靠右，齿轮右缘与行内操作按钮右缘重合，
+      和账号页「操作」压在登录按钮正上方是同一个位置关系。
+   左右内边距继续用 11px（与日志行一致），保证表头文字与下面单元格严格对齐。 */
+.logs-page .log-table__header,
+.logs-page .app-log-table__header {
+  min-height: 42px;
+  padding: 0 12px;
+  border-top: 1px solid var(--al-border-default);
+  border-bottom: 1px solid var(--al-border-default);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-tertiary);
+  font-family: var(--al-font-ui);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
+  letter-spacing: 0;
+  text-transform: none;}
+
+/* 列间竖线来自列宽拖拽把手的 ::after（1px × 18px，--al-fg-secondary 22%）。
+   账号页已经没有这条线，日志页同样去掉；hover / 拖拽时仍然显示一条蓝线。 */
+.logs-page .log-table__header .account-column-resizer::after,
+.logs-page .app-log-table__header .account-column-resizer::after {
+  content: none;}
+
+.logs-page .log-table__header .account-column-resizer:hover::after,
+.logs-page .log-table__header .account-column-resizer:active::after,
+.logs-page .app-log-table__header .account-column-resizer:hover::after,
+.logs-page .app-log-table__header .account-column-resizer:active::after {
+  content: '';
+  background: color-mix(in srgb, var(--al-accent) 58%, transparent);}
+
+/* 「操作」+ 齿轮靠右：齿轮右缘与行内操作按钮右缘重合。
+   只对登录日志的「操作」列这样做——软件日志的最后一列是「时间」，
+   行内时间是左对齐的，整簇右移会让表头与下面时间对不上，保持原样。 */
+.logs-page .log-table__header > [data-column-key='action'] {
+  justify-content: flex-end;}
+
+.logs-page .log-table__header .table-column-settings {
+  margin-right: 0;
+  margin-left: 8px;}

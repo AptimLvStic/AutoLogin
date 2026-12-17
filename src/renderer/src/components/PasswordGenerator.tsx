@@ -178,7 +178,6 @@ export function PasswordGenerator({
           className="password-generator__icon-button"
           onClick={regenerate}
           aria-label={tr('重新生成', 'Generate again', '重新產生')}
-          title={tr('重新生成', 'Generate again', '重新產生')}
         >
           <RefreshCw size={16} />
         </button>
@@ -187,7 +186,6 @@ export function PasswordGenerator({
           className="password-generator__icon-button"
           onClick={() => void copyPassword()}
           aria-label={tr('复制密码', 'Copy password', '複製密碼')}
-          title={tr('复制密码', 'Copy password', '複製密碼')}
         >
           <Copy size={16} />
         </button>

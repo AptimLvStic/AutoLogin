@@ -605,7 +605,9 @@
 .library-view-layout--accounts {
   position: relative;
   grid-template-columns: var(--account-subnav-width, 184px) minmax(0, 1fr);
-  gap: 16px;
+  gap: 16px;}
+
+.library-view-layout--accounts.is-subnav-animating {
   transition:
     grid-template-columns 220ms cubic-bezier(0.22, 1, 0.36, 1),
     gap 220ms ease;}
@@ -1451,7 +1453,7 @@ body.is-resizing-account-column {
 .account-column-menu button.is-checked .account-column-menu__check {
   border-color: var(--al-accent);
   background: var(--al-accent);
-  color: var(--on-accent, #fff);}
+  color: var(--on-accent, var(--al-accent-on));}
 
     .account-row>div.account-group-cell,.account-row>div.account-status-cell {
       display:flex;}
@@ -1985,7 +1987,7 @@ body.is-resizing-account-column {
   border: 2px solid transparent;
   border-radius: 50%;
   background: var(--tab-color);
-  color: #fff;}
+  color: var(--al-fg-inverse);}
 
 .account-tab-color.is-active {
   border-color: var(--al-bg-surface);
@@ -2247,7 +2249,7 @@ body.is-resizing-account-column {
 
 .password-generator-trigger.is-open {
   background: var(--al-accent);
-  color: var(--on-accent, #fff);}
+  color: var(--on-accent, var(--al-accent-on));}
 
 .password-generator-popover {
   position: fixed;
@@ -2368,7 +2370,7 @@ body.is-resizing-account-column {
 
 .password-generator__strength.is-good > div > span {
   width: 68%;
-  background: #5c6bff;}
+  background: var(--al-accent);}
 
 .password-generator__strength.is-strong > div > span {
   width: 100%;
@@ -2457,7 +2459,7 @@ body.is-resizing-account-column {
 .password-generator__types > button.is-active .password-generator__check {
   border-color: var(--al-accent);
   background: var(--al-accent);
-  color: var(--on-accent, #fff);}
+  color: var(--on-accent, var(--al-accent-on));}
 
 .password-generator__exclude {
   display: flex;
@@ -3148,23 +3150,23 @@ body.is-resizing-account-column {
   border-color: color-mix(in srgb, var(--al-fg-primary) 8%, var(--al-border-default));}
 
 html[data-color-mode='dark'] .account-tabs {
-  background: #17191e;}
+  background: var(--al-tabrail-dark-background);}
 
 html[data-color-mode='dark'] .account-tab:not(.is-active) {
   border-color: transparent;
-  background: color-mix(in srgb, var(--al-accent) 4%, #17191e);
+  background: color-mix(in srgb, var(--al-accent) 4%, var(--al-tabrail-dark-background));
   color: var(--al-fg-tertiary);}
 
 html[data-color-mode='dark'] .account-tab:not(.is-active):hover {
   border-color: rgba(255, 255, 255, 0.08);
-  background: color-mix(in srgb, var(--al-accent) 9%, #202329);
+  background: color-mix(in srgb, var(--al-accent) 9%, var(--al-tabrail-dark-hover-background));
   color: var(--al-fg-secondary);}
 
 html[data-color-mode='dark'] .account-tab.is-active {
   border-color: color-mix(in srgb, var(--al-accent) 22%, transparent);
   background: color-mix(in srgb, var(--al-accent) 13%, var(--al-bg-surface));
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
-  color: #f7f8fa;}
+  color: var(--al-tabrail-dark-text);}
 
 .accounts-table__header {
   font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));}
@@ -4800,18 +4802,33 @@ body.is-dragging-account-column {
 .account-group-cell > span {
   display: inline-flex;
   max-width: 100%;
-  min-height: 24px;
   align-items: center;
   overflow: hidden;
-  padding: 2px 8px;
-  border: 1px solid var(--al-border-default);
-  border-radius: 999px;
-  background: var(--al-bg-surface);
   color: var(--al-fg-secondary);
   font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
   font-weight: var(--al-weight-medium);
   text-overflow: ellipsis;
   white-space: nowrap;}
+
+/* 低频控件浮现：勾选框默认透明，悬停或键盘焦点显现；
+   选中态常显，保证可达性。操作栏按钮维持原有悬停位移方案。 */
+.account-row > .selection-checkbox {
+  opacity: 0;
+  transition: opacity 120ms ease;}
+
+.account-row:hover > .selection-checkbox,
+.account-row.is-selected > .selection-checkbox,
+.account-row:has(:focus-visible) > .selection-checkbox,
+.account-row > .selection-checkbox input:focus-visible {
+  opacity: 1;}
+
+.account-row > .account-actions .row-more-button {
+  opacity: 0;}
+
+.account-row:hover > .account-actions .row-more-button,
+.account-row:has(:focus-visible) > .account-actions .row-more-button,
+.account-row > .account-actions .row-more-button:focus-visible {
+  opacity: 1;}
 
 .account-row > .account-updated {
   color: var(--al-fg-tertiary);

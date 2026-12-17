@@ -2,13 +2,15 @@ import { createHash, randomBytes } from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { spawn } from 'node:child_process'
-import { createWriteStream, existsSync, mkdirSync, readFileSync, statSync } from 'node:fs'
+import { createWriteStream, existsSync, mkdirSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { isWebviewChannelAllowed } from '@shared/trusted-webviews'
+import { writeBackendWire } from './backend-wire'
+export { waitForWireCapacity, writeBackendWire } from './backend-wire'
 import { ProxyAgent, fetch as undiciFetch, type Response as UndiciResponse } from 'undici'
 
 declare global {
@@ -115,61 +117,6 @@ Object.defineProperty(process, 'resourcesPath', {
   enumerable: true
 })
 
-const WIRE_QUEUE_LIMIT = 1000
-const WIRE_CHUNK_CHARS = 1024 * 1024
-const wireWriteQueue: Array<{ data: string; droppable: boolean }> = []
-let wireDraining = false
-let wireChunkSequence = 0
-
-function enqueueWireWrite(data: string, droppable: boolean): void {
-  if (wireWriteQueue.length >= WIRE_QUEUE_LIMIT) {
-    if (droppable) {
-      console.warn('[local-service] 写入队列已满，丢弃进度类事件')
-      return
-    }
-    console.warn('[local-service] 写入队列已满，响应等待 Rust 侧读取')
-  }
-  wireWriteQueue.push({ data, droppable })
-  flushWireWrites()
-}
-
-function flushWireWrites(): void {
-  if (wireDraining) return
-  while (wireWriteQueue.length > 0) {
-    const item = wireWriteQueue.shift()
-    if (!item) return
-    const writable = process.stdout.write(item.data)
-    if (!writable) {
-      wireDraining = true
-      process.stdout.once('drain', () => {
-        wireDraining = false
-        flushWireWrites()
-      })
-      return
-    }
-  }
-}
-
-export function writeBackendWire(message: unknown, droppable = false): void {
-  const serialized = JSON.stringify(message)
-  if (serialized.length > WIRE_CHUNK_CHARS) {
-    const chunkId = `w${process.pid}-${wireChunkSequence++}`
-    const chunkTotal = Math.ceil(serialized.length / WIRE_CHUNK_CHARS)
-    for (let index = 0; index < chunkTotal; index += 1) {
-      const data = serialized.slice(
-        index * WIRE_CHUNK_CHARS,
-        (index + 1) * WIRE_CHUNK_CHARS
-      )
-      enqueueWireWrite(
-        `${JSON.stringify({ type: 'chunk', chunkId, chunkIndex: index, chunkTotal, data })}\n`,
-        droppable
-      )
-    }
-    return
-  }
-  enqueueWireWrite(`${serialized}\n`, droppable)
-}
-
 export function emitBackendEvent(channel: string, payload: unknown): void {
   writeBackendWire(
     { type: 'event', channel, payload },
@@ -189,6 +136,14 @@ export function nativeChannelReadyNow(): boolean {
   return nativeChannelReady
 }
 
+export class NativeTimeoutError extends Error {
+  readonly code = 'NATIVE_TIMEOUT'
+  constructor() {
+    super('本地页面操作超时，请重试')
+    this.name = 'NativeTimeoutError'
+  }
+}
+
 export function requestNative<T = unknown>(
   action: string,
   payload?: unknown,
@@ -198,7 +153,7 @@ export function requestNative<T = unknown>(
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => {
       pendingNativeRequests.delete(requestId)
-      reject(new Error('本地页面操作超时，请重试'))
+      reject(new NativeTimeoutError())
     }, timeoutMilliseconds)
     timer.unref()
     pendingNativeRequests.set(requestId, {
@@ -206,7 +161,13 @@ export function requestNative<T = unknown>(
       reject,
       timer
     })
-    emitControl(action, payload, requestId)
+    try {
+      emitControl(action, payload, requestId)
+    } catch (error) {
+      pendingNativeRequests.delete(requestId)
+      clearTimeout(timer)
+      reject(error instanceof Error ? error : new Error(String(error)))
+    }
   })
 }
 
@@ -1243,10 +1204,3 @@ export class CancellationToken {
     this.cancelled = true
   }
 }
-
-void basename
-void dirname
-void isAbsolute
-void mkdirSync
-void readFileSync
-void statSync

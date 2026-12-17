@@ -321,6 +321,8 @@ const api: AutologinApi = {
     startBatch: (accountIds) => call('login:start-batch', accountIds),
     cancelBatch: () => call('login:cancel-batch'),
     getBatchState: () => call('login:get-batch-state'),
+    focusBatchAccount: (accountId) => call('login:focus-batch-account', accountId),
+    confirmManualComplete: (accountId) => call('login:confirm-manual-complete', accountId),
     close: () => call('login:close'),
     retry: () => call('login:retry'),
     trustCurrentOrigin: () => call('login:trust-origin'),
@@ -343,7 +345,8 @@ const api: AutologinApi = {
     clearManualHold: (accountId) => call('login:clear-manual-hold', accountId),
     dismissAccountStatus: (accountId) => call('login:dismiss-account-status', accountId),
     dismissFinishedAccountStatuses: () => call('login:dismiss-finished-statuses'),
-    trialStart: (options): Promise<TrialReport> => call('login:trial-start', options),
+    trialStart: (options): Promise<TrialReport> =>
+      call('login:trial-start', options ?? {}),
     trialContinue: (): Promise<TrialReport> => call('login:trial-continue')
   },
   browser: {

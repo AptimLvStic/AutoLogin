@@ -132,7 +132,6 @@ export function ManualStepEditor({
                   `Drag step ${index + 1}`,
                   `拖曳步驟 ${index + 1}`
                 )}
-                title={tr('拖拽排序', 'Drag to reorder', '拖曳排序')}
               >
                 <GripVertical size={14} />
               </span>
@@ -294,7 +293,6 @@ export function ManualStepEditor({
                   `Delete step ${index + 1}`,
                   `刪除步驟 ${index + 1}`
                 )}
-                title={tr('删除步骤', 'Delete step', '刪除步驟')}
               >
                 <Trash2 size={14} />
               </button>

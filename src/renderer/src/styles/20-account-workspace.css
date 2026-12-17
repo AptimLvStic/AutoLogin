@@ -2,7 +2,7 @@
 /* ===== 闇€姹備竴锛氳处鍙蜂富宸ヤ綔鍖?=====
    鍙充晶鐧借壊鍦嗚鍗＄墖锛氫笂銆佸乏璐磋竟锛屽彸渚т笌搴曢儴淇濈暀 16px 杈硅窛銆?   鍗＄墖澶栫殑搴曟澘锛堝惈宸︿晶鍒嗙粍鏍忥級缁熶竴涓?#F7F8FA銆?*/
 .account-workspace > .library-view-layout--accounts {
-  background: #f7f8fa;}
+  background: var(--al-bg-canvas);}
 
 html[data-color-mode='dark']
   .account-workspace
@@ -11,7 +11,7 @@ html[data-color-mode='dark']
 
 .library-content-scroll--accounts .account-subnav-shell,
 .account-workspace .account-subnav-shell .account-subnav {
-  background: #f7f8fa;}
+  background: var(--al-bg-canvas);}
 
 html[data-color-mode='dark']
   .library-content-scroll--accounts
@@ -56,7 +56,7 @@ html[data-color-mode='dark']
   min-width: var(--account-subnav-width, 224px);}
 
 .library-content-scroll--accounts {
-  background: #f7f8fa;}
+  background: var(--al-bg-canvas);}
 
 .account-workspace
   > .library-view-layout--accounts.is-account-subnav-hidden
@@ -80,12 +80,6 @@ html[data-color-mode='dark'] .library-content-scroll--accounts {
 
   scrollbar-gutter: auto;}
 
-
-.app-tooltip {
-  display: none !important;}
-
-
-/* 鏁版嵁搴撴爣绛捐兌鍥婂寲锛氭爣绛炬暣鍧楀渾瑙掕嵂涓革紝鏈€変腑閫忔槑銆佹偓鍋滄诞璧枫€侀€変腑鐧借壊鑽父锛?   鍚屾椂鍘绘帀 Chrome 寮忚创杈圭櫧鏍囩銆佷袱渚у垎闅旂珫绾夸笌閫変腑鏍囩鐨勫渾瑙掕ˉ涓併€?*/
 .account-workspace > .account-tabs,
 .account-workspace > .account-tabs:not(:has(.account-tab:first-child.is-active)) {
   align-items: center;
@@ -128,6 +122,39 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
 .account-workspace .account-tab__marker {
   height: 15px;
   border-radius: var(--al-radius-card);}
+
+.account-workspace .account-tab__name,
+.account-workspace .account-tab.is-active .account-tab__name {
+  font-weight: var(--al-weight-semibold);}
+
+.sidebar:not(.is-collapsed) .sidebar-nav__item {
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+  min-height: 42px;
+  gap: 10px;
+  padding: 0 12px;}
+
+.sidebar:not(.is-collapsed) .sidebar-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;}
+
+.sidebar:not(.is-collapsed) .sidebar-action {
+  width: 100%;
+  min-height: 40px;
+  justify-content: flex-start;
+  gap: 10px;
+  padding: 0 12px;}
+
+.app-shell:not(.is-account-editor):not(.is-sidebar-collapsed) {
+  --sidebar-width: 236px;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);}
+
+.sidebar-action:disabled {
+  opacity: var(--state-disabled-opacity);}
+
+.sidebar:not(.is-collapsed) .sidebar-action.is-active {
+  background: var(--al-accent-subtle);
+  color: var(--al-accent-hover);}
 
 .account-workspace .account-tabs__leading {
   height: 34px;}
@@ -498,7 +525,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   container-name: account-table;
   container-type: inline-size;}
 
-/* 列模板按表格实际可用宽度分档，始终与渲染出的格数一一对应（列数由 JS 按宽度收起）。 */
+/* 列模板按表格实际可用宽度分档。 */
 @container account-table (max-width: 1180px) {
   .account-list__header,
   .account-row {
@@ -525,33 +552,51 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   overflow-y: auto;
   scrollbar-gutter: stable;}
 
-@media (min-width: 1040px) {
-  .library-view-layout--accounts:has(> .login-status-rail-shell.is-open)
-    .account-table-frame {
-    min-width: 0;
-    overflow-x: auto;
-    overflow-y: hidden;}
+.account-table-frame--scrollable:not(.account-table-frame--fit-window) {
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;}
 
-  .library-view-layout--accounts:has(> .login-status-rail-shell.is-open)
-    .account-table-frame > .account-table-scroll > .account-list__header,
-  .library-view-layout--accounts:has(> .login-status-rail-shell.is-open)
-    .account-table-frame > .account-table-scroll {
-    width: max-content;
-    min-width: max-content;}
+.account-table-frame--scrollable:not(.account-table-frame--fit-window) > .account-table-scroll {
+  width: max-content;
+  min-width: 100%;}
 
-  .library-view-layout--accounts:has(> .login-status-rail-shell.is-open)
-    .account-table-frame > .account-table-scroll > .account-list__header,
-  .library-view-layout--accounts:has(> .login-status-rail-shell.is-open)
-    .account-table-frame > .account-table-scroll > .account-list > .account-row {
-    grid-template-columns: var(--account-columns-wide);}
+.account-table-frame--fit-window {
+  min-width: 0;
+  overflow: hidden;}
 
-  .library-view-layout--accounts:has(> .login-status-rail-shell.is-open)
-    .account-table-frame > .account-table-scroll > .account-list,
-  .library-view-layout--accounts:has(> .login-status-rail-shell.is-open)
-    .account-table-frame > .account-table-scroll > .account-list > .account-row {
-    width: max-content;
-    min-width: 100%;}
-}
+.account-table-frame--fit-window > .account-table-scroll {
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;}
+
+.account-table-frame--scrollable:not(.account-table-frame--fit-window) > .account-table-scroll > .account-list__header,
+.account-table-frame--scrollable:not(.account-table-frame--fit-window) > .account-table-scroll > .account-list > .account-row {
+  grid-template-columns: var(--account-columns-wide);}
+
+.account-table-frame--scrollable > .account-table-scroll > .account-list__header {
+  margin-right: 0;}
+
+.account-table-frame--scrollable > .account-table-scroll > .account-list,
+.account-table-frame--scrollable > .account-table-scroll > .account-list > .account-row {
+  width: 100%;}
+
+.account-table-frame--fit-window > .account-table-scroll > .account-list__header,
+.account-table-frame--fit-window > .account-table-scroll > .account-list > .account-row {
+  width: max(100%, var(--account-table-min-width));
+  min-width: 0;}
+
+.account-table-frame--scrollable > .account-table-scroll > .account-list {
+  animation: none;}
+
+@container account-main (max-width: 620px) {
+  .account-table-frame--scrollable .account-row .row-login-button {
+    width: auto;
+    min-width: 74px;
+    padding: 0 10px;}
+  .account-table-frame--scrollable .account-row .row-login-button span,
+  .account-table-frame--scrollable .account-row .row-login-button svg:last-child {
+    display: initial;}}
 
 .account-table-frame > .account-table-scroll .account-list {
   margin-top: 0;}
@@ -560,7 +605,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   display: flex;
   justify-content: center;
   padding: 0;
-  background: #f7f8fa;}
+  background: var(--al-bg-canvas);}
 
 html[data-color-mode='dark'] .library-content-scroll--locked {
   background: var(--al-bg-surface);}
@@ -590,7 +635,7 @@ html[data-color-mode='dark'] .library-content-scroll--locked .library-database-l
   display: flex;
   flex-direction: column;
   padding: 0;
-  background: #f7f8fa;}
+  background: var(--al-bg-canvas);}
 
 html[data-color-mode='dark'] .library-content-scroll--insights {
   background: var(--al-bg-surface);}
@@ -633,7 +678,7 @@ html[data-color-mode='dark'] .account-insights .insights-main {
   display: flex;
   flex-direction: column;
   padding: 0;
-  background: #f7f8fa;}
+  background: var(--al-bg-canvas);}
 
 html[data-color-mode='dark'] .library-content-scroll--tools {
   background: var(--al-bg-surface);}
@@ -923,7 +968,7 @@ html[data-color-mode='dark'] .library-content-scroll--tools {
 .library-content-scroll--logs,
 .library-content-scroll--trash {
   padding: 0;
-  background: #f7f8fa;}
+  background: var(--al-bg-canvas);}
 
 html[data-color-mode='dark'] .library-content-scroll--logs,
 html[data-color-mode='dark'] .library-content-scroll--trash {
@@ -1058,218 +1103,3 @@ html[data-color-mode='dark'] .page-split__nav-item:hover {
   margin-left: 0;}
 .account-pagination__nav {
   gap: 6px;}
-
-/* 工具页：去掉与页面标题重复的面板头；生成器不再嵌套第二层卡片，白卡内边距统一。 */
-.tools-page .password-generator {
-  gap: 20px;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;}
-.tools-page .password-generator__header {
-  display: none;}
-
-/* 工具页白卡与其余三边一致：顶部也留 16px，与右侧/底部对齐。 */
-
-/* ===== 左右布局页面统一（工具 / 统计 / 日志 / 回收站） ===== */
-/* 侧栏：统一 208px 宽、同内边距、38px 项高、同选中态 */
-.page-split { gap: 16px; }
-.page-split__nav,
-.tools-page__nav,
-.insights-nav {
-  padding: 16px 8px 16px 16px;}
-.insights-nav__list { gap: 4px; }
-.insights-nav__item {
-  min-height: 38px;
-  padding: 0 12px;
-  border-radius: var(--al-radius-card);}
-.insights-nav__item.is-active {
-  background: var(--al-bg-surface);
-  color: var(--al-fg-primary);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
-  font-weight: var(--al-weight-semibold);}
-.page-split__nav-item {
-  gap: 8px;
-  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));}
-.page-split__nav-item:hover {
-  background: color-mix(in srgb, var(--al-fg-primary) 5%, transparent);}
-.page-split__nav-heading,
-.tools-page__nav-heading,
-.insights-nav__heading {
-  margin: 0;
-  padding: 0 10px 8px;
-  color: var(--al-fg-secondary);
-  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
-  font-weight: var(--weight-semibold);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;}
-.insights-nav { position: static; }
-.insights-nav-shell { border-right: 0; }
-.insights-layout { gap: 16px; }
-
-/* 白卡：同外边距 / 内边距 / 圆角 / 阴影 */
-.tools-page__workspace,
-.page-split__workspace,
-.insights-main {
-  margin: 16px 16px 16px 0;
-  padding: 24px;
-  border-radius: var(--al-radius-card);
-  background: var(--al-bg-surface);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);}
-html[data-color-mode='dark'] .tools-page__workspace,
-html[data-color-mode='dark'] .page-split__workspace,
-html[data-color-mode='dark'] .insights-main {
-  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.42);}
-
-/* 卡片内部的页头与筛选条：与卡片 24px 内边距贴合，不再自带分隔线 */
-.page-split__workspace > .logs-page,
-.page-split__workspace > .trash-page { padding: 0; }
-.page-split__workspace .collection-page-header {
-  border-bottom: 0;
-  background: transparent;}
-.page-split__workspace .collection-page-header__top {
-  min-height: 0;
-  padding: 0 0 12px;
-  border-bottom: 0;}
-.page-split__workspace .collection-page-header__tabs { border-bottom: 0; }
-.page-split__workspace .collection-page-header__filters { padding: 0 0 12px; }
-
-/* 统计页补上与其他页一致的卡片页头（18px 标题 + 13px 说明）。 */
-.insights-page-head h2 {
-  margin: 0 0 6px;
-  color: var(--al-fg-primary);
-  font-family: var(--al-font-ui);
-  font-size: calc(var(--al-text-xl) * var(--al-font-scale, 1));
-  font-weight: var(--al-weight-bold);
-  letter-spacing: -0.02em;
-  line-height: var(--al-leading-tight);}
-.insights-page-head p {
-  margin: 0 0 20px;
-  color: var(--al-fg-secondary);
-  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
-  line-height: var(--al-leading-snug);}
-
-/* 2026-12-10 分组行首的展开/收起箭头：替换原来的彩色圆点与右上角隐藏 toggle。
-   有子分组的行在行首常显 24×24 箭头（命中区与拖拽把手同尺寸），
-   left 与 label 的 32px + depth×12px 缩进保持 6px 间距；
-   叶组只保留 hover/focus 时出现的拖拽把手，「未分组」两者都不渲染。
-   展开=ChevronDown、收起=ChevronRight；默认 --al-fg-secondary，hover/focus 用 --al-accent-hover，
-   几何（position/top/尺寸/translateY）复用 11-drawer-otp.css 的共享按钮规则。 */
-.account-workspace .account-subnav__group-toggle {
-  left: calc(8px + var(--group-depth, 0) * 12px);
-  color: var(--al-fg-secondary);}
-
-.account-workspace .account-subnav__group-toggle:hover,
-.account-workspace .account-subnav__group-toggle:focus-visible {
-  color: var(--al-accent-hover);
-  background: transparent;}
-
-/* 「未分组」等没有箭头的行：用等宽占位撑住箭头槽位，文字与一级分组严格同列。 */
-.account-subnav__group-toggle-slot {
-  position: absolute;
-  z-index: 0;
-  top: 50%;
-  left: calc(2px + var(--group-depth, 0) * 12px);
-  width: var(--al-space-24);
-  height: var(--al-space-24);
-  transform: translateY(-50%);
-  pointer-events: none;}
-
-.account-subnav__group-row--ungrouped .account-subnav__item--group {
-  padding-left: calc(32px + var(--group-depth, 0) * 12px);}
-
-/* 按设置内容区的可用宽度排版，兼顾侧栏、窗口缩放和登录状态面板。 */
-@container settings (max-width: 780px) {
-  .settings-page--sidebar .settings-toolbar,
-  .settings-page--sidebar .settings-page__body {
-    padding: var(--al-space-16);
-  }
-
-  .settings-page--sidebar .settings-row:has(.settings-browser-pick, .proxy-card__server, .proxy-card__url, .proxy-card__input),
-  .settings-page--controlled .settings-row:has(.settings-browser-pick),
-  .settings-page--sidebar .settings-storage__row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--al-space-8);
-  }
-
-  .settings-page--sidebar .settings-row:has(.settings-browser-pick) .settings-row__control,
-  .settings-page--sidebar .settings-storage__ops,
-  .settings-page--sidebar .settings-browser-pick {
-    justify-content: flex-start;
-    flex-wrap: wrap;
-  }
-
-  .settings-page--sidebar .settings-browser-pick__meta {
-    justify-items: start;
-  }
-
-  .settings-page--sidebar .settings-browser-pick__path {
-    max-width: 100%;
-  }
-
-  .settings-page--sidebar .proxy-card__server,
-  .settings-page--sidebar .proxy-card__url,
-  .settings-page--sidebar .proxy-card__input {
-    width: 100%;
-  }
-
-  .settings-page--sidebar .settings-db-settings__head,
-  .settings-page--sidebar .settings-card__heading {
-    flex-wrap: wrap;
-  }
-
-  .settings-page--sidebar .settings-card__heading > div:first-of-type {
-    flex: 1 1 var(--al-panel-w);
-  }
-}
-
-@container settings (max-width: 610px) {
-  .settings-page--sidebar .settings-toolbar {
-    gap: var(--al-space-8);
-  }
-
-  .settings-toolbar .settings-search {
-    order: 1;
-    width: 100%;
-  }
-
-  .settings-search .settings-search__panel {
-    width: 100%;
-    max-width: 100%;
-  }
-
-  .settings-page--sidebar .settings-row:not(:has(.switch-row__hit)) {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--al-space-8);
-  }
-
-  .settings-page--sidebar .settings-row:not(:has(.switch-row__hit)) .settings-row__control {
-    justify-content: flex-start;
-  }
-
-  .settings-page--sidebar .settings-slider {
-    flex: 1;
-    min-width: 0;
-  }
-
-  .settings-page--sidebar .settings-slider__range {
-    min-width: 0;
-    flex: 1;
-  }
-}
-
-@media (max-width: 900px) {
-  .settings-page--controlled.settings-page--sidebar {
-    gap: var(--al-space-8);
-  }
-
-  .settings-page--sidebar .settings-side {
-    padding-left: var(--al-space-4);
-  }
-
-  .settings-page--sidebar .settings-nav button {
-    gap: var(--al-space-8);
-    padding-inline: var(--al-space-8);
-  }
-}

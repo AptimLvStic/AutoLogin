@@ -195,7 +195,7 @@ export function BookmarkLibraryMenu({
               <Bookmark size={14} />
             </span>
             <span className="db-library__row-text">
-              <strong title={entry.name}>{entry.name}</strong>
+              <strong>{entry.name}</strong>
               <small>{missing ? tr('文件已移动或不存在', 'File moved or missing', '檔案已移動或不存在') : subtitleFor(entry)}</small>
             </span>
             {entry.open && <span className="db-library__badge">{tr('已打开', 'Open', '已開啟')}</span>}
@@ -208,7 +208,6 @@ export function BookmarkLibraryMenu({
               type="button"
               className="db-library__row-action"
               aria-label={tr('在文件夹中显示', 'Show in folder', '在資料夾中顯示')}
-              title={entry.path}
               disabled={busy}
               onClick={() => {
                 void window.autologin.data.revealExportPath(entry.path).catch((error: unknown) => {
@@ -241,7 +240,6 @@ export function BookmarkLibraryMenu({
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen(!open)}
         aria-label={tr('书签库列表', 'Bookmark library list', '書籤庫清單')}
-        title={tr('书签库列表：新建或切换', 'Bookmark libraries: create or switch', '書籤庫清單：新增或切換')}
       >
         <ChevronDown size={15} />
       </button>

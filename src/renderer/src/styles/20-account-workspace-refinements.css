@@ -1,0 +1,442 @@
+/* 2026-12-10 分组行首的展开/收起箭头：替换原来的彩色圆点与右上角隐藏 toggle。
+   有子分组的行在行首常显 24×24 箭头（命中区与拖拽把手同尺寸），
+   left 与 label 的 32px + depth×12px 缩进保持 6px 间距；
+   叶组只保留 hover/focus 时出现的拖拽把手，「未分组」两者都不渲染。
+   展开=ChevronDown、收起=ChevronRight；默认 --al-fg-secondary，hover/focus 用 --al-accent-hover，
+   几何（position/top/尺寸/translateY）复用 11-drawer-otp.css 的共享按钮规则。 */
+.account-workspace .account-subnav__group-toggle {
+  left: calc(8px + var(--group-depth, 0) * 12px);
+  color: var(--al-fg-secondary);}
+
+.account-workspace .account-subnav__group-toggle:hover,
+.account-workspace .account-subnav__group-toggle:focus-visible {
+  color: var(--al-accent-hover);
+  background: transparent;}
+
+/* 「未分组」等没有箭头的行：用等宽占位撑住箭头槽位，文字与一级分组严格同列。 */
+.account-subnav__group-toggle-slot {
+  position: absolute;
+  z-index: 0;
+  top: 50%;
+  left: calc(2px + var(--group-depth, 0) * 12px);
+  width: var(--al-space-24);
+  height: var(--al-space-24);
+  transform: translateY(-50%);
+  pointer-events: none;}
+
+.account-subnav__group-row--ungrouped .account-subnav__item--group {
+  padding-left: calc(32px + var(--group-depth, 0) * 12px);}
+
+.account-subnav__ungrouped-icon {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: calc(8px + var(--group-depth, 0) * 12px);
+  display: grid;
+  width: var(--al-space-24);
+  height: var(--al-space-24);
+  place-items: center;
+  color: var(--al-fg-tertiary);
+  transform: translateY(-50%);
+  pointer-events: none;}
+
+/* 按设置内容区的可用宽度排版，兼顾侧栏、窗口缩放和登录状态面板。 */
+@container settings (max-width: 780px) {
+  .settings-page--sidebar .settings-toolbar,
+  .settings-page--sidebar .settings-page__body {
+    padding: var(--al-space-16);
+  }
+
+  .settings-page--sidebar .settings-row:has(.settings-browser-pick, .proxy-card__server, .proxy-card__url, .proxy-card__input),
+  .settings-page--controlled .settings-row:has(.settings-browser-pick),
+  .settings-page--sidebar .settings-storage__row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--al-space-8);
+  }
+
+  .settings-page--sidebar .settings-row:has(.settings-browser-pick) .settings-row__control,
+  .settings-page--sidebar .settings-storage__ops,
+  .settings-page--sidebar .settings-browser-pick {
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .settings-page--sidebar .settings-browser-pick__meta {
+    justify-items: start;
+  }
+
+  .settings-page--sidebar .settings-browser-pick__path {
+    max-width: 100%;
+  }
+
+  .settings-page--sidebar .proxy-card__server,
+  .settings-page--sidebar .proxy-card__url,
+  .settings-page--sidebar .proxy-card__input {
+    width: 100%;
+  }
+
+  .settings-page--sidebar .settings-db-settings__head,
+  .settings-page--sidebar .settings-card__heading {
+    flex-wrap: wrap;
+  }
+
+  .settings-page--sidebar .settings-card__heading > div:first-of-type {
+    flex: 1 1 var(--al-panel-w);
+  }
+}
+
+@container settings (max-width: 610px) {
+  .settings-page--sidebar .settings-toolbar {
+    gap: var(--al-space-8);
+  }
+
+  .settings-toolbar .settings-search {
+    order: 1;
+    width: 100%;
+  }
+
+  .settings-search .settings-search__panel {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .settings-page--sidebar .settings-row:not(:has(.switch-row__hit)) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--al-space-8);
+  }
+
+  .settings-page--sidebar .settings-row:not(:has(.switch-row__hit)) .settings-row__control {
+    justify-content: flex-start;
+  }
+
+  .settings-page--sidebar .settings-slider {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .settings-page--sidebar .settings-slider__range {
+    min-width: 0;
+    flex: 1;
+  }
+}
+
+@media (max-width: 900px) {
+  .settings-page--controlled.settings-page--sidebar {
+    gap: var(--al-space-8);
+  }
+
+  .settings-page--sidebar .settings-side {
+    padding-left: var(--al-space-4);
+  }
+
+  .settings-page--sidebar .settings-nav button {
+    gap: var(--al-space-8);
+    padding-inline: var(--al-space-8);
+  }
+}
+
+/* 账号/书签页脚固定为 52px 单行；选择态整条替换为批量操作。 */
+.library-view-layout--accounts .library-view-main > .account-pagination {
+  height: 52px;
+  min-height: 52px;
+  flex-wrap: nowrap;
+  gap: 12px;
+  padding: 0;
+  overflow: visible;
+}
+
+.library-view-layout--accounts
+  .library-view-main
+  > .account-pagination
+  > span {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.library-view-layout--accounts
+  .library-view-main
+  > .account-pagination
+  > .account-pagination__controls {
+  flex: 0 1 auto;
+  max-width: 72%;
+  min-width: 0;
+  flex-wrap: nowrap;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.library-view-layout--accounts
+  .library-view-main
+  > .account-pagination
+  > .account-pagination__controls::-webkit-scrollbar {
+  display: none;
+}
+
+.library-view-layout--accounts
+  .library-view-main
+  > .account-pagination
+  .account-pagination__nav {
+  flex: none;
+  flex-wrap: nowrap;
+}
+
+.library-view-layout--accounts
+  .library-view-main
+  > .account-pagination
+  .account-pagination__size {
+  flex: none;
+}
+
+.account-pagination--selection {
+  display: flex;
+}
+
+.account-selection-footer {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.account-selection-footer__summary {
+  display: flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+
+.account-selection-footer__count {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  overflow: hidden;
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-selection-footer__count::before {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  margin-right: 8px;
+  border-radius: 999px;
+  background: var(--al-accent);
+  content: '';
+}
+
+.account-selection-footer__cancel,
+.account-selection-footer__more {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--al-radius-control);
+  background: transparent;
+  color: var(--al-fg-secondary);
+}
+
+.account-selection-footer__cancel:hover,
+.account-selection-footer__more:hover,
+.account-selection-footer__more[aria-expanded='true'] {
+  background: var(--al-bg-hover);
+  color: var(--al-fg-primary);
+}
+
+.account-selection-footer__actions {
+  display: flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.account-selection-footer__actions > button {
+  display: inline-flex;
+  height: 36px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: var(--al-radius-control);
+  background: transparent;
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
+  white-space: nowrap;
+}
+
+.account-selection-footer__actions > button.account-selection-footer__primary {
+  background: var(--al-accent);
+  color: var(--al-accent-on);
+}
+
+.account-selection-footer__actions > button.account-selection-footer__primary:hover:not(:disabled) {
+  background: var(--al-accent-hover);
+  color: var(--al-accent-on);
+}
+
+.account-selection-footer__actions > button.account-selection-footer__danger {
+  color: var(--al-danger);
+}
+
+.account-selection-footer__actions > button.account-selection-footer__danger:hover:not(:disabled) {
+  background: var(--al-danger-bg);
+  color: var(--al-danger);
+}
+
+.account-selection-footer__actions button:disabled {
+  opacity: var(--state-disabled-opacity);
+}
+
+.account-selection-footer__more-wrap {
+  position: relative;
+  flex: none;
+}
+
+.account-selection-footer__menu {
+  position: absolute;
+  z-index: 120;
+  right: 0;
+  bottom: calc(100% + 10px);
+  width: 196px;
+  padding: 8px;
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-surface);
+  box-shadow:
+    0 14px 36px color-mix(in srgb, var(--al-fg-primary) 16%, transparent),
+    0 2px 8px color-mix(in srgb, var(--al-fg-primary) 8%, transparent);
+}
+
+.account-selection-footer__menu-title {
+  padding: 4px 10px 6px;
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-medium);
+}
+
+.account-selection-footer__menu button {
+  display: flex;
+  width: 100%;
+  height: 38px;
+  align-items: center;
+  gap: 9px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--al-radius-control);
+  background: transparent;
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-medium);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.account-selection-footer__menu button:hover:not(:disabled) {
+  background: var(--al-bg-hover);
+}
+
+.account-selection-footer__menu button:disabled {
+  opacity: var(--state-disabled-opacity);
+}
+
+.account-selection-footer button:focus-visible {
+  outline: 2px solid var(--al-accent);
+  outline-offset: 2px;
+}
+
+@container account-main (max-width: 560px) {
+  .library-view-layout--accounts
+    .library-view-main
+    > .account-pagination:not(.account-pagination--selection)
+    > .account-pagination__controls {
+    max-width: 68%;
+  }
+
+  .library-view-layout--accounts
+    .library-view-main
+    > .account-pagination
+    .account-pagination__size
+    > span {
+    display: none;
+  }
+
+  .account-selection-footer {
+    gap: 8px;
+  }
+
+  .account-selection-footer__actions {
+    gap: 4px;
+  }
+
+  .account-selection-footer__actions > button {
+    padding-inline: 10px;
+  }
+}
+
+@container account-main (max-width: 420px) {
+  .account-selection-footer__count::before {
+    margin-right: 6px;
+  }
+
+  .account-selection-footer__actions > button {
+    gap: 0;
+    padding-inline: 8px;
+  }
+
+  .account-selection-footer__actions
+    > button
+    > svg:not(.loading-spinner__icon) {
+    display: none;
+  }
+}
+
+@container account-main (max-width: 360px) {
+  .account-selection-footer {
+    gap: 4px;
+  }
+
+  .account-selection-footer__summary {
+    gap: 0;
+  }
+
+  .account-selection-footer__count::before {
+    width: 6px;
+    height: 6px;
+    margin-right: 4px;
+  }
+
+  .account-selection-footer__cancel,
+  .account-selection-footer__more {
+    width: 28px;
+  }
+
+  .account-selection-footer__actions {
+    gap: 2px;
+  }
+
+  .account-selection-footer__actions > button {
+    padding-inline: 6px;
+    font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  }
+}

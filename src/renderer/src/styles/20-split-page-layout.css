@@ -1,0 +1,90 @@
+/* 工具页：去掉与页面标题重复的面板头；生成器不再嵌套第二层卡片，白卡内边距统一。 */
+.tools-page .password-generator {
+  gap: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;}
+.tools-page .password-generator__header {
+  display: none;}
+
+/* 工具页白卡与其余三边一致：顶部也留 16px，与右侧/底部对齐。 */
+
+/* ===== 左右布局页面统一（工具 / 统计 / 日志 / 回收站） ===== */
+/* 侧栏：统一 208px 宽、同内边距、38px 项高、同选中态 */
+.page-split { gap: 16px; }
+.page-split__nav,
+.tools-page__nav,
+.insights-nav {
+  padding: 16px 8px 16px 16px;}
+.insights-nav__list { gap: 4px; }
+.insights-nav__item {
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: var(--al-radius-card);}
+.insights-nav__item.is-active {
+  background: var(--al-bg-surface);
+  color: var(--al-fg-primary);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+  font-weight: var(--al-weight-semibold);}
+.page-split__nav-item {
+  gap: 8px;
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));}
+.page-split__nav-item:hover {
+  background: color-mix(in srgb, var(--al-fg-primary) 5%, transparent);}
+.page-split__nav-heading,
+.tools-page__nav-heading,
+.insights-nav__heading {
+  margin: 0;
+  padding: 0 10px 8px;
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-weight: var(--weight-semibold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;}
+.insights-nav { position: static; }
+.insights-nav-shell { border-right: 0; }
+.insights-layout { gap: 16px; }
+
+/* 白卡：同外边距 / 内边距 / 圆角 / 阴影 */
+.tools-page__workspace,
+.page-split__workspace,
+.insights-main {
+  margin: 16px 16px 16px 0;
+  padding: 24px;
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-surface);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.04);}
+html[data-color-mode='dark'] .tools-page__workspace,
+html[data-color-mode='dark'] .page-split__workspace,
+html[data-color-mode='dark'] .insights-main {
+  box-shadow: 0 8px 24px -4px rgba(0, 0, 0, 0.42);}
+
+/* 卡片内部的页头与筛选条：与卡片 24px 内边距贴合，不再自带分隔线 */
+.page-split__workspace > .logs-page,
+.page-split__workspace > .trash-page { padding: 0; }
+.page-split__workspace .collection-page-header {
+  border-bottom: 0;
+  background: transparent;}
+.page-split__workspace .collection-page-header__top {
+  min-height: 0;
+  padding: 0 0 12px;
+  border-bottom: 0;}
+.page-split__workspace .collection-page-header__tabs { border-bottom: 0; }
+.page-split__workspace .collection-page-header__filters { padding: 0 0 12px; }
+
+/* 统计页补上与其他页一致的卡片页头（18px 标题 + 13px 说明）。 */
+.insights-page-head h2 {
+  margin: 0 0 6px;
+  color: var(--al-fg-primary);
+  font-family: var(--al-font-ui);
+  font-size: calc(var(--al-text-xl) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-bold);
+  letter-spacing: -0.02em;
+  line-height: var(--al-leading-tight);}
+.insights-page-head p {
+  margin: 0 0 20px;
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);}

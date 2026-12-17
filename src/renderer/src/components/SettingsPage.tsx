@@ -69,6 +69,7 @@ import {
 import { translate, useI18n } from '../i18n'
 import { ConfirmDialog, Modal } from './Modal'
 import { InfoTip } from './InfoTip'
+import { SettingSaveHint, SettingsDomainCard, SettingsRow, SettingsCardHeading } from './SettingsPrimitives'
 import { IdentityManager } from './IdentityManager'
 import { DatabaseSettings } from './DatabaseSettings'
 import { SettingsSearch } from './SettingsSearch'
@@ -3085,104 +3086,6 @@ export function SettingsPage({
     </>
   )
 }
-
-function SettingSaveHint({
-  state
-}: {
-  state?: { phase: SettingSavePhase; message?: string }
-}): React.JSX.Element | null {
-  const { tr } = useI18n()
-  if (!state) return null
-  const text =
-    state.phase === 'saving'
-      ? tr('保存中…', 'Saving…', '儲存中…')
-      : state.phase === 'saved'
-        ? tr('已保存', 'Saved', '已儲存')
-        : tr('保存失败', 'Save failed', '儲存失敗')
-  return (
-    <span
-      className={`setting-save-state is-${state.phase}`}
-      role="status"
-      aria-live="polite"
-      title={state.message || text}
-      aria-busy={state.phase === 'saving'}
-    >
-      {state.phase === 'saving' ? (
-        <LoadingSpinner size={12} />
-      ) : (
-        <i aria-hidden="true" />
-      )}
-      {text}
-    </span>
-  )
-}
-
-function SettingsDomainCard({
-  title,
-  tip,
-  description,
-  children
-}: {
-  title?: string
-  tip?: string
-  description?: string
-  children: React.ReactNode
-}): React.JSX.Element {
-  return (
-    <section className="settings-card settings-card--domain">
-      {title && <SettingsCardHeading title={title} tip={tip} description={description} />}
-      <div className="settings-domain__rows">{children}</div>
-    </section>
-  )
-}
-
-function SettingsRow({
-  label,
-  hint,
-  dimmed,
-  children
-}: {
-  label: string
-  hint?: string
-  dimmed?: boolean
-  children: React.ReactNode
-}): React.JSX.Element {
-  return (
-    <div className={`settings-row${dimmed ? ' settings-row--disabled' : ''}`}>
-      <div className="settings-row__label">
-        <strong>{label}</strong>
-        {hint && <InfoTip setting={label}>{hint}</InfoTip>}
-      </div>
-      <div className="settings-row__control">{children}</div>
-    </div>
-  )
-}
-
-function SettingsCardHeading({
-  title,
-  description,
-  tip,
-  action
-}: {
-  title: string
-  description?: string
-  tip?: React.ReactNode
-  action?: React.ReactNode
-}): React.JSX.Element {
-  return (
-    <div className="settings-card__heading">
-      <div>
-        <h3>
-          {title}
-          {tip && <InfoTip setting={title}>{tip}</InfoTip>}
-        </h3>
-        {description ? <p>{description}</p> : null}
-      </div>
-      {action}
-    </div>
-  )
-}
-
 
 async function waitForLoadingFeedback(startedAt: number): Promise<void> {
   const remaining = 500 - (Date.now() - startedAt)

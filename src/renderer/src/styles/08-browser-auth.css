@@ -935,7 +935,7 @@ html[data-color-mode='dark']
   .account-workspace
   .account-tab:not(.is-active) {
   border-color: transparent;
-  background: color-mix(in srgb, var(--al-accent) 4%, #17191e);
+  background: color-mix(in srgb, var(--al-accent) 4%, var(--al-bg-canvas));
   color: var(--al-fg-tertiary);
   box-shadow: none;}
 
@@ -943,7 +943,7 @@ html[data-color-mode='dark']
   .account-workspace
   .account-tab:not(.is-active):hover {
   border-color: rgba(255, 255, 255, 0.08);
-  background: color-mix(in srgb, var(--al-accent) 9%, #202329);
+  background: color-mix(in srgb, var(--al-accent) 9%, var(--al-bg-subtle));
   color: var(--al-fg-secondary);}
 
 html[data-color-mode='dark'] .account-workspace .account-tab:not(.is-active):hover {
@@ -1022,7 +1022,6 @@ html[data-color-mode='dark'] .library-header__refresh {
     display: none;}}
 
 /* 2026-11-11 UI revision: fixed icon rail, edge-to-edge workspace and readable settings. */
-.app-shell:not(.is-account-editor),
 .app-shell.is-sidebar-collapsed:not(.is-account-editor) {
   --sidebar-width: 78px;
   --sidebar-collapsed-width: 78px;

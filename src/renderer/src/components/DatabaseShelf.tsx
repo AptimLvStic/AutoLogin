@@ -170,7 +170,6 @@ export function DatabaseShelf({
             disabled={busy}
             aria-busy={busy}
             aria-label={tr('刷新列表', 'Refresh', '重新整理')}
-            title={tr('刷新列表', 'Refresh', '重新整理')}
           >
             {busy ? <LoadingSpinner size={13} /> : <RotateCcw size={13} />}
           </button>
@@ -236,7 +235,6 @@ export function DatabaseShelf({
               <button
                 type="button"
                 className="db-shelf__card-main"
-                title={entry.path}
                 onClick={() => void openEntry(entry)}
                 disabled={loading}
               >

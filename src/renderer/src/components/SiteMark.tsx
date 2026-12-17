@@ -2,6 +2,11 @@ import type { Site } from '@shared/types'
 
 type SiteMarkSite = Pick<Site, 'id' | 'name' | 'icon'>
 
+/** 头像取首字前剥离「[厂商] 」类前缀；数据不变，仅展示层识别。 */
+function monogramBaseName(name: string): string {
+  return name.trim().replace(/^[【\[][^】\]]+[】\]]\s*/, '')
+}
+
 export function SiteMark({
   site,
   className = ''
@@ -18,7 +23,7 @@ export function SiteMark({
       {site.icon ? (
         <img src={site.icon} alt="" draggable={false} />
       ) : (
-        (site.name.trim().slice(0, 1) || '?').toUpperCase()
+        (monogramBaseName(site.name).slice(0, 1) || '?').toUpperCase()
       )}
     </span>
   )

@@ -4,6 +4,7 @@ import {
   dispatchBackendRequest,
   markNativeChannelReady,
   resolveNativeRequest,
+  waitForWireCapacity,
   writeBackendWire
 } from './backend-runtime'
 import { markChannel } from '../main/block-watchdog'
@@ -104,11 +105,12 @@ async function main(): Promise<void> {
       return
     }
     markChannel(request.channel)
-    void dispatchBackendRequest(
-      request.channel,
-      request.args ?? [],
-      typeof request.senderLabel === 'string' ? request.senderLabel : undefined
-    )
+    void (request.channel === 'vault:lock' ? Promise.resolve() : waitForWireCapacity())
+      .then(() => dispatchBackendRequest(
+        request.channel,
+        request.args ?? [],
+        typeof request.senderLabel === 'string' ? request.senderLabel : undefined
+      ))
       .then((result) => {
         write({
           id: request.id,

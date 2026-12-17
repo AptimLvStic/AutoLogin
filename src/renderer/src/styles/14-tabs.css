@@ -349,7 +349,7 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
   color: var(--al-fg-secondary);}
 html[data-color-mode='dark'] .identity-card__mark,
 html[data-color-mode='dark'] .identity-form__banner-mark {
-  color: color-mix(in srgb, var(--identity-tint, var(--al-accent)) 40%, #ffffff);}
+  color: color-mix(in srgb, var(--identity-tint, var(--al-accent)) 40%, var(--al-fg-inverse));}
 html[data-color-mode='dark'] .identity-form__banner {
   background: color-mix(in srgb, var(--identity-tint, var(--al-accent)) 10%, var(--al-bg-surface));
   border-color: color-mix(in srgb, var(--identity-tint, var(--al-accent)) 28%, var(--al-border-default));}
@@ -1857,9 +1857,8 @@ html[data-color-mode='dark'] .account-tabs__library[aria-expanded='true'] {
 /* 1.0.12 路 瀛椾綋绯荤粺浠ょ墝锛堟寜銆婂瓧浣撲綋绯荤粺涓€鏂规銆嬫敹鏁涳級锛氬瓧鍙?8 妗?+ hero銆佸瓧閲?4 妗ｃ€佽楂?4 妗ｃ€佸瓧璺?3 妗ｃ€佸瓧鏃?2 缁勩€?   瀛楀彿缁熶竴鍐欐硶锛歠ont-size: calc(var(--al-text-base) * var(--al-font-scale, 1)); */
 
 .account-workspace .account-subnav__group-row .account-subnav__item--group {
-  grid-template-columns: minmax(0, 1fr);}
+  grid-template-columns: minmax(0, 1fr) 34px;}
 
-.app-shell:not(.is-account-editor),
 .app-shell.is-sidebar-collapsed:not(.is-account-editor) {
   --sidebar-width: calc(32px + 56px * var(--al-font-scale, 1));
   --sidebar-collapsed-width: calc(32px + 56px * var(--al-font-scale, 1));

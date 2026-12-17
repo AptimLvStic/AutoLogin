@@ -80,9 +80,9 @@
   align-items: center;
   gap: var(--al-space-6);
   padding: 0 var(--al-space-8);
-  border: 1px solid var(--al-border-default);
+  border: 1px solid transparent;
   border-radius: var(--al-radius-control);
-  background: var(--al-bg-surface);
+  background: transparent;
   color: var(--al-fg-secondary);
   font-family: var(--al-font-ui);
   font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
@@ -96,13 +96,13 @@
 }
 
 .library-header__status:hover {
-  border-color: var(--al-border-strong);
+  border-color: transparent;
   background: var(--al-bg-hover);
   color: var(--al-fg-primary);
 }
 
 .library-header__status.is-expanded {
-  border-color: var(--al-accent-border);
+  border-color: transparent;
   background: var(--al-accent-subtle);
   color: var(--al-accent);
 }
@@ -153,11 +153,59 @@
 
 /* ── 面板头部 ─────────────────────────────────────────────── */
 
+.login-status-rail__tabs {
+  display: flex;
+  gap: var(--al-space-16);
+  padding: 0 var(--al-space-12);
+  border-bottom: 1px solid var(--al-border-default);
+}
+
+.login-status-rail__tabs button {
+  padding: var(--al-space-8) 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--al-fg-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+
+.login-status-rail__tabs button.is-active {
+  border-bottom-color: var(--al-accent);
+  color: var(--al-accent);
+  font-weight: var(--al-weight-semibold);
+}
+
+.login-status-rail__tabs button:focus-visible {
+  outline: none;
+  box-shadow: var(--al-focus-ring);
+}
+
+.login-status-rail__recording {
+  margin: var(--al-space-12);
+  color: var(--al-fg-secondary);
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+}
+
+.login-status-rail__recording-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--al-space-8);
+  color: var(--al-fg-primary);
+}
+
+.login-status-rail__recording-account {
+  margin: var(--al-space-8) 0 0;
+}
+
 .login-status-rail__head {
   display: flex;
   flex-direction: column;
   gap: var(--al-space-8);
   padding: var(--al-space-12) var(--al-space-12) var(--al-space-8);
+  position: relative;
   border-bottom: 1px solid var(--al-border-subtle);
 }
 
@@ -186,6 +234,78 @@
   align-items: center;
   gap: var(--al-space-2);
 }
+
+.login-status-rail__head-menu {
+  position: absolute;
+  z-index: var(--al-z-popover, 30);
+  top: calc(100% - var(--al-space-2));
+  right: var(--al-space-12);
+  min-width: 190px;
+  margin: 0;
+  padding: var(--al-space-4);
+  border: 1px solid var(--al-border-subtle);
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-surface);
+  box-shadow: 0 10px 28px color-mix(in srgb, var(--al-shadow, rgb(31 35 40)) 16%, transparent);
+}
+
+.login-status-rail__head-menu button {
+  display: flex;
+  width: 100%;
+  min-height: var(--al-control-h-sm);
+  align-items: center;
+  gap: var(--al-space-8);
+  padding: 0 var(--al-space-8);
+  border: 0;
+  border-radius: var(--al-radius-control);
+  background: transparent;
+  color: var(--al-fg-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.login-status-rail__head-menu button:hover:not(:disabled),
+.login-status-rail__head-menu button:focus-visible {
+  background: var(--al-bg-hover);
+  color: var(--al-fg-primary);
+}
+
+.login-status-rail__head-menu button:disabled {
+  opacity: var(--state-disabled-opacity);
+  cursor: default;
+}
+
+.login-status-rail__head-menu button:focus-visible {
+  outline: none;
+  box-shadow: var(--al-focus-ring);
+}
+
+.login-status-rail__head-menu button > span {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.login-status-rail__head-menu button small {
+  flex: 0 0 auto;
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-2xs) * var(--al-font-scale, 1));
+}
+
+.login-status-rail__clear-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px;
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-control);
+  color: var(--al-fg-secondary);
+  font-size: var(--al-text-sm);
+}
+.login-status-rail__clear-options > span,
+.login-status-rail__clear-options > small { flex-basis: 100%; }
+.login-status-rail__clear-options label { display: inline-flex; align-items: center; gap: 4px; }
 
 .login-status-rail__icon-button {
   display: inline-flex;
@@ -260,13 +380,21 @@
 }
 
 .login-status-rail__stamp {
-  margin-left: auto;
   overflow: hidden;
   color: var(--al-fg-tertiary);
   font-family: var(--al-font-mono);
   font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+.login-status-rail__batch-stamp {
+  flex: 0 0 auto;
+  color: var(--al-accent);
+  font-family: var(--al-font-mono);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--al-weight-semibold);
 }
 
 .login-status-rail__bar {
@@ -434,10 +562,9 @@
   min-height: var(--al-tap-min);
   align-items: center;
   gap: var(--al-space-4);
-  padding: 0 var(--al-space-8);
-  border: 1px solid var(--al-border-default);
+  padding: 0 var(--al-space-6);
+  border: 1px solid transparent;
   border-radius: var(--al-radius-pill);
-  background: var(--al-bg-surface);
   color: var(--al-fg-secondary);
   font-family: var(--al-font-ui);
   font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
@@ -451,13 +578,11 @@
 }
 
 .login-status-rail__chip:hover {
-  border-color: var(--al-border-strong);
   background: var(--al-bg-hover);
   color: var(--al-fg-primary);
 }
 
 .login-status-rail__chip.is-active {
-  border-color: var(--al-accent-border);
   background: var(--al-accent-subtle);
   color: var(--al-accent);
   font-weight: var(--al-weight-semibold);
@@ -552,13 +677,34 @@
   gap: var(--al-space-8);
   margin: var(--al-space-2) 0;
   padding: var(--al-space-6) var(--al-space-8);
-  border-left: 3px solid var(--st);
   border-radius: var(--al-radius-control);
   transition: background-color var(--al-duration-fast) var(--al-ease-standard);
 }
 
 .login-status-rail__row:hover {
   background: var(--al-bg-hover);
+}
+
+.login-status-rail__bulk-mark {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--al-space-8);
+  padding: var(--al-space-8);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+}
+
+.login-status-rail__bulk-mark label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--al-space-6);
+}
+
+.login-status-rail__select,
+.login-status-rail__bulk-mark input {
+  flex: 0 0 auto;
+  accent-color: var(--al-accent);
 }
 
 .login-status-rail__row.is-ok {
@@ -664,7 +810,6 @@
   flex: 0 0 24px;
   align-items: center;
   justify-content: center;
-  border: 1px solid color-mix(in srgb, var(--st) 30%, var(--al-border-default));
   border-radius: var(--al-radius-control);
   background: color-mix(in srgb, var(--st) 10%, transparent);
   color: var(--st);
@@ -690,9 +835,15 @@
 
 .login-status-rail__row-line .login-status-rail__row-site {
   min-width: 0;
+  flex: 0 1 auto;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.login-status-rail__row-line .login-status-rail__time {
+  flex: 0 0 auto;
+  margin-left: auto;
 }
 
 .login-status-rail__row-meta {
@@ -732,20 +883,22 @@
 .login-status-rail__group {
   display: flex;
   flex: 0 0 auto;
-  margin: var(--al-space-4) 0 var(--al-space-2);
+  margin: var(--al-space-8) 0 var(--al-space-2);
+  padding-top: var(--al-space-4);
+  border-top: 1px solid var(--al-border-subtle);
 }
 
 .login-status-rail__group-toggle {
   display: flex;
   width: 100%;
   min-width: 0;
-  min-height: var(--al-control-h-lg);
+  min-height: var(--al-control-h-md);
   align-items: center;
   gap: var(--al-space-6);
   padding: var(--al-space-6) var(--al-space-8);
-  border: 1px dashed var(--al-border-default);
+  border: 0;
   border-radius: var(--al-radius-control);
-  background: var(--al-bg-surface);
+  background: transparent;
   color: var(--al-fg-secondary);
   font-family: var(--al-font-ui);
   font-size: calc(var(--al-text-2xs) * var(--al-font-scale, 1));
@@ -755,7 +908,6 @@
 }
 
 .login-status-rail__group-toggle:hover {
-  border-color: var(--al-border-strong);
   background: var(--al-bg-hover);
   color: var(--al-fg-primary);
 }
@@ -803,19 +955,22 @@
   display: flex;
   min-width: 0;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
+  flex-wrap: wrap;
   gap: var(--al-space-6);
 }
 
 .login-status-rail__row-footer .login-status-rail__streak {
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  flex: 1 1 120px;
 }
 
 .login-status-rail__row-footer .login-status-rail__row-actions {
+  max-width: 100%;
   margin-top: 0;
+  margin-left: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 
 .login-status-rail__pill {
@@ -902,9 +1057,8 @@
   justify-content: center;
   gap: var(--al-space-4);
   padding: 0 var(--al-space-6);
-  border: 1px solid var(--al-border-default);
+  border: 1px solid transparent;
   border-radius: var(--al-radius-control);
-  background: var(--al-bg-surface);
   color: var(--al-fg-secondary);
   font-family: var(--al-font-ui);
   font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
@@ -923,7 +1077,6 @@
 
 .login-status-rail__retry:hover:not(:disabled),
 .login-status-rail__handled:hover:not(:disabled) {
-  border-color: var(--al-accent-border);
   background: var(--al-accent-subtle);
   color: var(--al-accent);
 }
@@ -1260,12 +1413,4 @@ body.login-status-window .login-status-rail {
 
 body.login-status-window .login-status-rail__row--normal .login-status-rail__row-side {
   display: inline-flex;
-}
-
-.login-status-rail__dock-button {
-  width: auto;
-  flex: 0 0 auto;
-  padding: 0 var(--al-space-6);
-  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
-  white-space: nowrap;
 }

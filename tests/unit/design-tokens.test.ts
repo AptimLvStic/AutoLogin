@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
@@ -19,6 +19,17 @@ const declarations = (property: string): string[] => {
  * 这些断言防止后续改动把裸数值加回来。
  */
 describe('design tokens', () => {
+  it('keeps literal hex colors in the token stylesheet', () => {
+    const offenders = readdirSync(stylesRoot, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith('.css') && entry.name !== '00-tokens.css')
+      .flatMap((entry) => {
+        const source = readFileSync(resolve(entry.parentPath, entry.name), 'utf8')
+          .replace(/\/\*[\s\S]*?\*\//g, '')
+        return [...source.matchAll(/#[\da-fA-F]{3,8}\b/g)].map((match) => `${entry.name}: ${match[0]}`)
+      })
+    expect(offenders).toEqual([])
+  })
+
   it('defines the type scale used by the UI', () => {
     for (const token of [
       '--al-text-2xs: 11px',

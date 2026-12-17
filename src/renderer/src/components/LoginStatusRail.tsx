@@ -1,23 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  AlignJustify,
   AlertTriangle,
-  Ban,
-  CheckCircle2,
   ChevronDown,
   CircleDashed,
   Crosshair,
   Download,
   Eraser,
+  MoreHorizontal,
   LayoutPanelLeft,
+  KeyRound,
+  Pause,
+  Play,
   RotateCcw,
   Search,
   Square,
+  Undo2,
   UserRound,
   X
 } from 'lucide-react'
-import type { AccountLoginStatus, LoginBatchState } from '@shared/types'
+import type { AccountLoginStatus, LoginBatchState, LoginViewState } from '@shared/types'
 import {
   buildLoginStatusView,
   type LoginStatusBucket,
@@ -26,6 +28,7 @@ import {
 // 与统计页共用同一套 CSV 生成（内部走 src/shared/csv.ts 的防公式注入转义）。
 import { buildCsv } from '../insights-csv'
 import { LoadingSpinner } from './LoadingSpinner'
+import { formatRecordingDuration, recordingDurationSeconds, recordingStepLabel } from './recording-display'
 
 type ProductTranslate = (
   zhCN: string,
@@ -34,10 +37,15 @@ type ProductTranslate = (
   variables?: Record<string, string | number>
 ) => string
 
+export type RecordingRailState = Pick<LoginViewState, 'recording' | 'recordingPaused' | 'accountId' | 'accountLabel' | 'siteName' | 'recordingStepCount' | 'recordingSteps' | 'recordingStartedAt' | 'recordingPausedAt' | 'currentUrl' | 'currentOrigin' | 'originTrusted'>
+export type RecordingRailAction = 'pause' | 'resume' | 'undo' | 'cancel' | 'username' | 'password' | 'trust' | 'finish'
+
 interface LoginStatusRailProps {
   open: boolean
   drawerMode: boolean
   statuses: AccountLoginStatus[]
+  recordingState?: RecordingRailState | null
+  onRecordingAction?: (action: RecordingRailAction) => Promise<void>
   batchActive: boolean
   batchState?: LoginBatchState | null
   failureThreshold?: number
@@ -53,25 +61,20 @@ interface LoginStatusRailProps {
   /** 清理所有已结束的登录状态记录（保留进行中）。 */
   onDismissFinished?: () => Promise<void>
   onLocate?: (accountId: string) => void
-  dockSide?: 'left' | 'right'
-  onToggleDockSide?: () => void
+  onFocusPage?: (accountId: string) => Promise<void>
+  onConfirmComplete?: (accountId: string) => Promise<void>
+  accountHosts?: Record<string, string>
 }
 
-type RailDensity = 'compact' | 'normal' | 'comfy'
 type RailFilter = 'all' | LoginStatusBucket
 
 const OPEN_STORAGE_KEY = 'autologin.login-status-rail.open'
-const DENSITY_STORAGE_KEY = 'autologin.login-status-rail.density'
-
-/** 已结束记录超过这个数量就收成一行，避免长列表把当前任务和待处理项挤出视野。 */
-const FINISHED_COLLAPSE_THRESHOLD = 6
-const DENSITIES: RailDensity[] = ['compact', 'normal', 'comfy']
+const HIDDEN_BATCH_ROWS_KEY = 'autologin.login-status-rail.hidden-batch-rows'
 
 export interface LoginStatusToolbarButtonProps {
   open: boolean
   pending: number
   label: string
-  title: string
   onToggle: () => void
   external?: boolean
 }
@@ -83,7 +86,6 @@ export function LoginStatusToolbarButton({
   open,
   pending,
   label,
-  title,
   onToggle,
   external = false
 }: LoginStatusToolbarButtonProps): React.JSX.Element {
@@ -96,7 +98,6 @@ export function LoginStatusToolbarButton({
       aria-controls={external ? undefined : 'login-status-rail'}
       aria-keyshortcuts="Control+J"
       aria-label={label}
-      title={title}
     >
       <LayoutPanelLeft size={15} aria-hidden="true" />
       <span className="library-header__status-label">{label}</span>
@@ -116,16 +117,6 @@ const CHIP_ORDER: LoginStatusBucket[] = [
   'ok',
   'idle'
 ]
-const BAR_ORDER: LoginStatusBucket[] = [
-  'ok',
-  'running',
-  'queued',
-  'manual',
-  'failed',
-  'canceled',
-  'idle'
-]
-
 const BUCKET_LABEL: Record<LoginStatusBucket, [string, string, string]> = {
   manual: ['需人工', 'Needs you', '需人工'],
   failed: ['失败', 'Failed', '失敗'],
@@ -136,30 +127,6 @@ const BUCKET_LABEL: Record<LoginStatusBucket, [string, string, string]> = {
   idle: ['未登录', 'Not signed in', '未登入']
 }
 
-const DENSITY_LABEL: Record<RailDensity, [string, string, string]> = {
-  compact: ['紧凑', 'Compact', '緊湊'],
-  normal: ['标准', 'Standard', '標準'],
-  comfy: ['宽松', 'Roomy', '寬鬆']
-}
-
-const BUCKET_ICON: Record<LoginStatusBucket, typeof CheckCircle2> = {
-  manual: UserRound,
-  failed: AlertTriangle,
-  running: CircleDashed,
-  queued: CircleDashed,
-  canceled: Ban,
-  ok: CheckCircle2,
-  idle: CircleDashed
-}
-
-function readStoredValue(key: string): string | null {
-  try {
-    return window.localStorage.getItem(key)
-  } catch {
-    return null
-  }
-}
-
 function writeStoredValue(key: string, value: string): void {
   try {
     window.localStorage.setItem(key, value)
@@ -168,9 +135,20 @@ function writeStoredValue(key: string, value: string): void {
   }
 }
 
-function readStoredDensity(): RailDensity {
-  const stored = readStoredValue(DENSITY_STORAGE_KEY)
-  return DENSITIES.includes(stored as RailDensity) ? (stored as RailDensity) : 'normal'
+function readHiddenBatchRows(): Record<string, string> {
+  try {
+    const value: unknown = JSON.parse(window.localStorage.getItem(HIDDEN_BATCH_ROWS_KEY) ?? '{}')
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return {}
+    return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+  } catch {
+    return {}
+  }
+}
+
+function batchRowKey(row: LoginStatusViewRow, batch: LoginBatchState | null | undefined): string | null {
+  if (!batch?.active || !row.inActiveBatch) return null
+  const item = batch.items.find((entry) => entry.accountId === row.accountId)
+  return item ? JSON.stringify([batch.batchId, item.status]) : null
 }
 
 function railTime(locale: string, value: string): string {
@@ -185,6 +163,12 @@ function railTime(locale: string, value: string): string {
   } catch {
     return '—'
   }
+}
+
+function avatarChar(value: string): string {
+  const trimmed = value.trim()
+  const stripped = trimmed.replace(/^[【\[（(《<"“'·•-]+/, '').trim()
+  return (stripped || trimmed).slice(0, 1).toLocaleUpperCase()
 }
 
 function railDateTime(locale: string, value: string): string {
@@ -216,6 +200,8 @@ export function LoginStatusRail({
   open,
   drawerMode,
   statuses,
+  recordingState = null,
+  onRecordingAction,
   batchActive,
   batchState = null,
   failureThreshold = 3,
@@ -229,10 +215,28 @@ export function LoginStatusRail({
   onDismissStatus,
   onDismissFinished,
   onLocate,
-  dockSide,
-  onToggleDockSide
+  onFocusPage,
+  onConfirmComplete,
+  accountHosts = {}
 }: LoginStatusRailProps): React.JSX.Element | null {
-  const [density, setDensity] = useState<RailDensity>(readStoredDensity)
+  const [activeTab, setActiveTab] = useState<'login' | 'recording'>('login')
+  const [recordingNow, setRecordingNow] = useState(Date.now())
+  const [recordingBusy, setRecordingBusy] = useState(false)
+  const [recordingError, setRecordingError] = useState('')
+  useEffect(() => {
+    if (!recordingState?.recording) return
+    setRecordingNow(Date.now())
+    const timer = window.setInterval(() => setRecordingNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [recordingState?.recording])
+  async function runRecordingAction(action: RecordingRailAction): Promise<void> {
+    if (!onRecordingAction || recordingBusy) return
+    setRecordingBusy(true)
+    setRecordingError('')
+    try { await onRecordingAction(action) }
+    catch (error) { setRecordingError(actionErrorMessage(error, tr('录制操作失败', 'Recording action failed', '錄製操作失敗'))) }
+    finally { setRecordingBusy(false) }
+  }
   const [query, setQuery] = useState('')
   const [debouncedQuery, setDebouncedQuery] = useState('')
   const [filter, setFilter] = useState<RailFilter>('all')
@@ -243,6 +247,12 @@ export function LoginStatusRail({
   const [cancelBusy, setCancelBusy] = useState(false)
   const [exportBusy, setExportBusy] = useState(false)
   const [clearingFinished, setClearingFinished] = useState(false)
+  const [clearMenuOpen, setClearMenuOpen] = useState(false)
+  const [headMenuOpen, setHeadMenuOpen] = useState(false)
+  const [clearBuckets, setClearBuckets] = useState<Set<LoginStatusBucket>>(() => new Set())
+  const [selectedManualIds, setSelectedManualIds] = useState<Set<string>>(() => new Set())
+  const [markingComplete, setMarkingComplete] = useState(false)
+  const [hiddenBatchRows, setHiddenBatchRows] = useState(readHiddenBatchRows)
   const [dismissingId, setDismissingId] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
   const flashTimerRef = useRef<number | null>(null)
@@ -250,25 +260,47 @@ export function LoginStatusRail({
   const listRef = useRef<HTMLUListElement>(null)
 
   const isBatchActive = batchState ? batchState.active : batchActive
-  const view = useMemo(
-    () => buildLoginStatusView(open ? statuses : [], batchState),
-    [open, statuses, batchState]
-  )
+  const view = useMemo(() => {
+    const result = buildLoginStatusView(open ? statuses : [], batchState)
+    const rows = result.rows.filter((row) => {
+      const key = batchRowKey(row, batchState)
+      return !key || hiddenBatchRows[row.accountId] !== key
+    })
+    const counts = { ...result.counts }
+    for (const row of result.rows) if (!rows.includes(row)) counts[row.bucket] -= 1
+    return { ...result, rows, counts, total: rows.length, pending: counts.manual + counts.failed, activeCount: counts.running + counts.queued }
+  }, [open, statuses, batchState, hiddenBatchRows])
   const { rows, counts, total, pending } = view
 
   useEffect(() => {
-    writeStoredValue(DENSITY_STORAGE_KEY, density)
-  }, [density])
+    const manualIds = new Set(rows.filter((row) => row.bucket === 'manual').map((row) => row.accountId))
+    setSelectedManualIds((current) => {
+      const next = new Set([...current].filter((id) => manualIds.has(id)))
+      return next.size === current.size ? current : next
+    })
+  }, [rows])
 
   useEffect(() => {
     writeStoredValue(OPEN_STORAGE_KEY, open ? '1' : '0')
   }, [open])
+
+  useEffect(() => {
+    const sync = (event: StorageEvent): void => {
+      if (event.key === HIDDEN_BATCH_ROWS_KEY) setHiddenBatchRows(readHiddenBatchRows())
+    }
+    window.addEventListener('storage', sync)
+    return () => window.removeEventListener('storage', sync)
+  }, [])
 
   // 搜索防抖 120ms：输入框即时回显，过滤在停顿后执行。
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQuery(query), 120)
     return () => window.clearTimeout(timer)
   }, [query])
+
+  useEffect(() => {
+    if (filter !== 'all' || debouncedQuery.trim()) setFinishedOpen(true)
+  }, [debouncedQuery, filter])
 
   useEffect(() => {
     if (!open) return
@@ -287,6 +319,7 @@ export function LoginStatusRail({
         row.siteName,
         row.accountLabel,
         row.groupName,
+        accountHosts[row.accountId],
         row.interrupted
           ? tr('上次运行已中断，请重新尝试', 'Interrupted, please retry', '上次執行已中斷，請重試')
           : row.message
@@ -314,7 +347,7 @@ export function LoginStatusRail({
         locale
       )
     })
-  }, [rows, debouncedQuery, filter, locale, tr])
+  }, [rows, debouncedQuery, filter, locale, tr, accountHosts])
 
   const workRows = useMemo(
     () => filteredRows.filter((row) => row.bucket === 'running' || row.bucket === 'queued'),
@@ -333,18 +366,39 @@ export function LoginStatusRail({
     [filteredRows]
   )
 
-  // 搜索/筛选时始终展开；只有真正结束且无待处理的记录允许折叠。
-  const settledCollapsed =
-    settledRows.length > FINISHED_COLLAPSE_THRESHOLD &&
-    filter === 'all' &&
-    !debouncedQuery.trim()
-  const showSettledRows = settledCollapsed && !finishedOpen ? [] : settledRows
+  // 已结束记录默认收起；搜索或筛选会自动展开，用户仍可手动收起当前结果。
+  const showSettledRows = finishedOpen ? settledRows : []
+  const settledOkCount = settledRows.filter((row) => row.bucket === 'ok').length
+  const settledIdleCount = settledRows.length - settledOkCount
   const lastUpdated = view.lastUpdated
+  const visibleManualIds = filteredRows.filter((row) => row.bucket === 'manual').map((row) => row.accountId)
+  const selectedManualRows = rows.filter((row) => row.bucket === 'manual' && selectedManualIds.has(row.accountId))
+  const allVisibleManualSelected = visibleManualIds.length > 0 && visibleManualIds.every((id) => selectedManualIds.has(id))
+
+  async function markSelectedComplete(): Promise<void> {
+    if (!onConfirmComplete || markingComplete || selectedManualRows.length === 0) return
+    setMarkingComplete(true)
+    setActionError(null)
+    let failures = 0
+    const completed = new Set<string>()
+    for (const row of selectedManualRows) {
+      try {
+        await onConfirmComplete(row.accountId)
+        completed.add(row.accountId)
+      } catch {
+        failures += 1
+      }
+    }
+    setSelectedManualIds((current) => new Set([...current].filter((id) => !completed.has(id))))
+    if (failures) setActionError(tr(`${failures} 条记录标记失败，请重试`, `${failures} record(s) could not be marked complete.`, `${failures} 條記錄標記失敗，請重試`))
+    setMarkingComplete(false)
+  }
 
   const resetView = useCallback(() => {
     setQuery('')
     setDebouncedQuery('')
     setFilter('all')
+    setFinishedOpen(false)
   }, [])
 
   const clearError = (): void => setActionError(null)
@@ -510,19 +564,32 @@ export function LoginStatusRail({
     })
   }, [debouncedQuery, filter, onLocate, resetView, rows])
 
+  useEffect(() => {
+    if (!headMenuOpen && !clearMenuOpen) return
+    const closeOnOutsidePointerDown = (event: PointerEvent): void => {
+      const target = event.target
+      if (
+        target instanceof Element &&
+        target.closest(
+          '.login-status-rail__head-menu, .login-status-rail__clear-options'
+        )
+      ) {
+        return
+      }
+      setHeadMenuOpen(false)
+      setClearMenuOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOnOutsidePointerDown, true)
+    return () =>
+      document.removeEventListener('pointerdown', closeOnOutsidePointerDown)
+  }, [clearMenuOpen, headMenuOpen])
+
   useEffect(
     () => () => {
       if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current)
     },
     []
   )
-
-  const cycleDensity = useCallback(() => {
-    setDensity((current) => {
-      const index = DENSITIES.indexOf(current)
-      return DENSITIES[(index + 1) % DENSITIES.length] ?? 'normal'
-    })
-  }, [])
 
   const isRetryableBucket = (bucket: LoginStatusBucket): boolean =>
     bucket === 'manual' || bucket === 'failed' || bucket === 'canceled'
@@ -580,15 +647,37 @@ export function LoginStatusRail({
     )
   }
 
-  const dismissableCount =
-    counts.ok + counts.failed + counts.manual + counts.canceled + counts.idle
+  const renderManualActions = (row: LoginStatusViewRow): React.JSX.Element | null => {
+    const run = (action: ((id: string) => Promise<void>) | undefined): void => {
+      if (!action) return
+      clearError()
+      void action(row.accountId).catch((error: unknown) => setActionError(actionErrorMessage(error, tr('操作失败', 'Action failed', '操作失敗'))))
+    }
+    return <>
+      {onFocusPage && <button type="button" className="login-status-rail__handled" onClick={() => run(onFocusPage)} title={tr('切换到已打开的页面；页面关闭后重新打开站点', 'Focus the open page, or reopen the site if it was closed', '切換到已開啟的頁面；頁面關閉後重新開啟站點')}>{tr('打开页面', 'Open page', '開啟頁面')}</button>}
+      {row.bucket === 'manual' && onConfirmComplete && <button type="button" className="login-status-rail__handled" onClick={() => run(onConfirmComplete)} title={tr('确认已在网站完成登录', 'Confirm you signed in on the site', '確認已在網站完成登入')}>{tr('标记已完成', 'Mark complete', '標記已完成')}</button>}
+    </>
+  }
+
+  const dismissableCount = rows.length
 
   const handleDismissFinished = useCallback(async () => {
-    if (!onDismissFinished || clearingFinished || isBatchActive) return
+    if (!onDismissStatus || clearingFinished) return
+    const selected = rows.filter((row) => clearBuckets.has(row.bucket))
+    if (!selected.length) return
     clearError()
     setClearingFinished(true)
     try {
-      await onDismissFinished()
+      const hidden = { ...hiddenBatchRows }
+      for (const row of selected) {
+        const key = batchRowKey(row, batchState)
+        if (key) hidden[row.accountId] = key
+        else await onDismissStatus(row.accountId)
+      }
+      setHiddenBatchRows(hidden)
+      writeStoredValue(HIDDEN_BATCH_ROWS_KEY, JSON.stringify(hidden))
+      setClearMenuOpen(false)
+      setClearBuckets(new Set())
     } catch (error) {
       setActionError(
         actionErrorMessage(
@@ -599,7 +688,7 @@ export function LoginStatusRail({
     } finally {
       setClearingFinished(false)
     }
-  }, [clearingFinished, isBatchActive, onDismissFinished, tr])
+  }, [clearingFinished, onDismissStatus, rows, clearBuckets, tr, batchState, hiddenBatchRows])
 
   const dismissOne = useCallback(
     async (accountId: string): Promise<void> => {
@@ -661,17 +750,11 @@ export function LoginStatusRail({
 
   const renderRow = (row: LoginStatusViewRow): React.JSX.Element => {
     const label = tr(...BUCKET_LABEL[row.bucket])
-    const compactLabel =
-      row.bucket === 'queued' && row.queuePosition
-        ? tr(`排队 ${row.queuePosition}`, `Queue ${row.queuePosition}`, `排隊 ${row.queuePosition}`)
-        : label
     const site = row.siteName || tr('未命名站点', 'Unnamed site', '未命名站點')
     const account = row.accountLabel || tr('未命名账号', 'Unnamed account', '未命名帳號')
-    const accountText = tr(`账号：${account}`, `Account: ${account}`, `帳號：${account}`)
-    const meta = [accountText, row.groupName].filter(Boolean).join(' · ')
+    const meta = [account, row.groupName].filter(Boolean).join(' · ')
     const time = railTime(locale, row.updatedAt)
     const fullTime = railDateTime(locale, row.updatedAt)
-    const Icon = BUCKET_ICON[row.bucket]
     const flash = flashId === row.accountId ? ' is-flash' : ''
     const interruptedReason = tr(
       '上次运行已中断，请重新尝试',
@@ -679,27 +762,25 @@ export function LoginStatusRail({
       '上次執行已中斷，請重試'
     )
     const fallbackReason =
-      row.bucket === 'ok'
-        ? tr('会话已保存，可直接复用', 'Session saved and reusable', '工作階段已儲存，可直接重用')
+      row.bucket === 'ok' || row.bucket === 'idle'
+        ? ''
         : row.bucket === 'running'
           ? tr('正在执行登录流程', 'Login flow in progress', '正在執行登入流程')
           : row.bucket === 'queued'
             ? tr('等待开始', 'Waiting to start', '等待開始')
             : row.bucket === 'canceled'
               ? tr('任务已取消', 'Task canceled', '任務已取消')
-              : row.bucket === 'idle'
-                ? tr('尚未登录', 'Not signed in yet', '尚未登入')
-                : row.bucket === 'manual'
-                  ? tr(
-                      `连续 ${Math.max(row.consecutiveFailures, 1)} 次失败，已转人工处理`,
-                      `${Math.max(row.consecutiveFailures, 1)} failure(s) in a row, handed to you`,
-                      `連續 ${Math.max(row.consecutiveFailures, 1)} 次失敗，已轉人工處理`
-                    )
-                  : tr(
-                      `未记录失败原因（连续失败 ${Math.max(row.consecutiveFailures, 1)} 次）`,
-                      `No failure reason recorded (${Math.max(row.consecutiveFailures, 1)} in a row)`,
-                      `未記錄失敗原因（連續失敗 ${Math.max(row.consecutiveFailures, 1)} 次）`
-                    )
+              : row.bucket === 'manual'
+                ? tr(
+                    `连续 ${Math.max(row.consecutiveFailures, 1)} 次失败，已转人工处理`,
+                    `${Math.max(row.consecutiveFailures, 1)} failure(s) in a row, handed to you`,
+                    `連續 ${Math.max(row.consecutiveFailures, 1)} 次失敗，已轉人工處理`
+                  )
+                : tr(
+                    `未记录失败原因（连续失败 ${Math.max(row.consecutiveFailures, 1)} 次）`,
+                    `No failure reason recorded (${Math.max(row.consecutiveFailures, 1)} in a row)`,
+                    `未記錄失敗原因（連續失敗 ${Math.max(row.consecutiveFailures, 1)} 次）`
+                  )
     const reasonText = row.interrupted ? interruptedReason : row.message || fallbackReason
     const detailedReason =
       row.bucket === 'queued' && row.queuePosition
@@ -709,44 +790,7 @@ export function LoginStatusRail({
             `排隊第 ${row.queuePosition} 位 · ${reasonText}`
           )
         : reasonText
-    const reason =
-      row.bucket === 'failed' || row.bucket === 'manual'
-        ? tr(`原因：${detailedReason}`, `Reason: ${detailedReason}`, `原因：${detailedReason}`)
-        : detailedReason
-
-    if (density === 'compact') {
-      return (
-        <li
-          key={row.accountId}
-          className={`login-status-rail__row login-status-rail__row--compact is-${row.bucket}${flash}`}
-          data-state={row.bucket}
-          data-account-id={row.accountId}
-        >
-          <span
-            className={`login-status-rail__row-icon is-${row.bucket}`}
-            aria-hidden="true"
-          >
-            {row.bucket === 'running' ? <LoadingSpinner size={12} /> : <Icon size={12} />}
-          </span>
-          <div className="login-status-rail__row-body login-status-rail__row-body--compact">
-            <span className="login-status-rail__row-site" title={site}>
-              {site}
-            </span>
-            <span className="login-status-rail__row-meta" title={meta}>
-              {meta}
-            </span>
-          </div>
-          <span className={`login-status-rail__pill is-${row.bucket}`} title={reason}>
-            {compactLabel}
-          </span>
-          <time className="login-status-rail__time" dateTime={row.updatedAt} title={fullTime}>
-            {time}
-          </time>
-          {isRetryableBucket(row.bucket) ? renderRetryButton(row) : null}
-          {renderDismissButton(row)}
-        </li>
-      )
-    }
+    const reason = detailedReason
 
     const hasStreak =
       row.consecutiveFailures > 0 && row.bucket !== 'ok' && row.bucket !== 'canceled'
@@ -754,12 +798,27 @@ export function LoginStatusRail({
     return (
       <li
         key={row.accountId}
-        className={`login-status-rail__row login-status-rail__row--${density} is-${row.bucket}${flash}`}
+        className={`login-status-rail__row login-status-rail__row--comfy is-${row.bucket}${flash}`}
         data-state={row.bucket}
         data-account-id={row.accountId}
       >
+        {row.bucket === 'manual' && onConfirmComplete && visibleManualIds.length >= 2 ? (
+          <input
+            type="checkbox"
+            className="login-status-rail__select"
+            aria-label={tr(`选择 ${account}`, `Select ${account}`, `選擇 ${account}`)}
+            checked={selectedManualIds.has(row.accountId)}
+            disabled={markingComplete}
+            onChange={(event) => setSelectedManualIds((current) => {
+              const next = new Set(current)
+              if (event.target.checked) next.add(row.accountId)
+              else next.delete(row.accountId)
+              return next
+            })}
+          />
+        ) : null}
         <span className={`login-status-rail__avatar is-${row.bucket}`} aria-hidden="true">
-          {(site || account).trim().slice(0, 1).toLocaleUpperCase(locale)}
+          {avatarChar(site || account)}
         </span>
         <div className="login-status-rail__row-body">
           <div className="login-status-rail__row-line">
@@ -770,53 +829,58 @@ export function LoginStatusRail({
               {row.bucket === 'running' ? <LoadingSpinner size={10} /> : null}
               {label}
             </span>
+            <time className="login-status-rail__time" dateTime={row.updatedAt} title={fullTime}>
+              {time}
+            </time>
           </div>
           <span className="login-status-rail__row-meta" title={meta}>
             {meta || '—'}
           </span>
-          {density === 'comfy' ||
-          row.bucket === 'manual' ||
-          row.bucket === 'failed' ||
-          row.bucket === 'running' ||
-          row.bucket === 'queued' ||
-          row.bucket === 'canceled' ? (
+          {reason ? (
             <span className="login-status-rail__reason" title={reason}>
               {reason}
             </span>
           ) : null}
-          {density === 'comfy' &&
-          (hasStreak ||
+          {(Boolean(onFocusPage) || hasStreak ||
             isRetryableBucket(row.bucket) ||
             canDismissRow(row) ||
             Boolean(row.manualHold)) ? (
             <span className="login-status-rail__row-footer">
-              {hasStreak ? (
-                <span className="login-status-rail__streak">
+              {hasStreak && row.bucket !== 'manual' ? (
+                <span
+                  className="login-status-rail__streak"
+                  title={
+                    failureThreshold === 0
+                      ? tr('首次失败即转人工', 'The first failure is handed to you', '首次失敗即轉人工')
+                      : tr(
+                          `连续失败 ${row.consecutiveFailures}/${failureThreshold}，再失败 ${Math.max(
+                            0,
+                            failureThreshold - row.consecutiveFailures
+                          )} 次转人工`,
+                          `${row.consecutiveFailures}/${failureThreshold} failures in a row, ${Math.max(
+                            0,
+                            failureThreshold - row.consecutiveFailures
+                          )} more before handing to you`,
+                          `連續失敗 ${row.consecutiveFailures}/${failureThreshold}，再失敗 ${Math.max(
+                            0,
+                            failureThreshold - row.consecutiveFailures
+                          )} 次轉人工`
+                        )
+                  }
+                >
                   {failureThreshold === 0
-                    ? tr(
-                        '首次失败即转人工',
-                        'The first failure is handed to you',
-                        '首次失敗即轉人工'
-                      )
+                    ? tr('首次失败即转人工', 'The first failure is handed to you', '首次失敗即轉人工')
                     : tr(
-                        `连续失败 ${row.consecutiveFailures}/${failureThreshold}，再失败 ${Math.max(
-                          0,
-                          failureThreshold - row.consecutiveFailures
-                        )} 次转人工`,
-                        `${row.consecutiveFailures}/${failureThreshold} failures in a row, ${Math.max(
-                          0,
-                          failureThreshold - row.consecutiveFailures
-                        )} more before handing to you`,
-                        `連續失敗 ${row.consecutiveFailures}/${failureThreshold}，再失敗 ${Math.max(
-                          0,
-                          failureThreshold - row.consecutiveFailures
-                        )} 次轉人工`
+                        `连续失败 ${row.consecutiveFailures}/${failureThreshold}`,
+                        `${row.consecutiveFailures}/${failureThreshold} failures in a row`,
+                        `連續失敗 ${row.consecutiveFailures}/${failureThreshold}`
                       )}
                 </span>
               ) : (
                 <span aria-hidden="true" />
               )}
               <span className="login-status-rail__row-actions">
+                {renderManualActions(row)}
                 {isRetryableBucket(row.bucket) ? (
                   <>
                     {renderRetryButton(row)}
@@ -825,27 +889,6 @@ export function LoginStatusRail({
                 ) : null}
                 {renderDismissButton(row)}
               </span>
-            </span>
-          ) : null}
-        </div>
-        <div className="login-status-rail__row-side">
-          <time className="login-status-rail__time" dateTime={row.updatedAt} title={fullTime}>
-            {time}
-          </time>
-          {density !== 'comfy' &&
-          (isRetryableBucket(row.bucket) ||
-            canDismissRow(row) ||
-            Boolean(row.manualHold)) ? (
-            <span className="login-status-rail__row-actions">
-              {isRetryableBucket(row.bucket) ? (
-                <>
-                  {renderRetryButton(row)}
-                  {renderHandledButton(row)}
-                </>
-              ) : (
-                renderHandledButton(row)
-              )}
-              {renderDismissButton(row)}
             </span>
           ) : null}
         </div>
@@ -906,7 +949,7 @@ export function LoginStatusRail({
         className={`login-status-rail${isBatchActive ? ' is-running' : ''}${
           drawerMode ? ' is-drawer' : ''
         }`}
-        aria-label={tr('登录状态', 'Login status', '登入狀態')}
+        aria-label={tr('任务状态', 'Task status', '任務狀態')}
         aria-hidden={!open}
         inert={!open}
       >
@@ -914,89 +957,36 @@ export function LoginStatusRail({
           <>
             <header className="login-status-rail__head">
               <div className="login-status-rail__head-row">
-                <h2>{tr('登录状态', 'Login status', '登入狀態')}</h2>
+                <h2>{tr('任务状态', 'Task status', '任務狀態')}</h2>
                 <div className="login-status-rail__head-tools">
-                  {onToggleDockSide && (
-                    <button
-                      type="button"
-                      className="login-status-rail__icon-button login-status-rail__dock-button"
-                      onClick={onToggleDockSide}
-                      title={
-                        dockSide === 'left'
-                          ? tr('停靠到右侧', 'Dock on right', '停靠到右側')
-                          : tr('停靠到左侧', 'Dock on left', '停靠到左側')
-                      }
-                      aria-label={
-                        dockSide === 'left'
-                          ? tr('停靠到右侧', 'Dock on right', '停靠到右側')
-                          : tr('停靠到左侧', 'Dock on left', '停靠到左側')
-                      }
-                    >
-                      {dockSide === 'left'
-                        ? tr('靠右', 'Right', '靠右')
-                        : tr('靠左', 'Left', '靠左')}
-                    </button>
-                  )}
-                  <button
+                  {activeTab === 'login' && isBatchActive && batchProgress ? (
+                    <span className="login-status-rail__batch-stamp">
+                      {completedCount}/{batchTotal}
+                    </span>
+                  ) : null}
+                  {activeTab === 'login' && <span className="login-status-rail__stamp">
+                    {lastUpdated
+                      ? `${tr('最近', 'Updated', '最近')} ${railTime(locale, lastUpdated)}`
+                      : tr('暂无更新', 'No update yet', '暫無更新')}
+                  </span>}
+                  {activeTab === 'login' && <button
                     type="button"
                     className="login-status-rail__icon-button"
-                    onClick={() => void handleDismissFinished()}
-                    disabled={
-                      !onDismissFinished ||
-                      dismissableCount === 0 ||
-                      clearingFinished ||
-                      isBatchActive
-                    }
-                    title={
-                      isBatchActive
-                        ? tr(
-                            '当前批次进行中，结束后可清理已结束记录',
-                            'Finish or stop the current batch before clearing records',
-                            '目前批次進行中，結束後可清理已結束記錄'
-                          )
-                        : onDismissFinished
-                          ? tr(
-                              '清理已结束的记录（保留排队与进行中）',
-                              'Clear finished records (queued and running are kept)',
-                              '清理已結束的記錄（保留排隊與進行中）'
-                            )
-                          : tr('清理已结束的记录', 'Clear finished records', '清理已結束的記錄')
-                    }
-                    aria-label={tr(
-                      '清理已结束的记录',
-                      'Clear finished records',
-                      '清理已結束的記錄'
-                    )}
+                    aria-haspopup="menu"
+                    aria-expanded={headMenuOpen}
+                    aria-label={tr('更多操作', 'More actions', '更多操作')}
+                    title={tr('更多操作', 'More actions', '更多操作')}
+                    onClick={() => {
+                      setHeadMenuOpen((current) => !current)
+                      if (!headMenuOpen) setClearMenuOpen(false)
+                    }}
                   >
                     {clearingFinished ? (
                       <LoadingSpinner size={14} />
                     ) : (
-                      <Eraser size={14} aria-hidden="true" />
+                      <MoreHorizontal size={14} aria-hidden="true" />
                     )}
-                  </button>
-                  <button
-                    type="button"
-                    className="login-status-rail__icon-button"
-                    onClick={cycleDensity}
-                    title={`${tr('行密度', 'Row density', '列密度')}：${tr(
-                      ...DENSITY_LABEL[density]
-                    )}`}
-                    aria-label={`${tr('行密度', 'Row density', '列密度')}：${tr(
-                      ...DENSITY_LABEL[density]
-                    )}`}
-                  >
-                    <AlignJustify size={14} aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    className="login-status-rail__icon-button"
-                    onClick={locateRunning}
-                    disabled={counts.running === 0}
-                    title={tr('定位进行中', 'Jump to running', '定位進行中')}
-                    aria-label={tr('定位进行中', 'Jump to running', '定位進行中')}
-                  >
-                    <Crosshair size={14} aria-hidden="true" />
-                  </button>
+                  </button>}
                   <button
                     type="button"
                     className="login-status-rail__icon-button"
@@ -1009,89 +999,79 @@ export function LoginStatusRail({
                 </div>
               </div>
 
-              <p className="login-status-rail__kpi">
-                {isBatchActive && batchProgress ? (
-                  <>
-                    <strong className="is-accent">
-                      {completedCount}/{batchTotal}
-                    </strong>
-                    <span>{tr('批次已完成', 'batch done', '批次已完成')}</span>
-                    <i aria-hidden="true">·</i>
-                    <span>
-                      {tr(
-                        `进行中 ${counts.running}`,
-                        `${counts.running} running`,
-                        `進行中 ${counts.running}`
-                      )}
-                    </span>
-                    <i aria-hidden="true">·</i>
-                    <span>
-                      {tr(
-                        `排队 ${counts.queued}`,
-                        `${counts.queued} queued`,
-                        `排隊 ${counts.queued}`
-                      )}
-                    </span>
-                    {pending > 0 ? (
-                      <>
-                        <i aria-hidden="true">·</i>
-                        <span className="is-attention">
-                          {tr(
-                            `需处理 ${pending}`,
-                            `${pending} need you`,
-                            `需處理 ${pending}`
-                          )}
-                        </span>
-                      </>
-                    ) : null}
-                  </>
-                ) : (
-                  <>
-                    <b className={pending > 0 ? 'is-attention' : undefined}>{pending}</b>
-                    <span>{tr('项需处理', 'need you', '項需處理')}</span>
-                    <i aria-hidden="true">·</i>
-                    <span>
-                      {tr('共', 'of', '共')} {total}
-                    </span>
-                    <i aria-hidden="true">·</i>
-                    <span>
-                      {tr(
-                        `进行中 ${counts.running}`,
-                        `${counts.running} running`,
-                        `進行中 ${counts.running}`
-                      )}
-                    </span>
-                    <i aria-hidden="true">·</i>
-                    <span>
-                      {tr(
-                        `排队 ${counts.queued}`,
-                        `${counts.queued} queued`,
-                        `排隊 ${counts.queued}`
-                      )}
-                    </span>
-                  </>
-                )}
-                <span className="login-status-rail__stamp">
-                  {lastUpdated
-                    ? `${tr('最近', 'Updated', '最近')} ${railTime(locale, lastUpdated)}`
-                    : tr('暂无更新', 'No update yet', '暫無更新')}
-                </span>
-              </p>
-              <div
-                className="login-status-rail__bar"
-                role="img"
-                aria-label={tr('状态占比', 'Status breakdown', '狀態佔比')}
-              >
-                {BAR_ORDER.filter((bucket) => counts[bucket] > 0).map((bucket) => (
-                  <span
-                    key={bucket}
-                    className={`login-status-rail__bar-seg is-${bucket}`}
-                    style={{ flexGrow: counts[bucket] }}
-                    title={`${tr(...BUCKET_LABEL[bucket])} ${counts[bucket]}`}
-                  />
+              {activeTab === 'login' && headMenuOpen && <div className="login-status-rail__head-menu" role="menu" aria-label={tr('更多操作', 'More actions', '更多操作')}>
+                <button type="button" role="menuitem" disabled={counts.running === 0} onClick={() => { setHeadMenuOpen(false); locateRunning() }}>
+                  <Crosshair size={13} aria-hidden="true" />
+                  <span>{tr('定位进行中', 'Jump to running', '定位進行中')}</span>
+                  {counts.running === 0 && <small>{tr('没有进行中的任务', 'No running tasks', '沒有進行中的任務')}</small>}
+                </button>
+                <button type="button" role="menuitem" disabled={!onDismissStatus || dismissableCount === 0 || clearingFinished} onClick={() => { setClearMenuOpen(true); setHeadMenuOpen(false) }}>
+                  <Eraser size={13} aria-hidden="true" />
+                  <span>{tr('选择要清理的状态', 'Choose statuses to clear', '選擇要清理的狀態')}</span>
+                </button>
+                <button type="button" role="menuitem" disabled={filteredRows.length === 0 || exportBusy} onClick={() => { void exportCsv(); setHeadMenuOpen(false) }}>
+                  {exportBusy ? <LoadingSpinner size={13} /> : <Download size={13} aria-hidden="true" />}
+                  <span>{tr('导出 CSV', 'Export CSV', '匯出 CSV')}</span>
+                </button>
+              </div>}
+
+              {activeTab === 'login' && clearMenuOpen && <div className="login-status-rail__clear-options" role="group" aria-label={tr('选择清理状态', 'Choose statuses', '選擇清理狀態')}>
+                <span>{tr('选择要清理的状态', 'Choose statuses to clear', '選擇要清理的狀態')}</span>
+                {(['ok', 'failed', 'manual', 'queued', 'running', 'canceled', 'idle'] as LoginStatusBucket[]).map((bucket) => (
+                  <label key={bucket}><input type="checkbox" checked={clearBuckets.has(bucket)} onChange={(event) => setClearBuckets((current) => { const next = new Set(current); if (event.target.checked) next.add(bucket); else next.delete(bucket); return next })} /> {tr(...BUCKET_LABEL[bucket])}</label>
                 ))}
-              </div>
+                <small>{tr('正在进行的任务仅隐藏当前状态；状态变化后会再次显示。', 'Active tasks continue; their status reappears when it changes.', '進行中的任務僅隱藏目前狀態；狀態變化後會再次顯示。')}</small>
+                <button type="button" className="login-status-rail__handled" disabled={clearingFinished || !rows.some((row) => clearBuckets.has(row.bucket))} onClick={() => void handleDismissFinished()}>{tr('清理所选状态', 'Clear selected statuses', '清理所選狀態')}</button>
+              </div>}
             </header>
+
+            <div className="login-status-rail__tabs" role="tablist" aria-label={tr('任务类型', 'Task type', '任務類型')}>
+              <button type="button" role="tab" aria-selected={activeTab === 'login'} className={activeTab === 'login' ? 'is-active' : ''} onClick={() => setActiveTab('login')}>
+                {tr('登录状态', 'Login status', '登入狀態')}
+              </button>
+              <button type="button" role="tab" aria-selected={activeTab === 'recording'} className={activeTab === 'recording' ? 'is-active' : ''} onClick={() => setActiveTab('recording')}>
+                {tr('录制状态', 'Recording status', '錄製狀態')}{recordingState?.recording ? ' · 1' : ''}
+              </button>
+            </div>
+
+            {activeTab === 'recording' ? (
+              recordingState?.recording ? (
+                <div className="login-status-rail__recording" role="tabpanel" aria-live="polite">
+                  <div className="login-status-rail__recording-heading">
+                    <strong>{recordingState.siteName || tr('未命名站点', 'Unnamed site', '未命名站點')}</strong>
+                    <span className="login-status-rail__pill is-running">{recordingState.recordingPaused ? tr('已暂停', 'Paused', '已暫停') : tr('录制中', 'Recording', '錄製中')}</span>
+                  </div>
+                  {recordingState.accountLabel && recordingState.accountLabel !== recordingState.siteName && <p className="login-status-rail__recording-account">{recordingState.accountLabel}</p>}
+                  <section className="drawer-recipes is-recording" aria-label={tr('录制流程', 'Recorded flows', '錄製流程')}>
+                    <header className="drawer-recipes__header"><div>
+                      <span className={`drawer-recording-dot${recordingState.recordingPaused ? ' is-paused' : ''}`} aria-hidden="true" />
+                      <strong>{tr('录制流程', 'Recorded flows', '錄製流程')}</strong>
+                      <small className="drawer-recipes__count">{recordingState.recordingStepCount} {tr('步', 'steps', '步')} · {formatRecordingDuration(recordingState, recordingNow)}</small>
+                    </div></header>
+                    <div className="drawer-recording">
+                      <p className="drawer-recording__hint">{recordingState.recordingPaused ? tr('录制已暂停。点击“继续录制”后，新的页面操作才会被记录。', 'Recording is paused. Resume before performing more page actions.', '錄製已暫停。點擊「繼續錄製」後，新的頁面操作才會被記錄。') : tr('浏览器已在前台。建议依次录入：用户名 → 密码 → 提交按钮。', 'The browser is in the foreground. Capture username, password, then submit.', '瀏覽器已在前景。建議依次錄入：使用者名稱 → 密碼 → 提交按鈕。')}</p>
+                      {recordingDurationSeconds(recordingState, recordingNow) >= 300 && <p className="drawer-recording__status is-warning">{tr('录制已超过 5 分钟，是否仍在录制？如已完成，请点击“完成录制”。', 'Recording has run for more than 5 minutes. Select "Finish recording" when ready.', '錄製已超過 5 分鐘，是否仍在錄製？如已完成，請點擊「完成錄製」。')}</p>}
+                      {recordingState.currentUrl.startsWith('http://') && <p className="drawer-recording__status">{tr('当前页面使用 HTTP，浏览器可能阻止自动填充；可使用下方复制账号/密码后手动粘贴。', 'This page uses HTTP, so autofill may be blocked. Copy credentials below and paste manually.', '目前頁面使用 HTTP，瀏覽器可能阻止自動填寫；可使用下方複製帳號/密碼後手動貼上。')}</p>}
+                      {!recordingState.originTrusted && recordingState.currentOrigin && <div className="drawer-recording__status is-warning"><span>{tr(`当前域名 ${recordingState.currentOrigin} 尚未信任`, `This origin is not trusted yet: ${recordingState.currentOrigin}`, `目前網域 ${recordingState.currentOrigin} 尚未信任`)}</span><button type="button" disabled={recordingBusy || !onRecordingAction} onClick={() => void runRecordingAction('trust')}>{tr('信任当前域名', 'Trust origin', '信任目前網域')}</button></div>}
+                      {recordingState.recordingSteps.length === 0 ? <div className="drawer-recording__empty"><span className="drawer-recording-dot" aria-hidden="true" /><span>{tr('等待第一步操作，捕捉后会自动出现在这里', 'Waiting for the first action; captured steps appear here.', '等待第一步操作，捕捉後會自動出現在這裡')}</span></div> : <ol className="drawer-recording__steps">{recordingState.recordingSteps.map((step, index) => <li key={step.id}><span className="drawer-recording__index">{String(index + 1).padStart(2, '0')}</span><strong>{recordingStepLabel(step, tr)}</strong><span className="drawer-recording__target">{step.selectorLabel ?? (step.type === 'acceptCertWarning' ? tr('浏览器证书提醒页', 'Browser certificate page', '瀏覽器憑證提醒頁') : '')}</span></li>)}</ol>}
+                      {recordingState.recordingSteps.some((step) => step.type === 'acceptCertWarning') && <p className="drawer-recording__warning">{tr('此流程包含“跳过证书校验”，保存后会在流程列表显式标注。', 'This flow includes a certificate bypass and will be labeled after saving.', '此流程包含「略過憑證驗證」，儲存後會在流程清單明確標註。')}</p>}
+                      {recordingError && <p className="drawer-recording__status is-warning" role="alert">{recordingError}</p>}
+                      <div className="drawer-recording__actions"><div className="drawer-recording__actions-main">
+                        <button type="button" className="drawer-recording-action" title={recordingState.recordingPaused ? tr('继续录制', 'Resume recording', '繼續錄製') : tr('暂停录制', 'Pause recording', '暫停錄製')} disabled={recordingBusy || !onRecordingAction} onClick={() => void runRecordingAction(recordingState.recordingPaused ? 'resume' : 'pause')}>{recordingState.recordingPaused ? <Play size={13} /> : <Pause size={13} />}<span className="drawer-recording-action__label">{recordingState.recordingPaused ? tr('继续录制', 'Resume', '繼續錄製') : tr('暂停', 'Pause', '暫停')}</span></button>
+                        <button type="button" className="drawer-recording-action" title={tr('复制账号', 'Copy username', '複製帳號')} disabled={recordingBusy || !onRecordingAction} onClick={() => void runRecordingAction('username')}><UserRound size={13} /><span className="drawer-recording-action__label">{tr('复制账号', 'Copy username', '複製帳號')}</span></button>
+                        <button type="button" className="drawer-recording-action" title={tr('复制密码', 'Copy password', '複製密碼')} disabled={recordingBusy || !onRecordingAction} onClick={() => void runRecordingAction('password')}><KeyRound size={13} /><span className="drawer-recording-action__label">{tr('复制密码', 'Copy password', '複製密碼')}</span></button>
+                        <button type="button" className="drawer-recording-action" title={tr('撤销上一步', 'Undo last step', '撤銷上一步')} disabled={recordingBusy || !onRecordingAction || recordingState.recordingStepCount === 0} onClick={() => void runRecordingAction('undo')}><Undo2 size={13} /><span className="drawer-recording-action__label">{tr('撤销上一步', 'Undo', '撤銷上一步')}</span></button>
+                      </div><div className="drawer-recording__actions-end">
+                        <button type="button" className="drawer-recording-action drawer-recording-action--cancel" disabled={recordingBusy || !onRecordingAction} onClick={() => void runRecordingAction('cancel')}><X size={13} /><span className="drawer-recording-action__label">{tr('取消录制', 'Cancel recording', '取消錄製')}</span></button>
+                        <button type="button" className="drawer-recording-action drawer-recording-action--finish" disabled={recordingBusy || !onRecordingAction} onClick={() => void runRecordingAction('finish')}><Square size={11} /><span className="drawer-recording-action__label">{tr('完成录制', 'Finish recording', '完成錄製')}</span></button>
+                      </div></div>
+                    </div>
+                  </section>
+                </div>
+              ) : (
+                <div className="login-status-rail__empty" role="tabpanel"><CircleDashed size={22} aria-hidden="true" /><p>{tr('当前没有正在进行的录制。', 'No recording is in progress.', '目前沒有進行中的錄製。')}</p></div>
+              )
+            ) : <>
 
             {actionError ? (
               <div className="login-status-rail__error" role="alert">
@@ -1115,9 +1095,9 @@ export function LoginStatusRail({
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 placeholder={tr(
-                  '搜站点 / 账号 / 分组 / 原因',
-                  'Search site / account / group / reason',
-                  '搜站點 / 帳號 / 分組 / 原因'
+                  '搜站点 / IP / 账号 / 分组 / 原因',
+                  'Search site / IP / account / group / reason',
+                  '搜站點 / IP / 帳號 / 分組 / 原因'
                 )}
                 aria-label={tr('搜索登录记录', 'Search login records', '搜尋登入記錄')}
                 autoComplete="off"
@@ -1163,12 +1143,28 @@ export function LoginStatusRail({
               ))}
             </div>
 
+            {onConfirmComplete && visibleManualIds.length >= 2 ? (
+              <div className="login-status-rail__bulk-mark">
+                <label>
+                  <input type="checkbox" checked={allVisibleManualSelected} disabled={markingComplete || visibleManualIds.length === 0} onChange={(event) => setSelectedManualIds((current) => {
+                    const next = new Set(current)
+                    for (const id of visibleManualIds) event.target.checked ? next.add(id) : next.delete(id)
+                    return next
+                  })} />
+                  {tr('全选当前需人工', 'Select visible manual records', '全選目前需人工')}
+                </label>
+                <button type="button" className="login-status-rail__handled" disabled={markingComplete || selectedManualRows.length === 0} onClick={() => void markSelectedComplete()}>
+                  {markingComplete ? tr('正在标记…', 'Marking…', '正在標記…') : tr(`标记已完成（${selectedManualRows.length}）`, `Mark complete (${selectedManualRows.length})`, `標記已完成（${selectedManualRows.length}）`)}
+                </button>
+              </div>
+            ) : null}
+
             {filteredRows.length === 0 ? (
               emptyState
             ) : (
               <ul
                 ref={listRef}
-                className={`login-status-rail__list login-status-rail__list--${density}`}
+                className="login-status-rail__list login-status-rail__list--comfy"
               >
                 {workRows.length > 0 ? (
                   <li className="login-status-rail__section-label">
@@ -1184,7 +1180,7 @@ export function LoginStatusRail({
                   </li>
                 ) : null}
                 {attentionRows.map(renderRow)}
-                {settledCollapsed ? (
+                {settledRows.length > 0 ? (
                   <li className="login-status-rail__group">
                     <button
                       type="button"
@@ -1199,16 +1195,16 @@ export function LoginStatusRail({
                       />
                       <span className="login-status-rail__group-title">
                         {tr(
-                          `已结束 ${settledRows.length} 条`,
-                          `${settledRows.length} finished`,
-                          `已結束 ${settledRows.length} 條`
+                          `已结束 · ${settledRows.length}`,
+                          `Finished · ${settledRows.length}`,
+                          `已結束 · ${settledRows.length}`
                         )}
                       </span>
                       <span className="login-status-rail__group-summary">
                         {tr(
-                          `已登录 ${counts.ok} · 未登录 ${counts.idle}`,
-                          `${counts.ok} signed in · ${counts.idle} not signed in`,
-                          `已登入 ${counts.ok} · 未登入 ${counts.idle}`
+                          `● 已登录 ${settledOkCount}${settledIdleCount > 0 ? ` · 未登录 ${settledIdleCount}` : ''}`,
+                          `● Signed in ${settledOkCount}${settledIdleCount > 0 ? ` · not signed in ${settledIdleCount}` : ''}`,
+                          `● 已登入 ${settledOkCount}${settledIdleCount > 0 ? ` · 未登入 ${settledIdleCount}` : ''}`
                         )}
                       </span>
                       <span className="login-status-rail__group-action">
@@ -1218,74 +1214,55 @@ export function LoginStatusRail({
                       </span>
                     </button>
                   </li>
-                ) : settledRows.length > 0 ? (
-                  <li className="login-status-rail__section-label">
-                    <span>{tr('已结束', 'Finished', '已結束')}</span>
-                    <span>{settledRows.length}</span>
-                  </li>
                 ) : null}
                 {showSettledRows.map(renderRow)}
               </ul>
             )}
 
-            <footer className="login-status-rail__footer">
-              <div className="login-status-rail__footer-actions">
-                {isBatchActive ? (
-                  <button
-                    type="button"
-                    className="login-status-rail__retry-all is-danger"
-                    disabled={!onCancelBatch || cancelBusy}
-                    onClick={() => void cancelCurrentBatch()}
-                  >
-                    {cancelBusy ? (
-                      <LoadingSpinner size={13} />
-                    ) : (
-                      <Square size={13} aria-hidden="true" />
-                    )}
-                    {cancelBusy
-                      ? tr('正在停止…', 'Stopping…', '正在停止…')
-                      : tr('停止当前批次', 'Stop current batch', '停止目前批次')}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="login-status-rail__retry-all"
-                    disabled={pending === 0 || bulkBusy || cancelBusy || !onRetryMany}
-                    onClick={() => void retryPending()}
-                  >
-                    {bulkBusy ? (
-                      <LoadingSpinner size={13} />
-                    ) : (
-                      <RotateCcw size={13} aria-hidden="true" />
-                    )}
-                    {cancelBusy
-                      ? tr('正在清理浏览器…', 'Cleaning up browser…', '正在清理瀏覽器…')
-                      : pending > 0
-                      ? tr(
-                          `重试未完成（${pending}）`,
-                          `Retry unfinished (${pending})`,
-                          `重試未完成（${pending}）`
-                        )
-                      : tr('暂无待重试', 'Nothing to retry', '暫無待重試')}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="login-status-rail__export"
-                  onClick={() => void exportCsv()}
-                  disabled={filteredRows.length === 0 || exportBusy}
-                  title={tr('导出结果', 'Export results', '匯出結果')}
-                  aria-label={tr('导出结果', 'Export results', '匯出結果')}
-                >
-                  {exportBusy ? (
-                    <LoadingSpinner size={13} />
+            {isBatchActive || pending >= 2 ? (
+              <footer className="login-status-rail__footer">
+                <div className="login-status-rail__footer-actions">
+                  {isBatchActive ? (
+                    <button
+                      type="button"
+                      className="login-status-rail__retry-all is-danger"
+                      disabled={!onCancelBatch || cancelBusy}
+                      onClick={() => void cancelCurrentBatch()}
+                    >
+                      {cancelBusy ? (
+                        <LoadingSpinner size={13} />
+                      ) : (
+                        <Square size={13} aria-hidden="true" />
+                      )}
+                      {cancelBusy
+                        ? tr('正在停止…', 'Stopping…', '正在停止…')
+                        : tr('停止当前批次', 'Stop current batch', '停止目前批次')}
+                    </button>
                   ) : (
-                    <Download size={13} aria-hidden="true" />
+                    <button
+                      type="button"
+                      className="login-status-rail__retry-all"
+                      disabled={pending === 0 || bulkBusy || cancelBusy || !onRetryMany}
+                      onClick={() => void retryPending()}
+                    >
+                      {bulkBusy ? (
+                        <LoadingSpinner size={13} />
+                      ) : (
+                        <RotateCcw size={13} aria-hidden="true" />
+                      )}
+                      {cancelBusy
+                        ? tr('正在清理浏览器…', 'Cleaning up browser…', '正在清理瀏覽器…')
+                        : tr(
+                            `重试未完成（${pending}）`,
+                            `Retry unfinished (${pending})`,
+                            `重試未完成（${pending}）`
+                          )}
+                    </button>
                   )}
-                  {tr('导出', 'Export', '匯出')}
-                </button>
-              </div>
-            </footer>
+                </div>
+              </footer>
+            ) : null}
+            </>}
           </>
         ) : null}
       </aside>

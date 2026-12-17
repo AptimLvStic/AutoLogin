@@ -93,7 +93,7 @@
 .rec-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -104,9 +104,9 @@
 .rec-step {
   display: flex;
   align-items: center;
-  gap: var(--al-space-8);
+  gap: var(--al-space-6);
   min-width: 0;
-  padding: 2px;
+  padding: 5px 6px;
   border: 1px solid transparent;
   border-radius: var(--al-radius-control);
 }
@@ -150,7 +150,7 @@
   gap: var(--al-space-8);
   flex: 1 1 auto;
   min-width: 0;
-  padding: 2px;
+  padding: 0;
   color: inherit;
   text-align: left;
   background: transparent;
@@ -160,7 +160,9 @@
 
 .rec-step__index {
   flex: 0 0 auto;
+  min-width: 1.6em;
   color: var(--al-fg-tertiary);
+  text-align: right;
   font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
   font-variant-numeric: tabular-nums;
 }
@@ -168,6 +170,8 @@
 .rec-step__text {
   display: flex;
   flex-direction: column;
+  flex: 1 1 auto;
+  gap: 1px;
   min-width: 0;
 }
 
@@ -578,9 +582,9 @@
 
 .rec-merge-banner {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: var(--al-space-8);
+  gap: var(--al-space-6);
   padding: var(--al-space-8);
   color: var(--al-fg-secondary);
   font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
@@ -596,9 +600,16 @@
   border-color: var(--al-accent-border);
 }
 
+.rec-merge-banner > svg {
+  flex: 0 0 auto;
+}
+
 .rec-merge-banner__text {
-  flex: 1 1 12rem;
+  flex: 1 1 auto;
   min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .rec-merge-banner__actions {
@@ -890,6 +901,15 @@
   .rec-editor__list {
     max-height: none;
     overflow: visible;
+  }
+
+  .rec-merge-banner {
+    flex-wrap: wrap;
+  }
+
+  .rec-merge-banner__text {
+    flex: 1 1 100%;
+    white-space: normal;
   }
 }
 

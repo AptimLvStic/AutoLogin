@@ -162,6 +162,23 @@ function createRecordingManager(): {
 }
 
 describe('login recording completion', () => {
+  it('登录页面首次未识别表单时先重试，重试耗尽后才提示人工处理', async () => {
+    const { manager, emittedStates } = createRecordingManager()
+    const result = { formFound: false, usernameFilled: false, passwordFilled: false, challengeDetected: false, submitted: false, confidence: 'low' }
+    Object.assign(manager, {
+      mode: 'login',
+      autoFillRetries: 0,
+      browser: { getSnapshot: () => ({ url: 'https://recording.example/login', title: '', loading: false }) },
+      runAgentCommand: vi.fn(async () => result),
+      waitForNavigationChange: vi.fn(() => new Promise(() => undefined))
+    })
+    const internal = manager as unknown as { fillGeneric: (autoSubmit: boolean, recording: boolean) => Promise<unknown>; autoFillRetries: number }
+    await internal.fillGeneric(true, false)
+    expect(emittedStates.some((state) => state.status === 'needs_action')).toBe(false)
+    internal.autoFillRetries = 2
+    await internal.fillGeneric(true, false)
+    expect(emittedStates.at(-1)?.status).toBe('needs_action')
+  })
   it('saves captured steps after the browser page has closed', async () => {
     const { manager, data, account, vault, directory } = createRecordingManager()
 

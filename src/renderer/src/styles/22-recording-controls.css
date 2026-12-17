@@ -1,0 +1,85 @@
+/* 录制中的「取消录制」：弱化的危险动作，紧挨「完成录制」左侧，不抢主按钮。 */
+:is(.account-drawer.account-editor-page, .login-status-rail__recording) .drawer-recording-action--cancel {
+  border-color: color-mix(in srgb, var(--al-danger) 24%, var(--al-border-default));
+  color: var(--al-danger);}
+:is(.account-drawer.account-editor-page, .login-status-rail__recording) .drawer-recording-action--cancel:hover:not(:disabled) {
+  border-color: var(--al-danger);
+  background: color-mix(in srgb, var(--al-danger) 8%, var(--al-bg-surface));}
+
+/* 录制操作行：左侧工具组 + 右侧「取消 / 完成」操作组，保持单行。 */
+:is(.account-drawer.account-editor-page, .login-status-rail__recording) .drawer-recording__actions {
+  display: flex;}
+:is(.account-drawer.account-editor-page, .login-status-rail__recording) .drawer-recording__actions-main {
+  align-items: center;}
+:is(.account-drawer.account-editor-page, .login-status-rail__recording) .drawer-recording__actions-end {
+  align-items: center;}
+:is(.account-drawer.account-editor-page, .login-status-rail__recording) .drawer-recording-action {
+  white-space: nowrap;}
+:is(.account-drawer.account-editor-page, .login-status-rail__recording) .drawer-recording-action--finish {
+  margin-left: 0;}
+
+/* 录制操作行：按钮不参与收缩（收缩会让文字互相压住），空间不够时整组换行。 */
+:is(.account-drawer.account-editor-page, .login-status-rail__recording) .drawer-recording-action {
+  flex: 0 0 auto;}
+
+/* 登录与验证四格不再铺满整行：两列收在左侧，整体收窄。 */
+
+/* 保持收窄，但整块在内容区水平居中。 */
+
+/* 录制操作：固定两行结构 —— 第一行工具按钮靠左，第二行取消/完成靠右。 */
+:is(.account-drawer.account-editor-page, .login-status-rail__recording) .drawer-recording__actions {
+  gap: 8px;}
+
+/* 录制操作按钮：只保留图标，文字转为读屏可读的隐藏文本；单行紧凑排列。 */
+:is(.account-drawer.account-editor-page, .login-status-rail__recording) .drawer-recording__actions {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  row-gap: 8px;}
+:is(.account-drawer.account-editor-page, .login-status-rail__recording) .drawer-recording__actions-main {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  gap: 6px;
+  min-width: 0;}
+:is(.account-drawer.account-editor-page, .login-status-rail__recording) .drawer-recording__actions-end {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-left: auto;}
+/* 左侧工具按钮保持纯图标（悬停有 title 提示）；「取消 / 完成录制」必须带文字和图标，
+   避免 28px 的方块按钮连功能都读不出来。 */
+:is(.account-drawer.account-editor-page, .login-status-rail__recording) .drawer-recording__actions-main .drawer-recording-action {
+  width: 28px;
+  height: 28px;
+  min-height: 28px;
+  padding: 0;
+  justify-content: center;
+  gap: 0;}
+:is(.account-drawer.account-editor-page, .login-status-rail__recording) .drawer-recording__actions-main .drawer-recording-action__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;}
+
+/* 「取消录制 / 完成录制」保留可见文字，宽度随内容。 */
+:is(.account-drawer.account-editor-page, .login-status-rail__recording) .drawer-recording__actions-end .drawer-recording-action {
+  gap: 6px;
+  padding: 0 10px;}
+:is(.account-drawer.account-editor-page, .login-status-rail__recording) .drawer-recording__actions-end .drawer-recording-action__label {
+  position: static;
+  width: auto;
+  height: auto;
+  margin: 0;
+  overflow: visible;
+  clip: auto;
+  white-space: nowrap;}

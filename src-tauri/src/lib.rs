@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 use std::{
     collections::HashMap,
-    io::{BufRead, BufReader, Write},
+    io::{BufRead, BufReader, Read, Write},
     path::{Path, PathBuf},
     process::{Child, ChildStdin, Command, Stdio},
     sync::{
@@ -66,22 +66,27 @@ mod browser_page;
 mod recording_hotkeys;
 
 #[cfg(windows)]
+mod session_lock;
+
+#[cfg(windows)]
 mod tls_trust;
 
 #[cfg(windows)]
 mod windows_dpapi;
 
 mod windows_hello;
+mod backend_chunks;
 
 #[cfg(all(test, windows))]
 mod tests {
     use super::{
         Path, PathBuf, REGISTERED_INSTALLERS, RegisteredInstaller, assert_open_allowed_in_roots,
-        assert_within_root, assemble_chunked_message, canonical_open_path, clipboard_clear_if_equals,
+        assert_within_root, canonical_open_path, clipboard_clear_if_equals,
         clipboard_read, clipboard_write, installer_nonce_from_payload,
         is_allowed_open_extension, is_installer_nonce, is_private_network_url,
         is_valid_profile_tab_id, join_profile_directory, register_user_open_root,
-        take_registered_installer, validate_installer_path, verify_authenticode_signature,
+        should_dock_login_status_left, take_registered_installer, validate_installer_path,
+        verify_authenticode_signature,
     };
     use serde_json::json;
 
@@ -362,8 +367,7 @@ mod tests {
 
     #[test]
     fn chunked_backend_messages_are_reassembled() {
-        let mut chunks: std::collections::HashMap<String, (u32, Vec<Option<String>>)> =
-            std::collections::HashMap::new();
+        let mut chunks = super::backend_chunks::ChunkBuffer::default();
         let first = json!({
             "type": "chunk",
             "chunkId": "chunk-1",
@@ -371,7 +375,7 @@ mod tests {
             "chunkTotal": 2,
             "data": "{\"type\":\"event\","
         });
-        assert!(assemble_chunked_message(&mut chunks, &first).is_none());
+        assert!(chunks.push(&first).unwrap().is_none());
         let second = json!({
             "type": "chunk",
             "chunkId": "chunk-1",
@@ -379,7 +383,7 @@ mod tests {
             "chunkTotal": 2,
             "data": "\"channel\":\"demo\",\"payload\":{\"ok\":true}}"
         });
-        let assembled = assemble_chunked_message(&mut chunks, &second).expect("应完成重组");
+        let assembled = chunks.push(&second).unwrap().expect("应完成重组");
         assert_eq!(assembled["channel"], "demo");
         assert_eq!(assembled["payload"]["ok"], true);
     }
@@ -498,6 +502,19 @@ mod tests {
             json!(true)
         );
         assert_eq!(clipboard_read().expect("读取已清空的剪贴板"), json!(""));
+    }
+
+    #[test]
+    fn login_status_prefers_right_then_fits_inside_available_margins() {
+        // 右侧能完整容纳时，即使左侧更宽也保持默认靠右。
+        assert!(!should_dock_login_status_left(700, 340, 330, 330));
+        // 右侧不足而左侧可完整容纳时自动靠左。
+        assert!(should_dock_login_status_left(340, 120, 330, 330));
+        // 两侧都不足时选择剩余空间更大的一侧。
+        assert!(!should_dock_login_status_left(120, 260, 330, 330));
+        assert!(should_dock_login_status_left(260, 120, 330, 330));
+        // 两侧空间相同仍默认靠右。
+        assert!(!should_dock_login_status_left(200, 200, 330, 330));
     }
 }
 
@@ -786,6 +803,7 @@ struct BackendClient {
     child: Mutex<Child>,
     pending: Arc<Mutex<HashMap<u64, oneshot::Sender<BackendResult>>>>,
     next_id: AtomicU64,
+    request_slots: tokio::sync::Semaphore,
     /// 兜底清理：句柄关闭时由 Windows 终止 node 及其子进程。
     #[cfg(windows)]
     _job: Option<JobHandle>,
@@ -890,24 +908,28 @@ impl BackendClient {
         let response_app = app.clone();
         let response_stdin = Arc::clone(&stdin);
         std::thread::spawn(move || {
-            let reader = BufReader::new(stdout);
-            let mut chunked: HashMap<String, (u32, Vec<Option<String>>)> = HashMap::new();
-            for line in reader.lines() {
-                let Ok(line) = line else {
+            let mut reader = BufReader::new(stdout);
+            let mut chunked = backend_chunks::ChunkBuffer::default();
+            loop {
+                const MAX_LINE_BYTES: u64 = 2 * 1024 * 1024;
+                let mut bytes = Vec::new();
+                let read = reader.by_ref().take(MAX_LINE_BYTES + 1).read_until(b'\n', &mut bytes);
+                let Ok(read) = read else { break };
+                if read == 0 { break; }
+                if read as u64 > MAX_LINE_BYTES {
+                    fail_pending(&response_pending, "本地服务消息行超过允许大小");
                     break;
-                };
+                }
+                let Ok(line) = String::from_utf8(bytes) else { break };
                 let Ok(message) = serde_json::from_str::<Value>(&line) else {
                     eprintln!("[local-service] {line}");
                     continue;
                 };
                 if message.get("type").and_then(Value::as_str) == Some("chunk") {
-                    if let Some(assembled) = assemble_chunked_message(&mut chunked, &message) {
-                        handle_backend_message(
-                            &response_app,
-                            &response_pending,
-                            &response_stdin,
-                            assembled,
-                        );
+                    match chunked.push(&message) {
+                        Ok(Some(assembled)) => handle_backend_message(&response_app, &response_pending, &response_stdin, assembled),
+                        Ok(None) => {},
+                        Err(error) => { fail_pending(&response_pending, &error); break; }
                     }
                     continue;
                 }
@@ -933,6 +955,7 @@ impl BackendClient {
             child: Mutex::new(child),
             pending,
             next_id: AtomicU64::new(1),
+            request_slots: tokio::sync::Semaphore::new(32),
             #[cfg(windows)]
             _job: job,
         })
@@ -944,6 +967,12 @@ impl BackendClient {
         args: Vec<Value>,
         sender_label: String,
     ) -> BackendResult {
+        // 系统锁屏必须及时锁库，不能被普通请求的背压挡住。
+        let _permit = if channel == "vault:lock" {
+            None
+        } else {
+            Some(self.request_slots.acquire().await.map_err(|_| "本地服务不可用".to_string())?)
+        };
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let (sender, receiver) = oneshot::channel();
         self.pending
@@ -958,12 +987,19 @@ impl BackendClient {
             "args": args,
             "senderLabel": sender_label
         });
+        let serialized = match backend_chunks::serialize_bounded(&payload) {
+            Ok(serialized) => serialized,
+            Err(error) => {
+                if let Ok(mut pending) = self.pending.lock() { pending.remove(&id); }
+                return Err(error);
+            }
+        };
         {
             let mut stdin = self
                 .stdin
                 .lock()
                 .map_err(|_| "本地服务输入通道不可用".to_string())?;
-            writeln!(stdin, "{payload}")
+            stdin.write_all(&serialized).and_then(|_| stdin.write_all(b"\n"))
                 .and_then(|_| stdin.flush())
                 .map_err(|error| {
                     eprintln!("[local-service] write failed: {error}");
@@ -1106,41 +1142,6 @@ fn register_database_file_icon(app: &tauri::AppHandle) {
     }
 }
 
-fn assemble_chunked_message(
-    chunks: &mut HashMap<String, (u32, Vec<Option<String>>)>,
-    message: &Value,
-) -> Option<Value> {
-    let chunk_id = message.get("chunkId").and_then(Value::as_str)?.to_string();
-    let total = message.get("chunkTotal").and_then(Value::as_u64)? as usize;
-    let index = message.get("chunkIndex").and_then(Value::as_u64)? as usize;
-    let data = message.get("data").and_then(Value::as_str)?.to_string();
-    if total == 0 || total > 4096 || index >= total {
-        eprintln!("[local-service] 忽略非法分片消息");
-        return None;
-    }
-    let entry = chunks
-        .entry(chunk_id.clone())
-        .or_insert_with(|| (total as u32, vec![None; total]));
-    if entry.0 as usize != total {
-        chunks.remove(&chunk_id);
-        eprintln!("[local-service] 忽略总数不一致的分片消息");
-        return None;
-    }
-    entry.1[index] = Some(data);
-    if !entry.1.iter().all(Option::is_some) {
-        return None;
-    }
-    let (_, parts) = chunks.remove(&chunk_id)?;
-    let joined = parts.into_iter().flatten().collect::<String>();
-    match serde_json::from_str::<Value>(&joined) {
-        Ok(assembled) => Some(assembled),
-        Err(error) => {
-            eprintln!("[local-service] 分片重组失败：{error}");
-            None
-        }
-    }
-}
-
 fn handle_backend_message(
     app: &tauri::AppHandle,
     pending: &Arc<Mutex<HashMap<u64, oneshot::Sender<BackendResult>>>>,
@@ -1184,8 +1185,13 @@ fn handle_backend_message(
 }
 
 fn write_backend_message(stdin: &Arc<Mutex<ChildStdin>>, message: &Value) {
+    let serialized = backend_chunks::serialize_bounded(message).or_else(|error| {
+        let request_id = message.get("requestId").cloned().unwrap_or(Value::Null);
+        backend_chunks::serialize_bounded(&json!({"type": "native-response", "requestId": request_id, "ok": false, "error": error}))
+    });
+    let Ok(serialized) = serialized else { return };
     if let Ok(mut stdin) = stdin.lock() {
-        let _ = writeln!(stdin, "{message}");
+        let _ = stdin.write_all(&serialized).and_then(|_| stdin.write_all(b"\n"));
         let _ = stdin.flush();
     }
 }
@@ -3249,6 +3255,51 @@ static LOGIN_STATUS_LEFT: std::sync::atomic::AtomicBool = std::sync::atomic::Ato
 static LOGIN_STATUS_FITTING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 static LOGIN_STATUS_RESTORE: Mutex<Option<(tauri::PhysicalPosition<i32>, tauri::PhysicalSize<u32>)>> = Mutex::new(None);
 
+// 右侧能完整放下时保持默认靠右；右侧不足时优先使用能放下的左侧；
+// 两侧都放不下时使用剩余空间更大的一侧，空间相同时仍靠右。
+fn should_dock_login_status_left(
+    left_space: i32,
+    right_space: i32,
+    left_extent: i32,
+    right_extent: i32,
+) -> bool {
+    if right_space >= right_extent {
+        false
+    } else if left_space >= left_extent {
+        true
+    } else {
+        left_space > right_space
+    }
+}
+
+fn update_login_status_side(
+    main: &WebviewWindow,
+    left: i32,
+    right: i32,
+    width: i32,
+    left_inset: i32,
+    right_inset: i32,
+) -> Result<(), String> {
+    let Some(monitor) = main.current_monitor().map_err(|e| e.to_string())? else {
+        return Ok(());
+    };
+    let area = monitor.work_area();
+    let area_left = area.position.x;
+    let area_right = area_left.saturating_add(area.size.width as i32);
+    let left_space = (left - area_left).max(0);
+    let right_space = (area_right - right).max(0);
+    LOGIN_STATUS_LEFT.store(
+        should_dock_login_status_left(
+            left_space,
+            right_space,
+            width + right_inset.max(0),
+            width + left_inset.max(0),
+        ),
+        Ordering::SeqCst,
+    );
+    Ok(())
+}
+
 // Windows 的无边框窗口仍有不可见的调整大小边框，使用 DWM 的可见边界对齐。
 fn visible_window_bounds(window: &WebviewWindow) -> Result<(i32, i32, i32, i32), String> {
     let pos = window.outer_position().map_err(|e| e.to_string())?;
@@ -3332,6 +3383,7 @@ fn position_login_status(app: &tauri::AppHandle) -> Result<(), String> {
     let (left, top, right, bottom) = visible_window_bounds(&main)?;
     let (il, it, ir, ib) = window_insets(&panel)?;
     let width = (320.0 * main.scale_factor().map_err(|e| e.to_string())?).round() as i32;
+    update_login_status_side(&main, left, right, width, il, ir)?;
     // 无边框面板的外框会向主窗方向扩展。让外框从主窗可见边界之后开始，
     // 保留两侧缩放热区；最大化计算也必须为这段内嵌宽度留出空间。
     let x = if LOGIN_STATUS_LEFT.load(Ordering::SeqCst) {
@@ -3344,18 +3396,27 @@ fn position_login_status(app: &tauri::AppHandle) -> Result<(), String> {
     panel.show().map_err(|e| e.to_string())?;
     // 新窗口首次显示后 DWM 才可能提供实际边框，重新校准一次。
     let (il, it, ir, ib) = window_insets(&panel)?;
+    update_login_status_side(&main, left, right, width, il, ir)?;
+    let x = if LOGIN_STATUS_LEFT.load(Ordering::SeqCst) {
+        left - width - ir
+    } else {
+        right + il
+    };
     set_outer_window_size(&panel, (width + il + ir).max(1) as u32, (bottom - top + it + ib).max(1) as u32)?;
     panel.set_position(tauri::PhysicalPosition::new(x - il, top - it)).map_err(|e| e.to_string())?;
     Ok(())
 }
 
 #[tauri::command(async)]
-fn set_login_status_visible(app: tauri::AppHandle, window: tauri::WebviewWindow, visible: bool, side: Option<String>) -> Result<(), String> {
+fn set_login_status_visible(app: tauri::AppHandle, window: tauri::WebviewWindow, visible: bool) -> Result<(), String> {
     if window.label() != "main" {
         return Err("当前窗口无权控制登录状态窗口".to_string());
     }
-    LOGIN_STATUS_LEFT.store(side.as_deref() == Some("left"), Ordering::SeqCst);
     LOGIN_STATUS_VISIBLE.store(visible, Ordering::SeqCst);
+    if visible {
+        // 每次打开先按默认靠右定位；之后移动或缩放主窗时再由 position_login_status 自动切换。
+        LOGIN_STATUS_LEFT.store(false, Ordering::SeqCst);
+    }
     let Some(main) = app.get_webview_window("main") else { return Ok(()); };
     if !visible {
         if let Some(panel) = app.get_webview_window("login-status") { panel.destroy().map_err(|e| e.to_string())?; }
@@ -3470,6 +3531,9 @@ pub fn run() {
             let backend = BackendClient::start(app.handle().clone())
                 .map_err(|error| -> Box<dyn std::error::Error> { error.into() })?;
             app.manage(BackendState(Arc::new(backend)));
+            #[cfg(windows)]
+            session_lock::install(app.state::<BackendState>().0.clone())
+                .map_err(|error| -> Box<dyn std::error::Error> { error.into() })?;
             #[cfg(windows)]
             recording_hotkeys::install(app.handle().clone());
             #[cfg(windows)]

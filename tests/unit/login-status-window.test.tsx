@@ -8,6 +8,7 @@ import type { AccountLoginStatus, LoginBatchState } from '../../src/shared/types
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn(async () => undefined) }))
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke }))
 import { LoginStatusWindow, useLoginStatusWindow } from '../../src/renderer/src/components/LoginStatusWindow'
+import type { RecordingRailState } from '../../src/renderer/src/components/LoginStatusRail'
 
 class TestChannel {
   static all = new Set<TestChannel>()
@@ -29,16 +30,50 @@ const status: AccountLoginStatus = {
 afterEach(() => { TestChannel.all.clear(); invoke.mockClear() })
 
 describe('登录状态独立窗口', () => {
+  it('同步正在录制的账号和实时状态，结束后显示空状态', async () => {
+    ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    const recording = { recording: true, recordingPaused: false, accountLabel: '录制账号', siteName: '录制站点', recordingStepCount: 1, recordingSteps: [{ id: 'step-1', type: 'fillUsername' as const, selectorLabel: '#username' }], recordingStartedAt: '2026-01-01T00:00:00Z', currentUrl: '', currentOrigin: '', originTrusted: true }
+    const recordingAction = vi.fn(async () => undefined)
+    function Main({ state }: { state: RecordingRailState | null }): React.JSX.Element {
+      useLoginStatusWindow({ open: true, statuses: [], recordingState: state, onRecordingAction: recordingAction, batchState: null, batchActive: false, failureThreshold: 3, language: 'zh-CN', onClose: () => undefined,
+        onRetry: async () => undefined, onRetryMany: async () => undefined, onCancelBatch: async () => undefined, onClearHold: async () => undefined,
+        onDismiss: async () => undefined, onDismissFinished: async () => undefined, onLocate: () => undefined, accountHosts: {}, onFocusPage: async () => undefined, onConfirmComplete: async () => undefined })
+      return <></>
+    }
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    await act(async () => { root.render(<><Main state={recording} /><LoginStatusWindow /></>) })
+    const tab = [...host.querySelectorAll('button[role="tab"]')].find((item) => item.textContent?.includes('录制状态'))!
+    await act(async () => { fireEvent.click(tab) })
+    expect(host.textContent).toContain('录制站点')
+    expect(host.textContent).toContain('录制账号')
+    expect(host.textContent).toContain('1 步')
+    expect(host.textContent).toContain('输入账号')
+    expect(host.textContent).toContain('#username')
+    await act(async () => { fireEvent.click([...host.querySelectorAll('button')].find((item) => item.textContent === '暂停')!) })
+    expect(recordingAction).toHaveBeenCalledWith('pause')
+    await act(async () => { root.render(<><Main state={{ ...recording, recordingPaused: true, recordingStepCount: 3, recordingPausedAt: '2026-01-01T00:00:11Z' }} /><LoginStatusWindow /></>) })
+    expect(host.textContent).toContain('已暂停')
+    expect(host.textContent).toContain('3 步')
+    expect(host.textContent).toContain('00:11')
+    await act(async () => { root.render(<><Main state={null} /><LoginStatusWindow /></>) })
+    expect(host.textContent).toContain('当前没有正在进行的录制')
+    await act(async () => { root.unmount() })
+    host.remove()
+  })
+
   it('同步状态并将操作发回主窗口，卸载时关闭窗口', async () => {
     ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
     const retry = vi.fn(async () => undefined)
     const retryMany = vi.fn(async () => undefined)
     const cancelBatch = vi.fn(async () => undefined)
+    const focusPage = vi.fn(async () => undefined)
     const close = vi.fn()
     function Main(): React.JSX.Element {
       useLoginStatusWindow({ open: true, statuses: [status], batchState: null, batchActive: false, failureThreshold: 3, language: 'zh-CN', onClose: close,
         onRetry: retry, onRetryMany: retryMany, onCancelBatch: cancelBatch, onClearHold: async () => undefined, onDismiss: async () => undefined,
-        onDismissFinished: async () => undefined, onLocate: () => undefined })
+        onDismissFinished: async () => undefined, onLocate: () => undefined, accountHosts: { a: '10.10.10.8' }, onFocusPage: focusPage, onConfirmComplete: async () => undefined })
       return <></>
     }
     const host = document.createElement('div')
@@ -46,20 +81,24 @@ describe('登录状态独立窗口', () => {
     const root = createRoot(host)
     await act(async () => { root.render(<><Main /><LoginStatusWindow /></>) })
     expect(host.textContent).toContain('测试账号')
+    const search = host.querySelector<HTMLInputElement>('input[aria-label="搜索登录记录"]')!
+    await act(async () => { fireEvent.change(search, { target: { value: '10.10.10.8' } }); await new Promise((resolve) => setTimeout(resolve, 150)) })
+    expect(host.textContent).toContain('测试账号')
+    const openPage = [...host.querySelectorAll('button')].find((item) => item.textContent?.includes('打开页面'))!
+    await act(async () => { fireEvent.click(openPage) })
+    expect(focusPage).toHaveBeenCalledWith('a')
     const button = host.querySelector<HTMLButtonElement>('button[aria-label="重新自动登录"]')
     expect(button).toBeTruthy()
     await act(async () => { fireEvent.click(button!) })
     expect(retry).toHaveBeenCalledWith('a')
-    const moveLeft = host.querySelector<HTMLButtonElement>('button[aria-label="停靠到左侧"]')
-    expect(moveLeft).toBeTruthy()
-    await act(async () => { fireEvent.click(moveLeft!) })
-    expect(invoke).toHaveBeenCalledWith('set_login_status_visible', { visible: true, side: 'left' })
-    expect(host.querySelector('button[aria-label="停靠到右侧"]')).toBeTruthy()
+    expect(host.querySelector('button[aria-label="停靠到左侧"]')).toBeNull()
+    expect(host.querySelector('button[aria-label="停靠到右侧"]')).toBeNull()
+    expect(invoke).toHaveBeenCalledWith('set_login_status_visible', { visible: true })
     const collapse = host.querySelector<HTMLButtonElement>('button[aria-label="收起登录状态"]')
     await act(async () => { fireEvent.click(collapse!) })
     expect(close).toHaveBeenCalledOnce()
     await act(async () => { root.unmount() })
-    expect(invoke).toHaveBeenCalledWith('set_login_status_visible', { visible: false, side: 'left' })
+    expect(invoke).toHaveBeenCalledWith('set_login_status_visible', { visible: false })
     host.remove()
   })
 

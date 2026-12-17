@@ -58,7 +58,6 @@ import type {
   RecipeDraftResult,
   RecipeStep,
   RecordingSaveStatus,
-  RecordingStepSummary,
   ReusableIdentityView,
   SelectorTestResult,
   Site,
@@ -98,6 +97,8 @@ import { SiteMark } from './SiteMark'
 import { ThemedSelect } from './ThemedSelect'
 import { InfoTip } from './InfoTip'
 import { RecorderFlowEditor } from './recorder/RecorderFlowEditor'
+import { RecordingSummaryDialog } from './RecordingSummaryDialog'
+import { formatRecordingDuration, recordingDurationSeconds, recordingStepLabel } from './recording-display'
 import { frontendTimeoutMs } from '@shared/timeouts'
 
 /** 界面在 Rust 截止前先核对后台状态，留 5 秒余量给状态查询。 */
@@ -131,6 +132,7 @@ interface AccountDrawerProps {
   sites: Site[]
   groups: GroupDefinition[]
   initialSiteId?: string
+  initialGroup?: string
   onClose: () => void
   onSaved: (account: AccountWithSite, message: string) => void
   onRecord?: (options?: { replaceRecipeId?: string }) => Promise<boolean>
@@ -154,6 +156,7 @@ export function AccountDrawer({
   sites,
   groups,
   initialSiteId,
+  initialGroup,
   onClose,
   onSaved,
   onRecord,
@@ -168,9 +171,9 @@ export function AccountDrawer({
   const initialSite = sites.find((site) => site.id === (initialSiteId ?? account?.siteId))
   // 新建账号时如果没有指定站点，默认就是「已有站点」列表里的第一个，
   // 所以初始值要跟着这个站点走，否则名称/地址为空会被表单校验拦住。
-  const defaultSite = initialSite ?? (account ? undefined : sites[0])
+  const defaultSite = initialSite ?? (account || initialGroup !== undefined ? undefined : sites[0])
   const [siteMode, setSiteMode] = useState<'existing' | 'new'>(
-    account || initialSite || sites.length > 0 ? 'existing' : 'new'
+    account || initialSite || (initialGroup === undefined && sites.length > 0) ? 'existing' : 'new'
   )
   const [selectedSiteId, setSelectedSiteId] = useState(defaultSite?.id ?? '')
   const [siteName, setSiteName] = useState(
@@ -185,7 +188,7 @@ export function AccountDrawer({
   const [autoSubmit, setAutoSubmit] = useState(
     defaultSite?.autoSubmit ?? defaultAutoSubmit
   )
-  const [siteGroup, setSiteGroup] = useState(defaultSite?.group ?? '')
+  const [siteGroup, setSiteGroup] = useState(defaultSite?.group ?? initialGroup ?? '')
   const [username, setUsername] = useState(
     account?.needsUsername ? '' : account?.username ?? ''
   )
@@ -875,7 +878,7 @@ export function AccountDrawer({
     setStartUrl('https://')
     setSiteIcon('')
     setAutoSubmit(defaultAutoSubmit)
-    setSiteGroup('')
+    setSiteGroup(initialGroup ?? '')
   }
 
   function handleSiteChange(siteId: string): void {
@@ -1835,10 +1838,14 @@ export function AccountDrawer({
 
   async function runRecipeTrial(options: { openTarget?: boolean } = {}): Promise<void> {
     if (!recipeDetails || trialRunning) return
+    if (!account) return
     setTrialReport(null)
     setTrialRunning(true)
     try {
-      const report = await window.autologin.login.trialStart(options)
+      const report = await window.autologin.login.trialStart({
+        ...options,
+        accountId: account.id
+      })
       setTrialReport(report)
     } catch (reason) {
       notify(
@@ -2636,11 +2643,17 @@ export function AccountDrawer({
     }
     setRecipeStepTesting(step.id)
     try {
+      const stepIndex = recipeDetails.recipe.steps.findIndex(
+        (entry) => entry.id === step.id
+      )
+      const prerequisiteSteps =
+        stepIndex > 0 ? recipeDetails.recipe.steps.slice(0, stepIndex) : []
       const result = await window.autologin.login.testSelector({
         accountId: account.id,
         field: selectorTestFieldForAction(step.type),
         selector,
-        url: recipeDetails.recipe.startUrl || startUrl.trim() || undefined
+        url: recipeDetails.recipe.startUrl || startUrl.trim() || undefined,
+        ...(prerequisiteSteps.length > 0 ? { steps: prerequisiteSteps } : {})
       })
       setRecipeStepTests((current) => ({ ...current, [step.id]: result }))
       notify(result.found ? 'success' : 'error', result.message)
@@ -4426,171 +4439,16 @@ export function AccountDrawer({
       )}
 
       {recordingFinishOpen && recordingThisAccount && (
-        <Modal
-          title={tr('保存录制流程', 'Save recorded flow', '儲存錄製流程')}
-          eyebrow={tr('录制流程', 'RECORDING SUMMARY', '錄製流程')}
-          width="560px"
-          className="recording-summary-dialog"
-          onClose={() => {
-            setRecordingFinishOpen(false)
-            setRecordingError('')
-          }}
-        >
-          <div className="recording-summary">
-            <div className="recording-summary__meta">
-              <span>
-                {recordingStepCount} {tr('个步骤', 'steps', '個步驟')}
-              </span>
-              <span>{recordingElapsed}</span>
-              <span className="recording-summary__safe-status">
-                <Check size={11} />
-                {tr(
-                  '草稿已实时保存到磁盘',
-                  'Draft saved to disk in real time',
-                  '草稿已即時儲存到磁碟'
-                )}
-              </span>
-            </div>
-            {recordingSteps.length === 0 ? (
-              <p className="recording-summary__empty">
-                {tr(
-                  '还没有捕捉到可回放步骤。返回浏览器完成一次登录后再结束录制。',
-                  'No replayable steps were captured. Complete a sign-in in the browser first.',
-                  '還沒有捕捉到可回放步驟。返回瀏覽器完成一次登入後再結束錄製。'
-                )}
-              </p>
-            ) : (
-              <ol className="recording-summary__steps">
-                {recordingSteps.map((step, index) => (
-                  <li key={step.id}>
-                    <span>{String(index + 1).padStart(2, '0')}</span>
-                    <strong>{recordingStepLabel(step, tr)}</strong>
-                    <small>
-                      {step.selectorLabel ??
-                        (step.type === 'acceptCertWarning'
-                          ? tr('浏览器证书提醒页', 'Browser certificate page', '瀏覽器憑證提醒頁')
-                          : tr('页面操作', 'Page action', '頁面操作'))}
-                    </small>
-                  </li>
-                ))}
-              </ol>
-            )}
-            <label className="field recording-summary__name">
-              <span className="field__label">
-                {tr('流程名称', 'Flow name', '流程名稱')}
-              </span>
-              <span className="input-shell">
-                <ListChecks size={15} />
-                <input
-                  value={recordingName}
-                  onChange={(event) => {
-                    setRecordingName(event.target.value)
-                    setRecordingError('')
-                  }}
-                  maxLength={60}
-                  autoFocus
-                  placeholder={tr('例如：生产环境登录', 'For example: Production sign-in', '例如：生產環境登入')}
-                />
-              </span>
-            </label>
-            <p className="recording-summary__privacy">
-              {replaceRecipeId
-                ? tr(
-                    `保存后会替换「${
-                      recipes.find((entry) => entry.id === replaceRecipeId)?.name ?? '原流程'
-                    }」的原步骤；流程名称仍用上面的输入。`,
-                    'Saving replaces the steps of the original flow; the name above is kept.',
-                    '儲存後會替換原流程的步驟；流程名稱仍用上面的輸入。'
-                  )
-                : tr(
-                    '摘要只展示步骤类型与定位信息，不包含账号、密码或页面输入的明文。',
-                    'The summary only contains step types and selectors, never credentials or entered values.',
-                    '摘要只顯示步驟類型與定位資訊，不包含帳號、密碼或頁面輸入的明文。'
-                  )}
-            </p>
-            {recordingAction === 'finish' && (
-              <div className="recording-save-progress" role="status" aria-live="polite">
-                <LoadingSpinner size={14} />
-                <span>
-                  <strong>{recordingSaveStage}</strong>
-                  <small>
-                    {tr(
-                      '保存期间可以关闭摘要或编辑页；录制状态会保留在顶部录制浮条。',
-                      'You can close this summary or the editor while saving. Recording remains available in the top recording bar.',
-                      '儲存期間可以關閉摘要或編輯頁；錄製狀態會保留在頂部錄製浮條。'
-                    )}
-                  </small>
-                </span>
-              </div>
-            )}
-            {recordingError && (
-              <p className="form-error" role="alert">
-                {recordingError}
-              </p>
-            )}
-          </div>
-          <div className="modal-actions">
-            <button
-              type="button"
-              className="button button--ghost"
-              onClick={() => {
-                setRecordingFinishOpen(false)
-                setRecordingError('')
-              }}
-              disabled={recordingAction === 'finish'}
-            >
-              {tr('继续录制', 'Continue recording', '繼續錄製')}
-            </button>
-            {recordingSaveFailed && (
-              <>
-                <button
-                  type="button"
-                  className={`button button--danger-ghost${
-                    recordingStatusBusy ? ' is-loading' : ''
-                  }`}
-                  onClick={() => void queryRecordingSaveStatus()}
-                  disabled={recordingStatusBusy || recordingAction !== null}
-                  aria-busy={recordingStatusBusy}
-                >
-                  {recordingStatusBusy && <LoadingSpinner size={14} />}
-                  {recordingStatusBusy
-                    ? tr('正在查询…', 'Checking…', '正在查詢…')
-                    : tr('查询保存状态', 'Check save status', '查詢儲存狀態')}
-                </button>
-                <button
-                  type="button"
-                  className="button button--danger-ghost"
-                  onClick={requestDrawerClose}
-                >
-                  {tr('关闭编辑页', 'Close editor', '關閉編輯頁')}
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              className={`button button--primary${
-                recordingAction === 'finish' ? ' is-loading' : ''
-              }`}
-              onClick={() => void finishRecording()}
-              disabled={
-                recordingAction !== null ||
-                recordingRetryBlocked ||
-                recordingStepCount === 0 ||
-                !recordingName.trim()
-              }
-              aria-busy={recordingAction === 'finish'}
-            >
-              {recordingAction === 'finish' && (
-                <LoadingSpinner size={14} />
-              )}
-              {recordingAction === 'finish'
-                ? tr('正在保存…', 'Saving…', '正在儲存…')
-                : recordingRetryBlocked
-                  ? tr('请稍候…', 'Please wait…', '請稍候…')
-                  : tr('完成录制', 'Finish recording', '完成錄製')}
-            </button>
-          </div>
-        </Modal>
+        <RecordingSummaryDialog
+          recordingStepCount={recordingStepCount} recordingElapsed={recordingElapsed} recordingSteps={recordingSteps}
+          recordingName={recordingName} replaceRecipeId={replaceRecipeId} replaceRecipeName={recipes.find((entry) => entry.id === replaceRecipeId)?.name}
+          recordingSaveStage={recordingSaveStage} recordingError={recordingError} recordingSaveFailed={recordingSaveFailed}
+          recordingStatusBusy={recordingStatusBusy} recordingRetryBlocked={recordingRetryBlocked}
+          finishing={recordingAction === 'finish'} busy={recordingAction !== null}
+          onClose={() => { setRecordingFinishOpen(false); setRecordingError('') }}
+          onNameChange={(value) => { setRecordingName(value); setRecordingError('') }}
+          onQueryStatus={queryRecordingSaveStatus} onCloseEditor={requestDrawerClose} onFinish={finishRecording}
+        />
       )}
     </>
   )
@@ -4680,54 +4538,6 @@ function defaultRecordingName(
   tr: (zhCN: string, en: string, zhTW: string) => string
 ): string {
   return tr('录制流程 ', 'Recorded flow ', '錄製流程 ') + String(existingCount + 1)
-}
-
-function formatRecordingDuration(
-  state: LoginViewState | null,
-  now: number
-): string {
-  const totalSeconds = recordingDurationSeconds(state, now)
-  const minutes = Math.floor(totalSeconds / 60)
-  const seconds = totalSeconds % 60
-  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
-}
-
-function recordingDurationSeconds(state: LoginViewState | null, now: number): number {
-  if (!state?.recordingStartedAt) return 0
-  const startedAt = new Date(state.recordingStartedAt).getTime()
-  const endedAt = state.recordingPausedAt
-    ? new Date(state.recordingPausedAt).getTime()
-    : now
-  if (!Number.isFinite(startedAt) || !Number.isFinite(endedAt)) return 0
-  return Math.max(0, Math.floor((endedAt - startedAt) / 1000))
-}
-
-function recordingStepLabel(
-  step: RecordingStepSummary,
-  tr: (zhCN: string, en: string, zhTW: string) => string
-): string {
-  switch (step.type) {
-    case 'fillUsername':
-      return tr('输入账号', 'Enter username', '輸入帳號')
-    case 'fillPassword':
-      return tr('输入密码', 'Enter password', '輸入密碼')
-    case 'paste':
-      return step.source === 'password'
-        ? tr('粘贴密码', 'Paste password', '貼上密碼')
-        : step.source === 'username'
-          ? tr('粘贴账号', 'Paste username', '貼上帳號')
-          : tr('粘贴文本', 'Paste text', '貼上文字')
-    case 'focusChallenge':
-      return tr('验证码 / 二次验证', 'Challenge / 2FA', '驗證碼 / 二次驗證')
-    case 'acceptCertWarning':
-      return tr('跳过证书提醒', 'Bypass certificate warning', '略過憑證提醒')
-    case 'press':
-      return tr('按键', 'Key press', '按鍵')
-    case 'click':
-      return tr('点击提交或跳转', 'Click submit or navigation', '點擊提交或跳轉')
-    default:
-      return tr('页面操作', 'Page action', '頁面操作')
-  }
 }
 
 function readFileAsDataUrl(file: File): Promise<string> {

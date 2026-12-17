@@ -132,7 +132,6 @@ export function OtpLiveCode({
   target,
   onCopy,
   className = '',
-  title,
   ariaLabel,
   active = true,
   label,
@@ -141,7 +140,6 @@ export function OtpLiveCode({
   target: OtpLiveTarget
   onCopy?: () => void
   className?: string
-  title?: string
   ariaLabel?: string
   active?: boolean
   /** 徽标前缀，用来说明这串数字是两步验证动态码（账号表、统一账号卡带，弹窗里贴着「两步验证」就不带）。 */
@@ -162,10 +160,14 @@ export function OtpLiveCode({
       <OtpRing remaining={code ? code.remaining : 1} period={code ? code.period : 30} />
     </>
   )
-  const styles = 'otp-live' + (code ? '' : ' is-pending') + (className ? ' ' + className : '')
+  const styles =
+    'otp-live' +
+    (code ? '' : ' is-pending') +
+    (masked && !revealed ? ' is-masked' : '') +
+    (className ? ' ' + className : '')
   if (!onCopy) {
     return (
-      <span className={styles} title={title}>
+      <span className={styles}>
         {body}
       </span>
     )
@@ -174,7 +176,6 @@ export function OtpLiveCode({
     <button
       type="button"
       className={styles}
-      title={title}
       aria-label={ariaLabel}
       onClick={(event) => {
         event.stopPropagation()

@@ -295,7 +295,6 @@ export function CredentialHistoryDialog({
                     onClick={() => void copyField('username', reveal.username)}
                     disabled={!reveal.username}
                     aria-label={tr('复制用户名', 'Copy username', '複製使用者名稱')}
-                    title={tr('复制用户名', 'Copy username', '複製使用者名稱')}
                   >
                     {copiedField === 'username' ? <Check size={14} /> : <Copy size={14} />}
                   </button>
@@ -311,7 +310,6 @@ export function CredentialHistoryDialog({
                     onClick={() => void copyField('password', reveal.password)}
                     disabled={!reveal.password}
                     aria-label={tr('复制密码', 'Copy password', '複製密碼')}
-                    title={tr('复制密码', 'Copy password', '複製密碼')}
                   >
                     {copiedField === 'password' ? <Check size={14} /> : <Copy size={14} />}
                   </button>

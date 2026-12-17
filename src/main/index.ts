@@ -13,8 +13,13 @@ import {
   type IpcMainInvokeEvent
 } from '../tauri/backend-runtime'
 import { invalidateSystemProxyCache, requestNative } from '../tauri/backend-runtime'
-import { readLimitedResponse } from './limited-response'
+import { fetchSiteIcon as fetchSiteIconImpl } from './site-icon'
 import { registerDirectoryIpc } from './directory-ipc'
+import { registerGroupIpc } from './group-ipc'
+import { registerLogIpc } from './log-ipc'
+import { registerSiteIpc } from './site-ipc'
+import { registerTabIpc } from './tab-ipc'
+import { registerIdentityIpc } from './identity-ipc'
 import {
   copyFileSync,
   existsSync,
@@ -40,11 +45,7 @@ import {
   accountMoveInputSchema,
   accountRecipeUpdateInputSchema,
   accountReorderInputSchema,
-  accountTabCreateInputSchema,
-  accountTabUpdateInputSchema,
   accountUpdateInputSchema,
-  appLogDeleteSchema,
-  appLogQuerySchema,
   appSettingsPatchSchema,
   autologinSelectionImportSchema,
   clipboardSecretInputSchema,
@@ -58,24 +59,15 @@ import {
   groupDeleteInputSchema,
   groupMoveInputSchema,
   groupRenameInputSchema,
-  identityCreateInputSchema,
-  identityImportInputSchema,
-  identityReferenceInputSchema,
-  identityRemoveInputSchema,
-  identityUpdateInputSchema,
   importCommitInputSchema,
   importPreviewCancelInputSchema,
   kdbxSelectionImportSchema,
   loginBatchStartSchema,
   loginFinishRecordingSchema,
   loginTrialStartSchema,
-  loginLogDeleteSchema,
-  loginLogQuerySchema,
   loginStartSchema,
   proxyTestInputSchema,
   selectorTestInputSchema,
-  siteIconFetchInputSchema,
-  siteInputSchema,
   vaultTabCryptoSchema,
   vaultTabPasswordSchema,
   vaultHelloGateSchema,
@@ -201,9 +193,6 @@ import { DatabaseIndex } from './database-index'
 import { generateTotp, normalizeOtpSecret } from './totp'
 import {
   appendAppLog,
-  clearAppLogs,
-  deleteAppLogs,
-  readAppLogs,
   removeLegacyAccessLog
 } from './app-log'
 import { startBlockWatchdog } from './block-watchdog'
@@ -244,10 +233,8 @@ import {
 } from './data-location'
 import { repairGroupDefinitions } from './group-definitions'
 import {
-  deleteLoginLogs,
   failureLogPath,
-  LoginBatchManager,
-  readLoginLogs
+  LoginBatchManager
 } from './login-batch'
 import { AccountLoginStatusStore } from './account-login-status'
 import {
@@ -286,7 +273,7 @@ import {
 import { encryptBufferWithPassword, VaultManager } from './vault'
 
 /** 每次发布前更新，用于在日志里识别 Tauri 后台构建版本。 */
-const BUILD_TAG = '2026-12-15.v1.0.19'
+const BUILD_TAG = '2026-12-17.v1.0.21'
 const backendEntryPath = process.argv[1]
   ? resolve(process.argv[1])
   : 'unknown'
@@ -1069,6 +1056,7 @@ function registerIpc(): void {
   })
   ipcMain.handle('vault:tab-unlock', async (event, payload: unknown): Promise<VaultStatus> => {
     assertTrustedSender(event)
+    const lockGeneration = vault.getLockGeneration()
     const parsed = vaultTabUnlockSchema.safeParse(payload)
     if (!parsed.success) {
       throw new Error(firstIssue(parsed.error))
@@ -1078,10 +1066,12 @@ function registerIpc(): void {
     if (vault.requiresHello(parsed.data.tabId)) {
       await requireWindowsHello(`解锁数据库「${kdbxTab?.name ?? '数据库'}」`)
     }
+    vault.assertLockGeneration(lockGeneration)
     // 没有载荷时 unlockTab 会直接报错，先从本地副本把数据读回来并建立密钥。
     if (kdbxTab?.source === 'kdbx' && !vault.tabHasStoredData(kdbxTab.id)) {
       await restoreKdbxTabFromCopy(kdbxTab, parsed.data.password)
     }
+    vault.assertLockGeneration(lockGeneration)
     const status = await vault.unlockTab(parsed.data.tabId, parsed.data.password)
     syncIdentitiesAfterUnlock()
     if (kdbxTab && kdbxTab.source !== 'bookmarks') {
@@ -1207,279 +1197,11 @@ function registerIpc(): void {
     })
   })
 
-  ipcMain.handle('tabs:list', (event): AccountTab[] => {
-    assertTrustedSender(event)
-    return structuredClone(vault.requireData().tabs)
-  })
-  ipcMain.handle('tabs:file-status', (event, tabId: unknown): { exists: boolean } => {
-    assertTrustedSender(event)
-    const id = requireId(tabId)
-    const tab = vault.requireData().tabs.find((entry) => entry.id === id)
-    if (!tab) {
-      throw new Error('标签页不存在')
-    }
-    return { exists: tabDatabaseFileExists(tab) }
-  })
-  ipcMain.handle('tabs:info', (event): DatabaseInfo[] => {
-    assertTrustedSender(event)
-    const data = vault.requireData()
-    const lockedIds = new Set(
-      vault
-        .status()
-        .tabs.filter((entry) => entry.locked)
-        .map((entry) => entry.id)
-    )
-    const dataByTab = indexVaultDataByTab(data)
-    return data.tabs
-      .filter((tab) => !tab.hidden && tab.source !== 'bookmarks')
-      .map((tab) => {
-        let filePath = tabDatabasePath(tab)
-        let sizeBytes = 0
-        let modifiedAt: string | undefined
-        for (const candidate of [tabDatabasePath(tab), legacyTabDatabasePath(tab)]) {
-          const stats = cachedFileStats(candidate)
-          if (!stats) continue
-          filePath = candidate
-          sizeBytes = stats.sizeBytes
-          modifiedAt = stats.modifiedAt
-          break
-        }
-        const collections = dataByTab.get(tab.id)
-        return {
-          id: tab.id,
-          name: tab.name,
-          color: tab.color,
-          source: tab.source,
-          filePath,
-          exists: Boolean(modifiedAt) || pendingNewDatabaseTabIds.has(tab.id),
-          sizeBytes,
-          modifiedAt,
-          accountCount: collections?.accounts.length ?? 0,
-          groupCount: collections?.groupDefinitions.length ?? 0,
-          locked: lockedIds.has(tab.id)
-        }
-      })
-  })
-  ipcMain.handle('tabs:create', async (event, payload: unknown): Promise<AccountTab> => {
-    assertTrustedSender(event)
-    const parsed = accountTabCreateInputSchema.safeParse(payload)
-    if (!parsed.success) {
-      throw new Error(firstIssue(parsed.error))
-    }
-    // 显式选择优先；未指定时使用新数据库的默认设置。
-    const wantsHelloGate = parsed.data?.helloGate ?? vault.getSettings().defaultDatabaseHello
-    if (wantsHelloGate && parsed.data?.source !== 'bookmarks') {
-      // 先确认身份再落库：用户取消就什么都不创建。
-      await requireWindowsHello(`新建数据库「${parsed.data?.name ?? '新数据库'}」`)
-    }
-    const tab = createAccountTab(parsed.data)
-    if (tab.source !== 'bookmarks' && parsed.data?.password) {
-      await vault.adoptTabKey(tab.id, parsed.data.password)
-      pendingNewDatabaseTabIds.add(tab.id)
-      syncTabSnapshotFiles(vault.requireData(), [tab.id])
-    }
-    if (tab.source !== 'bookmarks') {
-      // 默认开启时这里只是清掉可能残留的例外；取消勾选则记录成例外。
-      vault.setHelloGate(tab.id, wantsHelloGate)
-    }
-    if (tab.source !== 'bookmarks') {
-      // 新建的库立刻进库列表，否则固定/最近打开里看不到刚建的库。
-      rememberRecentDatabase(
-        tabDatabasePath(tab),
-        tab.source === 'kdbx' ? 'kdbx' : 'autologin'
-      )
-    }
-    return tab
-  })
-  ipcMain.handle('tabs:update', (event, tabId: unknown, payload: unknown): AccountTab => {
-    assertTrustedSender(event)
-    const parsed = accountTabUpdateInputSchema.safeParse(payload)
-    if (!parsed.success) {
-      throw new Error(firstIssue(parsed.error))
-    }
-    return updateAccountTab(requireId(tabId), parsed.data)
-  })
-  ipcMain.handle('tabs:delete', async (event, tabId: unknown) => {
-    assertTrustedSender(event)
-    await deleteAccountTab(requireId(tabId))
-  })
-  ipcMain.handle(
-    'tabs:purge',
-    async (
-      event,
-      tabId: unknown,
-      options: unknown
-    ): Promise<void> => {
-      assertTrustedSender(event)
-      const backup =
-        typeof options === 'object' && options !== null
-          ? (options as { backup?: unknown }).backup === true
-          : false
-      await purgeAccountTab(requireId(tabId), { backup })
-    }
-  )
-  ipcMain.handle('tabs:purge-info', (event, tabId: unknown): TabPurgeInfo => {
-    assertTrustedSender(event)
-    return tabPurgeInfo(requireId(tabId))
-  })
-  ipcMain.handle(
-    'tabs:reopen',
-    async (event, tabId: unknown): Promise<AccountTab> => {
-      assertTrustedSender(event)
-      return reopenAccountTab(requireId(tabId))
-    }
-  )
-  ipcMain.handle('tabs:reveal-path', (event, tabId: unknown): string => {
-    assertTrustedSender(event)
-    const id = requireId(tabId)
-    const tab = vault.requireData().tabs.find((entry) => entry.id === id)
-    if (!tab) {
-      throw new Error('标签页不存在')
-    }
-    return tabRevealDirectory(tab)
-  })
-  ipcMain.handle('tabs:reveal', async (event, tabId: unknown) => {
-    assertTrustedSender(event)
-    const id = requireId(tabId)
-    const tab = vault.requireData().tabs.find((entry) => entry.id === id)
-    if (!tab) {
-      throw new Error('标签页不存在')
-    }
-    const targetDirectory = tabRevealDirectory(tab)
-    const error = await shell.openPath(targetDirectory)
-    if (error) {
-      throw new Error(`无法打开数据库所在文件夹：${error}`)
-    }
-  })
+  registerTabIpc({ assertTrustedSender, firstIssue, requireId, vault: () => vault, pendingNewDatabaseTabIds, tabDatabaseFileExists, tabDatabasePath, legacyTabDatabasePath, requireWindowsHello, createAccountTab, syncTabSnapshotFiles, rememberRecentDatabase, updateAccountTab, deleteAccountTab, purgeAccountTab, tabPurgeInfo, reopenAccountTab, tabRevealDirectory })
 
-  ipcMain.handle('sites:list', (event, tabId: unknown) => {
-    assertTrustedSender(event)
-    const scopedTabId = requireOptionalTabId(tabId)
-    return structuredClone(
-      vault
-        .requireData()
-        .sites.filter((site) => !scopedTabId || site.tabId === scopedTabId)
-    )
-  })
-  ipcMain.handle('sites:fetch-icon', async (event, payload: unknown) => {
-    assertTrustedSender(event)
-    const parsed = siteIconFetchInputSchema.safeParse(payload)
-    if (!parsed.success) {
-      throw new Error(firstIssue(parsed.error))
-    }
-    return fetchSiteIcon(parsed.data.url)
-  })
-  ipcMain.handle('sites:save', (event, payload: unknown) => {
-    assertTrustedSender(event)
-    const parsed = siteInputSchema.safeParse(payload)
-    if (!parsed.success) {
-      throw new Error(firstIssue(parsed.error))
-    }
-    const site = saveSite(parsed.data)
-    appendAppLog(dataDirectory, {
-      level: 'success',
-      category: 'data',
-      message: `${parsed.data.id ? '站点已更新' : '站点已创建'}：${site.name}`,
-      details: safeLogUrl(site.startUrl)
-    })
-    return site
-  })
-  ipcMain.handle('sites:delete', (event, siteId: unknown) => {
-    assertTrustedSender(event)
-    const id = requireId(siteId)
-    const data = vault.requireData()
-    if (data.accounts.some((account) => account.siteId === id)) {
-      throw new Error('请先删除该站点下的账号')
-    }
-    data.sites = data.sites.filter((site) => site.id !== id)
-    vault.save()
-    appendAppLog(dataDirectory, {
-      level: 'info',
-      category: 'data',
-      message: '站点已删除'
-    })
-  })
+  registerSiteIpc({ assertTrustedSender, firstIssue, requireId, requireOptionalTabId, fetchSiteIcon, saveSite, safeLogUrl, vault: () => vault, log: (entry) => appendAppLog(dataDirectory, entry) })
 
-  ipcMain.handle('groups:list', (event, tabId: unknown): GroupDefinition[] => {
-    assertTrustedSender(event)
-    return listGroups(requireOptionalTabId(tabId))
-  })
-  ipcMain.handle('groups:create', (event, payload: unknown): GroupDefinition => {
-    assertTrustedSender(event)
-    const parsed = groupCreateInputSchema.safeParse(payload)
-    if (!parsed.success) {
-      throw new Error(firstIssue(parsed.error))
-    }
-    const group = createGroup(parsed.data)
-    appendAppLog(dataDirectory, {
-      level: 'success',
-      category: 'data',
-      message: `分组已创建：${group.path}`
-    })
-    return group
-  })
-  ipcMain.handle('groups:move', (event, payload: unknown): GroupMoveResult => {
-    assertTrustedSender(event)
-    const parsed = groupMoveInputSchema.safeParse(payload)
-    if (!parsed.success) {
-      throw new Error(firstIssue(parsed.error))
-    }
-    const result = moveGroup(parsed.data)
-    appendAppLog(dataDirectory, {
-      level: 'success',
-      category: 'data',
-      message: `分组已移动：${result.fromPath} → ${result.toPath}`
-    })
-    return result
-  })
-  ipcMain.handle('groups:list-favorites', (event) => {
-    assertTrustedSender(event)
-    return [...vault.requireData().favoriteGroups]
-  })
-  ipcMain.handle('groups:set-favorite', (event, payload: unknown) => {
-    assertTrustedSender(event)
-    const parsed = favoriteGroupInputSchema.safeParse(payload)
-    if (!parsed.success) {
-      throw new Error(firstIssue(parsed.error))
-    }
-    const data = vault.requireData()
-    const groupName = parsed.data.groupName.trim()
-    if (parsed.data.favorite) {
-      data.favoriteGroups = [...new Set([...data.favoriteGroups, groupName])]
-    } else {
-      data.favoriteGroups = data.favoriteGroups.filter((entry) => entry !== groupName)
-    }
-    vault.save()
-    return [...data.favoriteGroups]
-  })
-  ipcMain.handle('groups:rename', (event, payload: unknown) => {
-    assertTrustedSender(event)
-    const parsed = groupRenameInputSchema.safeParse(payload)
-    if (!parsed.success) {
-      throw new Error(firstIssue(parsed.error))
-    }
-    renameGroup(parsed.data)
-    appendAppLog(dataDirectory, {
-      level: 'success',
-      category: 'data',
-      message: `分组已重命名：${parsed.data.fromName} → ${parsed.data.toName}`
-    })
-  })
-  ipcMain.handle('groups:delete', (event, payload: unknown) => {
-    assertTrustedSender(event)
-    const parsed = groupDeleteInputSchema.safeParse(payload)
-    if (!parsed.success) {
-      throw new Error(firstIssue(parsed.error))
-    }
-    const affected = deleteGroup(parsed.data.groupName, parsed.data.tabId)
-    appendAppLog(dataDirectory, {
-      level: 'success',
-      category: 'data',
-      message: `分组已删除：${parsed.data.groupName}`,
-      details: `${affected} 个站点已移至未分组`
-    })
-    return affected
-  })
+  registerGroupIpc({ assertTrustedSender, firstIssue, requireOptionalTabId, listGroups, createGroup, moveGroup, renameGroup, deleteGroup, vault: () => vault, log: (entry) => appendAppLog(dataDirectory, entry) })
 
   ipcMain.handle('accounts:list', (event) => {
     assertTrustedSender(event)
@@ -1516,162 +1238,8 @@ function registerIpc(): void {
     })
     return account
   })
-  ipcMain.handle('identities:list', async (event, tabId: unknown) => {
-    assertTrustedSender(event)
-    await ensureVaultSecrets()
-    return listIdentities(requireOptionalTabId(tabId))
-  })
-  ipcMain.handle('identities:candidates', async (event, tabId: unknown) => {
-    assertTrustedSender(event)
-    await ensureVaultSecrets()
-    return listIdentityCandidates(requireOptionalTabId(tabId))
-  })
-  ipcMain.handle('identities:reveal', async (event, identityId: unknown) => {
-    assertTrustedSender(event)
-    await ensureVaultSecrets()
-    const identity = findIdentity(vault.requireData(), requireId(identityId))
-    return { username: identity.username, password: identity.password }
-  })
-  ipcMain.handle('identities:otp-secret', async (event, identityId: unknown): Promise<OtpSecretReveal> => {
-    assertTrustedSender(event)
-    await ensureVaultSecrets()
-    // 显式查看密钥和 accounts:otp-secret 一样会续期自动锁定。
-    const identity = findIdentity(vault.requireData(), requireId(identityId))
-    if (!identity.otpSecret) {
-      throw new Error('该统一账号尚未配置 OTP')
-    }
-    return {
-      secret: identity.otpSecret,
-      issuer: identity.otpIssuer,
-      config: identity.otpConfig ?? DEFAULT_OTP_CONFIG,
-      expiresAt: Date.now() + 30_000
-    }
-  })
-  ipcMain.handle('identities:otp', async (event, identityId: unknown): Promise<OtpCode> => {
-    assertTrustedSender(event)
-    await ensureVaultSecrets()
-    // 只读路径：和 accounts:otp 一样用 peekData，动态码每秒刷新不会续期自动锁定。
-    const data = vault.peekData()
-    if (!data) {
-      throw new Error('保险库已锁定')
-    }
-    const identity = findIdentity(data, requireId(identityId))
-    if (!identity.otpSecret) {
-      throw new Error('该统一账号尚未配置 OTP')
-    }
-    const code = generateTotp(identity.otpSecret, Date.now(), identity.otpConfig)
-    return { ...code, issuer: identity.otpIssuer ?? code.issuer }
-  })
-  ipcMain.handle('identities:create', async (event, payload: unknown) => {
-    assertTrustedSender(event)
-    await ensureVaultSecrets()
-    const parsed = identityCreateInputSchema.safeParse(payload)
-    if (!parsed.success) throw new Error(firstIssue(parsed.error))
-    const identity = createIdentity(parsed.data)
-    await vault.flushIdentities()
-    appendAppLog(dataDirectory, {
-      level: 'success',
-      category: 'data',
-      message: `统一账号已创建：${identity.platformName}`,
-      details: `用户名：${safeLogValue(identity.username)}`
-    })
-    return identity
-  })
-  ipcMain.handle('identities:update', async (event, identityId: unknown, payload: unknown) => {
-    assertTrustedSender(event)
-    await ensureVaultSecrets()
-    const id = requireId(identityId)
-    const parsed = identityUpdateInputSchema.safeParse(payload)
-    if (!parsed.success) throw new Error(firstIssue(parsed.error))
-    const identity = updateIdentity(id, parsed.data)
-    await vault.flushIdentities()
-    appendAppLog(dataDirectory, {
-      level: 'success',
-      category: 'data',
-      message: `统一账号已更新：${identity.platformName}`,
-      details: `引用账号 ${identity.referenceCount} 个`
-    })
-    return identity
-  })
-  ipcMain.handle('identities:remove', async (event, identityId: unknown, payload: unknown) => {
-    assertTrustedSender(event)
-    await ensureVaultSecrets()
-    const id = requireId(identityId)
-    const parsed = identityRemoveInputSchema.safeParse(payload)
-    if (!parsed.success) throw new Error(firstIssue(parsed.error))
-    const result = removeIdentity(id, parsed.data.mode)
-    await vault.flushIdentities()
-    appendAppLog(dataDirectory, {
-      level: 'success',
-      category: 'data',
-      message:
-        result.mode === 'remove'
-          ? `统一账号已删除，${result.affectedAccounts} 个引用账号移入回收站`
-          : `统一账号已删除，${result.affectedAccounts} 个引用账号保留原密码`
-    })
-    return result
-  })
-  ipcMain.handle('identities:import', async (event, payload: unknown) => {
-    assertTrustedSender(event)
-    await ensureVaultSecrets()
-    const parsed = identityImportInputSchema.safeParse(payload)
-    if (!parsed.success) throw new Error(firstIssue(parsed.error))
-    const identity = importIdentity(parsed.data)
-    await vault.flushIdentities()
-    appendAppLog(dataDirectory, {
-      level: 'success',
-      category: 'data',
-      message: `统一账号已导入：${identity.platformName}`,
-      details: `用户名：${safeLogValue(identity.username)}`
-    })
-    return identity
-  })
-  ipcMain.handle('identities:apply', async (event, payload: unknown) => {
-    assertTrustedSender(event)
-    await ensureVaultSecrets()
-    const parsed = identityReferenceInputSchema.safeParse(payload)
-    if (!parsed.success) throw new Error(firstIssue(parsed.error))
-    const accounts = applyIdentityToAccounts(parsed.data)
-    await vault.flushIdentities()
-    appendAppLog(dataDirectory, {
-      level: 'success',
-      category: 'data',
-      message: `${accounts.length} 个账号已改为引用统一账号`
-    })
-    return accounts
-  })
-  ipcMain.handle('identities:verify', async (event, identityId: unknown) => {
-    assertTrustedSender(event)
-    await ensureVaultSecrets()
-    const id = requireId(identityId)
-    await ensureLoginManagersReady()
-    if (!identityVerifier) throw new Error('统一账号验证器尚未准备好')
-    return identityVerifier.start(id)
-  })
-  ipcMain.handle('identities:verify-state', (event) => {
-    assertTrustedSender(event)
-    return identityVerifier?.getState() ?? null
-  })
-  ipcMain.handle('identities:verify-confirm', async (event) => {
-    assertTrustedSender(event)
-    await ensureVaultSecrets()
-    if (!identityVerifier) throw new Error('统一账号验证器尚未准备好')
-    const state = identityVerifier.confirm()
-    if (state.status === 'success') await vault.flushIdentities()
-    if (state.status === 'success') {
-      appendAppLog(dataDirectory, {
-        level: 'success',
-        category: 'data',
-        message: `统一账号已验证：${state.platformName}`
-      })
-    }
-    return state
-  })
-  ipcMain.handle('identities:verify-cancel', async (event) => {
-    assertTrustedSender(event)
-    if (!identityVerifier) return null
-    return identityVerifier.cancel()
-  })
+  registerIdentityIpc({ assertTrustedSender, ensureVaultSecrets, firstIssue, requireId, requireOptionalTabId, vault: () => vault, listIdentities, listIdentityCandidates, findIdentity, createIdentity, updateIdentity, removeIdentity, importIdentity, applyIdentityToAccounts, safeLogValue, ensureLoginManagersReady, getIdentityVerifier: () => identityVerifier, log: (entry) => appendAppLog(dataDirectory, entry) })
+
   ipcMain.handle('accounts:set-strategy-batch', (event, payload: unknown) => {
     assertTrustedSender(event)
     const parsed = accountBatchStrategyInputSchema.safeParse(payload)
@@ -2229,10 +1797,30 @@ function registerIpc(): void {
       throw new Error(firstIssue(parsed.error))
     }
     await ensureLoginManagersReady()
+    const accountId = parsed.data.accountId
+    if (accountId) {
+      if (batchManager?.getState()?.active) {
+        throw new Error('批量登录进行中，请等待任务结束后再试跑')
+      }
+      // 试跑要求全新会话：先关掉该账号已有的登录会话并清理受管浏览器目录，
+      // 避免上一次试跑/登录留下的 Cookie 让这次直接跳过登录页。
+      await loginManager?.clearSession(accountId)
+      await clearManagedSessionDirectoriesWithRetry(dataDirectory, accountId)
+      const state = await loginManager?.start(accountId, 'login')
+      if (!state?.active) {
+        throw new Error('无法打开该账号的登录页，试跑未开始')
+      }
+      // start() 只保证浏览器会话建立，页面可能仍在加载。试跑预检要求已经
+      // 打开登录页，否则会在 about:blank 阶段误判为「不是目标登录页」。
+      await loginManager?.waitForPageLoad()
+    }
     if (!loginManager) {
       throw new Error('登录窗口尚未准备好')
     }
-    return loginManager.trialStart(parsed.data)
+    const { accountId: _ignored, ...options } = parsed.data
+    // 从账号抽屉发起的试跑总是以全新会话打开目标页：预检发现地址不一致时
+    // 直接导航，而不是把「打开目标页并试跑」丢回给用户再点一次。
+    return loginManager.trialStart({ ...options, openTarget: true })
   })
   ipcMain.handle('login:trial-continue', async (event) => {
     assertTrustedSender(event)
@@ -2245,6 +1833,16 @@ function registerIpc(): void {
   ipcMain.handle('login:get-batch-state', (event) => {
     assertTrustedSender(event)
     return batchManager?.getState() ?? null
+  })
+  ipcMain.handle('login:focus-batch-account', async (event, payload: unknown) => {
+    assertTrustedSender(event)
+    if (!batchManager) throw new Error('登录页面尚未准备好')
+    return batchManager.focusAccount(requireId(payload))
+  })
+  ipcMain.handle('login:confirm-manual-complete', (event, payload: unknown) => {
+    assertTrustedSender(event)
+    if (!batchManager) throw new Error('登录状态尚未准备好')
+    batchManager.confirmManualComplete(requireId(payload))
   })
   ipcMain.handle('login:get-account-statuses', (event) => {
     assertTrustedSender(event)
@@ -2260,7 +1858,14 @@ function registerIpc(): void {
   ipcMain.handle('login:dismiss-account-status', (event, payload: unknown) => {
     assertTrustedSender(event)
     const accountId = requireId(payload)
-    return ensureAccountStatuses().dismiss(accountId)
+    const store = ensureAccountStatuses()
+    const state = store.get(accountId)?.state
+    const batch = batchManager?.getState()
+    if (state && ['queued', 'opening', 'filling', 'submitting'].includes(state) ||
+        batch?.active && batch.items.some((item) => item.accountId === accountId)) {
+      throw new Error('该账号属于正在进行的登录批次，暂不能清理')
+    }
+    return store.dismiss(accountId)
   })
   ipcMain.handle('login:dismiss-finished-statuses', (event) => {
     assertTrustedSender(event)
@@ -3514,47 +3119,7 @@ function registerIpc(): void {
       throw new Error(`无法打开失败日志：${error}`)
     }
   })
-  ipcMain.handle('app:list-login-logs', (event, payload: unknown): LoginLogEntry[] => {
-    assertTrustedSender(event)
-    const parsed = loginLogQuerySchema.safeParse(payload)
-    if (!parsed.success) {
-      throw new Error(firstIssue(parsed.error))
-    }
-    return readLoginLogs(dataDirectory, parsed.data ?? {}, 1000)
-  })
-  ipcMain.handle('app:list-failure-logs', (event): LoginLogEntry[] => {
-    assertTrustedSender(event)
-    return readLoginLogs(dataDirectory, {}, 1000)
-  })
-  ipcMain.handle('app:delete-login-logs', (event, payload: unknown): LoginLogDeleteResult => {
-    assertTrustedSender(event)
-    const parsed = loginLogDeleteSchema.safeParse(payload)
-    if (!parsed.success) {
-      throw new Error(firstIssue(parsed.error))
-    }
-    return { deleted: deleteLoginLogs(dataDirectory, parsed.data) }
-  })
-  ipcMain.handle('app:list-app-logs', (event, payload: unknown): ReturnType<typeof readAppLogs> => {
-    assertTrustedSender(event)
-    const parsed = appLogQuerySchema.safeParse(payload)
-    if (!parsed.success) {
-      throw new Error(firstIssue(parsed.error))
-    }
-    return readAppLogs(dataDirectory, parsed.data ?? 200)
-  })
-  ipcMain.handle('app:delete-app-logs', (event, payload: unknown): { deleted: number } => {
-    assertTrustedSender(event)
-    const parsed = appLogDeleteSchema.safeParse(payload)
-    if (!parsed.success) {
-      throw new Error(firstIssue(parsed.error))
-    }
-    return { deleted: deleteAppLogs(dataDirectory, parsed.data) }
-  })
-  ipcMain.handle('app:clear-app-logs', (event): { deleted: number } => {
-    assertTrustedSender(event)
-    const deleted = clearAppLogs(dataDirectory)
-    return { deleted }
-  })
+  registerLogIpc({ assertTrustedSender, dataDirectory: () => dataDirectory, firstIssue })
   ipcMain.handle('app:restart', async (event) => {
     assertTrustedSender(event)
     await closeLoginManagers()
@@ -4684,6 +4249,7 @@ async function testSelector(input: SelectorTestInput): Promise<SelectorTestResul
   mkdirSync(testDirectory, { recursive: true })
   let host: ExternalBrowserHost | null = null
   try {
+    const prerequisiteSteps = input.steps ?? []
     host = await ExternalBrowserHost.launch({
       browser,
       profileDirectory: testDirectory,
@@ -4699,6 +4265,53 @@ async function testSelector(input: SelectorTestInput): Promise<SelectorTestResul
       onClosed: () => undefined
     })
     await page.waitForLoad()
+    // 有些站点的目标元素要等前置步骤（例如点击“登录”）跳转后才出现。
+    // 单步测试先按流程回放前置步骤，再在当前页面测目标选择器。
+    for (const step of prerequisiteSteps) {
+      const beforeUrl = page.getSnapshot().url
+      const result = await page.runAgentCommand({
+        type: 'run-step',
+        step,
+        username: account.needsUsername ? '' : account.username,
+        password: account.password
+      })
+      if (!result || typeof result !== 'object' || !(result as { found?: boolean }).found) {
+        return {
+          found: false,
+          visible: false,
+          count: 0,
+          message: `前置步骤未成功（${
+            step.type === 'click'
+              ? '点击元素'
+              : step.type === 'fillUsername'
+                ? '输入用户名'
+                : step.type === 'fillPassword'
+                  ? '输入密码'
+                  : step.type === 'press'
+                    ? '按键'
+                    : step.type === 'paste'
+                      ? '粘贴文本'
+                      : '聚焦验证码'
+          }），无法测试当前步骤`
+        }
+      }
+      if (step.type === 'click' || step.type === 'press') {
+        const deadline = Date.now() + 3_000
+        while (
+          Date.now() < deadline &&
+          page.getSnapshot().url === beforeUrl &&
+          !page.isClosed()
+        ) {
+          await new Promise((resolve) => setTimeout(resolve, 100))
+        }
+        if (page.isClosed()) {
+          throw new Error('浏览器页面已关闭，无法测试当前步骤')
+        }
+        await page.waitForLoad().catch(() => undefined)
+      } else {
+        await new Promise((resolve) => setTimeout(resolve, 180))
+      }
+    }
     const result = await page.runAgentCommand({
       type: 'test-selector',
       field: input.field,
@@ -5842,11 +5455,13 @@ async function restoreKdbxTabFromCopy(
   tab: AccountTab,
   password: string
 ): Promise<DataImportResult> {
+  const lockGeneration = vault.getLockGeneration()
   const databasePath = tabDatabasePath(tab)
   if (!existsSync(databasePath)) {
     throw new Error('这个数据库的本地副本已丢失；请重新导入原 KDBX 文件')
   }
   const parsed = await parseKdbxImport(databasePath, password)
+  vault.assertLockGeneration(lockGeneration)
   if (!vault.peekData()) {
     vault.initShell()
   }
@@ -7573,153 +7188,8 @@ function normalizeSiteName(value: string): string {
   return value.trim().toLocaleLowerCase()
 }
 
-const SITE_ICON_MAX_BYTES = 512 * 1024
-const PAGE_ICON_SCAN_MAX_BYTES = 1024 * 1024
-
-async function fetchSiteIcon(
-  pageUrl: string,
-  externalSignal?: AbortSignal
-): Promise<string> {
-  const startUrl = new URL(normalizeUrl(pageUrl))
-  const controller = new AbortController()
-  const abortFromExternal = (): void => controller.abort()
-  if (externalSignal?.aborted) {
-    controller.abort()
-  } else {
-    externalSignal?.addEventListener('abort', abortFromExternal, { once: true })
-  }
-  const timer = setTimeout(() => controller.abort(), 10_000)
-  timer.unref()
-  const candidates = new Set<string>()
-  try {
-    let pageBaseUrl = startUrl.toString()
-    try {
-      const pageResponse = await net.fetch(startUrl.toString(), {
-        headers: {
-          Accept: 'text/html,application/xhtml+xml',
-          'User-Agent': `AutoLogin/${app.getVersion()}`
-        },
-        signal: controller.signal
-      })
-      if (pageResponse.url && isHttpUrl(pageResponse.url)) {
-        pageBaseUrl = pageResponse.url
-      }
-      const contentType = pageResponse.headers.get('content-type') ?? ''
-      const contentLength = Number(pageResponse.headers.get('content-length') ?? 0)
-      if (
-        pageResponse.ok &&
-        contentType.toLowerCase().includes('html') &&
-        (!Number.isFinite(contentLength) || contentLength <= PAGE_ICON_SCAN_MAX_BYTES)
-      ) {
-        const htmlBuffer = await readLimitedResponse(pageResponse.body, PAGE_ICON_SCAN_MAX_BYTES)
-        if (htmlBuffer.byteLength <= PAGE_ICON_SCAN_MAX_BYTES) {
-          const html = new TextDecoder().decode(htmlBuffer)
-          for (const iconUrl of extractDeclaredIconUrls(html, pageBaseUrl)) {
-            candidates.add(iconUrl)
-          }
-        }
-      } else {
-        await pageResponse.body?.cancel().catch(() => undefined)
-      }
-    } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') throw error
-    }
-
-    candidates.add(new URL('/favicon.ico', pageBaseUrl).toString())
-    candidates.add(new URL('/apple-touch-icon.png', pageBaseUrl).toString())
-
-    for (const candidate of [...candidates].slice(0, 6)) {
-      if (!isHttpUrl(candidate)) continue
-      try {
-        const response = await net.fetch(candidate, {
-          headers: {
-            Accept: 'image/avif,image/webp,image/png,image/svg+xml,image/x-icon,image/*,*/*;q=0.8',
-            'User-Agent': `AutoLogin/${app.getVersion()}`
-          },
-          signal: controller.signal
-        })
-        if (!response.ok) continue
-        const contentLength = Number(response.headers.get('content-length') ?? 0)
-        if (Number.isFinite(contentLength) && contentLength > SITE_ICON_MAX_BYTES) {
-          await response.body?.cancel().catch(() => undefined)
-          continue
-        }
-        const mime = resolveIconMime(
-          response.headers.get('content-type'),
-          response.url || candidate
-        )
-        if (!mime) {
-          await response.body?.cancel().catch(() => undefined)
-          continue
-        }
-        const iconBuffer = await readLimitedResponse(response.body, SITE_ICON_MAX_BYTES)
-        if (iconBuffer.byteLength === 0 || iconBuffer.byteLength > SITE_ICON_MAX_BYTES) {
-          continue
-        }
-        return `data:${mime};base64,${iconBuffer.toString('base64')}`
-      } catch (error) {
-        if (error instanceof Error && error.name === 'AbortError') throw error
-      }
-    }
-  } catch (error) {
-    if (externalSignal?.aborted) {
-      throw new Error('已中断获取网站图标')
-    }
-    if (error instanceof Error && error.name === 'AbortError') {
-      throw new Error('获取站点图标超时，请稍后重试或上传本地图片')
-    }
-    throw new Error('无法从该站点获取图标，请上传本地图片')
-  } finally {
-    clearTimeout(timer)
-    externalSignal?.removeEventListener('abort', abortFromExternal)
-  }
-  throw new Error('该站点没有可用的图标，请上传本地图片')
-}
-
-function extractDeclaredIconUrls(html: string, baseUrl: string): string[] {
-  const results: string[] = []
-  for (const tag of html.match(/<link\b[^>]*>/gi) ?? []) {
-    const rel = readHtmlAttribute(tag, 'rel')?.trim().toLowerCase() ?? ''
-    if (!/(?:^|\s)(?:icon|apple-touch-icon(?:-precomposed)?)(?:\s|$)/i.test(rel)) {
-      continue
-    }
-    const href = readHtmlAttribute(tag, 'href')
-      ?.replaceAll('&amp;', '&')
-      .replaceAll('&quot;', '"')
-      .trim()
-    if (!href) continue
-    try {
-      const resolved = new URL(href, baseUrl).toString()
-      if (isHttpUrl(resolved) && !results.includes(resolved)) results.push(resolved)
-    } catch {
-      // Ignore malformed icon links and continue with favicon fallbacks.
-    }
-  }
-  return results
-}
-
-function readHtmlAttribute(tag: string, name: string): string | null {
-  const match = tag.match(
-    new RegExp(`\\b${name}\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s>]+))`, 'i')
-  )
-  return match?.[1] ?? match?.[2] ?? match?.[3] ?? null
-}
-
-function resolveIconMime(contentType: string | null, url: string): string | null {
-  const normalized = contentType?.split(';')[0]?.trim().toLowerCase() ?? ''
-  if (normalized.startsWith('image/')) return normalized
-  try {
-    const pathname = new URL(url).pathname.toLowerCase()
-    if (pathname.endsWith('.svg')) return 'image/svg+xml'
-    if (pathname.endsWith('.png')) return 'image/png'
-    if (pathname.endsWith('.webp')) return 'image/webp'
-    if (pathname.endsWith('.gif')) return 'image/gif'
-    if (pathname.endsWith('.jpg') || pathname.endsWith('.jpeg')) return 'image/jpeg'
-    if (pathname.endsWith('.ico')) return 'image/x-icon'
-  } catch {
-    return null
-  }
-  return null
+function fetchSiteIcon(pageUrl: string, signal?: AbortSignal): Promise<string> {
+  return fetchSiteIconImpl(pageUrl, normalizeUrl, isHttpUrl, signal)
 }
 
 async function applySystemProxy(proxy: ProxySettings): Promise<void> {

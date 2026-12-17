@@ -23,6 +23,8 @@ const PROFILE_RELEASE_RETRY_MS = 50
 const PROFILE_RELEASE_TIMEOUT_MS = 2000
 
 export interface EmbeddedBrowserProvider {
+  openUrl?(url: string, accountId?: string, siteId?: string): Promise<EmbeddedBrowserTab>
+  activateExisting?(accountId: string): string | null
   open(input: {
     accountId: string
     initialUrl: string
@@ -117,7 +119,7 @@ export class EmbeddedBrowserController implements EmbeddedBrowserProvider {
     throw new Error(waitedMs > 0 ? `${detail}（已重试 ${waitedMs}ms）` : detail)
   }
 
-  async openUrl(url: string): Promise<EmbeddedBrowserTab> {
+  async openUrl(url: string, accountId?: string, siteId?: string): Promise<EmbeddedBrowserTab> {
     const label = `embedded-manual-${randomUUID().slice(0, 8)}`
     const result = await requestNative<EmbeddedBrowserOpenResult>(
       'embedded-browser-open',
@@ -130,8 +132,8 @@ export class EmbeddedBrowserController implements EmbeddedBrowserProvider {
     const siteName = displaySiteName(url)
     const tab: EmbeddedBrowserTab = {
       label: result.label,
-      accountId: `manual-${result.label}`,
-      siteId: `manual-${result.label}`,
+      accountId: accountId ?? `manual-${result.label}`,
+      siteId: siteId ?? `manual-${result.label}`,
       siteName,
       accountLabel: '手动打开',
       groupName: '浏览',
@@ -195,6 +197,15 @@ export class EmbeddedBrowserController implements EmbeddedBrowserProvider {
     }
     this.show(label)
     this.focus(label)
+  }
+
+  activateExisting(accountId: string): string | null {
+    const tab = [...this.tabs.values()]
+      .reverse()
+      .find((entry) => entry.accountId === accountId)
+    if (!tab) return null
+    this.activate(tab.label)
+    return tab.label
   }
 
   show(label: string): void {

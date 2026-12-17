@@ -112,6 +112,21 @@ afterEach(async () => {
 })
 
 describe('VaultManager', () => {
+  it('does not finish an in-flight unlock after all databases are locked', async () => {
+    const { manager } = createManager()
+    await manager.create()
+    await openDemoTab(manager)
+    addDemoAccount(manager)
+    manager.save()
+    manager.lock()
+
+    const unlocking = manager.unlockTab('local', DATABASE_PASSWORD)
+    manager.lock()
+    await expect(unlocking).rejects.toMatchObject({ code: 'LOCKED' })
+    expect(manager.status().tabs).toEqual([{ id: 'local', locked: true }])
+    expect(manager.requireData().accounts).toEqual([])
+  })
+
   it('creates a plaintext shell but keeps every database encrypted', async () => {
     const { manager } = createManager()
     await manager.create()
@@ -460,6 +475,26 @@ describe('VaultManager', () => {
         interfaceScale: 110
       })
     )
+  })
+
+  it('applies a 30-minute timeout immediately and restarts it on activity', async () => {
+    const { manager, onLocked } = createManager()
+    await manager.create()
+    await openDemoTab(manager)
+    await manager.flushShellWrite()
+    vi.useFakeTimers()
+    try {
+      manager.updateSettings({ autoLockMinutes: 30 })
+      vi.advanceTimersByTime(10 * 60_000)
+      expect(onLocked).not.toHaveBeenCalled()
+      manager.touch()
+      vi.advanceTimersByTime(30 * 60_000 - 1)
+      expect(onLocked).not.toHaveBeenCalled()
+      vi.advanceTimersByTime(1)
+      expect(onLocked).toHaveBeenCalledOnce()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('从不自动锁定会取消已有计时器，重新设置时恢复计时', async () => {

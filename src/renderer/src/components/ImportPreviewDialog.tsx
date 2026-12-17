@@ -96,7 +96,7 @@ export function ImportPreviewDialog({
         <div className="import-preview-dialog__summary">
           <span className="import-preview-dialog__file">
             <Import size={15} />
-            <code title={preview.fileName}>{preview.fileName}</code>
+            <code>{preview.fileName}</code>
           </span>
           <span>
             {tr(
@@ -315,7 +315,7 @@ function CandidateRow({
       </span>
       <span className="import-preview-row__identity">
         <strong>{candidate.siteName}</strong>
-        <small title={candidate.startUrl}>
+        <small>
           {candidate.startUrl || tr('尚未填写登录地址', 'No sign-in URL', '尚未填寫登入位址')}
           {candidate.siteGroup ? ` · ${candidate.siteGroup}` : ''}
         </small>

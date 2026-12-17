@@ -59,8 +59,8 @@ if (missing.length > 0) {
 // vault is unlocked. Esbuild can therefore omit that code from the backend
 // entry bundle. Verify the recovery implementation in source instead of
 // incorrectly requiring its private helper name to appear in the bundle.
-const loginSessionSource = readFileSync(
-  resolve(root, 'src/main/login-session.ts'),
+const recordingDraftSource = readFileSync(
+  resolve(root, 'src/main/recording-drafts.ts'),
   'utf8'
 )
 const requiredRecoverySource = [
@@ -71,7 +71,7 @@ const requiredRecoverySource = [
   'await rm(file, { force: true })'
 ]
 const missingRecovery = requiredRecoverySource.filter(
-  (marker) => !loginSessionSource.includes(marker)
+  (marker) => !recordingDraftSource.includes(marker)
 )
 if (missingRecovery.length > 0) {
   throw new Error(

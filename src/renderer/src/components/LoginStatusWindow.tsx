@@ -6,17 +6,18 @@ import type {
   LoginBatchState
 } from '@shared/types'
 import { translate } from '../i18n'
-import { LoginStatusRail } from './LoginStatusRail'
+import { LoginStatusRail, type RecordingRailState, type RecordingRailAction } from './LoginStatusRail'
 
 type Snapshot = {
   statuses: AccountLoginStatus[]
+  recordingState?: RecordingRailState | null
   batchState: LoginBatchState | null
   batchActive: boolean
   failureThreshold: number
   language: AppLanguage
   colorMode: string
   fontScale: string
-  dockSide: 'left' | 'right'
+  accountHosts: Record<string, string>
 }
 type Action =
   | 'retry'
@@ -26,8 +27,10 @@ type Action =
   | 'dismiss'
   | 'dismissFinished'
   | 'locate'
+  | 'focusPage'
+  | 'confirmComplete'
+  | 'recording'
   | 'close'
-  | 'toggleSide'
 type Message =
   | { type: 'ready' }
   | { type: 'snapshot'; data: Snapshot }
@@ -36,6 +39,7 @@ type Message =
       action: Action
       accountId?: string
       accountIds?: string[]
+      recordingAction?: RecordingRailAction
       id: number
     }
   | { type: 'result'; id: number; error?: string }
@@ -44,10 +48,10 @@ const CHANNEL = 'autologin-login-status-window'
 // 依次执行窗口创建和销毁，避免快速切换时异步命令乱序。
 let windowCommand = Promise.resolve()
 
-function setWindowVisible(visible: boolean, side: 'left' | 'right'): Promise<void> {
+function setWindowVisible(visible: boolean): Promise<void> {
   const next = windowCommand
     .catch(() => undefined)
-    .then(() => invoke<void>('set_login_status_visible', { visible, side }))
+    .then(() => invoke<void>('set_login_status_visible', { visible }))
   windowCommand = next
   return next
 }
@@ -55,6 +59,8 @@ function setWindowVisible(visible: boolean, side: 'left' | 'right'): Promise<voi
 export function useLoginStatusWindow(options: {
   open: boolean
   statuses: AccountLoginStatus[]
+  recordingState?: RecordingRailState | null
+  onRecordingAction?: (action: RecordingRailAction) => Promise<void>
   batchState: LoginBatchState | null
   batchActive: boolean
   failureThreshold: number
@@ -67,18 +73,10 @@ export function useLoginStatusWindow(options: {
   onDismiss: (id: string) => Promise<void>
   onDismissFinished: () => Promise<void>
   onLocate: (id: string) => void
+  onFocusPage: (id: string) => Promise<void>
+  onConfirmComplete: (id: string) => Promise<void>
+  accountHosts: Record<string, string>
 }): void {
-  const [side, setSide] = useState<'left' | 'right'>(() => {
-    try {
-      return localStorage.getItem('autologin.login-status.side') === 'left'
-        ? 'left'
-        : 'right'
-    } catch {
-      return 'right'
-    }
-  })
-  const sideRef = useRef(side)
-  sideRef.current = side
   const current = useRef(options)
   current.current = options
   const channel = useRef<BroadcastChannel | null>(null)
@@ -90,13 +88,14 @@ export function useLoginStatusWindow(options: {
       type: 'snapshot',
       data: {
         statuses: value.statuses,
+        recordingState: value.recordingState,
         batchState: value.batchState,
         batchActive: value.batchActive,
         failureThreshold: value.failureThreshold,
         language: value.language,
         colorMode: root.dataset.colorMode ?? 'light',
         fontScale: root.style.getPropertyValue('--al-font-scale'),
-        dockSide: sideRef.current
+        accountHosts: value.accountHosts
       }
     } satisfies Message)
   }
@@ -123,9 +122,6 @@ export function useLoginStatusWindow(options: {
           case 'close':
             value.onClose()
             break
-          case 'toggleSide':
-            setSide((currentSide) => (currentSide === 'left' ? 'right' : 'left'))
-            break
           case 'retry':
             await value.onRetry(message.accountId!)
             break
@@ -147,6 +143,16 @@ export function useLoginStatusWindow(options: {
           case 'locate':
             value.onLocate(message.accountId!)
             break
+          case 'focusPage':
+            await value.onFocusPage(message.accountId!)
+            break
+          case 'confirmComplete':
+            await value.onConfirmComplete(message.accountId!)
+            break
+          case 'recording':
+            if (!value.onRecordingAction || !message.recordingAction) throw new Error('Recording action unavailable')
+            await value.onRecordingAction(message.recordingAction)
+            break
         }
       }
       void handler().then(
@@ -163,7 +169,7 @@ export function useLoginStatusWindow(options: {
       observer.disconnect()
       channel.current = null
       bus.close()
-      void setWindowVisible(false, sideRef.current).catch((error: unknown) =>
+      void setWindowVisible(false).catch((error: unknown) =>
         console.error(error)
       )
     }
@@ -173,26 +179,22 @@ export function useLoginStatusWindow(options: {
     if (isTauri()) sendSnapshot()
   }, [
     options.statuses,
+    options.recordingState,
     options.batchState,
     options.batchActive,
     options.failureThreshold,
     options.language,
-    options.open,
-    side
+    options.accountHosts,
+    options.open
   ])
 
   useEffect(() => {
     if (!isTauri()) return
-    try {
-      localStorage.setItem('autologin.login-status.side', side)
-    } catch {
-      // 存储不可用时仍可切换。
-    }
-    void setWindowVisible(options.open, side).catch((error: unknown) => {
+    void setWindowVisible(options.open).catch((error: unknown) => {
       console.error(error)
       if (options.open) current.current.onClose()
     })
-  }, [options.open, side])
+  }, [options.open])
 }
 
 export function LoginStatusWindow(): React.JSX.Element {
@@ -241,7 +243,7 @@ export function LoginStatusWindow(): React.JSX.Element {
 
   const action = (
     name: Action,
-    payload: { accountId?: string; accountIds?: string[] } = {}
+    payload: { accountId?: string; accountIds?: string[]; recordingAction?: RecordingRailAction } = {}
   ): Promise<void> =>
     new Promise((resolve, reject) => {
       const bus = channel.current
@@ -256,6 +258,7 @@ export function LoginStatusWindow(): React.JSX.Element {
         action: name,
         accountId: payload.accountId,
         accountIds: payload.accountIds,
+        recordingAction: payload.recordingAction,
         id
       } satisfies Message)
     })
@@ -272,6 +275,8 @@ export function LoginStatusWindow(): React.JSX.Element {
       open
       drawerMode={false}
       statuses={snapshot.statuses}
+      recordingState={snapshot.recordingState}
+      onRecordingAction={(recordingAction) => action('recording', { recordingAction })}
       batchState={snapshot.batchState}
       batchActive={snapshot.batchActive}
       failureThreshold={snapshot.failureThreshold}
@@ -285,8 +290,9 @@ export function LoginStatusWindow(): React.JSX.Element {
       onDismissStatus={(id) => action('dismiss', { accountId: id })}
       onDismissFinished={() => action('dismissFinished')}
       onLocate={(id) => void action('locate', { accountId: id }).catch(() => undefined)}
-      dockSide={snapshot.dockSide}
-      onToggleDockSide={() => void action('toggleSide').catch(() => undefined)}
+      onFocusPage={(id) => action('focusPage', { accountId: id })}
+      onConfirmComplete={(id) => action('confirmComplete', { accountId: id })}
+      accountHosts={snapshot.accountHosts}
     />
   )
 }

@@ -1,4 +1,10 @@
 :root {
+  /* 标签栏沿用审查前的固定配色。 */
+  --al-tabrail-background: #F7F8FA;
+  --al-tabrail-divider: #D3D8E2;
+  --al-tabrail-dark-background: #17191E;
+  --al-tabrail-dark-hover-background: #202329;
+  --al-tabrail-dark-text: #F7F8FA;
   --al-bg-canvas: #F7F8FA;
   --al-bg-surface: #FFFFFF;
   --al-bg-subtle: #F2F4F7;

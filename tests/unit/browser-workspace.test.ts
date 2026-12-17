@@ -115,6 +115,49 @@ afterEach(() => {
 })
 
 describe('BrowserWorkspace', () => {
+  it('打开页面时选中已有账号标签，而不是固定选第一个标签', async () => {
+    const handled = vi.fn()
+    loadedTabs = [
+      {
+        ...tab,
+        label: 'embedded-first',
+        accountId: 'account-one',
+        siteId: 'manual-first',
+        url: 'https://first.example.test/'
+      },
+      {
+        ...secondTab,
+        label: 'embedded-account-two',
+        accountId: 'account-two',
+        siteId: 'manual-second',
+        url: 'https://second.example.test/'
+      }
+    ]
+    act(() => {
+      root.render(
+        React.createElement(
+          I18nProvider,
+          {
+            language: 'zh-CN',
+            children: React.createElement(BrowserWorkspace, {
+              notify: () => undefined,
+              onOpenAccounts: () => undefined,
+              focusRequest: { accountId: 'account-two', token: 1 },
+              onFocusRequestHandled: handled
+            })
+          }
+        )
+      )
+    })
+    await flush()
+
+    expect(activate).toHaveBeenCalledWith('embedded-account-two')
+    expect(handled).toHaveBeenCalledWith(1)
+    expect(
+      container.querySelector<HTMLInputElement>('input[aria-label="页面地址"]')?.value
+    ).toBe('https://second.example.test/')
+  })
+
   it('labels tabs with the loaded page title instead of the site name', async () => {
     act(() => {
       root.render(

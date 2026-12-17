@@ -725,7 +725,8 @@ export const loginBatchStartSchema = z.array(idSchema).min(1).max(500)
 
 export const loginTrialStartSchema = z
   .object({
-    openTarget: z.boolean().optional()
+    openTarget: z.boolean().optional(),
+    accountId: idSchema.optional()
   })
   .strict()
 
@@ -743,7 +744,8 @@ export const selectorTestInputSchema = z
     accountId: idSchema,
     field: z.enum(['username', 'password', 'submit']),
     selector: selectorInputSchema,
-    url: httpUrl.optional()
+    url: httpUrl.optional(),
+    steps: z.array(recipeStepSchema).max(30).optional()
   })
   .strict()
 

@@ -1,19 +1,16 @@
 import {
-  closeSync,
   copyFileSync,
   existsSync,
-  fsyncSync,
   mkdirSync,
-  openSync,
   readFileSync,
   renameSync,
   rmSync,
-  writeFileSync,
-  writeSync
+  writeFileSync
 } from 'node:fs'
 import { promises as fsPromises } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { markStage } from './block-watchdog'
+import { writeSerializedEnvelope } from './encrypted-file'
 import { randomBytes } from 'node:crypto'
 import { createCipheriv, createDecipheriv } from 'node:crypto'
 import type { Cipheriv, Decipheriv } from 'node:crypto'
@@ -38,7 +35,7 @@ import type {
 } from '@shared/vault-crypto'
 import { vaultDataSchema } from '@shared/schemas'
 import { DEFAULT_APP_SETTINGS } from '@shared/theme'
-import { nativeChannelReadyNow, requestNative, trackBackendWrite } from '../tauri/backend-runtime'
+import { NativeTimeoutError, nativeChannelReadyNow, requestNative, trackBackendWrite } from '../tauri/backend-runtime'
 import type {
   AccountTab,
   AppSettings,
@@ -201,6 +198,15 @@ export class VaultManager {
   private shell: VaultShell | null = null
   private data: VaultData | null = null
   private readonly tabKeys = new Map<string, VaultTabKey>()
+  private lockGeneration = 0
+
+  getLockGeneration(): number {
+    return this.lockGeneration
+  }
+
+  assertLockGeneration(generation: number): void {
+    if (generation !== this.lockGeneration) throw new VaultError('数据库已锁定，请重新解锁', 'LOCKED')
+  }
   private lockTimer: NodeJS.Timeout | null = null
   private autoLockMinutes: AutoLockMinutes = 10
   private beforeSaveListener: ((data: VaultData) => void) | null = null
@@ -400,6 +406,7 @@ export class VaultManager {
 
   /** 关闭全部数据库；外壳与设置仍然可用。 */
   lock(): VaultStatus {
+    this.lockGeneration++
     this.clearLockTimer()
     for (const tabId of Array.from(this.tabKeys.keys())) {
       this.dropTabRows(tabId)
@@ -424,6 +431,7 @@ export class VaultManager {
   }
 
   async unlockTab(tabId: string, password: string): Promise<VaultStatus> {
+    const generation = this.lockGeneration
     const shell = this.requireShell()
     const tab = shell.tabs.find((item) => item.id === tabId)
     if (!tab) {
@@ -443,7 +451,17 @@ export class VaultManager {
     }
     const envelope = parseEnvelope(existing, 'autologin-vault')
     const decrypted = await decryptEnvelope(envelope, password)
-    const slice = parseTabSlice(decrypted.data, tab)
+    if (generation !== this.lockGeneration) {
+      decrypted.key.fill(0)
+      this.assertLockGeneration(generation)
+    }
+    let slice: TabSlice
+    try {
+      slice = parseTabSlice(decrypted.data, tab)
+    } catch (error) {
+      decrypted.key.fill(0)
+      throw error
+    }
     this.tabKeys.set(tabId, {
       key: decrypted.key,
       salt: Buffer.from(envelope.kdf.salt, 'base64'),
@@ -460,6 +478,7 @@ export class VaultManager {
    * 导入路径必须先调用这里，否则这些行在下次 persistShell() 时会因为没有密钥被丢弃。
    */
   async adoptTabKey(tabId: string, password: string): Promise<VaultStatus> {
+    const generation = this.lockGeneration
     const shell = this.requireShell()
     if (!this.data) {
       this.assembleData()
@@ -479,6 +498,11 @@ export class VaultManager {
     const params = kdfParamsFor(profile.kdf)
     const salt = randomBytes(SALT_LENGTH)
     const key = await deriveKey(password, salt, params)
+    if (generation !== this.lockGeneration) {
+      key.fill(0)
+      this.dropTabRows(tabId)
+      this.assertLockGeneration(generation)
+    }
     this.tabKeys.set(tabId, { key, salt, cipher: profile.cipher, kdf: params })
     // 有了密钥、行也在内存里，就不需要再从 KDBX 副本恢复这个库了。
     shell.recoveredTabs[tabId] = new Date().toISOString()
@@ -1401,31 +1425,6 @@ function parseEnvelope(text: string, format: ExportEnvelopeFormat): VaultEnvelop
   }
 }
 
-function writeSerializedEnvelope(destination: string, serialized: string): void {
-  const tempPath = `${destination}.${process.pid}.export.tmp`
-  mkdirSync(dirname(destination), { recursive: true })
-  const file = openSync(tempPath, 'w', 0o600)
-  try {
-    writeSync(file, serialized)
-    fsyncSync(file)
-  } finally {
-    closeSync(file)
-  }
-
-  try {
-    renameSync(tempPath, destination)
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code
-    if (code === 'EEXIST' || code === 'EPERM') {
-      rmSync(destination, { force: true })
-      renameSync(tempPath, destination)
-    } else {
-      rmSync(tempPath, { force: true })
-      throw error
-    }
-  }
-}
-
 function isBase64OfLength(value: unknown, length: number): boolean {
   if (typeof value !== 'string' || !isBase64(value)) {
     return false
@@ -1443,8 +1442,7 @@ function isBase64(value: string): boolean {
 
 /** 本地命令通道超时：属于启动时序问题，不代表 DPAPI 密文坏了。 */
 function isNativeTimeout(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error)
-  return message.includes('超时')
+  return error instanceof NativeTimeoutError
 }
 
 const IDENTITY_SEAL_ENTROPY = 'AutoLogin.VaultShell.Identities.v1'

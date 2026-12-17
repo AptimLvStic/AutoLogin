@@ -303,6 +303,45 @@
   color: color-mix(in srgb, var(--al-success) 78%, var(--al-fg-primary));
   font-weight: var(--al-weight-semibold);}
 
+/* 账号行警示降噪：彩色 chip 收敛为行内状态点，明细进 tooltip。 */
+.account-status-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--al-warning);
+  cursor: help;}
+
+.account-status-dot.is-secret {
+  background: var(--al-danger);}
+
+/* 账号行的合并状态气泡：复用 InfoTip 主题气泡，触发按钮直接显示为状态点。 */
+.account-name-line .info-tip__trigger {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--al-warning);
+  pointer-events: auto;}
+
+.account-name-line .info-tip__trigger > svg {
+  display: none;}
+
+.account-name-line .info-tip__trigger:hover,
+.account-name-line .info-tip__trigger:focus-visible,
+.account-name-line .info-tip__trigger[aria-expanded='true'] {
+  background: var(--al-warning);
+  outline: 2px solid color-mix(in srgb, var(--al-warning) 40%, transparent);
+  outline-offset: 1px;}
+
+.account-status-tip__row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;}
+
+.account-status-tip__row .account-status-dot {
+  width: 7px;
+  height: 7px;}
+
 .account-row.needs-review .account-name-line > strong {
   color: var(--al-warning);}
 
@@ -418,7 +457,7 @@
   border: 1px solid var(--al-border-strong);
   border-radius: var(--al-radius-control);
   background: var(--al-bg-surface);
-  color: #fff;}
+  color: var(--al-fg-primary);}
 
 .account-status-filter__option.is-checked .account-status-filter__check {
   border-color: var(--al-accent);
@@ -584,7 +623,7 @@ html[data-color-mode='dark'] .empty-state h2 strong,
 html[data-color-mode='dark'] .library-database-empty-state h2,
 html[data-color-mode='dark'] .browser-workspace__empty h2,
 html[data-color-mode='dark'] .trash-empty-state h2 {
-  color: #f2f3f5;
+  color: var(--al-fg-primary);
   opacity: 1;}
 
 .trash-content {

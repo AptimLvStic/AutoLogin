@@ -49,7 +49,6 @@ export function BookmarkImportButton({
       onClick={() => void importBookmarks()}
       disabled={busy}
       aria-label={tr('导入浏览器书签', 'Import browser bookmarks', '匯入瀏覽器書籤')}
-      title={tr('导入浏览器书签', 'Import browser bookmarks', '匯入瀏覽器書籤')}
       aria-busy={busy}
     >
       {busy ? (
@@ -114,7 +113,6 @@ export function BookmarkExportButton({
       onClick={() => void exportBookmarks()}
       disabled={busy || !tabId}
       aria-label={tr('导出浏览器书签', 'Export browser bookmarks', '匯出瀏覽器書籤')}
-      title={tr('导出浏览器书签', 'Export browser bookmarks', '匯出瀏覽器書籤')}
       aria-busy={busy}
     >
       {busy ? <LoadingSpinner size={15} /> : <Download size={15} />}
@@ -223,7 +221,6 @@ export function BookmarkTransferControls({
         onClick={() => void onCreate()}
         disabled={creating || importBusy || exportBusy}
         aria-label={tr('新增书签标签页', 'New bookmark tab', '新增書籤標籤頁')}
-        title={tr('新增书签标签页', 'New bookmark tab', '新增書籤標籤頁')}
       >
         {creating ? <LoadingSpinner size={16} /> : <Plus size={16} />}
       </button>
@@ -234,7 +231,6 @@ export function BookmarkTransferControls({
           onClick={() => setMenuOpen((open) => !open)}
           disabled={creating || importBusy || exportBusy}
           aria-label={tr('更多书签操作', 'More bookmark actions', '更多書籤操作')}
-          title={tr('更多书签操作', 'More bookmark actions', '更多書籤操作')}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
         >

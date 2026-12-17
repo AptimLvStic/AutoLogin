@@ -195,3 +195,45 @@ describe('AccountDrawer 登录方式设置项 InfoTip', () => {
     expect(onClose).not.toHaveBeenCalled()
   })
 })
+
+describe('AccountDrawer 新建账号的初始分组', () => {
+  function renderCreate(initialGroup?: string): void {
+    installAutologinMock()
+    const { site } = createDrawerFixture()
+    act(() => {
+      root.render(
+        <I18nProvider language="zh-CN">
+          <AccountDrawer
+            tabId="local"
+            mode="create"
+            initialGroup={initialGroup}
+            sites={[{ ...site, group: '其他分组' }]}
+            groups={[]}
+            onClose={vi.fn()}
+            onSaved={vi.fn()}
+            onChanged={vi.fn(async () => undefined)}
+            loginState={null}
+            recordingFinishRequest={0}
+            onRecordingFinishHandled={vi.fn()}
+            notify={vi.fn()}
+          />
+        </I18nProvider>
+      )
+    })
+  }
+
+  it.each(['工作 / 大兴', ''])('选中分组时预选 %s 并默认新建站点', (group) => {
+    renderCreate(group)
+    expect(document.querySelector('[aria-label="站点分组"]')?.textContent)
+      .toContain(group || '未分组')
+    const newSite = [...document.querySelectorAll('button')].find((button) => button.textContent === '新站点')
+    expect(newSite?.classList.contains('is-active')).toBe(true)
+  })
+
+  it('没有选中分组时保留已有站点的默认行为', () => {
+    renderCreate()
+    expect(document.querySelector('[aria-label="站点分组"]')?.textContent).toContain('其他分组')
+    const existing = [...document.querySelectorAll('button')].find((button) => button.textContent === '已有站点')
+    expect(existing?.classList.contains('is-active')).toBe(true)
+  })
+})

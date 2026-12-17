@@ -147,6 +147,7 @@ interface ExternalBrowserPageOptions {
   onEvent: (event: ExternalBrowserEvent) => void
   onClosed: () => void
   initialUrl?: string
+  accountId?: string
 }
 
 interface TargetInfo {
@@ -364,6 +365,19 @@ export class ExternalBrowserHost {
     this.pages.delete(page.sessionId)
     if (this.targetToPage.get(page.targetId) === page) {
       this.targetToPage.delete(page.targetId)
+    }
+  }
+
+  async focusExistingPage(accountId: string): Promise<boolean> {
+    const page = [...this.targetToPage.values()].find(
+      (entry) => entry.getOwnerKey() === accountId && !entry.isClosed()
+    )
+    if (!page) return false
+    try {
+      await page.focus()
+      return true
+    } catch {
+      return false
     }
   }
 
@@ -605,6 +619,14 @@ export class ExternalBrowserPage {
 
   getSnapshot(): ExternalBrowserSnapshot {
     return { ...this.snapshot }
+  }
+
+  getOwnerKey(): string | undefined {
+    return this.options.accountId
+  }
+
+  isClosed(): boolean {
+    return this.closed || this.closing
   }
 
   async navigate(url: string): Promise<void> {

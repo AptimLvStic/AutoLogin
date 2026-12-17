@@ -186,7 +186,6 @@ export function OtpCard({
                         ? tr('正在复制密钥', 'Copying secret', '正在複製密鑰')
                         : tr('复制密钥', 'Copy secret', '複製密鑰')
                     }
-                    title={tr('复制密钥', 'Copy secret', '複製密鑰')}
                   >
                     {secret.copyBusy ? <LoadingSpinner size={12} /> : <Copy size={12} />}
                   </button>

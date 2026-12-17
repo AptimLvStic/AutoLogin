@@ -13,7 +13,7 @@
   align-items: flex-end;
   padding: 12px 12px 0 12px;
   border-bottom: 0;
-  background: #f7f8fa;
+  background: var(--al-tabrail-background);
   box-shadow: inset 0 -1px 0 var(--al-border-default);}
 
 .account-workspace .account-tabs__scroll {
@@ -63,7 +63,7 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   height: 16px;
   border: 0;
   border-radius: 0;
-  background: #d3d8e2;
+  background: var(--al-tabrail-divider);
   background-image: none;
   content: '';
   pointer-events: none;

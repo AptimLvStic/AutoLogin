@@ -66,11 +66,15 @@ export function passwordGeneratorPools(
   )
 }
 
-export function generatePassword(options: PasswordGeneratorOptions): string {
-  const length = Math.max(
+function normalizedLength(length: number): number {
+  return Math.max(
     PASSWORD_GENERATOR_MIN_LENGTH,
-    Math.min(PASSWORD_GENERATOR_MAX_LENGTH, Math.round(options.length))
+    Math.min(PASSWORD_GENERATOR_MAX_LENGTH, Math.round(length))
   )
+}
+
+export function generatePassword(options: PasswordGeneratorOptions): string {
+  const length = normalizedLength(options.length)
   const pools = passwordGeneratorPools(options)
   const combined = pools.join('')
   if (!combined) throw new Error('Selected character pools are empty')
@@ -88,7 +92,7 @@ export function generatePassword(options: PasswordGeneratorOptions): string {
 
 export function passwordGeneratorEntropy(options: PasswordGeneratorOptions): number {
   const poolSize = passwordGeneratorPools(options).join('').length
-  return Math.round(options.length * Math.log2(poolSize) * 10) / 10
+  return Math.round(normalizedLength(options.length) * Math.log2(poolSize) * 10) / 10
 }
 
 export type PasswordStrength = 'weak' | 'good' | 'strong'

@@ -1,0 +1,81 @@
+/* ------------------------------------------------------------------
+   2026-12-02 设置 → 数据与备份：三张路径卡合并成一张「存储位置」表。
+   每行 = 用途 / 路径（等宽、可复制、超长省略）/ 三个文字动作。
+   ------------------------------------------------------------------ */
+.settings-storage__table {
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--al-space-8);
+  border-top: 1px solid var(--al-border-subtle);}
+
+.settings-storage__row {
+  display: grid;
+  grid-template-columns: minmax(0, calc(144px * var(--al-font-scale, 1))) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--al-space-16);
+  min-height: var(--al-row-h-loose);
+  padding: var(--al-space-12) 0;
+  border-bottom: 1px solid var(--al-border-subtle);}
+
+.settings-storage__what {
+  display: flex;
+  align-items: center;
+  gap: var(--al-space-2);
+  min-width: 0;}
+
+.settings-storage__what strong,
+.settings-storage__backups-head strong {
+  display: block;
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-medium);}
+
+.settings-storage__what small,
+.settings-storage__backups-head small {
+  display: block;
+  margin-top: var(--al-space-2);
+  color: var(--al-fg-tertiary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);
+  text-wrap: pretty;}
+
+.settings-storage__path {
+  min-width: 0;
+  padding: var(--al-space-4) var(--al-space-8);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-subtle);
+  color: var(--al-fg-secondary);
+  font-family: var(--al-font-mono);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  text-overflow: ellipsis;
+  white-space: nowrap;}
+
+.settings-storage__ops {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--al-space-12);}
+
+.settings-storage__row:last-child {
+  border-bottom: 0;}
+
+.settings-storage__reset {
+  color: var(--al-fg-secondary);}
+
+.settings-storage__reset:hover:not(:disabled) {
+  color: var(--al-fg-primary);}
+
+.settings-storage__backups-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--al-space-16);
+  margin-top: var(--al-space-24);
+  padding-top: var(--al-space-16);
+  border-top: 1px solid var(--al-border-default);}
+
+.settings-storage__backups-head > div {
+  min-width: 0;}

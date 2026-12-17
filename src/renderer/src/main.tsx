@@ -8,8 +8,10 @@ import { AppErrorBoundary } from './components/AppErrorBoundary'
 import './styles/imports'
 import './trash-dialog.css'
 import { installScrollbarVisibility } from './scrollbar-visibility'
+import { installNativeTitleSuppression } from './disable-native-title'
 import { installTauriAutologinApi } from './tauri-api'
 
 installTauriAutologinApi()
 installScrollbarVisibility()
+installNativeTitleSuppression()
 createRoot(document.getElementById('root')!).render(<AppErrorBoundary><App /></AppErrorBoundary>)

@@ -27,6 +27,34 @@ afterEach(() => {
 })
 
 describe('PERF-11 内嵌页 profile 释放探测', () => {
+  it('按账号重新激活已有页面，不创建新的页面标签', async () => {
+    requestNativeMock.mockResolvedValueOnce({
+      label: 'embedded-acc-1',
+      profileDirectory: 'D:/profiles/acc-1'
+    })
+    const controller = new EmbeddedBrowserController()
+    await controller.open(input)
+    requestNativeMock.mockClear()
+    requestNativeMock.mockResolvedValue(undefined)
+
+    expect(controller.activateExisting('acc-1')).toBe('embedded-acc-1')
+
+    expect(requestNativeMock).toHaveBeenCalledWith(
+      'embedded-browser-control',
+      { label: 'embedded-acc-1', action: 'show' },
+      5_000
+    )
+    expect(requestNativeMock).toHaveBeenCalledWith(
+      'embedded-browser-control',
+      { label: 'embedded-acc-1', action: 'focus' },
+      5_000
+    )
+    expect(requestNativeMock).not.toHaveBeenCalledWith(
+      'embedded-browser-open',
+      expect.anything()
+    )
+  })
+
   it('失败后每 50ms 重试，成功立即返回（不再固定等 350ms）', async () => {
     requestNativeMock
       .mockRejectedValueOnce(new Error('无法创建页面标签：profile 仍被占用'))

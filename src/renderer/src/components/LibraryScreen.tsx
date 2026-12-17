@@ -1,11 +1,8 @@
 import {
-  forwardRef,
   lazy,
-  memo,
   Suspense,
   useCallback,
   useEffect,
-  useId,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -13,10 +10,10 @@ import {
 } from 'react'
 import type { Notify } from './Toast'
 import { createPortal } from 'react-dom'
-import { isTauri } from '@tauri-apps/api/core'
+import { invoke, isTauri } from '@tauri-apps/api/core'
 import { useLoginStatusWindow } from './LoginStatusWindow'
+import type { BrowserFocusRequest } from './BrowserWorkspace'
 import {
-  ArrowUpRight,
   ArchiveRestore,
   BarChart3,
   Bookmark,
@@ -29,11 +26,11 @@ import {
   Database,
   Eye,
   EyeOff,
-  Fingerprint,
   FolderOpen,
   Globe2,
   GripVertical,
   ImagePlus,
+  Inbox,
   KeyRound,
   Layers3,
   LockKeyhole,
@@ -97,14 +94,14 @@ import {
   type AccountTagKey
 } from '@shared/tags'
 import { useI18n } from '../i18n'
-import databaseMarkUrl from '../assets/database-mark.png'
 import type { InsightLibrary } from './AccountInsights'
 import { AccountTabs } from './AccountTabs'
+import { EmptyState, CompactEmptyState, DatabaseLockedState, DatabaseWorkspaceEmptyState } from './LibraryEmptyStates'
+import { AccountListRow, SelectionCheckbox, accountColumnOrderStyle, displayGroup, siteDomain } from './AccountListRow'
+import { GroupParentPicker } from './GroupParentPicker'
 import { AccountTransferControls } from './AccountTransferControls'
 import { DatabaseLibraryMenu } from './DatabaseLibraryMenu'
 import { BookmarkLibraryMenu } from './BookmarkLibraryMenu'
-import { OtpLiveCode } from './OtpLiveCode'
-import { DatabaseShelf } from './DatabaseShelf'
 import type { SettingsModule } from './SettingsPage'
 import {
   BookmarkImportButton,
@@ -284,14 +281,6 @@ function workflowStepCount(account: AccountWithSite): number {
   return account.manualSteps?.length ?? 0
 }
 
-function siteDomain(startUrl: string): string {
-  try {
-    return new URL(startUrl).hostname.replace(/^www\./i, '')
-  } catch {
-    return startUrl.replace(/^https?:\/\//i, '').split('/')[0] ?? startUrl
-  }
-}
-
 function batchManualStepsSignature(steps: RecipeStep[]): string {
   return JSON.stringify(
     steps.map((step) => ({
@@ -305,8 +294,8 @@ function batchManualStepsSignature(steps: RecipeStep[]): string {
 const ACCOUNT_COLUMN_TRACKS = {
   wide: {
     checkbox: '22px',
-    site: 'minmax(190px, 1.45fr)',
-    username: 'minmax(110px, 0.9fr)',
+    site: 'minmax(132px, 1.45fr)',
+    username: 'minmax(72px, 0.9fr)',
     group: 'minmax(82px, 0.62fr)',
     // 「最后更新」是整列最短的可读单元：14px 字号下中文约 97px、120% 字号中文约
     // 117px、英文约 121px、"2023-12-10 15:30" 约 110px。给 128px 下限并允许随实际
@@ -317,8 +306,8 @@ const ACCOUNT_COLUMN_TRACKS = {
   },
   medium: {
     checkbox: '20px',
-    site: 'minmax(150px, 1.35fr)',
-    username: 'minmax(92px, 0.88fr)',
+    site: 'minmax(124px, 1.35fr)',
+    username: 'minmax(68px, 0.88fr)',
     group: 'minmax(72px, 0.62fr)',
     updated: 'minmax(128px, max-content)',
     url: 'minmax(104px, 0.85fr)',
@@ -326,8 +315,8 @@ const ACCOUNT_COLUMN_TRACKS = {
   },
   compact: {
     checkbox: '20px',
-    site: 'minmax(132px, 1.25fr)',
-    username: 'minmax(72px, 0.78fr)',
+    site: 'minmax(112px, 1.25fr)',
+    username: 'minmax(60px, 0.78fr)',
     group: 'minmax(56px, 0.58fr)',
     updated: 'minmax(128px, max-content)',
     url: 'minmax(90px, 0.78fr)',
@@ -335,8 +324,8 @@ const ACCOUNT_COLUMN_TRACKS = {
   },
   narrow: {
     checkbox: '18px',
-    site: 'minmax(110px, 1.2fr)',
-    username: 'minmax(62px, 0.72fr)',
+    site: 'minmax(96px, 1.2fr)',
+    username: 'minmax(52px, 0.72fr)',
     group: 'minmax(48px, 0.52fr)',
     updated: 'minmax(128px, max-content)',
     url: 'minmax(70px, 0.72fr)',
@@ -349,9 +338,9 @@ type AccountColumnTrackKey = keyof (typeof ACCOUNT_COLUMN_TRACKS)['wide']
 function accountColumnDensityForWidth(
   width: number
 ): keyof typeof ACCOUNT_COLUMN_TRACKS {
-  if (width >= 1180) return 'wide'
-  if (width >= 1040) return 'medium'
-  if (width >= 620) return 'compact'
+  if (width > 1180) return 'wide'
+  if (width > 1040) return 'medium'
+  if (width > 620) return 'compact'
   return 'narrow'
 }
 
@@ -363,9 +352,26 @@ function accountColumnTrackMinimum(track: string): number {
   return fixed ? Number(fixed[1]) : 0
 }
 
+function accountWindowColumnMinimum(
+  key: AccountColumnTrackKey,
+  track: string,
+  fitContentWidths: Record<AccountColumnResizeKey, number>
+): number {
+  if (key === 'actions') return Math.max(112, fitContentWidths.actions)
+  if (key === 'group') return Math.max(120, fitContentWidths.group)
+  if (key === 'username') {
+    return Math.max(accountColumnTrackMinimum(track), fitContentWidths.username)
+  }
+  if (key === 'updated') {
+    return Math.max(accountColumnTrackMinimum(track), fitContentWidths.updated)
+  }
+  return accountColumnTrackMinimum(track)
+}
+
 function fittedAccountColumns(
   visibleColumns: Set<AccountColumnKey>,
-  availableWidth: number
+  availableWidth: number,
+  fitContentWidths: Record<AccountColumnResizeKey, number>
 ): Set<AccountColumnKey> {
   const columns = new Set(visibleColumns)
   if (!Number.isFinite(availableWidth) || availableWidth <= 0) return columns
@@ -380,7 +386,7 @@ function fittedAccountColumns(
     const minimum = cells.reduce((total, key) => {
       if (key === 'checkbox') return total + Number.parseFloat(tracks.checkbox)
       if (key === 'actions') return total + ACCOUNT_COLUMN_MIN_WIDTHS.actions
-      return total + accountColumnTrackMinimum(tracks[key])
+      return total + accountWindowColumnMinimum(key, tracks[key], fitContentWidths)
     }, 0)
     // 左右内边距 32px + 安全余量 24px（表头右缩进与滚动条占位）+ 列间距 12px。
     return minimum + 32 + 24 + 12 * (cells.length - 1)
@@ -438,7 +444,14 @@ function accountColumnTemplate(
     tracks.checkbox,
     tracks.site,
     ...columnOrder.filter((key) => visibleColumns.has(key)).map(
-      (key) => tracks[key]
+      (key) => key === 'group'
+        ? `minmax(${Math.max(120, fitContentWidths.group)}px, 0.62fr)`
+        : key === 'username'
+          ? `minmax(${Math.max(
+              accountColumnTrackMinimum(tracks.username),
+              fitContentWidths.username
+            )}px, max-content)`
+        : tracks[key]
     ),
     tracks.actions
   ].join(' ')
@@ -456,16 +469,6 @@ function normalizeAccountColumnOrder(value: unknown): AccountColumnKey[] {
     ...new Set(valid),
     ...ACCOUNT_COLUMN_KEYS.filter((key) => !valid.includes(key))
   ]
-}
-
-function accountColumnOrderStyle(
-  columnOrder: readonly AccountColumnKey[],
-  key: AccountColumnResizeKey
-): number {
-  if (key === 'site') return 1
-  if (key === 'actions') return columnOrder.length + 2
-  const index = columnOrder.indexOf(key)
-  return index < 0 ? columnOrder.length + 1 : index + 2
 }
 
 function measureAccountColumnWidths(
@@ -508,7 +511,9 @@ function measureAccountColumnWidths(
       const horizontalRoom = key === 'actions' ? 8 : 18
       widths[key] = Math.max(
         ACCOUNT_COLUMN_MIN_WIDTHS[key],
-        Math.min(520, Math.ceil(contentWidth + horizontalRoom))
+        key === 'group'
+          ? Math.ceil(contentWidth + horizontalRoom)
+          : Math.min(520, Math.ceil(contentWidth + horizontalRoom))
       )
     }
   } finally {
@@ -604,6 +609,11 @@ export function LibraryScreen({
   const [importResult, setImportResult] = useState<DataImportResult | null>(null)
   const [createDatabaseOpen, setCreateDatabaseOpen] = useState(false)
   const [view, setView] = useState<LibraryView>('accounts')
+  const [browserFocusRequest, setBrowserFocusRequest] = useState<BrowserFocusRequest | null>(null)
+  const browserFocusSequence = useRef(0)
+  const clearBrowserFocusRequest = useCallback((token: number): void => {
+    setBrowserFocusRequest((current) => (current?.token === token ? null : current))
+  }, [])
   const activeTabId = view === 'bookmarks' ? bookmarkTabId : accountTabId
   const accountTabs = useMemo(
     () => tabs.filter((tab) => !tab.hidden && tab.source !== 'bookmarks'),
@@ -626,6 +636,9 @@ export function LibraryScreen({
     [vaultTabs]
   )
   const activeTabLocked = Boolean(activeTab && lockedTabIds.has(activeTab.id))
+  const currentTabCanLock = Boolean(
+    activeTab && activeTab.source !== 'bookmarks' && !activeTabLocked
+  )
   const bookmarkTabIds = useMemo(
     () => new Set(bookmarkTabs.map((tab) => tab.id)),
     [bookmarkTabs]
@@ -663,7 +676,7 @@ export function LibraryScreen({
   )
   const [groupFilter, setGroupFilter] = useState<string | null>(null)
   const [settingsModule, setSettingsModule] = useState<SettingsModule>('general')
-  const sidebarCollapsed = true
+  const sidebarCollapsed = false
   const [rowEntryEnabled, setRowEntryEnabled] = useState(true)
   const [search, setSearch] = useState('')
   const [searchExpanded, setSearchExpanded] = useState(false)
@@ -881,14 +894,16 @@ export function LibraryScreen({
   const effectiveVisibleAccountColumns = useMemo(
     () =>
       accountColumnSizing === 'window' &&
-      !(loginRailOpen && !loginRailNarrow && view === 'accounts' && !isTauri())
-        ? fittedAccountColumns(visibleAccountColumns, accountTableWidth)
+      view !== 'accounts'
+        ? fittedAccountColumns(
+            visibleAccountColumns,
+            accountTableWidth,
+            accountFitContentWidths
+          )
         : visibleAccountColumns,
     [
       accountColumnSizing,
       accountTableWidth,
-      loginRailNarrow,
-      loginRailOpen,
       view,
       visibleAccountColumns
     ]
@@ -969,6 +984,7 @@ export function LibraryScreen({
   const [batchStrategyBusy, setBatchStrategyBusy] = useState(false)
   const [batchSessionClearConfirm, setBatchSessionClearConfirm] = useState(false)
   const [batchSessionClearBusy, setBatchSessionClearBusy] = useState(false)
+  const [selectionMoreOpen, setSelectionMoreOpen] = useState(false)
   const [batchIcon, setBatchIcon] = useState<string | null>(null)
   const [batchIconBusy, setBatchIconBusy] = useState(false)
   const [batchIconFetchBusy, setBatchIconFetchBusy] = useState(false)
@@ -984,6 +1000,7 @@ export function LibraryScreen({
   const [trashUndo, setTrashUndo] = useState<{ ids: string[]; count: number } | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const searchContainerRef = useRef<HTMLDivElement>(null)
+  const selectionMoreRef = useRef<HTMLDivElement>(null)
   const statusFilterButtonRef = useRef<HTMLButtonElement>(null)
   const statusFilterPanelRef = useRef<HTMLDivElement>(null)
   const selectAllRef = useRef<HTMLInputElement>(null)
@@ -1301,6 +1318,48 @@ export function LibraryScreen({
   )
 
   const [statusLocateId, setStatusLocateId] = useState<string | null>(null)
+  const statusAccountHosts = useMemo(() => Object.fromEntries(allAccounts.map((account) => {
+    try { const value = account.site.startUrl.trim(); return [account.id, new URL(value.includes('://') ? value : `https://${value}`).hostname] }
+    catch { return [account.id, ''] }
+  })), [allAccounts])
+  const recordingRailState = useMemo(() => loginState?.recording ? {
+    recording: loginState.recording,
+    recordingPaused: loginState.recordingPaused,
+    accountId: loginState.accountId,
+    accountLabel: loginState.accountLabel,
+    siteName: loginState.siteName,
+    recordingStepCount: loginState.recordingStepCount,
+    recordingSteps: loginState.recordingSteps,
+    recordingStartedAt: loginState.recordingStartedAt,
+    recordingPausedAt: loginState.recordingPausedAt,
+    currentUrl: loginState.currentUrl,
+    currentOrigin: loginState.currentOrigin,
+    originTrusted: loginState.originTrusted
+  } : null, [loginState])
+  const [sideRecordingFinishRequest, setSideRecordingFinishRequest] = useState(0)
+  async function recordingRailAction(action: 'pause' | 'resume' | 'undo' | 'cancel' | 'username' | 'password' | 'trust' | 'finish'): Promise<void> {
+    if (!loginState?.recording || !loginState.accountId) throw new Error(tr('录制已结束', 'Recording has ended', '錄製已結束'))
+    const account = allAccounts.find((item) => item.id === loginState.accountId)
+    if (!account) throw new Error(tr('找不到录制账号', 'Recording account not found', '找不到錄製帳號'))
+    switch (action) {
+      case 'pause': await window.autologin.login.pauseRecording(); break
+      case 'resume': await window.autologin.login.resumeRecording(); break
+      case 'undo': await window.autologin.login.undoRecordingStep(); break
+      case 'cancel': await window.autologin.login.cancelRecording(); await window.autologin.login.close().catch(() => undefined); break
+      case 'username': await window.autologin.accounts.copyUsername(account.id); break
+      case 'password': await window.autologin.accounts.copy(account.id); break
+      case 'trust': await window.autologin.login.trustCurrentOrigin(); break
+      case 'finish':
+        if (drawer && (drawer.mode !== 'edit' || drawer.accountId !== account.id)) {
+          throw new Error(tr('请先关闭当前账号详情，再完成录制', 'Close the current account editor before finishing.', '請先關閉目前帳號詳情，再完成錄製'))
+        }
+        setView('accounts')
+        setAccountTabId(account.tabId)
+        setSideRecordingFinishRequest((value) => value + 1)
+        if (isTauri()) await invoke('window_action', { action: 'focus' })
+        break
+    }
+  }
   function locateAccountFromStatusRail(accountId: string): void {
     if (view !== 'accounts') switchView('accounts')
     setStatusLocateId(accountId)
@@ -1322,9 +1381,20 @@ export function LibraryScreen({
     })
     return () => window.cancelAnimationFrame(frame)
   }, [view, statusLocateId, filteredAccounts, accountPageSize, currentAccountPage])
+
+  async function focusAccountPage(id: string): Promise<void> {
+    const surface = await window.autologin.login.focusBatchAccount(id)
+    if (surface !== 'embedded') return
+    browserFocusSequence.current += 1
+    setBrowserFocusRequest({ accountId: id, token: browserFocusSequence.current })
+    setView('browser')
+  }
+
   useLoginStatusWindow({
     open: loginRailOpen,
     statuses: accountStatuses,
+    recordingState: recordingRailState,
+    onRecordingAction: recordingRailAction,
     batchState,
     batchActive: Boolean(batchState?.active),
     failureThreshold: settings.loginFailureThreshold,
@@ -1336,7 +1406,10 @@ export function LibraryScreen({
     onClearHold: onClearAccountManualHold,
     onDismiss: onDismissAccountStatus,
     onDismissFinished: onDismissFinishedAccountStatuses,
-    onLocate: locateAccountFromStatusRail
+    onLocate: locateAccountFromStatusRail,
+    onFocusPage: focusAccountPage,
+    onConfirmComplete: (id) => window.autologin.login.confirmManualComplete(id),
+    accountHosts: statusAccountHosts
   })
   const trashGroupOptions = useMemo(() => {
     const values = new Set<string>()
@@ -1439,50 +1512,78 @@ export function LibraryScreen({
   const accountEditorOpen = Boolean(
     drawer && (drawer.mode === 'create' || drawerAccount)
   )
-  const accountGridStyle = useMemo(
-    () =>
-      ({
-        '--account-columns-wide': accountColumnTemplate(
-          effectiveVisibleAccountColumns,
-          accountColumnOrder,
-          'wide',
-          accountColumnSizing,
-          accountColumnWidths,
-          accountFitContentWidths
-        ),
-        '--account-columns-medium': accountColumnTemplate(
-          effectiveVisibleAccountColumns,
-          accountColumnOrder,
-          'medium',
-          accountColumnSizing,
-          accountColumnWidths,
-          accountFitContentWidths
-        ),
-        '--account-columns-compact': accountColumnTemplate(
-          effectiveVisibleAccountColumns,
-          accountColumnOrder,
-          'compact',
-          accountColumnSizing,
-          accountColumnWidths,
-          accountFitContentWidths
-        ),
-        '--account-columns-narrow': accountColumnTemplate(
-          effectiveVisibleAccountColumns,
-          accountColumnOrder,
-          'narrow',
-          accountColumnSizing,
-          accountColumnWidths,
-          accountFitContentWidths
-        )
-      }) as React.CSSProperties,
-    [
-      accountFitContentWidths,
-      accountColumnOrder,
-      accountColumnSizing,
-      accountColumnWidths,
-      effectiveVisibleAccountColumns
+  const selectionFooterActive =
+    isAccountCollectionView &&
+    !showDatabaseEmptyState &&
+    !accountEditorOpen &&
+    selectedAccountCount > 0
+  const accountGridStyle = useMemo(() => {
+    const windowTracks =
+      ACCOUNT_COLUMN_TRACKS[accountColumnDensityForWidth(accountTableWidth)]
+    const windowColumnKeys: AccountColumnTrackKey[] = [
+      'checkbox',
+      'site',
+      ...effectiveVisibleAccountColumns,
+      'actions'
     ]
-  )
+    const accountTableMinimumWidth =
+      windowColumnKeys.reduce(
+        (total, key) =>
+          total +
+          accountWindowColumnMinimum(
+            key,
+            windowTracks[key],
+            accountFitContentWidths
+          ),
+        0
+      ) +
+      32 +
+      16 +
+      12 * (windowColumnKeys.length - 1)
+
+    return {
+      '--account-table-min-width': `${accountTableMinimumWidth}px`,
+      '--account-columns-wide': accountColumnTemplate(
+        effectiveVisibleAccountColumns,
+        accountColumnOrder,
+        'wide',
+        accountColumnSizing,
+        accountColumnWidths,
+        accountFitContentWidths
+      ),
+      '--account-columns-medium': accountColumnTemplate(
+        effectiveVisibleAccountColumns,
+        accountColumnOrder,
+        'medium',
+        accountColumnSizing,
+        accountColumnWidths,
+        accountFitContentWidths
+      ),
+      '--account-columns-compact': accountColumnTemplate(
+        effectiveVisibleAccountColumns,
+        accountColumnOrder,
+        'compact',
+        accountColumnSizing,
+        accountColumnWidths,
+        accountFitContentWidths
+      ),
+      '--account-columns-narrow': accountColumnTemplate(
+        effectiveVisibleAccountColumns,
+        accountColumnOrder,
+        'narrow',
+        accountColumnSizing,
+        accountColumnWidths,
+        accountFitContentWidths
+      )
+    } as React.CSSProperties
+  }, [
+    accountFitContentWidths,
+    accountTableWidth,
+    accountColumnOrder,
+    accountColumnSizing,
+    accountColumnWidths,
+    effectiveVisibleAccountColumns
+  ])
 
   useEffect(() => {
     if (!accountTableFrame || typeof ResizeObserver === 'undefined') return
@@ -1562,6 +1663,15 @@ export function LibraryScreen({
       cancelled = true
     }
   }, [activeTabId])
+
+  useEffect(() => {
+    if (!sideRecordingFinishRequest || !loginState?.recording || view !== 'accounts') return
+    const account = allAccounts.find((item) => item.id === loginState.accountId)
+    if (!account || account.tabId !== activeTabId) return
+    setDrawer((current) => current?.mode === 'edit' && current.accountId === account.id
+      ? current
+      : { mode: 'edit', accountId: account.id })
+  }, [sideRecordingFinishRequest, loginState?.recording, loginState?.accountId, allAccounts, activeTabId, view])
 
   useEffect(() => {
     if (accountTabId) {
@@ -1890,9 +2000,9 @@ export function LibraryScreen({
   }, [accountColumnSizing])
 
   useEffect(() => {
-    if (accountColumnSizing !== 'content') return
+    if (accountColumnSizing !== 'content' && !(view === 'accounts' && accountColumnSizing === 'window')) return
     const list = accountListRef.current
-    const header = list?.querySelector<HTMLElement>('.account-list__header')
+    const header = accountTableScrollRef.current?.querySelector<HTMLElement>('.account-list__header')
     if (!list || !header) return
     const rows = [...list.querySelectorAll<HTMLElement>('.account-row')]
     const frame = window.requestAnimationFrame(() => {
@@ -1913,6 +2023,7 @@ export function LibraryScreen({
     return () => window.cancelAnimationFrame(frame)
   }, [
     accountColumnSizing,
+    view,
     accountColumnOrder,
     pagedAccounts,
     settings.fontSizeScale,
@@ -1930,6 +2041,29 @@ export function LibraryScreen({
   useEffect(() => () => columnResizeCleanupRef.current?.(), [])
   useEffect(() => () => columnDragCleanupRef.current?.(), [])
   useEffect(() => () => groupDragCleanupRef.current?.(), [])
+
+  useEffect(() => {
+    if (selectionFooterActive) return
+    setSelectionMoreOpen(false)
+  }, [selectionFooterActive])
+
+  useEffect(() => {
+    if (!selectionMoreOpen) return
+    const handlePointerDown = (event: PointerEvent): void => {
+      const target = event.target
+      if (target instanceof Node && selectionMoreRef.current?.contains(target)) return
+      setSelectionMoreOpen(false)
+    }
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setSelectionMoreOpen(false)
+    }
+    document.addEventListener('pointerdown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [selectionMoreOpen])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -2406,6 +2540,9 @@ export function LibraryScreen({
   }
 
   function chooseGroup(group: GroupSummary): void {
+    // 分组切换后内容高度会变化，沿用旧列表的纵向滚动位置会让新列表从中间或底部开始显示。
+    // 只重置纵向位置，保留用户当前的横向列滚动。
+    if (accountTableScrollRef.current) accountTableScrollRef.current.scrollTop = 0
     setView(view === 'bookmarks' ? 'bookmarks' : 'accounts')
     // 点当前分组再点一次＝取消筛选，回到“全部账号”。
     setGroupFilter((current) => (current === group.key ? null : group.key))
@@ -4736,8 +4873,7 @@ export function LibraryScreen({
                       open={loginRailOpen}
                       external={isTauri()}
                       pending={loginRailPendingCount}
-                      label={tr('登录状态', 'Login status', '登入狀態')}
-                      title={tr('登录状态（Ctrl+J）', 'Login status (Ctrl+J)', '登入狀態（Ctrl+J）')}
+                      label={tr('任务状态', 'Task status', '任務狀態')}
                       onToggle={() => setLoginRailOpen((current) => !current)}
                     />,
                     document.getElementById('titlebar-login-status')!
@@ -4750,7 +4886,6 @@ export function LibraryScreen({
               className={`sidebar-nav__item${view === 'accounts' ? ' is-active' : ''}`}
               onClick={chooseAllAccounts}
               aria-label={tr('账号', 'Accounts', '帳號')}
-              title={tr('账号', 'Accounts', '帳號')}
             >
               <KeyRound size={17} />
               <span>{tr('账号', 'Accounts', '帳號')}</span>
@@ -4759,7 +4894,6 @@ export function LibraryScreen({
               className={`sidebar-nav__item${view === 'bookmarks' ? ' is-active' : ''}`}
               onClick={chooseBookmarks}
               aria-label={tr('书签', 'Bookmarks', '書籤')}
-              title={tr('书签', 'Bookmarks', '書籤')}
             >
               <Bookmark size={17} />
               <span>{tr('书签', 'Bookmarks', '書籤')}</span>
@@ -4768,7 +4902,6 @@ export function LibraryScreen({
               className={`sidebar-nav__item${view === 'insights' ? ' is-active' : ''}`}
               onClick={() => switchView('insights')}
               aria-label={tr('统计', 'Insights', '統計')}
-              title={tr('统计', 'Insights', '統計')}
             >
               <BarChart3 size={17} />
               <span>{tr('统计', 'Insights', '統計')}</span>
@@ -4777,7 +4910,6 @@ export function LibraryScreen({
               className={`sidebar-nav__item${view === 'browser' ? ' is-active' : ''}`}
               onClick={() => switchView('browser')}
               aria-label={tr('浏览器', 'Browser', '瀏覽器')}
-              title={tr('浏览器', 'Browser', '瀏覽器')}
             >
               <Globe2 size={17} />
               <span>{tr('浏览器', 'Browser', '瀏覽器')}</span>
@@ -4788,7 +4920,6 @@ export function LibraryScreen({
               }`}
               onClick={() => switchView('tools')}
               aria-label={tr('工具', 'Tools', '工具')}
-              title={tr('工具', 'Tools', '工具')}
             >
               <Wrench size={17} />
               <span>{tr('工具', 'Tools', '工具')}</span>
@@ -4797,7 +4928,6 @@ export function LibraryScreen({
               className={`sidebar-nav__item${view === 'trash' ? ' is-active' : ''}`}
               onClick={() => switchView('trash')}
               aria-label={tr('回收站', 'Recycle Bin', '回收站')}
-              title={tr('回收站', 'Recycle Bin', '回收站')}
             >
               <ArchiveRestore size={17} />
               <span>{tr('回收站', 'Recycle Bin', '回收站')}</span>
@@ -4881,13 +5011,25 @@ export function LibraryScreen({
             <button
               type="button"
               className="sidebar-action sidebar-action--icon"
-              onClick={() => void onLock()}
-              aria-label={tr('立即锁定', 'Lock now', '立即鎖定')}
-              title={tr('立即锁定', 'Lock now', '立即鎖定')}
+              onClick={() => {
+                if (currentTabCanLock && activeTab) void onLockTab(activeTab.id)
+              }}
+              disabled={!currentTabCanLock}
+              aria-label={tr('锁定当前数据库', 'Lock current database', '鎖定目前資料庫')}
               data-tip-placement="right"
             >
               <LockKeyhole size={17} />
               <span>{tr('锁定', 'Lock', '鎖定')}</span>
+            </button>
+            <button
+              type="button"
+              className="sidebar-action sidebar-action--icon"
+              onClick={() => void onLock()}
+              aria-label={tr('全部锁定', 'Lock all databases', '全部鎖定')}
+              data-tip-placement="right"
+            >
+              <ShieldCheck size={17} />
+              <span>{tr('全部锁定', 'Lock all', '全部鎖定')}</span>
             </button>
             <button
               type="button"
@@ -4896,7 +5038,6 @@ export function LibraryScreen({
               }`}
               onClick={openSettings}
               aria-label={tr('设置', 'Settings', '設定')}
-              title={tr('设置', 'Settings', '設定')}
               data-tip-placement="right"
             >
               <Settings size={17} />
@@ -6282,7 +6423,6 @@ export function LibraryScreen({
                             onClick={() => setGroupSearchOpen(true)}
                             aria-label={tr('筛选分组', 'Filter groups', '篩選分組')}
                             aria-expanded={groupSearchOpen}
-                            title={tr('筛选分组', 'Filter groups', '篩選分組')}
                           >
                             <Search size={14} />
                           </button>
@@ -6341,6 +6481,9 @@ export function LibraryScreen({
                                   hasChildren
                                     ? 'account-subnav__group-row--parent has-children'
                                     : '',
+                                  !isUngrouped && !hasChildren
+                                    ? 'account-subnav__group-row--leaf'
+                                    : '',
                                   group.level > 1
                                     ? 'account-subnav__group-row--child'
                                     : '',
@@ -6392,6 +6535,12 @@ export function LibraryScreen({
                                     aria-hidden="true"
                                   />
                                 )}
+                                {!isUngrouped && !hasChildren && (
+                                  <span
+                                    className="account-subnav__group-leaf-dot"
+                                    aria-hidden="true"
+                                  />
+                                )}
                                 {!isUngrouped && !hasChildren && group.level <= 1 && (
                                   <span
                                     className="account-subnav__group-grip"
@@ -6401,11 +6550,6 @@ export function LibraryScreen({
                                       `拖动“${group.name}”`,
                                       `Drag “${group.name}”`,
                                       `拖動「${group.name}」`
-                                    )}
-                                    title={tr(
-                                      '拖动调整分组',
-                                      'Drag to move group',
-                                      '拖動調整分組'
                                     )}
                                     onKeyDown={(event) => {
                                       if (event.key === 'ArrowRight') {
@@ -6549,13 +6693,20 @@ export function LibraryScreen({
                                             `${group.name}，${displayCount} 個帳號`
                                           )
                                   }
-                                  title={group.actualName ?? group.name}
                                 >
+                                  {isUngrouped && (
+                                    <span className="account-subnav__ungrouped-icon" aria-hidden="true">
+                                      <Inbox size={15} strokeWidth={1.9} />
+                                    </span>
+                                  )}
                                   <span className="account-subnav__group-label">
                                     <span className="account-subnav__group-name">
                                       {group.name}
                                     </span>
                                   </span>
+                                  <small className={hasChildren ? 'is-total' : undefined}>
+                                    {displayCount}
+                                  </small>
                                 </button>
                                 {!isUngrouped && (
                                   <button
@@ -6568,7 +6719,6 @@ export function LibraryScreen({
                                       `More actions for “${group.name}”`,
                                       `「${group.name}」更多操作`
                                     )}
-                                    title={tr('更多操作', 'More actions', '更多操作')}
                                     onClick={(event) => {
                                       if (
                                         groupMenu &&
@@ -6779,11 +6929,6 @@ export function LibraryScreen({
                           'Filter by completion, recording and two-factor status',
                           '依補全狀態、錄製狀態與兩步驗證篩選'
                         )}
-                        title={tr(
-                          '筛选',
-                          'Filter',
-                          '篩選'
-                        )}
                       >
                         <SlidersHorizontal size={14} />
                       </button>
@@ -6866,7 +7011,6 @@ export function LibraryScreen({
                     onClick={() => void refreshAccounts()}
                     disabled={manualRefreshing}
                     aria-label={tr('刷新', 'Refresh', '重新整理')}
-                    title={tr('刷新', 'Refresh', '重新整理')}
                     aria-busy={manualRefreshing}
                   >
                     {manualRefreshing ? (
@@ -6918,11 +7062,6 @@ export function LibraryScreen({
                             isRecordingFilterTag(tag) ? ' is-recording' : ''
                           }`}
                           onClick={() => toggleStatusFilterOption(tag)}
-                          title={tr(
-                            `移除“${statusTagLabel(tag, tr)}”筛选`,
-                            `Remove “${statusTagLabel(tag, tr)}” filter`,
-                            `移除「${statusTagLabel(tag, tr)}」篩選`
-                          )}
                         >
                           {statusTagLabel(tag, tr)}
                           <X size={11} />
@@ -6954,7 +7093,7 @@ export function LibraryScreen({
                 </div>
               )}
 
-              <div className="account-table-frame" style={accountGridStyle} ref={setAccountTableFrame}>
+              <div className={`account-table-frame${view === 'accounts' ? ' account-table-frame--scrollable' : ''}${view === 'accounts' && accountColumnSizing === 'window' ? ' account-table-frame--fit-window' : ''}`} style={accountGridStyle} ref={setAccountTableFrame}>
                   <div
                     ref={accountTableScrollRef}
                     className={`account-table-scroll${
@@ -7061,11 +7200,6 @@ export function LibraryScreen({
                         className="account-column-settings table-column-settings"
                         onClick={openColumnMenuFromButton}
                         aria-label={tr('列设置', 'Column settings', '欄位設定')}
-                        title={tr(
-                          '列设置（也可右键表头）',
-                          'Column settings (or right-click the header)',
-                          '欄位設定（也可右鍵表頭）'
-                        )}
                       >
                         <Settings size={13} />
                       </button>
@@ -7171,11 +7305,6 @@ export function LibraryScreen({
                                   onPointerDown={(event) =>
                                     beginAccountColumnPointerDrag(event, key)
                                   }
-                                  title={tr(
-                                    '拖动调整列顺序',
-                                    'Drag to reorder columns',
-                                    '拖曳調整欄位順序'
-                                  )}
                                 >
                                   <span
                                     className="account-column-menu__drag"
@@ -7200,7 +7329,7 @@ export function LibraryScreen({
                       ref={accountListRef}
                       className={`account-list${
                         accountColumnSizing === 'content' ? ' is-fit-content' : ''
-                      }${rowEntryEnabled ? ' is-row-entry-enabled' : ''}${
+                      }${rowEntryEnabled && view !== 'accounts' ? ' is-row-entry-enabled' : ''}${
                         filteredAccounts.length === 0 ? ' is-empty' : ''
                       }`}
                       aria-live="polite"
@@ -7340,119 +7469,168 @@ export function LibraryScreen({
               </section>
                   </div>
                 </div>
-              <footer className="account-pagination">
-      {isAccountCollectionView &&
-        !showDatabaseEmptyState &&
-        !accountEditorOpen &&
-        selectedAccountCount > 0 && (
-          <div className="selection-dock" role="toolbar" aria-label={tr('批量操作', 'Batch actions', '批次操作')}>
-            <span className="selection-dock__count" aria-live="polite">
-              {tr(
-                `已选 ${selectedAccountCount} 项`,
-                `${selectedAccountCount} selected`,
-                `已選 ${selectedAccountCount} 項`
-              )}
-            </span>
-            {view === 'accounts' ? (
-              <>
-                <button
-                  type="button"
-                  className="selection-dock__primary"
-                  onClick={() => void openSelected()}
-                  disabled={Boolean(batchState?.active)}
-                >
-                  <Layers3 size={15} />
-                  {tr('批量登录', 'Batch sign in', '批次登入')}
-                </button>
-                <button
-                  type="button"
-                  onClick={openBatchStrategy}
-                  disabled={selectedSharesPendingSite}
-                >
-                  <SlidersHorizontal size={15} />
-                  {tr('批量操作', 'Batch actions', '批次操作')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBatchSessionClearConfirm(true)}
-                  disabled={Boolean(batchState?.active) || batchSessionClearBusy}
-                >
-                  {batchSessionClearBusy ? (
-                    <LoadingSpinner size={15} />
-                  ) : (
-                    <RefreshCw size={15} />
-                  )}
-                  {tr('清除会话', 'Clear sessions', '清除工作階段')}
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="selection-dock__primary"
-                onClick={() => void openSelectedBookmarks()}
-                disabled={bookmarkBatchOpenBusy}
+              <footer
+                className={`account-pagination${
+                  selectionFooterActive ? ' account-pagination--selection' : ''
+                }`}
               >
-                {bookmarkBatchOpenBusy ? (
-                  <LoadingSpinner size={15} />
+                {selectionFooterActive ? (
+                  <div
+                    className="account-selection-footer"
+                    role="toolbar"
+                    aria-label={tr('批量操作', 'Batch actions', '批次操作')}
+                  >
+                    <div className="account-selection-footer__summary">
+                      <span className="account-selection-footer__count" aria-live="polite">
+                        {tr(
+                          `已选 ${selectedAccountCount} 项`,
+                          `${selectedAccountCount} selected`,
+                          `已選 ${selectedAccountCount} 項`
+                        )}
+                      </span>
+                      <button
+                        type="button"
+                        className="account-selection-footer__cancel"
+                        onClick={() => {
+                          setSelectedIds(new Set())
+                          selectionAnchorRef.current = null
+                          setSelectionMoreOpen(false)
+                        }}
+                        aria-label={tr('取消选择', 'Clear selection', '取消選取')}
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+                    <div className="account-selection-footer__actions">
+                      {view === 'accounts' ? (
+                        <>
+                          <button
+                            type="button"
+                            className="account-selection-footer__primary"
+                            onClick={() => void openSelected()}
+                            disabled={Boolean(batchState?.active)}
+                          >
+                            <Layers3 size={15} />
+                            {tr('批量登录', 'Batch sign in', '批次登入')}
+                          </button>
+                          <button
+                            type="button"
+                            className="account-selection-footer__danger"
+                            onClick={() => setDeleteSelectedOpen(true)}
+                            disabled={selectedHasPendingLogin || bookmarkBatchOpenBusy}
+                          >
+                            <Trash2 size={15} />
+                            {tr('移入回收站', 'Move to Recycle Bin', '移至回收站')}
+                          </button>
+                          <div
+                            className="account-selection-footer__more-wrap"
+                            ref={selectionMoreRef}
+                          >
+                            <button
+                              type="button"
+                              className="account-selection-footer__more"
+                              onClick={() => setSelectionMoreOpen((open) => !open)}
+                              aria-haspopup="menu"
+                              aria-expanded={selectionMoreOpen}
+                              aria-label={tr(
+                                '更多批量操作',
+                                'More batch actions',
+                                '更多批次操作'
+                              )}
+                            >
+                              <MoreHorizontal size={17} />
+                            </button>
+                            {selectionMoreOpen && (
+                              <div
+                                className="account-selection-footer__menu"
+                                role="menu"
+                                aria-label={tr('更多操作', 'More actions', '更多操作')}
+                              >
+                                <div className="account-selection-footer__menu-title">
+                                  {tr('更多操作', 'More actions', '更多操作')}
+                                </div>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setSelectionMoreOpen(false)
+                                    openBatchStrategy()
+                                  }}
+                                  disabled={selectedSharesPendingSite}
+                                >
+                                  <SlidersHorizontal size={16} />
+                                  {tr('批量策略…', 'Batch settings…', '批次策略…')}
+                                </button>
+                                <button
+                                  type="button"
+                                  role="menuitem"
+                                  onClick={() => {
+                                    setSelectionMoreOpen(false)
+                                    setBatchSessionClearConfirm(true)
+                                  }}
+                                  disabled={
+                                    Boolean(batchState?.active) || batchSessionClearBusy
+                                  }
+                                >
+                                  {batchSessionClearBusy ? (
+                                    <LoadingSpinner size={15} />
+                                  ) : (
+                                    <RefreshCw size={16} />
+                                  )}
+                                  {tr('清除会话', 'Clear sessions', '清除工作階段')}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            type="button"
+                            className="account-selection-footer__primary"
+                            onClick={() => void openSelectedBookmarks()}
+                            disabled={bookmarkBatchOpenBusy}
+                          >
+                            {bookmarkBatchOpenBusy ? (
+                              <LoadingSpinner size={15} />
+                            ) : (
+                              <Globe2 size={15} />
+                            )}
+                            {tr('批量打开', 'Open selected', '批次開啟')}
+                          </button>
+                          <button
+                            type="button"
+                            className="account-selection-footer__danger"
+                            onClick={() => setDeleteSelectedOpen(true)}
+                            disabled={selectedHasPendingLogin || bookmarkBatchOpenBusy}
+                          >
+                            <Trash2 size={15} />
+                            {tr('移入回收站', 'Move to Recycle Bin', '移至回收站')}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
                 ) : (
-                  <Globe2 size={15} />
-                )}
-                {tr('批量打开', 'Open selected', '批次開啟')}
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setDeleteSelectedOpen(true)}
-              disabled={selectedHasPendingLogin || bookmarkBatchOpenBusy}
-            >
-              <Trash2 size={15} />
-              {tr('移入回收站', 'Move to Recycle Bin', '移至回收站')}
-            </button>
-            <button
-              type="button"
-              className="selection-dock__cancel"
-              onClick={() => {
-                setSelectedIds(new Set())
-                selectionAnchorRef.current = null
-              }}
-            >
-              {tr('取消选择', 'Clear selection', '取消選取')}
-            </button>
-          </div>
-        )}
-                  {!(isAccountCollectionView && !showDatabaseEmptyState && !accountEditorOpen && selectedAccountCount > 0) && <span aria-live="polite">
-                    {tr(
-                      view === 'bookmarks'
-                        ? selectedAccountCount > 0
-                          ? '已选择 {selected} 个书签，共 {count} 个书签，第 {page}/{pages} 页'
-                          : '共 {count} 个书签，第 {page}/{pages} 页'
-                        : selectedAccountCount > 0
-                          ? '已选择 {selected} 个账号，共 {count} 个账号，第 {page}/{pages} 页'
-                          : '共 {count} 个账号，第 {page}/{pages} 页',
-                      view === 'bookmarks'
-                        ? selectedAccountCount > 0
-                          ? '{selected} bookmarks selected, {count} total, page {page} of {pages}'
-                          : '{count} bookmarks, page {page} of {pages}'
-                        : selectedAccountCount > 0
-                          ? '{selected} accounts selected, {count} total, page {page} of {pages}'
-                          : '{count} accounts, page {page} of {pages}',
-                      view === 'bookmarks'
-                        ? selectedAccountCount > 0
-                          ? '已選取 {selected} 個書籤，共 {count} 個書籤，第 {page}/{pages} 頁'
-                          : '共 {count} 個書籤，第 {page}/{pages} 頁'
-                        : selectedAccountCount > 0
-                          ? '已選取 {selected} 個帳號，共 {count} 個帳號，第 {page}/{pages} 頁'
-                          : '共 {count} 個帳號，第 {page}/{pages} 頁',
-                      {
-                        selected: selectedAccountCount,
-                        count: filteredAccounts.length,
-                        page: currentAccountPage,
-                        pages: accountPageCount
-                      }
-                    )}
-                  </span>}
-                  <div className="account-pagination__controls">
-                    <PageSizePicker
+                  <>
+                    <span aria-live="polite">
+                      {tr(
+                        view === 'bookmarks'
+                          ? '共 {count} 个书签'
+                          : '共 {count} 个账号',
+                        view === 'bookmarks'
+                          ? '{count} bookmarks'
+                          : '{count} accounts',
+                        view === 'bookmarks'
+                          ? '共 {count} 個書籤'
+                          : '共 {count} 個帳號',
+                        {
+                          count: filteredAccounts.length
+                        }
+                      )}
+                    </span>
+                    <div className="account-pagination__controls">
+                      <PageSizePicker
                       ariaLabel={tr(
                         '账号每页条数',
                         'Accounts per page',
@@ -7522,14 +7700,18 @@ export function LibraryScreen({
                       >
                         <ChevronRight size={16} />
                       </button>
+                      </div>
                     </div>
-                  </div>
+                  </>
+                )}
               </footer>
               </div>
               {!isTauri() && <LoginStatusRail
                 open={view === 'accounts' && loginRailOpen}
                 drawerMode={loginRailNarrow}
                 statuses={accountStatuses}
+                recordingState={recordingRailState}
+                onRecordingAction={recordingRailAction}
                 batchActive={Boolean(batchState?.active)}
                 batchState={batchState}
                 failureThreshold={settings.loginFailureThreshold}
@@ -7543,7 +7725,9 @@ export function LibraryScreen({
                 onDismissStatus={onDismissAccountStatus}
                 onDismissFinished={onDismissFinishedAccountStatuses}
                 onLocate={locateAccountFromStatusRail}
-                dockSide="right"
+                onFocusPage={focusAccountPage}
+                onConfirmComplete={(id) => window.autologin.login.confirmManualComplete(id)}
+                accountHosts={statusAccountHosts}
               />}
             </div>
             )}
@@ -7626,6 +7810,8 @@ export function LibraryScreen({
               <BrowserWorkspace
                 notify={notify}
                 onOpenAccounts={openAccountsFromBrowser}
+                focusRequest={browserFocusRequest}
+                onFocusRequestHandled={clearBrowserFocusRequest}
               />
             </Suspense>
           )}
@@ -7987,7 +8173,7 @@ export function LibraryScreen({
                         </div>
                         <div className="trash-tab-cell">
                           <Database size={13} />
-                          <span title={account.tabName}>{account.tabName}</span>
+                          <span>{account.tabName}</span>
                         </div>
                         <time className="account-updated" dateTime={account.deletedAt}>
                           {formatDate(account.deletedAt, {
@@ -8050,30 +8236,28 @@ export function LibraryScreen({
                   {tr(
                     trashSection === 'bookmarks'
                       ? trashSelection.size > 0
-                        ? '已选择 {selected} 个书签 · 共 {count} 个书签 · 第 {page}/{pages} 页'
-                        : '共 {count} 个书签 · 第 {page}/{pages} 页'
+                        ? '已选择 {selected} 个书签 · 共 {count} 个书签'
+                        : '共 {count} 个书签'
                       : trashSelection.size > 0
-                        ? '已选择 {selected} 个账号 · 共 {count} 个账号 · 第 {page}/{pages} 页'
-                        : '共 {count} 个账号 · 第 {page}/{pages} 页',
+                        ? '已选择 {selected} 个账号 · 共 {count} 个账号'
+                        : '共 {count} 个账号',
                     trashSection === 'bookmarks'
                       ? trashSelection.size > 0
-                        ? '{selected} bookmarks selected · {count} total · page {page} of {pages}'
-                        : '{count} bookmarks · page {page} of {pages}'
+                        ? '{selected} bookmarks selected · {count} total'
+                        : '{count} bookmarks'
                       : trashSelection.size > 0
-                        ? '{selected} accounts selected · {count} total · page {page} of {pages}'
-                        : '{count} accounts · page {page} of {pages}',
+                        ? '{selected} accounts selected · {count} total'
+                        : '{count} accounts',
                     trashSection === 'bookmarks'
                       ? trashSelection.size > 0
-                        ? '已選取 {selected} 個書籤 · 共 {count} 個書籤 · 第 {page}/{pages} 頁'
-                        : '共 {count} 個書籤 · 第 {page}/{pages} 頁'
+                        ? '已選取 {selected} 個書籤 · 共 {count} 個書籤'
+                        : '共 {count} 個書籤'
                       : trashSelection.size > 0
-                        ? '已選取 {selected} 個帳號 · 共 {count} 個帳號 · 第 {page}/{pages} 頁'
-                        : '共 {count} 個帳號 · 第 {page}/{pages} 頁',
+                        ? '已選取 {selected} 個帳號 · 共 {count} 個帳號'
+                        : '共 {count} 個帳號',
                     {
                       selected: trashSelection.size,
-                      count: visibleDeletedAccounts.length,
-                      page: currentTrashPage,
-                      pages: trashPageCount
+                      count: visibleDeletedAccounts.length
                     }
                   )}
                 </span>
@@ -8160,6 +8344,11 @@ export function LibraryScreen({
               sites={sites}
               groups={groupDefinitions}
               initialSiteId={drawer.mode === 'create' ? drawer.siteId : undefined}
+              initialGroup={
+                drawer.mode === 'create' && view === 'accounts' && currentGroup
+                  ? currentGroup.actualName ?? ''
+                  : undefined
+              }
               onClose={closeAccountDrawer}
               onSaved={handleSaved}
               onRecord={
@@ -8169,8 +8358,8 @@ export function LibraryScreen({
               }
               onChanged={refreshAll}
               loginState={loginState}
-              recordingFinishRequest={recordingFinishRequest}
-              onRecordingFinishHandled={onRecordingFinishHandled}
+              recordingFinishRequest={recordingFinishRequest || sideRecordingFinishRequest}
+              onRecordingFinishHandled={() => { setSideRecordingFinishRequest(0); onRecordingFinishHandled() }}
               notify={notify}
             />
           </Suspense>
@@ -8241,551 +8430,6 @@ export function LibraryScreen({
   )
 }
 
-function GroupParentPicker({
-  groups,
-  value,
-  onChange,
-  tr,
-  language
-}: {
-  groups: GroupSummary[]
-  value: GroupSummary | null
-  onChange: (group: GroupSummary | null) => void
-  tr: Translate
-  language: AppSettings['language']
-}): React.JSX.Element {
-  const listboxId = useId()
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const searchRef = useRef<HTMLInputElement>(null)
-  const listRef = useRef<HTMLDivElement>(null)
-  const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState('')
-  const [activeIndex, setActiveIndex] = useState(0)
-  const availableParents = useMemo(
-    () =>
-      groups
-        .filter(
-          (group) =>
-            group.actualName &&
-            groupLevel(group.actualName ?? group.key) < GROUP_MAX_DEPTH
-        )
-        .sort((left, right) =>
-          (left.actualName ?? '').localeCompare(right.actualName ?? '', language, {
-            sensitivity: 'accent'
-          })
-        ),
-    [groups, language]
-  )
-  const options = useMemo<(GroupSummary | null)[]>(
-    () => [null, ...availableParents],
-    [availableParents]
-  )
-  const filteredOptions = useMemo(() => {
-    const normalizedQuery = query.trim().toLocaleLowerCase(language)
-    if (!normalizedQuery) return options
-    return options.filter((option) =>
-      (option?.actualName ?? tr('无（一级分组）', 'None (top-level group)', '無（第一層分組）'))
-        .toLocaleLowerCase(language)
-        .includes(normalizedQuery)
-    )
-  }, [language, options, query, tr])
-  const selectedPath = value?.actualName ?? ''
-  const selectedLabel =
-    value?.actualName ??
-    tr('无（一级分组）', 'None (top-level group)', '無（第一層分組）')
-
-  useEffect(() => {
-    if (!open) return
-    const focusFrame = window.requestAnimationFrame(() => searchRef.current?.focus())
-    const closeOnOutsidePointer = (event: PointerEvent): void => {
-      if (
-        event.target instanceof Node &&
-        !triggerRef.current?.parentElement?.contains(event.target)
-      ) {
-        setOpen(false)
-        setQuery('')
-      }
-    }
-    document.addEventListener('pointerdown', closeOnOutsidePointer)
-    return () => {
-      window.cancelAnimationFrame(focusFrame)
-      document.removeEventListener('pointerdown', closeOnOutsidePointer)
-    }
-  }, [open])
-
-  useEffect(() => {
-    if (!open) return
-    setActiveIndex((current) =>
-      filteredOptions.length === 0 ? 0 : Math.min(current, filteredOptions.length - 1)
-    )
-  }, [filteredOptions.length, open])
-
-  useEffect(() => {
-    if (!open || filteredOptions.length === 0) return
-    listRef.current
-      ?.querySelector<HTMLElement>(`[data-parent-option-index="${activeIndex}"]`)
-      ?.scrollIntoView({ block: 'nearest' })
-  }, [activeIndex, filteredOptions.length, open])
-
-  function openMenu(): void {
-    const selectedIndex = options.findIndex(
-      (option) => (option?.actualName ?? '') === selectedPath
-    )
-    setQuery('')
-    setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0)
-    setOpen(true)
-  }
-
-  function closeMenu(restoreFocus = true): void {
-    setOpen(false)
-    setQuery('')
-    if (restoreFocus) {
-      window.requestAnimationFrame(() => triggerRef.current?.focus())
-    }
-  }
-
-  function chooseParent(option: GroupSummary | null): void {
-    onChange(option)
-    closeMenu()
-  }
-
-  function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>): void {
-    if (!open) return
-    if (event.key === 'Escape') {
-      event.preventDefault()
-      event.stopPropagation()
-      closeMenu()
-      return
-    }
-    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      event.preventDefault()
-      if (filteredOptions.length === 0) return
-      const direction = event.key === 'ArrowDown' ? 1 : -1
-      setActiveIndex(
-        (current) =>
-          (current + direction + filteredOptions.length) % filteredOptions.length
-      )
-      return
-    }
-    if (event.key === 'Home' || event.key === 'End') {
-      event.preventDefault()
-      if (filteredOptions.length === 0) return
-      setActiveIndex(event.key === 'Home' ? 0 : filteredOptions.length - 1)
-      return
-    }
-    if (event.key === 'Enter' && filteredOptions.length > 0) {
-      event.preventDefault()
-      chooseParent(filteredOptions[activeIndex] ?? null)
-    }
-  }
-
-  return (
-    <div
-      className={`group-parent-picker${open ? ' is-open' : ''}`}
-      onKeyDown={handleKeyDown}
-    >
-      <button
-        ref={triggerRef}
-        type="button"
-        className="group-parent-picker__trigger"
-        onClick={() => (open ? closeMenu(false) : openMenu())}
-        onKeyDown={(event) => {
-          if (!open && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-            event.preventDefault()
-            openMenu()
-          }
-        }}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={open ? listboxId : undefined}
-        aria-labelledby="group-parent-label"
-      >
-        <span>{selectedLabel}</span>
-        <ChevronDown size={14} aria-hidden="true" />
-      </button>
-      {open && (
-        <div className="group-parent-picker__menu">
-          <label className="group-parent-picker__search">
-            <Search size={13} aria-hidden="true" />
-            <input
-              ref={searchRef}
-              value={query}
-              data-app-search
-              data-app-search-priority={40}
-              aria-keyshortcuts="Control+F"
-              onChange={(event) => {
-                setQuery(event.target.value)
-                setActiveIndex(0)
-              }}
-              placeholder={tr('搜索父级分组', 'Search parent groups', '搜尋父群組')}
-              aria-label={tr('搜索父级分组', 'Search parent groups', '搜尋父群組')}
-              autoComplete="off"
-            />
-          </label>
-          <div
-            ref={listRef}
-            id={listboxId}
-            className="group-parent-picker__options"
-            role="listbox"
-            aria-labelledby="group-parent-label"
-            aria-activedescendant={
-              filteredOptions.length > 0
-                ? `${listboxId}-option-${activeIndex}`
-                : undefined
-            }
-            tabIndex={-1}
-          >
-            {filteredOptions.map((option, index) => {
-              const optionPath = option?.actualName ?? ''
-              const isSelected = optionPath === selectedPath
-              return (
-                <button
-                  type="button"
-                  role="option"
-                  id={`${listboxId}-option-${index}`}
-                  data-parent-option-index={index}
-                  className={`group-parent-picker__option${
-                    index === activeIndex ? ' is-active' : ''
-                  }${isSelected ? ' is-selected' : ''}`}
-                  key={option?.key ?? '__top-level__'}
-                  aria-selected={isSelected}
-                  tabIndex={-1}
-                  onPointerEnter={() => setActiveIndex(index)}
-                  onClick={() => chooseParent(option)}
-                >
-                  <span>
-                    {option?.actualName ??
-                      tr(
-                        '无（一级分组）',
-                        'None (top-level group)',
-                        '無（第一層分組）'
-                      )}
-                  </span>
-                  {isSelected && <Check size={13} aria-hidden="true" />}
-                </button>
-              )
-            })}
-            {filteredOptions.length === 0 && (
-              <p className="group-parent-picker__empty">
-                {tr('没有匹配的分组', 'No matching groups', '沒有相符的群組')}
-              </p>
-            )}
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-
-function RowHighlight({ text, query }: { text: string; query: string }): React.JSX.Element {
-  const needle = query.trim().toLowerCase()
-  if (!needle) return <>{text}</>
-  const index = text.toLowerCase().indexOf(needle)
-  if (index < 0) return <>{text}</>
-  return (
-    <>
-      {text.slice(0, index)}
-      <mark className="row-highlight">{text.slice(index, index + needle.length)}</mark>
-      {text.slice(index + needle.length)}
-    </>
-  )
-}
-
-// PERF-09：账号行是列表里最热的组件，导出成 memo 组件；配合下面 useCallback 化的
-// tr / formatLastUsed，翻页与勾选时未变化的行不再重新渲染。
-const AccountListRow = memo(function AccountListRowInner({
-  account,
-  bookmark,
-  checked,
-  index,
-  tr,
-  query = '',
-  visibleColumns,
-  columnOrder,
-  formatLastUsed,
-  onToggleSelection,
-  onShiftSelect,
-  onEdit,
-  onContextMenu,
-  onKeyboardMenu,
-  onMore,
-  onLogin,
-  onCopyOtp,
-  showAccountOtp,
-  recorded = false,
-  showCompleteAction = false
-}: {
-  account: AccountWithSite
-  bookmark: boolean
-  checked: boolean
-  index: number
-  tr: Translate
-  query?: string
-  visibleColumns: Set<AccountColumnKey>
-  columnOrder: AccountColumnKey[]
-  formatLastUsed: (value?: string) => string
-  onToggleSelection?: (shiftKey: boolean) => void
-  onShiftSelect?: () => void
-  onEdit: () => void
-  onContextMenu: (event: React.MouseEvent<HTMLElement>) => void
-  onKeyboardMenu?: (x: number, y: number) => void
-  onMore: (event: React.MouseEvent<HTMLButtonElement>) => void
-  onLogin: () => void
-  onCopyOtp?: () => void
-  showAccountOtp: boolean
-  recorded?: boolean
-  showCompleteAction?: boolean
-}): React.JSX.Element {
-  const actionLabel = bookmark
-    ? tr('访问', 'Visit', '造訪')
-    : showCompleteAction
-      ? tr('补全', 'Complete', '補全')
-      : tr('登录', 'Sign in', '登入')
-  const rowClickHandledRef = useRef(false)
-
-  return (
-    <article
-      tabIndex={0}
-      data-account-id={account.id}
-      aria-label={tr(
-        `账号 ${account.site.name}${account.username ? ` · ${account.username}` : ''}`,
-        `Account ${account.site.name}${account.username ? ` · ${account.username}` : ''}`,
-        `帳號 ${account.site.name}${account.username ? ` · ${account.username}` : ''}`
-      )}
-      onKeyDown={(event) => {
-        if (event.target !== event.currentTarget) return
-        if (event.key === 'Enter') {
-          event.preventDefault()
-          onEdit()
-          return
-        }
-        if (event.key === ' ') {
-          event.preventDefault()
-          onToggleSelection?.(event.shiftKey)
-          return
-        }
-        if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
-          event.preventDefault()
-          const rect = event.currentTarget.getBoundingClientRect()
-          onKeyboardMenu?.(rect.left + 24, rect.top + rect.height / 2)
-          return
-        }
-        if (
-          event.key === 'ArrowUp' ||
-          event.key === 'ArrowDown' ||
-          event.key === 'Home' ||
-          event.key === 'End'
-        ) {
-          const list = event.currentTarget.parentElement
-          const rows = Array.from(
-            list?.querySelectorAll<HTMLElement>('.account-row') ?? []
-          )
-          if (rows.length < 2) return
-          const current = rows.indexOf(event.currentTarget)
-          const next =
-            event.key === 'Home'
-              ? rows[0]
-              : event.key === 'End'
-                ? rows[rows.length - 1]
-                : rows[current + (event.key === 'ArrowDown' ? 1 : -1)]
-          if (!next || next === event.currentTarget) return
-          event.preventDefault()
-          next.focus()
-        }
-      }}
-      className={`account-row${checked ? ' is-selected' : ''}${
-        account.site.needsReview ? ' needs-review' : ''
-      }${account.needsSecret ? ' needs-secret' : ''}`}
-      style={{ '--row-index': Math.min(index, 8) } as React.CSSProperties}
-      title={tr(
-        '双击编辑，右键查看更多操作',
-        'Double-click to edit, right-click for more actions',
-        '雙擊編輯，右鍵查看更多操作'
-      )}
-      onDoubleClick={(event) => {
-        if (event.target instanceof Element && event.target.closest('button, input, label')) {
-          return
-        }
-        if (rowClickHandledRef.current) {
-          rowClickHandledRef.current = false
-          onToggleSelection?.(false)
-        }
-        onEdit()
-      }}
-      onClick={(event) => {
-        if (
-          event.target instanceof Element &&
-          event.target.closest('button, input, label')
-        ) {
-          rowClickHandledRef.current = false
-          return
-        }
-        if (event.detail > 1) {
-          return
-        }
-        event.preventDefault()
-        rowClickHandledRef.current = true
-        onToggleSelection?.(event.shiftKey)
-      }}
-      onContextMenu={onContextMenu}
-    >
-      <SelectionCheckbox
-        checked={checked}
-        label={tr(
-          `选择站点 ${account.site.name}`,
-          `Select ${account.site.name}`,
-          `選擇站點 ${account.site.name}`
-        )}
-        onChange={(shiftKey) => onToggleSelection?.(shiftKey)}
-      />
-      <div
-        className="account-identity"
-        data-column-key="site"
-        style={{ order: accountColumnOrderStyle(columnOrder, 'site') }}
-      >
-        <SiteMark site={account.site} />
-        <div>
-          <div className="account-name-line">
-            <strong title={account.site.name}>
-              <RowHighlight text={account.site.name} query={query} />
-            </strong>
-            {account.site.needsReview && (
-              <span className="account-needs-badge">
-                {tr('待补全', 'Needs review', '待補全')}
-              </span>
-            )}
-            {account.needsUsername && (
-              <span className="account-needs-badge">
-                {tr('缺用户名', 'No username', '缺使用者名稱')}
-              </span>
-            )}
-            {account.needsSecret && (
-              <span className="account-needs-badge is-secret">
-                {tr('缺密码', 'No password', '缺密碼')}
-              </span>
-            )}
-            {account.hasOtp && onCopyOtp && (
-              <OtpLiveCode
-                target={{ accountId: account.id }}
-                onCopy={onCopyOtp}
-                masked={!showAccountOtp}
-                className="account-otp-badge"
-                label="2FA"
-                title={tr(
-                  '两步验证动态码，每 30 秒刷新，点击复制',
-                  'Two-factor code, refreshes every 30 seconds — click to copy',
-                  '兩步驟驗證動態碼，每 30 秒刷新，點擊複製'
-                )}
-                ariaLabel={tr('复制两步验证动态码', 'Copy two-factor code', '複製兩步驟驗證動態碼')}
-              />
-            )}
-
-          </div>
-          <small className="account-site-domain" title={account.site.startUrl}>
-            <span className="account-site-domain__text">
-              {account.site.startUrl
-                ? siteDomain(account.site.startUrl)
-                : tr('尚未填写登录地址', 'No sign-in URL', '尚未填寫登入位址')}
-            </span>
-            {recorded && (
-              <span
-                className="account-needs-badge is-recorded"
-                title={tr(
-                  '已保存录制流程，登录时优先回放',
-                  'A recorded flow is saved and replayed on sign-in',
-                  '已儲存錄製流程，登入時優先回放'
-                )}
-              >
-                <Check size={10} aria-hidden="true" />
-                {tr('已录制', 'Recorded', '已錄製')}
-              </span>
-            )}
-          </small>
-        </div>
-      </div>
-      <div
-        className={`account-username${
-          visibleColumns.has('username') ? '' : ' is-column-hidden'
-        }`}
-        data-column-key="username"
-        style={{ order: accountColumnOrderStyle(columnOrder, 'username') }}
-      >
-        <strong className={account.needsUsername ? 'is-placeholder' : ''}>
-          {account.needsUsername ? (
-            '—'
-          ) : (
-            <RowHighlight text={account.username} query={query} />
-          )}
-        </strong>
-      </div>
-      <div
-        className={`account-group-cell${
-          visibleColumns.has('group') ? '' : ' is-column-hidden'
-        }`}
-        data-column-key="group"
-        style={{ order: accountColumnOrderStyle(columnOrder, 'group') }}
-      >
-        <span>{displayGroup(account, tr)}</span>
-      </div>
-      <time
-        className={`account-updated${
-          visibleColumns.has('updated') ? '' : ' is-column-hidden'
-        }`}
-        data-column-key="updated"
-        style={{ order: accountColumnOrderStyle(columnOrder, 'updated') }}
-        dateTime={account.updatedAt}
-      >
-        {formatLastUsed(account.updatedAt)}
-      </time>
-      <div
-        className={`account-site-url${
-          visibleColumns.has('url') ? '' : ' is-column-hidden'
-        }`}
-        data-column-key="url"
-        style={{ order: accountColumnOrderStyle(columnOrder, 'url') }}
-        title={account.site.startUrl}
-      >
-        {account.site.startUrl}
-      </div>
-      <div
-        className="account-actions"
-        data-column-key="actions"
-        style={{ order: accountColumnOrderStyle(columnOrder, 'actions') }}
-      >
-        <button
-          className="row-login-button"
-          onClick={(event) => {
-            event.stopPropagation()
-            onLogin()
-          }}
-          aria-label={actionLabel}
-          title={actionLabel}
-        >
-          {bookmark ? (
-            <Globe2 size={15} />
-          ) : showCompleteAction ? (
-            <Pencil size={15} />
-          ) : null}
-          <span>{actionLabel}</span>
-          <ArrowUpRight size={15} />
-        </button>
-        <button
-          type="button"
-          className="row-more-button"
-          onClick={(event) => {
-            event.stopPropagation()
-            onMore(event)
-          }}
-          aria-label={tr('更多操作', 'More actions', '更多操作')}
-          title={tr('更多操作', 'More actions', '更多操作')}
-        >
-          <MoreHorizontal size={16} />
-        </button>
-      </div>
-    </article>
-  )
-})
-
 /** 分页条页码：页数不多时全展示，多了就首尾 + 当前页附近，中间用省略号。 */
 function accountPageItems(page: number, totalPages: number): Array<number | 'gap'> {
   if (totalPages <= 7) {
@@ -8805,381 +8449,6 @@ function accountPageItems(page: number, totalPages: number): Array<number | 'gap
   }
   items.push(totalPages)
   return items
-}
-
-const SelectionCheckbox = forwardRef<
-  HTMLInputElement,
-  {
-    checked: boolean
-    label: string
-    onChange: (shiftKey: boolean) => void
-    disabled?: boolean
-  }
->(function SelectionCheckbox({ checked, label, onChange, disabled }, ref): React.JSX.Element {
-  return (
-    <label
-      className={`selection-checkbox${checked ? ' is-checked' : ''}`}
-      onClick={(event) => event.stopPropagation()}
-    >
-      <input
-        ref={ref}
-        type="checkbox"
-        checked={checked}
-        disabled={disabled}
-        onChange={(event) =>
-          onChange(Boolean((event.nativeEvent as MouseEvent).shiftKey))
-        }
-        aria-label={label}
-      />
-      <span aria-hidden="true">
-        <Check size={12} />
-      </span>
-    </label>
-  )
-})
-
-function EmptyState({
-  title,
-  description,
-  action,
-  bookmark = false,
-  eyebrow,
-  icon
-}: {
-  title: string
-  description: string
-  action?: React.ReactNode
-  bookmark?: boolean
-  eyebrow?: string
-  icon?: React.ReactNode
-}): React.JSX.Element {
-  const { tr } = useI18n()
-  return (
-    <div className="empty-state">
-      <div className="empty-state__art" aria-hidden="true">
-        <span />
-        <span />
-        <span>
-          {icon ? (
-            icon
-          ) : bookmark ? (
-            <Bookmark size={27} strokeWidth={1.6} />
-          ) : (
-            <KeyRound size={27} strokeWidth={1.6} />
-          )}
-        </span>
-      </div>
-      <span className="eyebrow">
-        {eyebrow ??
-          (bookmark
-            ? tr('导入浏览器书签', 'IMPORT YOUR BROWSERS', '匯入瀏覽器書籤')
-            : tr('第一份登录账号', 'YOUR FIRST LOGIN', '第一份登入帳號'))}
-      </span>
-      <h2>{title}</h2>
-      <p>{description}</p>
-      {action}
-    </div>
-  )
-}
-
-function DatabaseLockedState({
-  tab,
-  notify,
-  onUnlock,
-  onCreate,
-  onImported
-}: {
-  tab: AccountTab
-  notify: Notify
-  onUnlock: (password: string) => Promise<void>
-  onCreate: () => void
-  onImported: (result: DataImportResult) => void
-}): React.JSX.Element {
-  const { tr } = useI18n()
-  const [password, setPassword] = useState('')
-  const [reveal, setReveal] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [openDatabaseRequest, setOpenDatabaseRequest] = useState(0)
-  const [openingDatabase, setOpeningDatabase] = useState(false)
-  /** 这个库开了 Windows Hello 解锁确认：输完密码还要过一次系统验证。 */
-  const [helloGated, setHelloGated] = useState(false)
-
-  useEffect(() => {
-    let cancelled = false
-    void window.autologin.vault
-      .status()
-      .then((status) => {
-        if (!cancelled) setHelloGated(status.helloGates.includes(tab.id))
-      })
-      .catch(() => undefined)
-    return () => {
-      cancelled = true
-    }
-  }, [tab.id])
-
-  async function submit(event: React.FormEvent): Promise<void> {
-    event.preventDefault()
-    if (busy || password.length === 0) return
-    setBusy(true)
-    setError('')
-    try {
-      await onUnlock(password)
-      setPassword('')
-      notify('success', tr('数据库已解锁', 'Database unlocked.', '資料庫已解鎖'))
-    } catch (reason) {
-      setError(
-        reason instanceof Error && reason.message
-          ? reason.message
-          : tr(
-              '数据库密码不正确',
-              'That database password is wrong.',
-              '資料庫密碼不正確'
-            )
-      )
-      setPassword('')
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <section
-      className="empty-state library-database-empty-state library-database-locked-state"
-      aria-label={tr('数据库已锁定', 'Database locked', '資料庫已鎖定')}
-    >
-      <span className="library-database-locked-state__mark" aria-hidden="true">
-        <img src={databaseMarkUrl} alt="" />
-      </span>
-      <h2>{tab.name}</h2>
-      <p>
-        {tr(
-          '这个数据库已锁定。输入它自己的密码即可继续，其他数据库不受影响。',
-          'This database is locked. Enter its own password to continue; other databases are unaffected.',
-          '這個資料庫已鎖定。輸入它自己的密碼即可繼續，其他資料庫不受影響。'
-        )}
-      </p>
-      {helloGated ? (
-        <p className="library-database-locked-state__hello">
-          <Fingerprint size={14} />
-          <span>
-            {tr(
-              '输完密码还要用 Windows Hello 确认一次。',
-              'After the password, Windows Hello verifies it is you.',
-              '輸完密碼還要用 Windows Hello 確認一次。'
-            )}
-          </span>
-        </p>
-      ) : null}
-      <form className="library-database-locked-state__form" onSubmit={(event) => void submit(event)}>
-        <div className={`input-shell${error ? ' is-error' : ''}`}>
-          <LockKeyhole size={16} />
-          <input
-            type={reveal ? 'text' : 'password'}
-            value={password}
-            autoComplete="current-password"
-            data-autofocus
-            placeholder={tr('数据库密码', 'Database password', '資料庫密碼')}
-            aria-label={tr('数据库密码', 'Database password', '資料庫密碼')}
-            aria-invalid={error ? true : undefined}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-          <button
-            type="button"
-            className="input-text-action"
-            aria-label={
-              reveal
-                ? tr('隐藏密码', 'Hide password', '隱藏密碼')
-                : tr('显示密码', 'Show password', '顯示密碼')
-            }
-            onClick={() => setReveal((value) => !value)}
-          >
-            {reveal ? <EyeOff size={16} /> : <Eye size={16} />}
-            <span>
-              {reveal
-                ? tr('隐藏', 'Hide', '隱藏')
-                : tr('显示', 'Show', '顯示')}
-            </span>
-          </button>
-        </div>
-        <button
-          type="submit"
-          className={`button button--primary${busy ? ' is-loading' : ''}`}
-          disabled={busy || password.length === 0}
-          aria-busy={busy}
-        >
-          {busy ? (
-            <LoadingSpinner size={16} />
-          ) : (
-            <LockKeyhole size={16} />
-          )}
-          {tr('解锁数据库', 'Unlock database', '解鎖資料庫')}
-        </button>
-      </form>
-      {error ? <p className="form-error">{error}</p> : null}
-      <AccountTransferControls
-        tabId=""
-        renderControls={false}
-        openDatabaseRequest={openDatabaseRequest}
-        onDatabaseBusyChange={setOpeningDatabase}
-        onCreateTab={async () => onCreate()}
-        onImported={onImported}
-        notify={notify}
-      />
-    </section>
-  )
-}
-
-function DatabaseWorkspaceEmptyState({
-  bookmarkMode = false,
-  creating,
-  onCreate,
-  onImported,
-  onSwitchTab,
-  onOpenSelection,
-  notify
-}: {
-  bookmarkMode?: boolean
-  creating: boolean
-  onCreate: () => Promise<void>
-  onImported: (result: DataImportResult) => void
-  /** 点启动页的库卡片：已经在标签条上的直接切过去。 */
-  onSwitchTab: (tabId: string) => void
-  /** 外部库要密码：交给上层弹解锁框。 */
-  onOpenSelection: (selection: LocalDatabaseOpenSelection) => void
-  notify: Notify
-}): React.JSX.Element {
-  const { tr } = useI18n()
-  const [openDatabaseRequest, setOpenDatabaseRequest] = useState(0)
-  const [openingDatabase, setOpeningDatabase] = useState(false)
-  const busy = creating || openingDatabase
-
-  return (
-    <section
-      className="empty-state library-database-empty-state"
-      aria-label={
-        bookmarkMode
-          ? tr(
-              '没有打开的书签标签页',
-              'No bookmark tab is open',
-              '沒有開啟的書籤標籤頁'
-            )
-          : tr('没有打开的数据库', 'No database is open', '沒有開啟的資料庫')
-      }
-    >
-      <h2>
-        {bookmarkMode
-          ? tr('还没有书签标签页', 'No bookmark tabs yet', '尚未有書籤標籤頁')
-          : tr(
-              '打开一个数据库开始使用',
-              'Open a database to get started',
-              '開啟資料庫開始使用'
-            )}
-      </h2>
-      <p>
-        {bookmarkMode
-          ? tr(
-              '新建一个书签标签页，或导入浏览器书签开始使用。',
-              'Create a bookmark tab or import browser bookmarks to get started.',
-              '建立一個書籤標籤頁，或匯入瀏覽器書籤開始使用。'
-            )
-          : tr(
-              '所有数据库标签页都已关闭。新建本地数据库，或选择已有的 AutoLogin、KDBX 文件继续。',
-              'All database tabs are closed. Create a local database or open an existing AutoLogin or KDBX file.',
-              '所有資料庫分頁都已關閉。建立本機資料庫，或選擇既有的 AutoLogin、KDBX 檔案繼續。'
-            )}
-      </p>
-      {!bookmarkMode && (
-        <DatabaseShelf
-          onOpenFile={() => setOpenDatabaseRequest((value) => value + 1)}
-          onSwitchTab={onSwitchTab}
-          onOpenSelection={onOpenSelection}
-          notify={notify}
-        />
-      )}
-      <div className="library-database-empty-state__actions">
-        <button
-          type="button"
-          className={`button button--primary${creating ? ' is-loading' : ''}`}
-          onClick={() => void onCreate()}
-          // 打开本地文件时不禁用主按钮：系统文件对话框本身是模态的，
-          // 禁用只会让两个空状态页的主按钮看起来不是同一种按钮。
-          disabled={creating}
-          aria-busy={creating}
-        >
-          {creating ? (
-            <LoadingSpinner size={16} />
-          ) : (
-            <Plus size={16} />
-          )}
-          {creating
-            ? tr('正在创建…', 'Creating…', '正在建立…')
-            : bookmarkMode
-              ? tr('新建书签标签页', 'New bookmark tab', '新增書籤標籤頁')
-              : tr('新建数据库', 'New database', '新增資料庫')}
-        </button>
-        {bookmarkMode ? (
-          <BookmarkImportButton
-            showLabel
-            buttonClassName="button button--ghost"
-            onImported={onImported}
-            notify={notify}
-          />
-        ) : (
-          <button
-            type="button"
-            className="button button--ghost"
-            onClick={() => setOpenDatabaseRequest((value) => value + 1)}
-            disabled={busy}
-            aria-busy={openingDatabase}
-          >
-            {openingDatabase ? (
-              <LoadingSpinner size={16} />
-            ) : (
-              <FolderOpen size={16} />
-            )}
-            {openingDatabase
-              ? tr('正在打开…', 'Opening…', '正在開啟…')
-              : tr('打开其他数据库', 'Open another database', '開啟其他資料庫')}
-          </button>
-        )}
-      </div>
-      {!bookmarkMode && (
-        <AccountTransferControls
-          tabId=""
-          renderControls={false}
-          openDatabaseRequest={openDatabaseRequest}
-          onDatabaseBusyChange={setOpeningDatabase}
-          onCreateTab={onCreate}
-          onImported={onImported}
-          notify={notify}
-        />
-      )}
-    </section>
-  )
-}
-
-function CompactEmptyState({
-  title,
-  description,
-  icon,
-  actions,
-  className = ''
-}: {
-  title: string
-  description: string
-  icon?: React.ReactNode
-  actions?: React.ReactNode
-  className?: string
-}): React.JSX.Element {
-  return (
-    <div className={`empty-state empty-state--compact ${className}`.trim()}>
-      {icon ?? <Globe2 size={26} />}
-      <h2>{title}</h2>
-      <p>{description}</p>
-      {actions ? <div className="empty-state__actions">{actions}</div> : null}
-    </div>
-  )
 }
 
 function compareAccounts(left: AccountWithSite, right: AccountWithSite): number {
@@ -9267,10 +8536,6 @@ function statusTagLabel(tag: AccountFilterTag, tr: Translate): string {
     case 'otp-off':
       return tr('未启用 2FA', 'No 2FA', '未啟用 2FA')
   }
-}
-
-function displayGroup(account: AccountWithSite, tr: Translate): string {
-  return account.site.group?.trim() || tr('未分组', 'Ungrouped', '未分組')
 }
 
 function trashGroupKey(account: DeletedAccountWithSite): string {

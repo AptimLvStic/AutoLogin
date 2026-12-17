@@ -15,7 +15,7 @@
   grid-template-columns: minmax(0, 1fr) 34px;
   gap: 8px;
   padding-left: calc(32px + var(--group-depth, 0) * 12px);
-  padding-right: 58px;
+  padding-right: 12px;
   border-radius: var(--al-radius-card);}
 
 .account-subnav__group-row .account-subnav__item--group > small {
@@ -25,7 +25,14 @@
   background: none;
   color: var(--al-fg-secondary);
   font-variant-numeric: tabular-nums;
-  text-align: right;}
+  justify-content: flex-end;
+  text-align: right;
+  transition: opacity 120ms ease;}
+
+.account-subnav__group-row:not(.account-subnav__group-row--ungrouped):hover
+  .account-subnav__item--group
+  > small {
+  opacity: 0;}
 
 .account-subnav__group-row .account-subnav__item--group > small.is-total {
   color: var(--al-fg-tertiary);}
@@ -91,7 +98,6 @@
   pointer-events: none;}
 
 .account-subnav__group-row:hover .account-subnav__group-more,
-.account-subnav__group-row:focus-within .account-subnav__group-more,
 .account-subnav__group-more:focus-visible {
   opacity: 1;
   pointer-events: auto;}
@@ -148,7 +154,7 @@ body.is-dragging-group .account-subnav__group-grip:active {
   outline-offset: -2px;}
 
 .account-subnav__group-more {
-  right: 2px;}
+  right: 5px;}
 
 .table-column-settings {
   display: inline-flex;

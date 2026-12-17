@@ -223,7 +223,8 @@ function makeFakeHost(page = makeFakePage()) {
     page,
     isClosed: vi.fn(() => false),
     close: vi.fn(async (): Promise<void> => undefined),
-    createPage: vi.fn(async () => page)
+    createPage: vi.fn(async () => page),
+    focusExistingPage: vi.fn(async () => false)
   }
 }
 
@@ -310,6 +311,86 @@ afterEach(() => {
 })
 
 describe('login batch runtime lifecycle', () => {
+  it('优先激活该账号已经打开的内置浏览器页面', async () => {
+    const { vault } = makeVault(['a'], { accountOverrides: { loginBrowser: 'builtin' } })
+    const embedded = makeEmbeddedProvider()
+    const activateExisting = vi.fn(() => 'embedded-existing')
+    const provider: EmbeddedBrowserProvider = { ...embedded.provider, activateExisting }
+    const manager = new LoginBatchManager(
+      vault,
+      makeDirectory(),
+      undefined,
+      true,
+      () => undefined,
+      provider
+    )
+
+    await expect(manager.focusAccount('a')).resolves.toBe('embedded')
+
+    expect(activateExisting).toHaveBeenCalledWith('a')
+    expect(mocks.launchHost).not.toHaveBeenCalled()
+    await manager.close()
+  })
+
+  it('优先激活受管浏览器中属于该账号的现有页面', async () => {
+    const { vault } = makeVault(['a'])
+    const manager = new LoginBatchManager(vault, makeDirectory(), undefined, true, () => undefined)
+    const host = makeFakeHost()
+    host.focusExistingPage.mockResolvedValueOnce(true)
+    asInternals(manager).host = host
+
+    await expect(manager.focusAccount('a')).resolves.toBe('external')
+
+    expect(host.focusExistingPage).toHaveBeenCalledWith('a')
+    expect(host.createPage).not.toHaveBeenCalled()
+    expect(mocks.launchHost).not.toHaveBeenCalled()
+    await manager.close()
+  })
+
+  it('页面已关闭时按账号配置重新打开站点', async () => {
+    const { vault } = makeVault(['a'])
+    const manager = new LoginBatchManager(vault, makeDirectory(), undefined, true, () => undefined)
+    const host = makeFakeHost()
+    mocks.launchHost.mockResolvedValueOnce(host)
+    await manager.focusAccount('a')
+    expect(host.createPage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        initialUrl: 'https://site-a.example.test/login',
+        accountId: 'a'
+      })
+    )
+    expect(host.page.focus).toHaveBeenCalledOnce()
+    await manager.close()
+  })
+  it('等待验证码或手动确认不累积登录失败次数', () => {
+    const directory = makeDirectory()
+    const statuses = new AccountLoginStatusStore(directory)
+    const manager = new LoginBatchManager(makeVault().vault, directory, undefined, true, () => undefined, null, statuses)
+    const internals = asInternals(manager)
+    internals.state = makeBatchState([makeBatchItem('a', 'opening')])
+    internals.handleLoginState('a', makeLoginViewState('awaiting_manual_challenge', '等待验证码'), internals.generation)
+    expect(statuses.get('a')?.state).toBe('needs_action')
+    expect(statuses.get('a')?.consecutiveFailures).toBe(0)
+    expect(statuses.get('a')?.manualHold).toBe(false)
+  })
+  it('人工完成后可聚焦对应页面并将状态更新为成功', async () => {
+    const directory = makeDirectory()
+    const statuses = new AccountLoginStatusStore(directory)
+    const manager = new LoginBatchManager(makeVault().vault, directory, undefined, true, () => undefined, null, statuses)
+    const internals = asInternals(manager)
+    internals.state = makeBatchState([makeBatchItem('a', 'manual')])
+    statuses.recordOutcome({ accountId: 'a', outcome: 'manual', message: '等待人工' })
+    const focusBrowser = vi.fn(async () => undefined)
+    internals.managers.set('a', { hasBrowserPage: () => true, focusBrowser, getEmbeddedLabel: () => null, close: async () => undefined } as unknown as LoginSessionManager)
+    await manager.focusAccount('a')
+    expect(focusBrowser).toHaveBeenCalledOnce()
+    manager.confirmManualComplete('a')
+    expect(manager.getState()?.items[0]?.status).toBe('success')
+    expect(statuses.get('a')?.state).toBe('authenticated')
+    expect(statuses.get('a')?.consecutiveFailures).toBe(0)
+    await expect(manager.focusAccount('missing')).rejects.toThrow('未找到该账号的站点地址')
+    await manager.close()
+  })
   it('共享浏览器启动失败时批次只启动一次，之后的新批次仍可重试', async () => {
     const manager = new LoginBatchManager(makeVault(['a', 'b', 'c', 'd', 'e']).vault, makeDirectory(), undefined, true, () => undefined)
     mocks.launchHost.mockRejectedValue(new BrowserStartupExitedError(0))

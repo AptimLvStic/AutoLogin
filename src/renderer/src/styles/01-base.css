@@ -212,7 +212,7 @@ html[lang='en'] .eyebrow {
 
 .button--danger {
   background: var(--al-danger);
-  color: #fff;}
+  color: var(--al-danger-on);}
 
 .button--danger-ghost {
   border-color: rgba(180, 74, 63, 0.22);
@@ -399,7 +399,7 @@ html[lang='en'] .eyebrow {
   border: 1px solid rgba(180, 74, 63, 0.18);
   border-radius: var(--al-radius-card);
   background: rgba(246, 228, 224, 0.6);
-  color: #8f3b32;
+  color: var(--al-danger-strong);
   font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));}
 
 .segmented-control {
@@ -430,13 +430,13 @@ html[lang='en'] .eyebrow {
 
 .segmented-control button.is-active {
   background: var(--al-accent);
-  color: var(--al-accent-on, #fff);
+  color: var(--al-accent-on);
   box-shadow: 0 1px 2px rgba(16, 39, 33, 0.22);
   font-weight: var(--al-weight-semibold);}
 
 .segmented-control button.is-active:hover:not(:disabled) {
   background: var(--al-accent-hover);
-  color: var(--al-accent-on, #fff);}
+  color: var(--al-accent-on);}
 
 .segmented-control button.is-active:focus-visible {
   outline: 2px solid var(--al-focus-color);
@@ -496,7 +496,7 @@ html[lang='en'] .eyebrow {
   width: 15px;
   height: 15px;
   border-radius: 50%;
-  background: #fffdf8;
+  background: var(--al-bg-overlay);
   box-shadow: 0 1px 3px rgba(28, 37, 33, 0.2);
   content: '';
   transition: transform 180ms ease;}
@@ -558,8 +558,8 @@ html[lang='en'] .eyebrow {
   height: 40px;
   flex: 0 0 auto;
   border-radius: var(--al-radius-card);
-  background: #e6e4dc;
-  color: #38443e;
+  background: var(--al-bg-subtle);
+  color: var(--al-fg-secondary);
   font-family: var(--al-font-ui);
   font-size: calc(var(--al-text-lg) * var(--al-font-scale, 1));
     line-height: var(--al-leading-snug);
@@ -594,6 +594,61 @@ button[aria-busy='true'] {
 @keyframes spin {
   to {
     transform: rotate(360deg);}}
+
+/* 拆分 monolith 时丢失的入场动画：弹窗、toast、账号行与 tooltip 都依赖。 */
+@keyframes fade-in {
+  from {
+    opacity: 0;}
+  to {
+    opacity: 1;}}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);}
+  to {
+    opacity: 1;
+    transform: translateY(0);}}
+
+@keyframes row-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);}
+  to {
+    opacity: 1;
+    transform: translateY(0);}}
+
+@keyframes modal-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);}
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);}}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);}
+  to {
+    opacity: 1;
+    transform: translateY(0);}}
+
+@keyframes info-tip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);}
+  to {
+    opacity: 1;
+    transform: none;}}
+
+@keyframes app-tooltip-in {
+  from {
+    opacity: 0;
+    transform: translateY(-2px);}
+  to {
+    opacity: 1;
+    transform: none;}}
 
 .modal-layer {
   position: fixed;

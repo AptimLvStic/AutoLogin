@@ -5,8 +5,6 @@ use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::thread;
-use std::time::Duration;
 use tauri::{AppHandle, Manager};
 use winreg::enums::*;
 use winreg::RegKey;
@@ -31,9 +29,7 @@ pub fn existing_install_root(app_name: &str) -> Option<PathBuf> {
     }
 }
 
-pub fn install_finalize(ctx: &InstallContext, log: LogFn) {
-    // 覆盖安装：先把装在别处的旧版本收干净，避免新旧两套并存。
-    cleanup_legacy_install(ctx, log);
+pub fn install_finalize(ctx: &InstallContext, log: LogFn) -> Result<(), String> {
 
     let target_exe = ctx.install_dir.join(ctx.exe_name);
     if !target_exe.exists() {
@@ -96,9 +92,8 @@ pub fn install_finalize(ctx: &InstallContext, log: LogFn) {
         log(format!("写入 .autologin 文件关联失败: {e}"));
     }
 
-    if let Err(e) = write_uninstall_registry(ctx) {
-        log(format!("写入卸载注册表失败: {e}"));
-    }
+    write_uninstall_registry(ctx).map_err(|e| format!("创建卸载入口失败: {e}"))?;
+    Ok(())
 }
 
 fn uninstall_registry_path(app_name: &str) -> String {
@@ -118,51 +113,39 @@ fn start_menu_programs() -> Option<PathBuf> {
     })
 }
 
-fn same_dir(a: &Path, b: &Path) -> bool {
-    match (fs::canonicalize(a), fs::canonicalize(b)) {
-        (Ok(x), Ok(y)) => x == y,
-        _ => a
-            .to_string_lossy()
-            .trim_end_matches(['\\', '/'])
-            .eq_ignore_ascii_case(b.to_string_lossy().trim_end_matches(['\\', '/'])),
-    }
+/// 在写入新文件前同步卸载旧 NSIS 版本。使用 _?= 避免卸载器复制到临时目录后提前返回。
+pub fn prepare_existing_install(app_name: &str, log: LogFn) -> Result<(), String> {
+    let Some(legacy) = existing_install_root(app_name) else { return Ok(()); };
+    prepare_legacy_at(&legacy, log, execute_legacy_uninstaller)
 }
 
-/// 旧版本装在别的目录时（老 NSIS 版可能装在 D:\Tools\AutoLogin，新版默认目录在 %LOCALAPPDATA%），
-/// 先跑旧版卸载器把它收掉，再删残留目录，否则用户会看到两个版本。
-fn cleanup_legacy_install(ctx: &InstallContext, log: LogFn) {
-    let Some(legacy) = existing_install_root(ctx.app_name) else {
-        return;
-    };
-    if same_dir(&legacy, ctx.install_dir) || !legacy.exists() {
-        return;
-    }
-
+fn execute_legacy_uninstaller(uninstaller: &Path, legacy: &Path) -> Result<(), String> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let status = Command::new(uninstaller)
+        .arg("/S")
+        // NSIS requires _?= as the last raw argument, including spaces.
+        .raw_arg(format!("_?={}", legacy.display()))
+        .creation_flags(CREATE_NO_WINDOW)
+        .status()
+        .map_err(|e| format!("无法启动旧版本卸载程序: {e}"))?;
+    if !status.success() {
+        return Err(format!("旧版本卸载失败（退出状态 {status}），请重试"));
+    }
+    Ok(())
+}
 
+fn prepare_legacy_at(
+    legacy: &Path,
+    log: LogFn,
+    run: impl FnOnce(&Path, &Path) -> Result<(), String>,
+) -> Result<(), String> {
     let uninstaller = legacy.join("uninstall.exe");
-    if uninstaller.exists() {
-        log(format!("发现旧版本安装在 {}，正在卸载", legacy.display()));
-        let _ = Command::new(&uninstaller)
-            .arg("/S")
-            .creation_flags(CREATE_NO_WINDOW)
-            .status();
-        // NSIS 卸载器会立刻返回、真正删除在后台，等目录消失再继续。
-        for _ in 0..40 {
-            if !legacy.exists() {
-                break;
-            }
-            thread::sleep(Duration::from_millis(500));
-        }
-    }
-
-    if legacy.exists() {
-        match fs::remove_dir_all(&legacy) {
-            Ok(()) => log(format!("已删除旧版本目录 {}", legacy.display())),
-            Err(e) => log(format!("删除旧版本目录失败: {e}")),
-        }
-    }
+    if !uninstaller.is_file() { return Ok(()); }
+    log("正在卸载旧版本，请稍候…".to_string());
+    run(&uninstaller, legacy)?;
+    log("旧版本卸载完成，正在准备安装…".to_string());
+    Ok(())
 }
 
 /// 老 NSIS 版：Programs\AutoLogin\AutoLogin.lnk；新版：Programs\AutoLogin.lnk。
@@ -316,33 +299,163 @@ fn write_uninstall_registry(ctx: &InstallContext) -> std::io::Result<()> {
     key.set_value("NoModify", &1u32)?;
     key.set_value("NoRepair", &1u32)?;
 
-    let appdata = env::var("APPDATA").unwrap_or_default();
-    let start_menu_lnk = format!(
-        "{}\\Microsoft\\Windows\\Start Menu\\Programs\\{}.lnk",
-        appdata, ctx.app_name
-    );
-    let desktop_lnk_pattern = format!("$env:USERPROFILE + '\\Desktop\\{}.lnk'", ctx.app_name);
-
-    let legacy_menu_dir = format!(
-        "{}\\Microsoft\\Windows\\Start Menu\\Programs\\{}",
-        appdata, ctx.app_name
-    );
-    let uninstall_cmd = format!(
-        "powershell.exe -NoProfile -WindowStyle Hidden -Command \"\
-            Remove-Item -LiteralPath '{lnk}' -Force -ErrorAction SilentlyContinue; \
-            Remove-Item -LiteralPath '{menu}' -Recurse -Force -ErrorAction SilentlyContinue; \
-            Remove-Item -LiteralPath ({desk}) -Force -ErrorAction SilentlyContinue; \
-            Remove-Item -LiteralPath '{dir}' -Recurse -Force -ErrorAction SilentlyContinue; \
-            Remove-Item -LiteralPath 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\{name}' -Recurse -Force -ErrorAction SilentlyContinue; \
-            Remove-Item -LiteralPath 'HKCU:\\Software\\Classes\\AutoLoginVault' -Recurse -Force -ErrorAction SilentlyContinue; \
-            Remove-Item -LiteralPath 'HKCU:\\Software\\Classes\\.autologin' -Recurse -Force -ErrorAction SilentlyContinue\"",
-        lnk = start_menu_lnk,
-        menu = legacy_menu_dir,
-        desk = desktop_lnk_pattern,
-        dir = install_dir_str,
-        name = ctx.app_name,
-    );
+    let installed_uninstaller = ctx.install_dir.join("AutoLogin-Uninstall.exe");
+    let current_exe = env::current_exe()?;
+    fs::copy(current_exe, &installed_uninstaller)?;
+    let uninstall_cmd = format!("\"{}\" --uninstall", installed_uninstaller.display());
     key.set_value("UninstallString", &uninstall_cmd)?;
-    key.set_value("QuietUninstallString", &uninstall_cmd)?;
+    let _ = key.delete_value("QuietUninstallString");
     Ok(())
+}
+
+/// 删除程序文件和系统集成；数据库位于独立的数据目录，不在卸载范围内。
+pub fn uninstall_installed_app(app: &AppHandle, app_name: &str, exe_name: &str) -> Result<(), String> {
+    let dir = existing_install_root(app_name).ok_or("找不到安装位置")?;
+    if !dir.join(exe_name).is_file() { return Err("安装目录中找不到应用程序，已停止卸载".to_string()); }
+    remove_installed_files(&dir, exe_name)?;
+    if let Some(root) = start_menu_programs() {
+        let _ = fs::remove_file(root.join(format!("{app_name}.lnk")));
+        let _ = fs::remove_dir_all(root.join(app_name));
+    }
+    if let Ok(desktop) = app.path().desktop_dir() {
+        let _ = fs::remove_file(desktop.join(format!("{app_name}.lnk")));
+    }
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let _ = hkcu.delete_subkey_all(uninstall_registry_path(app_name));
+    let _ = hkcu.delete_subkey_all("Software\\Classes\\AutoLoginVault");
+    let _ = hkcu.delete_subkey_all("Software\\Classes\\.autologin");
+    Ok(())
+}
+
+fn remove_installed_files(dir: &Path, exe_name: &str) -> Result<(), String> {
+    // 仅删除本安装包登记的文件；保留用户放入安装目录的其他文件。
+    let mut archive_bytes = Vec::new();
+    std::io::Read::read_to_end(&mut brotli_decompressor::Decompressor::new(std::io::Cursor::new(crate::PAYLOAD_BYTES), 8192), &mut archive_bytes)
+        .map_err(|e| format!("无法读取安装清单：{e}"))?;
+    let mut archive = tar::Archive::new(std::io::Cursor::new(archive_bytes));
+    let mut installed_files = Vec::new();
+    for entry in archive.entries().map_err(|e| format!("无法读取安装清单：{e}"))? {
+        let entry = entry.map_err(|e| format!("无法读取安装清单：{e}"))?;
+        if !entry.header().entry_type().is_file() { continue; }
+        let relative = entry.path().map_err(|e| format!("无效的安装清单路径：{e}"))?;
+        if !relative.components().all(|part| matches!(part, std::path::Component::Normal(_))) {
+            return Err("安装清单包含无效路径".into());
+        }
+        installed_files.push(dir.join(relative.as_ref()));
+    }
+    installed_files.sort_by_key(|path| path == &dir.join(exe_name));
+    for path in installed_files {
+        if path.exists() { fs::remove_file(&path).map_err(|e| format!("无法删除 {}：{e}", path.display()))?; }
+    }
+    let uninstaller = dir.join("AutoLogin-Uninstall.exe");
+    if uninstaller.exists() { fs::remove_file(&uninstaller).map_err(|e| format!("无法删除卸载程序：{e}"))?; }
+    for name in ["backend", "bin", "ocr"] { let _ = fs::remove_dir(dir.join(name)); }
+    let _ = fs::remove_dir(&dir);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn test_dir(name: &str) -> PathBuf {
+        let base = std::env::var_os("AUTOLOGIN_TEST_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+        base.join(format!("autologin-{name}-{}", std::process::id()))
+    }
+
+    #[test]
+    fn legacy_uninstall_failure_stops_and_can_retry() {
+        use std::sync::Mutex;
+        let dir = test_dir("legacy-failure");
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("uninstall.exe"), b"mock").unwrap();
+        fs::write(dir.join("vault.autologin"), b"user-data").unwrap();
+        let logs = Mutex::new(Vec::<String>::new());
+        let log = |message: String| logs.lock().unwrap().push(message);
+        let result = prepare_legacy_at(&dir, &log, |exe, root| {
+            assert_eq!(exe, root.join("uninstall.exe"));
+            assert_eq!(logs.lock().unwrap().as_slice(), ["正在卸载旧版本，请稍候…"]);
+            Err("模拟旧卸载器失败".into())
+        });
+        assert!(result.is_err());
+        assert!(dir.join("vault.autologin").exists());
+        prepare_legacy_at(&dir, &log, |exe, _| { fs::remove_file(exe).map_err(|e| e.to_string()) }).unwrap();
+        assert!(!dir.join("uninstall.exe").exists());
+        assert_eq!(fs::read(dir.join("vault.autologin")).unwrap(), b"user-data");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn legacy_subprocess_waits_and_retries_with_spaced_path() {
+        let dir = test_dir("legacy executable with spaces");
+        fs::create_dir_all(&dir).unwrap();
+        let source = dir.join("fake.rs");
+        fs::write(&source, r#"
+            use std::{env, fs, thread, time::Duration};
+            #[link(name = "kernel32")]
+            unsafe extern "system" { fn GetCommandLineW() -> *const u16; }
+            fn main() {
+                let root = env::current_exe().unwrap().parent().unwrap().to_path_buf();
+                let p = unsafe { GetCommandLineW() };
+                let mut len = 0;
+                while unsafe { *p.add(len) } != 0 { len += 1; }
+                let command = String::from_utf16_lossy(unsafe { std::slice::from_raw_parts(p, len) });
+                fs::write(root.join("command-line.txt"), command).unwrap();
+                thread::sleep(Duration::from_millis(250));
+                if root.join("fail").exists() { std::process::exit(7); }
+            }
+        "#).unwrap();
+        let exe = dir.join("uninstall.exe");
+        let compile = Command::new("rustc").env("TEMP", &dir).env("TMP", &dir).arg("--edition=2021").arg(&source).arg("-o").arg(&exe).status().unwrap();
+        assert!(compile.success());
+        fs::write(dir.join("fail"), b"fail once").unwrap();
+        let log = |_message: String| {};
+        let started = std::time::Instant::now();
+        assert!(prepare_legacy_at(&dir, &log, execute_legacy_uninstaller).is_err());
+        assert!(started.elapsed() >= std::time::Duration::from_millis(200));
+        let command = fs::read_to_string(dir.join("command-line.txt")).unwrap();
+        assert!(command.contains(" /S "));
+        assert!(command.contains(&format!("_?={}", dir.display())));
+        fs::remove_file(dir.join("fail")).unwrap();
+        prepare_legacy_at(&dir, &log, execute_legacy_uninstaller).unwrap();
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn install_overwrite_failure_retry_and_uninstall_keep_user_data() {
+        let dir = test_dir("install-cycle");
+        fs::create_dir_all(&dir).unwrap();
+        let log = |_message: String| {};
+        let progress = |_percent: u32| {};
+        crate::extract_payload(&dir, &log, &progress).unwrap();
+        assert!(dir.join("AutoLogin.exe").is_file());
+        fs::write(dir.join("my-database.autologin"), b"keep-me").unwrap();
+        fs::write(dir.join("uninstall.exe"), b"simulated old uninstaller").unwrap();
+        prepare_legacy_at(&dir, &log, |exe, _| fs::remove_file(exe).map_err(|e| e.to_string())).unwrap();
+        assert!(!dir.join("uninstall.exe").exists());
+        let backend = dir.join("backend").join("backend.cjs");
+        fs::remove_file(&backend).unwrap();
+        fs::create_dir(&backend).unwrap();
+        assert!(crate::extract_payload(&dir, &log, &progress).is_err());
+        assert_eq!(fs::read(dir.join("my-database.autologin")).unwrap(), b"keep-me");
+        fs::remove_dir(&backend).unwrap();
+        crate::extract_payload(&dir, &log, &progress).unwrap();
+        assert!(backend.is_file());
+        remove_installed_files(&dir, "AutoLogin.exe").unwrap();
+        assert!(!dir.join("AutoLogin.exe").exists());
+        assert_eq!(fs::read(dir.join("my-database.autologin")).unwrap(), b"keep-me");
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn uninstall_preserves_files_outside_the_install_manifest() {
+        let base = std::env::var_os("AUTOLOGIN_TEST_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+        let dir = base.join(format!("autologin-uninstall-test-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("AutoLogin.exe"), b"program").unwrap();
+        fs::write(dir.join("my-database.autologin"), b"user-data").unwrap();
+        remove_installed_files(&dir, "AutoLogin.exe").unwrap();
+        assert!(!dir.join("AutoLogin.exe").exists());
+        assert_eq!(fs::read(dir.join("my-database.autologin")).unwrap(), b"user-data");
+        fs::remove_dir_all(dir).unwrap();
+    }
 }

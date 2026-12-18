@@ -39,7 +39,7 @@ export default function MinimalTheme({ config, state }: ThemeProps) {
             <img src={logo} alt="" />
             <span>{config.appDisplayName}</span>
           </div>
-          <button className="minimal-close" onClick={state.close} aria-label="close">
+          <button className="minimal-close" onClick={state.close} disabled={step === 2 && !state.error} aria-label="close">
             ×
           </button>
         </header>
@@ -61,10 +61,10 @@ export default function MinimalTheme({ config, state }: ThemeProps) {
               <div className="minimal-hero">
                 <img src={logo} alt="" />
               </div>
-              <h1>{texts.welcomeTitle}</h1>
-              <p className="minimal-sub">{texts.welcomeSubtitle}</p>
+              <h1>{state.operation === "uninstall" ? "卸载 AutoLogin" : texts.welcomeTitle}</h1>
+              <p className="minimal-sub">{state.operation === "uninstall" ? "卸载程序将移除应用文件并保留您的数据库和其他数据。" : texts.welcomeSubtitle}</p>
 
-              {texts.features.length > 0 && (
+              {state.operation !== "uninstall" && texts.features.length > 0 && (
                 <ul className="minimal-features minimal-features--welcome">
                   {texts.features.map((f) => (
                     <li key={f.label} style={{ ["--chip" as any]: f.color }}>
@@ -74,24 +74,23 @@ export default function MinimalTheme({ config, state }: ThemeProps) {
                 </ul>
               )}
 
-              <label className="minimal-path">
+              {state.operation === "install" && <label className="minimal-path">
                 <span className="minimal-path-label">安装位置</span>
-                <button
+                <input
                   className="minimal-path-input"
-                  onClick={state.selectPath}
-                  title={installPath}
-                >
-                  <span>{installPath}</span>
-                  <span className="minimal-path-pick">选择…</span>
-                </button>
-              </label>
+                  value={installPath}
+                  onChange={(event) => state.setInstallPath(event.target.value)}
+                  aria-label="安装位置，可直接修改路径"
+                  spellCheck={false}
+                />
+              </label>}
 
               <div className="minimal-meta">
                 <span>版本 {config.appVersion}</span>
               </div>
 
               {/* 两个勾选项：勾了才建对应的快捷方式（对应 Rust 端 desktopShortcut / startMenuShortcut） */}
-              <div className="minimal-options" role="group" aria-label="安装选项">
+              {state.operation === "install" && <div className="minimal-options" role="group" aria-label="安装选项">
                 {(
                   [
                     { key: "desktopShortcut", label: "桌面快捷方式" },
@@ -129,7 +128,7 @@ export default function MinimalTheme({ config, state }: ThemeProps) {
                     </label>
                   );
                 })}
-              </div>
+              </div>}
             </div>
           )}
 
@@ -139,13 +138,13 @@ export default function MinimalTheme({ config, state }: ThemeProps) {
                 <div className="minimal-spinner" aria-hidden />
                 <span className="minimal-percent">{progress}%</span>
               </div>
-              <div className="minimal-status">{getStatusText()}</div>
+              <div className="minimal-status" role="status">{state.error || state.statusText || getStatusText()}</div>
               {installPath && (
                 <div className="minimal-target" title={installPath}>
                   {installPath}
                 </div>
               )}
-              <p className="minimal-hint">安装期间请不要关闭这个窗口</p>
+              {state.error ? <button className="minimal-btn minimal-btn-primary" onClick={state.retry}>返回重试</button> : <p className="minimal-hint">操作期间请不要关闭这个窗口</p>}
             </div>
           )}
 
@@ -173,10 +172,10 @@ export default function MinimalTheme({ config, state }: ThemeProps) {
                   />
                 </svg>
               </div>
-              <h2>{texts.successTitle}</h2>
-              <p className="minimal-sub">{texts.successSubtitle}</p>
+              <h2>{state.operation === "uninstall" ? "卸载完成" : texts.successTitle}</h2>
+              <p className="minimal-sub">{state.operation === "uninstall" ? "应用已卸载，数据库和其他数据已保留。" : texts.successSubtitle}</p>
 
-              {texts.features.length > 0 && (
+              {state.operation === "install" && texts.features.length > 0 && (
                 <ul className="minimal-features">
                   {texts.features.map((f) => (
                     <li key={f.label} style={{ ["--chip" as any]: f.color }}>
@@ -193,20 +192,20 @@ export default function MinimalTheme({ config, state }: ThemeProps) {
           {step === 1 && (
             <>
               <button className="minimal-btn minimal-btn-primary" onClick={state.startInstall}>
-                {texts.installButton}
+                {state.operation === "uninstall" ? "确认卸载" : texts.installButton}
               </button>
-              <button
+              {state.operation === "install" && <button
                 type="button"
                 className="minimal-license"
                 onClick={() => setPrivacyOpen(true)}
               >
                 {texts.licenseAgreement}
-              </button>
+              </button>}
             </>
           )}
           {step === 3 && (
-            <button className="minimal-btn minimal-btn-success" onClick={state.launch}>
-              {texts.launchButton}
+            <button className="minimal-btn minimal-btn-success" onClick={state.operation === "uninstall" ? state.close : state.launch}>
+              {state.operation === "uninstall" ? "完成" : texts.launchButton}
             </button>
           )}
         </footer>

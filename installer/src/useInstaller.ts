@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
@@ -25,6 +25,14 @@ const currentWindow = () => {
 export function useInstaller(config: NormalizedConfig | null): InstallerState {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [progress, setProgress] = useState(0);
+  const [operation, setOperation] = useState<"install" | "update" | "uninstall">("install");
+  const operationRef = useRef(operation);
+  operationRef.current = operation;
+  const updateStarted = useRef(false);
+  useEffect(() => { invoke<"install" | "update" | "uninstall">("get_operation").then(setOperation).catch(() => {}); }, []);
+  const [statusText, setStatusText] = useState("");
+  const [error, setError] = useState("");
+  const running = useRef(false);
   const [installPath, setInstallPath] = useState("");
   // 欢迎页上的两个勾选项：默认都勾上，和以前的安装行为一致。
   const [options, setOptions] = useState<InstallOptions>({
@@ -52,7 +60,12 @@ export function useInstaller(config: NormalizedConfig | null): InstallerState {
       unlisten = listen<number>("install-progress", (event) => {
         setProgress(event.payload);
         if (event.payload === 100) {
-          setTimeout(() => setStep(3), 600);
+          setTimeout(() => {
+            setStep(3);
+            if (operationRef.current === "update") {
+              void invoke("launch_app").then(() => currentWindow()?.close()).catch(e => setError(String(e)));
+            }
+          }, 600);
         }
       });
     } catch {
@@ -64,12 +77,26 @@ export function useInstaller(config: NormalizedConfig | null): InstallerState {
     };
   }, []);
 
+  useEffect(() => {
+    const subscriptions = [
+      listen<string>("install-log", event => setStatusText(event.payload)),
+      listen<string>("install-error", event => {
+        running.current = false;
+        setError(event.payload);
+      }),
+    ];
+    return () => { subscriptions.forEach(p => p.then(unlisten => unlisten()).catch(() => {})); };
+  }, []);
+
   // 仅开发预览用：浏览器里没有 Rust 端，手动驱动步骤/进度截图
   useEffect(() => {
     if (!import.meta.env.DEV) return;
     (window as unknown as Record<string, unknown>).__installerDemo = {
       setStep,
       setProgress,
+      setOperation,
+      setStatusText,
+      setError,
     };
   }, []);
 
@@ -118,17 +145,34 @@ export function useInstaller(config: NormalizedConfig | null): InstallerState {
   );
 
   const startInstall = useCallback(async () => {
+    if (running.current) return;
+    running.current = true;
+    setError("");
+    setProgress(0);
+    setStatusText(operation === "uninstall" ? "正在卸载 AutoLogin…" : "正在检查旧版本…");
     setStep(2);
     try {
-      await invoke("run_installation", {
-        path: installPath,
-        desktopShortcut: options.desktopShortcut,
-        startMenuShortcut: options.startMenuShortcut,
-      });
+      if (operation === "uninstall") {
+        await invoke("run_uninstallation");
+      } else {
+        await invoke("run_installation", {
+          path: installPath,
+          desktopShortcut: options.desktopShortcut,
+          startMenuShortcut: options.startMenuShortcut,
+        });
+      }
     } catch (e) {
-      console.error(e);
+      running.current = false;
+      setError(String(e));
     }
-  }, [installPath, options]);
+  }, [installPath, options, operation]);
+
+  useEffect(() => {
+    if (operation === "update" && installPath && !updateStarted.current) {
+      updateStarted.current = true;
+      void startInstall();
+    }
+  }, [operation, installPath, startInstall]);
 
   const launch = useCallback(async () => {
     try {
@@ -147,7 +191,11 @@ export function useInstaller(config: NormalizedConfig | null): InstallerState {
 
   return {
     step,
+    operation,
     progress,
+    statusText,
+    error,
+    retry: () => { setError(""); setStep(1); },
     installPath,
     setInstallPath,
     options,

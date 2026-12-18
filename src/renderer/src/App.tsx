@@ -1,3 +1,4 @@
+import { focusActiveSearch } from './app-search'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { invoke, isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
@@ -56,39 +57,6 @@ function runWindowAction(action: WindowAction): void {
     return
   }
   void invoke('window_action', { action })
-}
-
-function isVisibleElement(element: HTMLElement): boolean {
-  const style = window.getComputedStyle(element)
-  return (
-    style.display !== 'none' &&
-    style.visibility !== 'hidden' &&
-    element.getClientRects().length > 0
-  )
-}
-
-function activeSearchInput(): HTMLInputElement | null {
-  const modalLayers = Array.from(
-    document.querySelectorAll<HTMLElement>('.modal-layer')
-  ).filter(isVisibleElement)
-  const scope: ParentNode = modalLayers.at(-1) ?? document
-  const candidates = Array.from(
-    scope.querySelectorAll<HTMLInputElement>('input[data-app-search]')
-  )
-    .map((input, index) => ({ input, index }))
-    .filter(
-      ({ input }) =>
-        !input.disabled &&
-        !input.readOnly &&
-        isVisibleElement(input)
-    )
-    .sort((left, right) => {
-      const leftPriority = Number(left.input.dataset.appSearchPriority ?? 0)
-      const rightPriority = Number(right.input.dataset.appSearchPriority ?? 0)
-      return rightPriority - leftPriority || right.index - left.index
-    })
-
-  return candidates[0]?.input ?? null
 }
 
 export default function App(): React.JSX.Element {
@@ -197,10 +165,7 @@ export default function App(): React.JSX.Element {
       event.preventDefault()
       event.stopPropagation()
       event.stopImmediatePropagation()
-      const input = activeSearchInput()
-      if (!input) return
-      input.focus({ preventScroll: false })
-      input.select()
+      focusActiveSearch()
     }
     document.addEventListener('keydown', focusSearch, true)
     return () => document.removeEventListener('keydown', focusSearch, true)

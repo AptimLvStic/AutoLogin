@@ -62,14 +62,9 @@ fn to_snake(s: &str) -> String {
 /// 把内嵌的 payload（brotli 压缩的 tar）解到目标目录。
 fn extract_payload(
     install_dir: &Path,
-    emit_log: &(dyn Fn(String) + Send + Sync),
+    _emit_log: &(dyn Fn(String) + Send + Sync),
     emit_progress: &(dyn Fn(u32) + Send + Sync),
 ) -> Result<(), String> {
-    if install_dir.exists() {
-        if let Err(e) = fs::remove_dir_all(install_dir) {
-            emit_log(format!("清理旧安装目录失败: {e}"));
-        }
-    }
     fs::create_dir_all(install_dir).map_err(|e| format!("创建安装目录失败: {e}"))?;
 
     let mut tar_buf: Vec<u8> = Vec::new();
@@ -87,30 +82,23 @@ fn extract_payload(
     let mut written: u64 = 0;
     let mut last_pct: u32 = 0;
     for entry_res in entries {
-        let mut entry = match entry_res {
-            Ok(e) => e,
-            Err(_) => continue,
-        };
-        let rel_path = match entry.path() {
-            Ok(p) => p.into_owned(),
-            Err(_) => continue,
-        };
+        let mut entry = entry_res.map_err(|e| format!("读取安装文件失败: {e}"))?;
+        let rel_path = entry.path().map_err(|e| format!("安装文件路径无效: {e}"))?.into_owned();
+        if !rel_path.components().all(|part| matches!(part, std::path::Component::Normal(_))) {
+            return Err("安装文件路径无效".into());
+        }
         let outpath = install_dir.join(&rel_path);
         let entry_size = entry.size();
         let entry_type = entry.header().entry_type();
         if entry_type.is_dir() {
-            let _ = fs::create_dir_all(&outpath);
+            fs::create_dir_all(&outpath).map_err(|e| format!("创建 {} 失败: {e}", outpath.display()))?;
         } else if entry_type.is_file() {
             if let Some(parent) = outpath.parent() {
-                let _ = fs::create_dir_all(parent);
+                fs::create_dir_all(parent).map_err(|e| format!("创建 {} 失败: {e}", parent.display()))?;
             }
-            match fs::File::create(&outpath) {
-                Ok(mut file) => {
-                    let _ = copy(&mut entry, &mut file);
-                    let _ = file.flush();
-                }
-                Err(e) => emit_log(format!("写入 {} 失败: {e}", outpath.display())),
-            }
+            let mut file = fs::File::create(&outpath).map_err(|e| format!("写入 {} 失败: {e}", outpath.display()))?;
+            copy(&mut entry, &mut file).map_err(|e| format!("写入 {} 失败: {e}", outpath.display()))?;
+            file.flush().map_err(|e| format!("写入 {} 失败: {e}", outpath.display()))?;
         }
         written += entry_size;
         let pct = if total > 0 {
@@ -133,7 +121,10 @@ async fn run_installation(
     desktop_shortcut: Option<bool>,
     start_menu_shortcut: Option<bool>,
 ) -> Result<(), String> {
-    let install_dir = PathBuf::from(path);
+    let install_dir = PathBuf::from(path.trim());
+    if !install_dir.is_absolute() || install_dir.parent().is_none() || install_dir.file_name().is_none() {
+        return Err("请输入有效的绝对安装目录".into());
+    }
     // 老版本前端不传这两个字段时按「都创建」处理。
     let desktop_shortcut = desktop_shortcut.unwrap_or(true);
     let start_menu_shortcut = start_menu_shortcut.unwrap_or(true);
@@ -165,8 +156,15 @@ async fn run_installation(
         // 升级时应用可能还在跑，先结束它，否则旧目录里的文件删不掉、也覆盖不了。
         stop_running_app(EXE_NAME);
 
+        #[cfg(windows)]
+        if let Err(error) = platform::prepare_existing_install(APP_NAME, &emit_log) {
+            let _ = app.emit("install-error", error);
+            return;
+        }
+
+        emit_log("正在安装文件…".to_string());
         if let Err(error) = extract_payload(&install_dir, &emit_log, &emit_progress) {
-            emit_log(error);
+            let _ = app.emit("install-error", error);
             return;
         }
 
@@ -183,6 +181,12 @@ async fn run_installation(
             start_menu_shortcut,
             app: &app,
         };
+        #[cfg(windows)]
+        if let Err(error) = platform::install_finalize(&ctx, &*log_fn) {
+            let _ = app.emit("install-error", error);
+            return;
+        }
+        #[cfg(not(windows))]
         platform::install_finalize(&ctx, &*log_fn);
 
         let _ = app.emit("install-progress", 100u32);
@@ -221,11 +225,15 @@ async fn launch_app(app: AppHandle) -> Result<(), String> {
     platform::launch_installed_app(&app, APP_NAME, EXE_NAME)
 }
 
-/// 静默安装：应用内更新会以 /S /R 调起安装包（与 NSIS 版保持一致）。
+/// 保留 /S 静默安装；带 /R 的更新显示品牌界面。
 fn silent_flags() -> (bool, bool) {
-    let args: Vec<String> = std::env::args().collect();
+    parse_silent_flags(&std::env::args().collect::<Vec<_>>())
+}
+
+fn parse_silent_flags(args: &[String]) -> (bool, bool) {
     let has = |flag: &str| args.iter().any(|a| a.eq_ignore_ascii_case(flag));
-    (has("/S") || has("--silent"), has("/R") || has("--relaunch"))
+    let relaunch = has("/R") || has("--relaunch");
+    ((has("/S") || has("--silent")) && !relaunch, relaunch)
 }
 
 /// `/D=<目录>`（NSIS 同款写法）可覆盖静默安装位置，CI 与测试用。
@@ -298,7 +306,17 @@ fn run_silent_install(app: AppHandle, relaunch: bool) {
 
     let emit_log = |message: String| silent_log(message);
     let emit_progress = |_pct: u32| {};
-    let result = extract_payload(&install_dir, &emit_log, &emit_progress);
+    #[cfg(windows)]
+    if let Err(error) = platform::prepare_existing_install(APP_NAME, &emit_log) {
+        silent_log(error);
+        app.exit(1);
+        return;
+    }
+    if let Err(error) = extract_payload(&install_dir, &emit_log, &emit_progress) {
+        silent_log(format!("静默安装失败: {error}"));
+        app.exit(1);
+        return;
+    }
 
     let log_fn = std::sync::Arc::new(|m: String| silent_log(m))
         as std::sync::Arc<dyn Fn(String) + Send + Sync>;
@@ -314,23 +332,46 @@ fn run_silent_install(app: AppHandle, relaunch: bool) {
         start_menu_shortcut: true,
         app: &app,
     };
+    #[cfg(windows)]
+    if let Err(error) = platform::install_finalize(&ctx, &*log_fn) {
+        silent_log(error);
+        app.exit(1);
+        return;
+    }
+    #[cfg(not(windows))]
     platform::install_finalize(&ctx, &*log_fn);
 
-    match result {
-        Ok(()) => {
-            silent_log("静默安装完成".to_string());
-            if relaunch {
-                if let Err(error) = platform::launch_installed_app(&app, APP_NAME, EXE_NAME) {
-                    silent_log(format!("启动失败: {error}"));
-                }
-            }
-            app.exit(0);
-        }
-        Err(error) => {
-            silent_log(format!("静默安装失败: {error}"));
-            app.exit(1);
+    silent_log("静默安装完成".to_string());
+    if relaunch {
+        if let Err(error) = platform::launch_installed_app(&app, APP_NAME, EXE_NAME) {
+            silent_log(format!("启动失败: {error}"));
         }
     }
+    app.exit(0);
+}
+
+#[tauri::command]
+fn get_operation() -> &'static str {
+    if std::env::args().any(|arg| arg.eq_ignore_ascii_case("--uninstall-temp") || arg.eq_ignore_ascii_case("--uninstall")) { "uninstall" }
+    else if std::env::args().any(|arg| arg.eq_ignore_ascii_case("/R") || arg.eq_ignore_ascii_case("--relaunch")) { "update" }
+    else { "install" }
+}
+
+#[tauri::command]
+async fn run_uninstallation(app: AppHandle) -> Result<(), String> {
+    thread::spawn(move || {
+        let _ = app.emit("install-log", "正在卸载 AutoLogin…");
+        stop_running_app(EXE_NAME);
+        #[cfg(windows)]
+        let result = platform::uninstall_installed_app(&app, APP_NAME, EXE_NAME);
+        #[cfg(not(windows))]
+        let result: Result<(), String> = Err("当前平台不支持卸载".into());
+        match result {
+            Ok(()) => { let _ = app.emit("install-progress", 100u32); },
+            Err(error) => { let _ = app.emit("install-error", error); },
+        }
+    });
+    Ok(())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -348,6 +389,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             run_installation,
+            run_uninstallation,
+            get_operation,
             launch_app,
             check_dir_status,
             get_app_config,
@@ -355,4 +398,15 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod installer_flag_tests {
+    use super::parse_silent_flags;
+    #[test]
+    fn legacy_update_flags_show_themed_ui() {
+        assert_eq!(parse_silent_flags(&["/S".into(), "/R".into()]), (false, true));
+        assert_eq!(parse_silent_flags(&["/R".into()]), (false, true));
+        assert_eq!(parse_silent_flags(&["/S".into()]), (true, false));
+    }
 }

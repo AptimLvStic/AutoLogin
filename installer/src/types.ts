@@ -125,7 +125,11 @@ export interface InstallOptions {
 
 export interface InstallerState {
   step: 1 | 2 | 3;
+  operation: "install" | "update" | "uninstall";
   progress: number;
+  statusText: string;
+  error: string;
+  retry: () => void;
   installPath: string;
   setInstallPath: (path: string) => void;
   options: InstallOptions;

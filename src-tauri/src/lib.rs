@@ -2170,8 +2170,8 @@ fn install_update(app: &tauri::AppHandle, payload: Option<&Value>) -> Result<Val
     let signature = verify_installer_signature_policy(&path)
         .inspect_err(|message| log_install_failure(message))?;
     let mut command = Command::new(&path);
-    // 静默安装（/S）并在安装完成后由安装器拉起应用（/R）。
-    command.arg("/S").arg("/R");
+    // 更新使用品牌进度界面，完成后由安装器重新启动应用。
+    command.arg("/R");
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;

@@ -1,3 +1,12 @@
+import { createIdentityService } from './identity-service'
+import { createTrashService } from './trash-service'
+import { createGroupService, ensureGroupDefinitions, groupPathExists, getTabGroupOrder } from './group-service'
+import { registerAccountFlowIpc } from './account-flow-ipc'
+import { registerAccountIpc } from './account-ipc'
+import { registerTrashIpc } from './trash-ipc'
+import { registerBrowserIpc } from './browser-ipc'
+import { saveSiteRecord } from './site-service'
+import { hasSiteNameConflict } from './site-name'
 import {
   app,
   autoUpdater,
@@ -39,13 +48,8 @@ import {
   accountBatchIconInputSchema,
   accountBatchStrategyInputSchema,
   accountExportInputSchema,
-  accountCreateInputSchema,
   accountDeleteManyInputSchema,
   accountDuplicateInputSchema,
-  accountMoveInputSchema,
-  accountRecipeUpdateInputSchema,
-  accountReorderInputSchema,
-  accountUpdateInputSchema,
   appSettingsPatchSchema,
   autologinSelectionImportSchema,
   clipboardSecretInputSchema,
@@ -76,10 +80,7 @@ import {
 import {
   ACCOUNT_TAB_COLORS,
   DEFAULT_ACCOUNT_TAB_ID,
-  DEFAULT_OTP_CONFIG,
-  GROUP_MAX_DEPTH,
-  GROUP_PATH_SEPARATOR,
-  UNGROUPED_GROUP_KEY
+  DEFAULT_OTP_CONFIG
 } from '@shared/types'
 import {
   databaseFolderForSource,
@@ -136,21 +137,8 @@ import type {
   DataLocationChoiceResult,
   DataLocationConflictAction,
   DataLocationInfo,
-  DeletedAccountWithSite,
   ExistingDatabaseSelection,
   FileOperationResult,
-  GroupCreateInput,
-  GroupDefinition,
-  GroupMoveInput,
-  GroupMoveResult,
-  GroupRenameInput,
-  IdentityCreateInput,
-  IdentityDeleteResult,
-  IdentityImportCandidate,
-  IdentityImportInput,
-  IdentityPlatform,
-  IdentityReferenceInput,
-  IdentityUpdateInput,
   ImportPreview,
   KdbxSelection,
   LocalDatabaseFileSelection,
@@ -165,7 +153,6 @@ import type {
   LoginMode,
   LoginBatchState,
   LoginViewState,
-  EmbeddedBrowserTab,
   OtpCode,
   OtpConfig,
   OtpSecretReveal,
@@ -174,7 +161,6 @@ import type {
   ProxyTestResult,
   RecipeStep,
   ReusableIdentity,
-  ReusableIdentityView,
   SelectorTestInput,
   SelectorTestResult,
   Site,
@@ -253,8 +239,6 @@ import {
 import { ExternalBrowserHost } from './external-browser'
 import { EmbeddedBrowserController } from './embedded-browser'
 import { IdentityVerifier } from './identity-verifier'
-import { normalizeIdentitySiteUrl } from '@shared/identity-login'
-import { isTrashItemExpired } from './trash-retention'
 import { migrateTabDatabaseFiles } from './tab-database-files'
 import { buildTabSnapshot, cachedFileStats, indexVaultDataByTab } from './tab-snapshots'
 import { removeMissingDatabaseTabs } from './missing-database-tabs'
@@ -273,7 +257,7 @@ import {
 import { encryptBufferWithPassword, VaultManager } from './vault'
 
 /** 每次发布前更新，用于在日志里识别 Tauri 后台构建版本。 */
-const BUILD_TAG = '2026-12-17.v1.0.21'
+const BUILD_TAG = '2026-12-18.v1.0.22'
 const backendEntryPath = process.argv[1]
   ? resolve(process.argv[1])
   : 'unknown'
@@ -298,9 +282,17 @@ const embeddedBrowserController = new EmbeddedBrowserController((tabs) => {
 })
 let iconFetchAbortController: AbortController | null = null
 let vault: VaultManager
+const groupService = createGroupService(() => vault)
 let backupManager: BackupManager
 let databaseIndex: DatabaseIndex | null = null
 let sessionIndex: SessionIndex
+const { listDeletedAccounts, purgeExpiredDeletedAccounts, moveAccountsToTrash, restoreDeletedAccount, purgeDeletedAccount, purgeDeletedAccounts } = createTrashService({
+  getVault: () => vault, toPublicAccount, normalizeSiteName, uniqueCopyName,
+  onRestored: (id) => sessionIndex.add(id)
+})
+const { findIdentity, listIdentities, syncIdentitiesAfterUnlock, createIdentity, updateIdentity, removeIdentity, listIdentityCandidates, importIdentity, applyIdentityToAccounts } = createIdentityService({
+  getVault: () => vault, moveAccountsToTrash, toPublicAccount
+})
 let clipboardClearTimer: NodeJS.Timeout | null = null
 let configDirectory = ''
 let dataLocationPointerDirectory = ''
@@ -1201,42 +1193,11 @@ function registerIpc(): void {
 
   registerSiteIpc({ assertTrustedSender, firstIssue, requireId, requireOptionalTabId, fetchSiteIcon, saveSite, safeLogUrl, vault: () => vault, log: (entry) => appendAppLog(dataDirectory, entry) })
 
-  registerGroupIpc({ assertTrustedSender, firstIssue, requireOptionalTabId, listGroups, createGroup, moveGroup, renameGroup, deleteGroup, vault: () => vault, log: (entry) => appendAppLog(dataDirectory, entry) })
+  registerGroupIpc({ assertTrustedSender, firstIssue, requireOptionalTabId, ...groupService, vault: () => vault, log: (entry) => appendAppLog(dataDirectory, entry) })
 
-  ipcMain.handle('accounts:list', (event) => {
-    assertTrustedSender(event)
-    return listAccounts()
-  })
-  ipcMain.handle('accounts:create', (event, payload: unknown) => {
-    assertTrustedSender(event)
-    const parsed = accountCreateInputSchema.safeParse(payload)
-    if (!parsed.success) {
-      throw new Error(firstIssue(parsed.error))
-    }
-    const account = createAccount(parsed.data)
-    appendAppLog(dataDirectory, {
-      level: 'success',
-      category: 'data',
-      message: `账号已创建：${account.site.name}`,
-      details: `用户名：${safeLogValue(account.username)}`
-    })
-    return account
-  })
-  ipcMain.handle('accounts:update', (event, accountId: unknown, payload: unknown) => {
-    assertTrustedSender(event)
-    const id = requireId(accountId)
-    const parsed = accountUpdateInputSchema.safeParse(payload)
-    if (!parsed.success) {
-      throw new Error(firstIssue(parsed.error))
-    }
-    const account = updateAccount(id, parsed.data)
-    appendAppLog(dataDirectory, {
-      level: 'success',
-      category: 'data',
-      message: `账号已更新：${account.site.name}`,
-      details: `用户名：${safeLogValue(account.username)}`
-    })
-    return account
+  registerAccountIpc({
+    assertTrustedSender, requireId, firstIssue, listAccounts, createAccount, updateAccount, safeLogValue,
+    log: (entry) => appendAppLog(dataDirectory, entry)
   })
   registerIdentityIpc({ assertTrustedSender, ensureVaultSecrets, firstIssue, requireId, requireOptionalTabId, vault: () => vault, listIdentities, listIdentityCandidates, findIdentity, createIdentity, updateIdentity, removeIdentity, importIdentity, applyIdentityToAccounts, safeLogValue, ensureLoginManagersReady, getIdentityVerifier: () => identityVerifier, log: (entry) => appendAppLog(dataDirectory, entry) })
 
@@ -1332,42 +1293,9 @@ function registerIpc(): void {
     })
     return accounts
   })
-  ipcMain.handle(
-    'accounts:set-active-recipe',
-    (event, accountId: unknown, recipeId: unknown) => {
-      assertTrustedSender(event)
-      const id = requireId(accountId)
-      const nextRecipeId = recipeId === undefined ? undefined : requireId(recipeId)
-      return setActiveAccountRecipe(id, nextRecipeId)
-    }
-  )
-  ipcMain.handle('accounts:delete-recipe', (event, accountId: unknown, recipeId: unknown) => {
-    assertTrustedSender(event)
-    return deleteAccountRecipe(requireId(accountId), requireId(recipeId))
-  })
-  ipcMain.handle('accounts:update-recipe', (event, payload: unknown) => {
-    assertTrustedSender(event)
-    const parsed = accountRecipeUpdateInputSchema.safeParse(payload)
-    if (!parsed.success) {
-      throw new Error(firstIssue(parsed.error))
-    }
-    return updateAccountRecipe(parsed.data)
-  })
-  ipcMain.handle('accounts:reorder', (event, payload: unknown) => {
-    assertTrustedSender(event)
-    const parsed = accountReorderInputSchema.safeParse(payload)
-    if (!parsed.success) {
-      throw new Error(firstIssue(parsed.error))
-    }
-    return reorderAccounts(parsed.data)
-  })
-  ipcMain.handle('accounts:move-to-group', (event, payload: unknown) => {
-    assertTrustedSender(event)
-    const parsed = accountMoveInputSchema.safeParse(payload)
-    if (!parsed.success) {
-      throw new Error(firstIssue(parsed.error))
-    }
-    return moveAccountsToGroup(parsed.data)
+  registerAccountFlowIpc({
+    assertTrustedSender, requireId, firstIssue, setActiveAccountRecipe, deleteAccountRecipe,
+    updateAccountRecipe, reorderAccounts, moveAccountsToGroup
   })
   ipcMain.handle('accounts:delete', async (event, accountId: unknown) => {
     assertTrustedSender(event)
@@ -1433,66 +1361,11 @@ function registerIpc(): void {
       return { deleted: existingIds.length }
     }
   )
-  ipcMain.handle('accounts:list-deleted', (event, tabId: unknown): DeletedAccountWithSite[] => {
-    assertTrustedSender(event)
-    return listDeletedAccounts(requireOptionalTabId(tabId))
-  })
-  ipcMain.handle('accounts:restore', (event, accountId: unknown): AccountWithSite => {
-    assertTrustedSender(event)
-    const account = restoreDeletedAccount(requireId(accountId))
-    appendAppLog(dataDirectory, {
-      level: 'success',
-      category: 'data',
-      message: `账号已恢复：${account.site.name}`
-    })
-    return account
-  })
-  ipcMain.handle('accounts:restore-many', (event, payload: unknown): AccountDeleteResult => {
-    assertTrustedSender(event)
-    const parsed = accountDeleteManyInputSchema.safeParse(payload)
-    if (!parsed.success) {
-      throw new Error(firstIssue(parsed.error))
-    }
-    const restored = parsed.data.filter((accountId) => {
-      try {
-        restoreDeletedAccount(accountId)
-        return true
-      } catch {
-        return false
-      }
-    }).length
-    appendAppLog(dataDirectory, {
-      level: 'success',
-      category: 'data',
-      message: `已从回收站恢复 ${restored} 个账号`
-    })
-    return { deleted: restored }
-  })
-  ipcMain.handle('accounts:purge', (event, accountId: unknown) => {
-    assertTrustedSender(event)
-    const id = requireId(accountId)
-    purgeDeletedAccount(id)
-    ensureAccountStatuses().removeMany([id])
-    appendAppLog(dataDirectory, {
-      level: 'warning',
-      category: 'data',
-      message: '账号已从回收站永久删除'
-    })
-  })
-  ipcMain.handle('accounts:purge-many', (event, payload: unknown): AccountDeleteResult => {
-    assertTrustedSender(event)
-    const parsed = accountDeleteManyInputSchema.safeParse(payload)
-    if (!parsed.success) {
-      throw new Error(firstIssue(parsed.error))
-    }
-    const deleted = purgeDeletedAccounts(parsed.data)
-    ensureAccountStatuses().removeMany(parsed.data)
-    appendAppLog(dataDirectory, {
-      level: 'warning',
-      category: 'data',
-      message: `已从回收站永久删除 ${deleted} 个账号`
-    })
-    return { deleted }
+  registerTrashIpc({
+    assertTrustedSender, requireOptionalTabId, requireId, firstIssue,
+    listDeletedAccounts, restoreDeletedAccount, purgeDeletedAccount, purgeDeletedAccounts,
+    removeStatuses: (ids) => ensureAccountStatuses().removeMany(ids),
+    log: (entry) => appendAppLog(dataDirectory, entry)
   })
   ipcMain.handle('accounts:reveal', (event, accountId: unknown): PasswordReveal => {
     assertTrustedSender(event)
@@ -2056,61 +1929,12 @@ function registerIpc(): void {
     }
   )
 
-  ipcMain.handle('browser:list-tabs', (event): EmbeddedBrowserTab[] => {
-    assertTrustedSender(event)
-    return embeddedBrowserController.list()
-  })
-  ipcMain.handle('browser:open-url', async (event, value: unknown) => {
-    assertTrustedSender(event)
-    if (typeof value !== 'string') {
-      throw new Error('请输入有效的 http 或 https 地址')
+  registerBrowserIpc({
+    assertTrustedSender, embeddedBrowserController, normalizeUrl, requireId, firstIssue,
+    forgetEmbeddedLabel: (label) => {
+      loginManager?.forgetEmbeddedLabel(label)
+      batchManager?.forgetEmbeddedLabel(label)
     }
-    return embeddedBrowserController.openUrl(normalizeUrl(value))
-  })
-  ipcMain.handle('browser:activate', (event, label: unknown) => {
-    assertTrustedSender(event)
-    embeddedBrowserController.activate(requireId(label))
-  })
-  ipcMain.handle('browser:close', (event, label: unknown) => {
-    assertTrustedSender(event)
-    const id = requireId(label)
-    embeddedBrowserController.close(id)
-    loginManager?.forgetEmbeddedLabel(id)
-    batchManager?.forgetEmbeddedLabel(id)
-  })
-  ipcMain.handle('browser:navigate', async (event, payload: unknown) => {
-    assertTrustedSender(event)
-    const parsed = payload as { label?: unknown; url?: unknown } | null
-    const label = requireId(parsed?.label)
-    if (typeof parsed?.url !== 'string') {
-      throw new Error('请输入有效的 http 或 https 地址')
-    }
-    return embeddedBrowserController.navigate(label, normalizeUrl(parsed.url))
-  })
-  ipcMain.handle('browser:back', async (event, label: unknown) => {
-    assertTrustedSender(event)
-    await embeddedBrowserController.back(requireId(label))
-  })
-  ipcMain.handle('browser:reload', async (event, label: unknown) => {
-    assertTrustedSender(event)
-    await embeddedBrowserController.reload(requireId(label))
-  })
-  ipcMain.handle('browser:set-bounds', (event, payload: unknown) => {
-    assertTrustedSender(event)
-    const parsed = payload as {
-      label?: unknown
-      bounds?: unknown
-    } | null
-    const label = requireId(parsed?.label)
-    const bounds = embeddedBrowserBoundsSchema.safeParse(parsed?.bounds)
-    if (!bounds.success) {
-      throw new Error(firstIssue(bounds.error))
-    }
-    embeddedBrowserController.setBounds(label, bounds.data)
-  })
-  ipcMain.handle('browser:hide-all', (event) => {
-    assertTrustedSender(event)
-    embeddedBrowserController.hideAll()
   })
 
   ipcMain.handle('settings:get', (event) => {
@@ -3208,637 +3032,8 @@ function findPrivacyFile(): string | null {
   return candidates.find((candidate) => existsSync(candidate)) ?? null
 }
 
-function renameGroup(input: GroupRenameInput): void {
-  const data = vault.requireData()
-  const tabId = input.tabId ?? DEFAULT_ACCOUNT_TAB_ID
-  ensureGroupDefinitions(data, tabId)
-  const fromPath = input.fromName.trim()
-  const toName = input.toName.trim()
-  const exists = groupPathExists(data, fromPath, tabId)
-  if (!exists) throw new Error('分组不存在')
-  const parentPath = groupParentPath(fromPath)
-  const toPath = parentPath ? `${parentPath}${GROUP_PATH_SEPARATOR}${toName}` : toName
-  if (fromPath === toPath) return
-  if (
-    allGroupPaths(data, tabId).some(
-      (path) => path !== fromPath && path === toPath
-    )
-  ) {
-    throw new Error('同级分组名称已存在')
-  }
-
-  const now = new Date().toISOString()
-  const renamePath = (path: string): string => {
-    if (path === fromPath) return toPath
-    if (path.startsWith(`${fromPath}${GROUP_PATH_SEPARATOR}`)) {
-      return `${toPath}${path.slice(fromPath.length)}`
-    }
-    return path
-  }
-
-  data.groupDefinitions = data.groupDefinitions.map((group) => ({
-    ...group,
-    path: group.tabId === tabId ? renamePath(group.path) : group.path,
-    name: group.tabId === tabId && group.path === fromPath ? toName : group.name,
-    updatedAt: now
-  }))
-  for (const site of data.sites) {
-    if (site.tabId !== tabId || !site.group) continue
-    const next = renamePath(site.group)
-    if (next !== site.group) {
-      site.group = next
-      site.updatedAt = now
-    }
-  }
-  for (const record of data.deletedAccounts) {
-    if (record.tabId === tabId && record.site.group) {
-      record.site.group = renamePath(record.site.group)
-    }
-  }
-  setTabGroupOrder(data, tabId, [
-    ...new Set(
-      getTabGroupOrder(data, tabId).map((path) =>
-        path === UNGROUPED_GROUP_KEY ? path : renamePath(path)
-      )
-    )
-  ])
-  vault.save({ tabIds: [tabId] })
-}
-
-function moveGroup(input: GroupMoveInput): GroupMoveResult {
-  const data = vault.requireData()
-  const tabId = input.tabId ?? DEFAULT_ACCOUNT_TAB_ID
-  ensureGroupDefinitions(data, tabId)
-  const fromPath = input.fromPath.trim()
-  const parentPath = input.parentPath?.trim() || undefined
-  if (!groupPathExists(data, fromPath, tabId)) {
-    throw new Error('分组不存在')
-  }
-  if (parentPath && !groupPathExists(data, parentPath, tabId)) {
-    throw new Error('目标分组不存在')
-  }
-  if (
-    parentPath === fromPath ||
-    parentPath?.startsWith(`${fromPath}${GROUP_PATH_SEPARATOR}`)
-  ) {
-    throw new Error('不能将分组移动到自身或其子分组中')
-  }
-
-  const currentParent = groupParentPath(fromPath)
-  if ((currentParent ?? undefined) === parentPath) {
-    return { fromPath, toPath: fromPath }
-  }
-
-  const groupName = fromPath.split(GROUP_PATH_SEPARATOR).at(-1) ?? fromPath
-  const toPath = parentPath
-    ? `${parentPath}${GROUP_PATH_SEPARATOR}${groupName}`
-    : groupName
-  const paths = allGroupPaths(data, tabId)
-  if (paths.some((path) => path === toPath && path !== fromPath)) {
-    throw new Error('目标分组下已存在同名分组')
-  }
-
-  const movedPaths = paths.filter(
-    (path) => path === fromPath || path.startsWith(`${fromPath}${GROUP_PATH_SEPARATOR}`)
-  )
-  const relativeDepth = Math.max(
-    0,
-    ...movedPaths.map((path) => groupDepth(path) - groupDepth(fromPath))
-  )
-  const targetDepth = parentPath ? groupDepth(parentPath) : 0
-  if (targetDepth + 1 + relativeDepth > GROUP_MAX_DEPTH) {
-    throw new Error(`分组最多支持 ${GROUP_MAX_DEPTH} 级`)
-  }
-
-  const now = new Date().toISOString()
-  const movePath = (path: string): string => {
-    if (path === fromPath) return toPath
-    if (path.startsWith(`${fromPath}${GROUP_PATH_SEPARATOR}`)) {
-      return `${toPath}${path.slice(fromPath.length)}`
-    }
-    return path
-  }
-
-  data.groupDefinitions = data.groupDefinitions.map((group) => ({
-    ...group,
-    path: group.tabId === tabId ? movePath(group.path) : group.path,
-    updatedAt: now
-  }))
-  for (const site of data.sites) {
-    if (site.tabId !== tabId || !site.group) continue
-    const next = movePath(site.group)
-    if (next !== site.group) {
-      site.group = next
-      site.updatedAt = now
-    }
-  }
-  for (const record of data.deletedAccounts) {
-    if (record.tabId === tabId && record.site.group) {
-      record.site.group = movePath(record.site.group)
-    }
-  }
-  setTabGroupOrder(data, tabId, [
-    ...new Set(
-      getTabGroupOrder(data, tabId).map((path) =>
-        path === UNGROUPED_GROUP_KEY ? path : movePath(path)
-      )
-    )
-  ])
-  vault.save({ tabIds: [tabId] })
-  return { fromPath, toPath }
-}
-
-function deleteGroup(groupName: string, requestedTabId?: string): number {
-  const data = vault.requireData()
-  const tabId = requestedTabId ?? DEFAULT_ACCOUNT_TAB_ID
-  ensureGroupDefinitions(data, tabId)
-  const root = groupName.trim()
-  if (!groupPathExists(data, root, tabId)) return 0
-  const removedPaths = new Set(
-    allGroupPaths(data, tabId).filter(
-      (path) => path === root || path.startsWith(`${root}${GROUP_PATH_SEPARATOR}`)
-    )
-  )
-  const now = new Date().toISOString()
-  let affected = 0
-  for (const site of data.sites) {
-    if (site.tabId === tabId && site.group && removedPaths.has(site.group)) {
-      site.group = undefined
-      site.updatedAt = now
-      affected += 1
-    }
-  }
-  for (const record of data.deletedAccounts) {
-    if (record.tabId === tabId && record.site.group && removedPaths.has(record.site.group)) {
-      record.site.group = undefined
-    }
-  }
-  data.groupDefinitions = data.groupDefinitions.filter(
-    (entry) => entry.tabId !== tabId || !removedPaths.has(entry.path)
-  )
-  setTabGroupOrder(
-    data,
-    tabId,
-    getTabGroupOrder(data, tabId).filter((entry) => !removedPaths.has(entry))
-  )
-  vault.save({ tabIds: [tabId] })
-  return affected
-}
-
-function listGroups(tabId?: string): GroupDefinition[] {
-  const data = vault.requireData()
-  const scopedTabId = tabId ?? DEFAULT_ACCOUNT_TAB_ID
-  let changed = repairGroupDefinitions(data)
-  changed = ensureGroupDefinitions(data, scopedTabId) || changed
-  const seen = new Set<string>()
-  const deduplicated = data.groupDefinitions.filter((group) => {
-    const key = `${group.tabId ?? DEFAULT_ACCOUNT_TAB_ID}\u0000${group.path}`
-    if (seen.has(key)) {
-      changed = true
-      return false
-    }
-    seen.add(key)
-    return true
-  })
-  if (deduplicated.length !== data.groupDefinitions.length) {
-    data.groupDefinitions = deduplicated
-  }
-  if (changed) vault.save()
-  return structuredClone(
-    data.groupDefinitions.filter((group) => group.tabId === scopedTabId)
-  )
-}
-
-function createGroup(input: GroupCreateInput): GroupDefinition {
-  const data = vault.requireData()
-  const tabId = input.tabId ?? DEFAULT_ACCOUNT_TAB_ID
-  ensureGroupDefinitions(data, tabId)
-  const name = input.name.trim()
-  const parentPath = input.parentPath?.trim() || undefined
-  if (parentPath && !groupPathExists(data, parentPath, tabId)) {
-    throw new Error('父级分组不存在')
-  }
-  const depth = parentPath ? groupDepth(parentPath) + 1 : 1
-  if (depth > GROUP_MAX_DEPTH) {
-    throw new Error(`分组最多支持 ${GROUP_MAX_DEPTH} 级`)
-  }
-  const path = parentPath ? `${parentPath}${GROUP_PATH_SEPARATOR}${name}` : name
-  if (groupPathExists(data, path, tabId)) {
-    throw new Error('同级分组名称已存在')
-  }
-
-  const now = new Date().toISOString()
-  const group: GroupDefinition = {
-    tabId,
-    path,
-    name,
-    createdAt: now,
-    updatedAt: now
-  }
-  data.groupDefinitions.push(group)
-  const order = getTabGroupOrder(data, tabId)
-  if (!order.includes(path)) setTabGroupOrder(data, tabId, [...order, path])
-  vault.save({ tabIds: [tabId] })
-  return structuredClone(group)
-}
-
-function ensureGroupDefinitions(data: VaultData, tabId?: string): boolean {
-  const scopedTabId = tabId ?? DEFAULT_ACCOUNT_TAB_ID
-  const matchesTab = (entryTabId: string | undefined): boolean =>
-    !tabId || (entryTabId ?? DEFAULT_ACCOUNT_TAB_ID) === scopedTabId
-  const existing = new Set(
-    data.groupDefinitions
-      .filter((group) => matchesTab(group.tabId))
-      .map((group) => group.path)
-  )
-  const paths = new Set<string>()
-  for (const site of data.sites) {
-    if (matchesTab(site.tabId) && site.group?.trim()) paths.add(site.group.trim())
-  }
-  for (const record of data.deletedAccounts) {
-    if (matchesTab(record.tabId) && record.site.group?.trim()) {
-      paths.add(record.site.group.trim())
-    }
-  }
-  for (const path of getTabGroupOrder(data, scopedTabId)) {
-    if (path.trim() === UNGROUPED_GROUP_KEY) continue
-    paths.add(path.trim())
-  }
-
-  let changed = false
-  for (const path of paths) {
-    const segments = path.split(GROUP_PATH_SEPARATOR).map((segment) => segment.trim())
-    for (let index = 1; index <= segments.length; index += 1) {
-      const prefix = segments.slice(0, index).join(GROUP_PATH_SEPARATOR)
-      if (!prefix || existing.has(prefix)) continue
-      const now = new Date().toISOString()
-      data.groupDefinitions.push({
-        tabId: scopedTabId,
-        path: prefix,
-        name: segments[index - 1] ?? prefix,
-        createdAt: now,
-        updatedAt: now
-      })
-      existing.add(prefix)
-      changed = true
-    }
-  }
-  return changed
-}
-
-function allGroupPaths(data: VaultData, tabId: string): string[] {
-  const paths = new Set(
-    data.groupDefinitions
-      .filter((group) => group.tabId === tabId)
-      .map((group) => group.path)
-  )
-  for (const site of data.sites) {
-    if (site.tabId === tabId && site.group?.trim()) paths.add(site.group.trim())
-  }
-  for (const record of data.deletedAccounts) {
-    if (record.tabId === tabId && record.site.group?.trim()) {
-      paths.add(record.site.group.trim())
-    }
-  }
-  for (const path of getTabGroupOrder(data, tabId)) {
-    if (path === UNGROUPED_GROUP_KEY) continue
-    paths.add(path)
-  }
-  return [...paths]
-}
-
-function groupPathExists(data: VaultData, path: string, tabId: string): boolean {
-  return allGroupPaths(data, tabId).includes(path)
-}
-
-function getTabGroupOrder(data: VaultData, tabId: string): string[] {
-  return (
-    data.settings.groupOrders[tabId] ??
-    (tabId === DEFAULT_ACCOUNT_TAB_ID ? data.settings.groupOrder : [])
-  )
-}
-
-function setTabGroupOrder(data: VaultData, tabId: string, order: string[]): void {
-  data.settings.groupOrders[tabId] = order
-  if (tabId === DEFAULT_ACCOUNT_TAB_ID) {
-    data.settings.groupOrder = [...order]
-  }
-}
-
-function groupParentPath(path: string): string | undefined {
-  const segments = path.split(GROUP_PATH_SEPARATOR)
-  if (segments.length <= 1) return undefined
-  return segments.slice(0, -1).join(GROUP_PATH_SEPARATOR)
-}
-
-function groupDepth(path: string): number {
-  return path.split(GROUP_PATH_SEPARATOR).filter(Boolean).length
-}
-
-function listDeletedAccounts(tabId?: string): DeletedAccountWithSite[] {
-  const data = vault.requireData()
-  purgeExpiredDeletedAccounts()
-  const tabs = new Map(data.tabs.map((tab) => [tab.id, tab] as const))
-  return [...data.deletedAccounts]
-    .filter((record) => !tabId || record.tabId === tabId)
-    .sort(
-      (left, right) =>
-        new Date(right.deletedAt).getTime() - new Date(left.deletedAt).getTime()
-    )
-    .map((record) => {
-      const tab = tabs.get(record.tabId)
-      return {
-        ...toPublicAccount(record.account, record.site),
-        deletedAt: record.deletedAt,
-        tabId: record.tabId,
-        tabName: tab?.name ?? '本地账号',
-        source: tab?.source ?? 'local'
-      }
-    })
-}
-
-function purgeExpiredDeletedAccounts(): number {
-  const data = vault.requireData()
-  const before = data.deletedAccounts.length
-  data.deletedAccounts = data.deletedAccounts.filter(
-    (record) =>
-      !isTrashItemExpired(record.deletedAt, data.settings.trashRetentionDays)
-  )
-  const removed = before - data.deletedAccounts.length
-  if (removed > 0) vault.save()
-  return removed
-}
-
-function moveAccountsToTrash(accountIds: string[]): void {
-  const data = vault.requireData()
-  const requested = new Set(accountIds)
-  const now = new Date().toISOString()
-  const removedSiteIds = new Set<string>()
-  const touchedTabIds = new Set<string>()
-
-  for (const account of data.accounts) {
-    if (!requested.has(account.id)) continue
-    const site = data.sites.find((entry) => entry.id === account.siteId)
-    if (!site) continue
-    data.deletedAccounts = data.deletedAccounts.filter(
-      (record) => record.account.id !== account.id
-    )
-    data.deletedAccounts.push({
-      account: structuredClone(account),
-      site: structuredClone(site),
-      tabId: account.tabId ?? site.tabId ?? DEFAULT_ACCOUNT_TAB_ID,
-      deletedAt: now
-    })
-    removedSiteIds.add(site.id)
-    touchedTabIds.add(account.tabId ?? site.tabId ?? DEFAULT_ACCOUNT_TAB_ID)
-  }
-
-  data.accounts = data.accounts.filter((account) => !requested.has(account.id))
-  const activeSiteIds = new Set(data.accounts.map((account) => account.siteId))
-  data.sites = data.sites.filter(
-    (site) => !removedSiteIds.has(site.id) || activeSiteIds.has(site.id)
-  )
-  vault.save({ tabIds: [...touchedTabIds] })
-}
-
-function restoreDeletedAccount(accountId: string): AccountWithSite {
-  const data = vault.requireData()
-  const record = data.deletedAccounts.find((entry) => entry.account.id === accountId)
-  if (!record) throw new Error('回收站中不存在该账号')
-  if (data.accounts.some((account) => account.id === record.account.id)) {
-    throw new Error('同名账号已被恢复')
-  }
-
-  const tabId = record.tabId ?? record.account.tabId ?? DEFAULT_ACCOUNT_TAB_ID
-  const tabSites = data.sites.filter((entry) => entry.tabId === tabId)
-  const takenNames = new Set(tabSites.map((site) => normalizeSiteName(site.name)))
-  let site = tabSites.find((entry) => entry.id === record.site.id)
-  if (!site) {
-    const sameName = tabSites.find(
-      (entry) => normalizeSiteName(entry.name) === normalizeSiteName(record.site.name)
-    )
-    if (sameName && sameName.startUrl === record.site.startUrl) {
-      site = sameName
-    } else {
-      site = {
-        ...structuredClone(record.site),
-        tabId,
-        name:
-          sameName || takenNames.has(normalizeSiteName(record.site.name))
-            ? uniqueCopyName(record.site.name, takenNames)
-            : record.site.name
-      }
-      data.sites.push(site)
-    }
-  }
-
-  const account: StoredAccount = {
-    ...structuredClone(record.account),
-    tabId,
-    siteId: site.id
-  }
-  data.accounts.push(account)
-  data.deletedAccounts = data.deletedAccounts.filter(
-    (entry) => entry.account.id !== accountId
-  )
-  ensureGroupDefinitions(data, tabId)
-  vault.save({ tabIds: [tabId] })
-  sessionIndex.add(account.id)
-  return toPublicAccount(account, site)
-}
-
-function purgeDeletedAccount(accountId: string): void {
-  const data = vault.requireData()
-  const record = data.deletedAccounts.find((entry) => entry.account.id === accountId)
-  if (!record) {
-    throw new Error('回收站中不存在该账号')
-  }
-  data.deletedAccounts = data.deletedAccounts.filter(
-    (entry) => entry.account.id !== accountId
-  )
-  vault.save({
-    tabIds: [record.tabId ?? record.account.tabId ?? DEFAULT_ACCOUNT_TAB_ID]
-  })
-}
-
-function purgeDeletedAccounts(accountIds: string[]): number {
-  const data = vault.requireData()
-  const requested = new Set(accountIds)
-  const before = data.deletedAccounts.length
-  const touchedTabIds = new Set(
-    data.deletedAccounts
-      .filter((record) => requested.has(record.account.id))
-      .map(
-        (record) =>
-          record.tabId ?? record.account.tabId ?? DEFAULT_ACCOUNT_TAB_ID
-      )
-  )
-  data.deletedAccounts = data.deletedAccounts.filter(
-    (record) => !requested.has(record.account.id)
-  )
-  const removed = before - data.deletedAccounts.length
-  if (removed > 0) vault.save({ tabIds: [...touchedTabIds] })
-  return removed
-}
-
 function saveSite(input: SiteInput): Site {
-  const data = vault.requireData()
-  const now = new Date().toISOString()
-  const requestedUrl = input.startUrl.trim()
-  const startUrl = requestedUrl ? normalizeUrl(requestedUrl) : ''
-  const startOrigin = startUrl ? new URL(startUrl).origin : ''
-  const requestedName = input.name.trim()
-  const normalizedName = normalizeSiteName(requestedName)
-  const tabId = input.tabId ?? DEFAULT_ACCOUNT_TAB_ID
-  const duplicate = data.sites.find(
-    (site) =>
-      site.tabId === tabId &&
-      site.id !== input.id &&
-      normalizeSiteName(site.name) === normalizedName
-  )
-  if (duplicate) {
-    throw new Error('站点名称已存在，请使用其他名称')
-  }
-  const allowedOrigins = startUrl
-    ? [
-        ...new Set(
-          [startOrigin, ...(input.allowedOrigins ?? [])]
-            .map(normalizeOrigin)
-            .filter((origin): origin is string => Boolean(origin))
-        )
-      ]
-    : []
-
-  if (input.id) {
-    const existing = data.sites.find((site) => site.id === input.id)
-    if (!existing) {
-      throw new Error('站点不存在')
-    }
-    if (input.tabId && existing.tabId !== input.tabId) {
-      throw new Error('不能将站点移动到其他标签页')
-    }
-    const previousName = existing.name
-    existing.name = requestedName
-    existing.startUrl = startUrl
-    existing.allowedOrigins = allowedOrigins
-    existing.autoSubmit = input.autoSubmit
-    existing.group = input.group?.trim() || undefined
-    existing.icon = input.icon
-    existing.note = input.note?.trim() || undefined
-    existing.needsReview = startUrl ? undefined : true
-    existing.updatedAt = now
-    if (previousName !== requestedName) {
-      for (const account of data.accounts) {
-        if (account.siteId === existing.id) {
-          account.label = requestedName
-          account.updatedAt = now
-        }
-      }
-    }
-    vault.save({ tabIds: [tabId] })
-    return structuredClone(existing)
-  }
-
-  const site: Site = {
-    id: randomUUID(),
-    tabId,
-    name: requestedName,
-    startUrl,
-    allowedOrigins,
-    autoSubmit: input.autoSubmit,
-    group: input.group?.trim() || undefined,
-    icon: input.icon,
-    note: input.note?.trim() || undefined,
-    needsReview: startUrl ? undefined : true,
-    createdAt: now,
-    updatedAt: now
-  }
-  data.sites.push(site)
-  vault.save({ tabIds: [tabId] })
-  return structuredClone(site)
-}
-
-const IDENTITY_PLATFORM_NAMES: Record<IdentityPlatform, string> = {
-  google: 'Google',
-  github: 'GitHub',
-  apple: 'Apple',
-  microsoft: 'Microsoft',
-  feishu: '飞书',
-  custom: '自定义'
-}
-
-function resolveIdentityPlatformName(
-  platform: IdentityPlatform,
-  platformName?: string
-): string {
-  const custom = platformName?.trim()
-  if (custom) return custom.slice(0, 40)
-  if (platform === 'custom') {
-    throw new Error('请输入统一账号的平台名称')
-  }
-  return IDENTITY_PLATFORM_NAMES[platform]
-}
-
-function findIdentity(data: VaultData, identityId: string): ReusableIdentity {
-  const identity = data.identities.find((entry) => entry.id === identityId)
-  if (!identity) throw new Error('统一账号不存在')
-  return identity
-}
-
-function identityReferenceCount(data: VaultData, identityId: string): number {
-  return data.accounts.reduce(
-    (total, account) => (account.identityId === identityId ? total + 1 : total),
-    0
-  )
-}
-
-function toIdentityView(identity: ReusableIdentity, data: VaultData): ReusableIdentityView {
-  const { password: _password, otpSecret: _otpSecret, ...rest } = identity
-  return {
-    ...structuredClone(rest),
-    hasOtp: Boolean(identity.otpSecret),
-    referenceCount: identityReferenceCount(data, identity.id)
-  }
-}
-
-function identitySortKey(identity: ReusableIdentity): string {
-  return identity.lastUsedAt ?? identity.updatedAt
-}
-
-function listIdentities(_tabId?: string): ReusableIdentityView[] {
-  // 统一账号是软件级的全局数据：不管当前在哪个数据库，设置页和账号抽屉都看同一张表。
-  const data = vault.requireData()
-  return data.identities
-    .slice()
-    .sort((a, b) => identitySortKey(b).localeCompare(identitySortKey(a)))
-    .map((identity) => toIdentityView(identity, data))
-}
-
-/** 身份改密/改用户名后，把所有引用账号同步过去（账号自己也存一份值，读密码路径无需改动）。 */
-function syncIdentityToAccounts(
-  data: VaultData,
-  identity: ReusableIdentity,
-  now: string
-): number {
-  let changed = 0
-  for (const account of data.accounts) {
-    if (account.identityId !== identity.id) continue
-    if (
-      account.username === identity.username &&
-      account.password === identity.password
-    ) {
-      continue
-    }
-    recordCredentialSnapshot(account, now)
-    account.username = identity.username
-    account.password = identity.password
-    account.needsUsername = !identity.username
-    account.needsSecret = !identity.password
-    account.credentialUpdatedAt = now
-    account.updatedAt = now
-    changed += 1
-  }
-  return changed
+  return saveSiteRecord(input, vault, normalizeUrl, normalizeOrigin)
 }
 
 /**
@@ -3915,211 +3110,6 @@ async function requireWindowsHello(scene: string): Promise<void> {
       (result.message || 'Windows Hello 验证没有通过').replace(/。$/, '') + '，操作已取消'
     )
   }
-}
-
-function syncIdentitiesAfterUnlock(): void {
-  const data = vault.peekData()
-  if (!data) return
-  const now = new Date().toISOString()
-  let changed = 0
-  for (const identity of data.identities) {
-    changed += syncIdentityToAccounts(data, identity, now)
-  }
-  // 统一账号被删掉时引用它的库可能正锁着，解锁后把这些悬空的引用清掉。
-  const identityIds = new Set(data.identities.map((identity) => identity.id))
-  for (const account of data.accounts) {
-    if (!account.identityId || identityIds.has(account.identityId)) continue
-    account.identityId = undefined
-    changed += 1
-  }
-  if (changed > 0) {
-    vault.save()
-  }
-}
-
-function createIdentity(input: IdentityCreateInput): ReusableIdentityView {
-  const data = vault.requireData()
-  const tabId = input.tabId ?? DEFAULT_ACCOUNT_TAB_ID
-  const tab = data.tabs.find((entry) => entry.id === tabId)
-  if (!tab) throw new Error('数据库不存在')
-  if (tab.source === 'bookmarks') throw new Error('书签数据库不支持统一账号')
-  const platformName = resolveIdentityPlatformName(input.platform, input.platformName)
-  const siteUrl = normalizeIdentitySiteUrl(input.siteUrl ?? '')
-  const otp = input.otpSecret?.trim()
-    ? normalizeOtpSecret(input.otpSecret, input.otpConfig)
-    : null
-  const username = input.username.trim()
-  if (!username) throw new Error('请输入统一账号的用户名')
-  const duplicate = data.identities.find(
-    (identity) =>
-      identity.platformName === platformName &&
-      identity.username === username
-  )
-  if (duplicate) {
-    throw new Error(`统一账号已存在：${platformName} · ${username}`)
-  }
-  const now = new Date().toISOString()
-  const identity: ReusableIdentity = {
-    id: randomUUID(),
-    tabId,
-    platform: input.platform,
-    platformName,
-    username,
-    password: input.password,
-    enabled: input.enabled ?? true,
-    createdAt: now,
-    updatedAt: now,
-    ...(siteUrl ? { siteUrl } : {}),
-    ...(otp
-      ? {
-          otpSecret: otp.secret,
-          otpIssuer: input.otpIssuer?.trim() || otp.issuer || platformName,
-          otpConfig: otp.config
-        }
-      : {})
-  }
-  data.identities.push(identity)
-  vault.save()
-  return toIdentityView(identity, data)
-}
-
-function updateIdentity(
-  identityId: string,
-  patch: IdentityUpdateInput
-): ReusableIdentityView {
-  const data = vault.requireData()
-  const identity = findIdentity(data, identityId)
-  const now = new Date().toISOString()
-  if (patch.platform !== undefined || patch.platformName !== undefined) {
-    const platform = patch.platform ?? identity.platform
-    identity.platform = platform
-    identity.platformName = resolveIdentityPlatformName(
-      platform,
-      patch.platformName ?? identity.platformName
-    )
-  }
-  if (patch.username !== undefined) {
-    const username = patch.username.trim()
-    if (!username) throw new Error('请输入统一账号的用户名')
-    identity.username = username
-  }
-  if (patch.password !== undefined) identity.password = patch.password
-  if (patch.enabled !== undefined) identity.enabled = patch.enabled
-  if (patch.siteUrl !== undefined) {
-    const siteUrl = normalizeIdentitySiteUrl(patch.siteUrl)
-    if (siteUrl) identity.siteUrl = siteUrl
-    else delete identity.siteUrl
-  }
-  if (patch.otpSecret !== undefined) {
-    const raw = patch.otpSecret.trim()
-    if (!raw) {
-      delete identity.otpSecret
-      delete identity.otpIssuer
-      delete identity.otpConfig
-    } else {
-      const otp = normalizeOtpSecret(raw, patch.otpConfig)
-      identity.otpSecret = otp.secret
-      identity.otpIssuer = patch.otpIssuer?.trim() || otp.issuer || identity.platformName
-      identity.otpConfig = otp.config
-    }
-  }
-  identity.updatedAt = now
-  syncIdentityToAccounts(data, identity, now)
-  vault.save()
-  return toIdentityView(identity, data)
-}
-
-function removeIdentity(
-  identityId: string,
-  mode: 'keep' | 'remove'
-): IdentityDeleteResult {
-  const data = vault.requireData()
-  const identity = findIdentity(data, identityId)
-  const referenced = data.accounts.filter((account) => account.identityId === identity.id)
-  const now = new Date().toISOString()
-  if (mode === 'remove' && referenced.length) {
-    for (const account of referenced) {
-      account.identityId = undefined
-      account.updatedAt = now
-    }
-    moveAccountsToTrash(referenced.map((account) => account.id))
-  } else {
-    for (const account of referenced) {
-      account.identityId = undefined
-      account.updatedAt = now
-    }
-  }
-  data.identities = data.identities.filter((entry) => entry.id !== identity.id)
-  vault.save()
-  return { mode, affectedAccounts: referenced.length }
-}
-
-function listIdentityCandidates(_tabId?: string): IdentityImportCandidate[] {
-  const data = vault.requireData()
-  const siteMap = new Map(data.sites.map((site) => [site.id, site]))
-  const groups = new Map<string, IdentityImportCandidate>()
-  for (const account of data.accounts) {
-    if (account.identityId) continue
-    const username = account.username.trim()
-    if (!username) continue
-    const site = siteMap.get(account.siteId)
-    const key = `${username}\u0000${account.password}`
-    const existing = groups.get(key)
-    if (existing) {
-      existing.accountIds.push(account.id)
-      existing.accountCount = existing.accountIds.length
-      continue
-    }
-    groups.set(key, {
-      username,
-      password: account.password,
-      platformName: site?.name?.trim() || username,
-      siteName: site?.name ?? '',
-      accountIds: [account.id],
-      accountCount: 1
-    })
-  }
-  return [...groups.values()].sort((a, b) => b.accountCount - a.accountCount)
-}
-
-function importIdentity(input: IdentityImportInput): ReusableIdentityView {
-  const view = createIdentity(input)
-  if (input.accountIds?.length) {
-    applyIdentityToAccounts({ identityId: view.id, accountIds: input.accountIds })
-  }
-  const data = vault.requireData()
-  return toIdentityView(findIdentity(data, view.id), data)
-}
-
-function applyIdentityToAccounts(input: IdentityReferenceInput): AccountWithSite[] {
-  const data = vault.requireData()
-  const identity = findIdentity(data, input.identityId)
-  if (!identity.enabled) throw new Error('统一账号已停用，不能新建引用')
-  const now = new Date().toISOString()
-  const sites = new Map(data.sites.map((site) => [site.id, site]))
-  const result: AccountWithSite[] = []
-  for (const accountId of input.accountIds) {
-    const account = data.accounts.find((entry) => entry.id === accountId)
-    if (!account) throw new Error('账号不存在')
-    if (
-      account.username !== identity.username ||
-      account.password !== identity.password
-    ) {
-      recordCredentialSnapshot(account, now)
-    }
-    account.identityId = identity.id
-    account.username = identity.username
-    account.password = identity.password
-    account.needsUsername = !identity.username
-    account.needsSecret = !identity.password
-    account.credentialUpdatedAt = now
-    account.updatedAt = now
-    const site = sites.get(account.siteId)
-    if (site) result.push(toPublicAccount(account, site))
-  }
-  identity.lastUsedAt = now
-  vault.save()
-  return result
 }
 
 function createAccount(input: {
@@ -4712,15 +3702,16 @@ function duplicateAccounts(accountIds: string[]): AccountWithSite[] {
   })
 
   const namesByTab = new Map<string, Set<string>>()
-  const namesForTab = (tabId: string): Set<string> => {
-    const existing = namesByTab.get(tabId)
+  const namesForTab = (tabId: string, group?: string): Set<string> => {
+    const key = JSON.stringify([tabId, group?.trim() || ""])
+    const existing = namesByTab.get(key)
     if (existing) return existing
     const created = new Set(
       data.sites
-        .filter((site) => site.tabId === tabId)
+        .filter((site) => site.tabId === tabId && (site.group?.trim() || "") === (group?.trim() || ""))
         .map((site) => normalizeSiteName(site.name))
     )
-    namesByTab.set(tabId, created)
+    namesByTab.set(key, created)
     return created
   }
   const now = new Date().toISOString()
@@ -4728,7 +3719,7 @@ function duplicateAccounts(accountIds: string[]): AccountWithSite[] {
 
   for (const original of originals) {
     const tabId = original.site.tabId ?? original.account.tabId ?? DEFAULT_ACCOUNT_TAB_ID
-    const copyName = uniqueCopyName(original.site.name, namesForTab(tabId))
+    const copyName = uniqueCopyName(original.site.name, namesForTab(tabId, original.site.group))
     const site: Site = {
       ...structuredClone(original.site),
       id: randomUUID(),
@@ -4825,6 +3816,14 @@ function moveAccountsToGroup(input: AccountMoveInput): AccountWithSite[] {
   }
 
   const siteIds = new Set(accounts.map((account) => account.siteId))
+  const movingSites = data.sites.filter((site) => site.tabId === tabId && siteIds.has(site.id))
+  const destinationSites = data.sites.filter((site) => !siteIds.has(site.id))
+  for (const site of movingSites) {
+    if (hasSiteNameConflict(destinationSites, tabId, groupPath, site.name)) {
+      throw new Error('目标分组内站点名称已存在，请先修改站点名称')
+    }
+    destinationSites.push({ ...site, group: groupPath })
+  }
   const now = new Date().toISOString()
   for (const site of data.sites) {
     if (site.tabId !== tabId || !siteIds.has(site.id)) continue

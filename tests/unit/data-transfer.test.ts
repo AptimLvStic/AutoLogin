@@ -166,7 +166,7 @@ describe('data transfer', () => {
     expect(second.result.warnings[0]).toContain('相同用户名')
   })
 
-  it('imports same-title KDBX entries with different URLs under unique names', () => {
+  it('allows same-title entries across groups and only renames within a group', () => {
     const parsed = {
       candidates: [
         {
@@ -201,6 +201,17 @@ describe('data transfer', () => {
           autoSubmit: true,
           favorite: false,
           rowNumber: 3
+        },
+        {
+          siteName: 'VPN',
+          startUrl: 'https://vpn-c.example/login',
+          siteGroup: '示例子组二',
+          username: 'user-d',
+          password: 'secret-d',
+          missingFields: [],
+          autoSubmit: true,
+          favorite: false,
+          rowNumber: 4
         }
       ],
       warnings: [],
@@ -211,11 +222,12 @@ describe('data transfer', () => {
     const merged = mergeImportedLogins(emptyVault(), 'kdbx', parsed)
 
     expect(merged.result).toMatchObject({
-      sitesCreated: 2,
-      accountsCreated: 3,
+      sitesCreated: 3,
+      accountsCreated: 4,
       skipped: 0
     })
     expect(merged.data.sites.map((site) => site.name)).toEqual([
+      'VPN',
       'VPN',
       'VPN (2)'
     ])

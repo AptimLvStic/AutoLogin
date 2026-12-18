@@ -7,7 +7,7 @@ use tauri::AppHandle;
 #[cfg(target_os = "windows")]
 mod windows;
 #[cfg(target_os = "windows")]
-pub use windows::{default_install_root, existing_install_root, install_finalize, launch_installed_app};
+pub use windows::{uninstall_installed_app, prepare_existing_install, default_install_root, existing_install_root, install_finalize, launch_installed_app};
 
 #[cfg(target_os = "macos")]
 mod macos;

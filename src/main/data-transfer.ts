@@ -387,18 +387,26 @@ export function mergeImportedLogins(
   const tabSites = data.sites.filter((site) => site.tabId === tabId)
   const sitesByKey = new Map(
     tabSites.map((site) => [
-      importedSiteKey(site.name, site.startUrl),
+      importedSiteKey(site.name, site.startUrl, site.group),
       site
     ] as const)
   )
-  const takenSiteNames = new Set(
-    tabSites.map((site) => normalizeSiteName(site.name))
-  )
+  const namesByGroup = new Map<string, Set<string>>()
+  const namesForGroup = (group?: string): Set<string> => {
+    const key = group?.trim() || ''
+    let names = namesByGroup.get(key)
+    if (!names) {
+      names = new Set(tabSites.filter((site) => (site.group?.trim() || '') === key).map((site) => normalizeSiteName(site.name)))
+      namesByGroup.set(key, names)
+    }
+    return names
+  }
   const tab = data.tabs.find((entry) => entry.id === tabId)
   if (!tab) throw new Error('导入目标标签页不存在')
 
   for (const candidate of parsed.candidates) {
-    const key = importedSiteKey(candidate.siteName, candidate.startUrl)
+    const key = importedSiteKey(candidate.siteName, candidate.startUrl, candidate.siteGroup)
+    const takenSiteNames = namesForGroup(candidate.siteGroup)
     let site = sitesByKey.get(key)
     if (!site) {
       let siteName = candidate.siteName
@@ -424,7 +432,7 @@ export function mergeImportedLogins(
       }
       data.sites.push(site)
       sitesByKey.set(key, site)
-      sitesByKey.set(importedSiteKey(siteName, candidate.startUrl), site)
+      sitesByKey.set(importedSiteKey(siteName, candidate.startUrl, candidate.siteGroup), site)
       takenSiteNames.add(normalizeSiteName(siteName))
       sitesCreated += 1
     }
@@ -1008,8 +1016,8 @@ function defaultLoginBrowser(data: VaultData): LoginBrowser {
   return data.settings.defaultLoginBrowser ?? 'builtin'
 }
 
-function importedSiteKey(name: string, url: string): string {
-  return `${normalizeSiteName(name)}\u0000${normalizeUrlForCompare(url)}`
+function importedSiteKey(name: string, url: string, group?: string): string {
+  return `${group?.trim() || ""}\u0000${normalizeSiteName(name)}\u0000${normalizeUrlForCompare(url)}`
 }
 
 function uniqueImportedSiteName(

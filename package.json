@@ -1,6 +1,6 @@
 {
   "name": "autologin",
-  "version": "1.0.21",
+  "version": "1.0.22",
   "description": "A calm, local-first login workspace for Windows.",
   "author": "AutoLogin",
   "license": "MIT",

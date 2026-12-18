@@ -183,7 +183,7 @@
   font-family: inherit;
   font-size: 12.5px;
   text-align: left;
-  cursor: pointer;
+  cursor: text;
   transition: border-color 120ms ease, background 120ms ease;
 }
 

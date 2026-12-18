@@ -5,8 +5,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.21">
-    <img alt="Version" src="https://img.shields.io/badge/version-1.0.21-5457E5" />
+  <a href="https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.22">
+    <img alt="Version" src="https://img.shields.io/badge/version-1.0.22-5457E5" />
   </a>
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4" />
   <img alt="Tauri" src="https://img.shields.io/badge/Tauri-2-24C8DB" />
@@ -28,7 +28,7 @@ AutoLogin 不只是一个密码本。除了记住账号密码，它还能把你�
 
 整个软件只有桌面端：没有云账号，没有同步，没有遥测。密码和登录流程都留在你自己的电脑上。
 
-当前版本：`1.0.21`。
+当前版本：`1.0.22`。
 
 ---
 
@@ -42,7 +42,7 @@ AutoLogin 不只是一个密码本。除了记住账号密码，它还能把你�
 
 ## 三分钟上手
 
-1. **下载安装**：[最新版 v1.0.21](https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.21)，安装包为 `AutoLogin_1.0.21_x64-setup.exe`。
+1. **下载安装**：[最新版 v1.0.22](https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.22)，安装包为 `AutoLogin_1.0.22_x64-setup.exe`。
 2. **新建数据库**：第一次打开时建一个数据库，设一个只有你知道的密码。这个密码保护库里所有账号，忘了无法找回；可开启 Windows Hello，在输入密码后使用指纹、人脸或 PIN 二次确认。
 3. **把账号放进去**：手动新建，或从 KDBX、CSV、浏览器书签导入。
 4. **登录一次给它看**：第一次点「登录」，按平时的习惯正常操作，AutoLogin 会把步骤录下来；也可以登录后点「录制新流程」补录。
@@ -200,8 +200,8 @@ AutoLogin 提供两种打开方式，默认用内置浏览器，也可以按账�
 
 ## 下载与安装
 
-- 最新版本：[AutoLogin v1.0.21](https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.21)
-- 安装包：`AutoLogin_1.0.21_x64-setup.exe`
+- 最新版本：[AutoLogin v1.0.22](https://github.com/AptimLvStic/AutoLogin/releases/tag/v1.0.22)
+- 安装包：`AutoLogin_1.0.22_x64-setup.exe`
 - 安装向导也是 AutoLogin 自己的界面，欢迎页可以自选是否创建桌面快捷方式与开始菜单项。
 - 安装包目前没有 Authenticode 签名，Windows SmartScreen 可能提示「未知发布者」，选择「仍要运行」即可。
 - 安装版支持应用内更新，更新源优先走项目 CDN，失败时回退到 GitHub Releases。
@@ -328,12 +328,12 @@ npm test
 npm run build
 ```
 
-打包主题化安装程序（欢迎页、进度页、完成页都是 AutoLogin 的界面，而不是 Windows 原生安装向导）：
+打包主题化安装程序（安装、旧版本卸载进度和卸载界面使用 AutoLogin 主题）：
 
 ```powershell
 cd installer
 npm ci
-node installer/scripts/sync-version.mjs   # 把根 package.json 的版本号同步进安装器
+node scripts/sync-version.mjs   # 把根 package.json 的版本号同步进安装器
 node scripts/pack-tauri.mjs     # 把程序与运行期资源打成 payload.tar.br
 npm run tauri:build
 ```
@@ -344,13 +344,11 @@ npm run tauri:build
 installer/src-tauri/target/release/autologin-setup.exe
 ```
 
-安装器支持 `/S`（静默安装）与 `/R`（安装后启动），应用内更新就是用这两个参数调起它。发布流程（`.github/workflows/release.yml`）会先构建主程序，再构建安装器，并把安装器作为 Release 附件与更新源上传。
+`npm run build` 仅构建主程序，不生成 NSIS 安装向导；交付时使用上述品牌安装器。安装路径可以在品牌界面中直接编辑。卸载只删除安装清单中的程序文件，保留数据库与其他用户文件。
 
-也可以直接用：
+安装器支持 `/S` 静默安装；带 `/R` 的应用内更新会显示品牌进度界面并在完成后启动应用（兼容旧版传入的 `/S /R`）。发布流程（`.github/workflows/release.yml`）会先构建主程序，再构建安装器，并把安装器作为 Release 附件与更新源上传。
 
-```powershell
-npm run package
-```
+`npm run package` 是主程序构建命令的别名；生成可分发安装器仍需执行上面的安装器打包步骤。
 
 ---
 

@@ -1010,6 +1010,18 @@ interface UpdatePackageStream {
 
 const DOWNLOAD_PROGRESS_INTERVAL_MS = 150
 
+/** 响应体可能已被 undici 解压，压缩后的 Content-Length 不能作为解压后字节数的分母。 */
+export function updateDownloadTotal(
+  manifestSize: number | undefined,
+  contentLength: string | null,
+  contentEncoding: string | null
+): number {
+  if (Number.isSafeInteger(manifestSize) && (manifestSize ?? 0) > 0) return manifestSize!
+  if (contentEncoding && contentEncoding.trim().toLowerCase() !== 'identity') return 0
+  const length = Number(contentLength)
+  return Number.isSafeInteger(length) && length > 0 ? length : 0
+}
+
 async function removePartialDownload(destination: string): Promise<void> {
   // pipeline 失败时会销毁写入流；Windows 上句柄释放略有延迟，用重试避免残留临时文件。
   await rm(destination, { force: true, maxRetries: 5, retryDelay: 100 }).catch(() => undefined)
@@ -1021,7 +1033,8 @@ async function removePartialDownload(destination: string): Promise<void> {
  */
 export async function writeUpdatePackage(options: UpdatePackageStream): Promise<number> {
   const { body, destination, expectedSha512, token, onProgress } = options
-  const total = Math.max(0, Math.trunc(options.totalHint ?? 0))
+  const sizeHint = options.totalHint ?? 0
+  const expectedTotal = Number.isSafeInteger(sizeHint) && sizeHint > 0 ? sizeHint : 0
   const hash = createHash('sha512')
   let transferred = 0
   let lastPublishedAt = 0
@@ -1039,10 +1052,12 @@ export async function writeUpdatePackage(options: UpdatePackageStream): Promise<
       if (onProgress && now - lastPublishedAt >= DOWNLOAD_PROGRESS_INTERVAL_MS) {
         lastPublishedAt = now
         const seconds = Math.max((now - startedAt) / 1000, 0.001)
+        // 清单或服务器给出的大小不可靠时，不继续展示错误的总大小。
+        const total = transferred <= expectedTotal ? expectedTotal : 0
         onProgress({
           transferred,
           total,
-          percent: total > 0 ? Math.min(100, (transferred / total) * 100) : 0,
+          percent: total > 0 ? Math.min(99, (transferred / total) * 100) : 0,
           bytesPerSecond: transferred / seconds
         })
       }
@@ -1126,13 +1141,17 @@ class BackendAutoUpdater extends EventEmitter {
     this.installerPath = ''
     this.installerNonce = ''
     const response = await net.fetch(feedDownloadUrl(this.feed, latest), {
-      headers: { 'User-Agent': `${appName}/${appVersion}` }
+      headers: { 'User-Agent': `${appName}/${appVersion}`, 'Accept-Encoding': 'identity' }
     })
     if (!response.ok || !response.body) {
       throw new Error(`下载安装包失败：HTTP ${response.status}`)
     }
 
-    const total = Number(response.headers.get('content-length') ?? latest.size ?? 0)
+    const total = updateDownloadTotal(
+      latest.size,
+      response.headers.get('content-length'),
+      response.headers.get('content-encoding')
+    )
     // nonce 由主进程生成：Rust 只接受登记过的「临时目录 + .exe + 一次性令牌」，
     // 调用方无法把任意路径塞给 install_update。
     const nonce = randomBytes(32).toString('hex')
@@ -1169,7 +1188,7 @@ class BackendAutoUpdater extends EventEmitter {
     this.installerNonce = nonce
     this.emit('download-progress', {
       transferred,
-      total: total || transferred,
+      total: transferred,
       percent: 100,
       bytesPerSecond: transferred / Math.max((Date.now() - startedAt) / 1000, 0.001)
     } satisfies UpdateProgress)

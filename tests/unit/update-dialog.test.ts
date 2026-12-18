@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { I18nProvider } from '../../src/renderer/src/i18n'
 import {
   Markdown,
-  UpdateDialog
+  UpdateDialog,
+  UpdateProgress
 } from '../../src/renderer/src/components/UpdateDialog'
 
 let container: HTMLDivElement
@@ -173,5 +174,26 @@ describe('UpdateDialog Markdown', () => {
     expect(cancelButton).toBeDefined()
     await act(async () => cancelButton?.click())
     expect(onCancel).toHaveBeenCalledOnce()
+  })
+
+  it('reserves 100% for completed downloads and hides incorrect totals', () => {
+    const renderProgress = (transferred: number, total: number): void => {
+      act(() => {
+        root.render(React.createElement(I18nProvider, {
+          language: 'zh-CN',
+          children: React.createElement(UpdateProgress, {
+            state: { phase: 'downloading', percent: 100, transferred, total }
+          })
+        }))
+      })
+    }
+    renderProgress(100, 100)
+    expect(container.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('99')
+    expect(container.textContent).not.toContain('100%')
+
+    renderProgress(101, 100)
+    expect(container.textContent).toContain('大小未知')
+    expect(container.textContent).toContain('已下载')
+    expect(container.querySelector('[role="progressbar"]')?.hasAttribute('aria-valuenow')).toBe(false)
   })
 })

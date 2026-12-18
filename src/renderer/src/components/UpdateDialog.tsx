@@ -156,7 +156,13 @@ export function UpdateProgress({
   className?: string
 }): React.JSX.Element {
   const { tr } = useI18n()
-  const progress = Math.max(0, Math.min(100, state.percent ?? 0))
+  const totalKnown =
+    (state.total ?? 0) > 0 && (state.transferred ?? 0) <= (state.total ?? 0)
+  const unknownDownloadSize = state.phase === 'downloading' && !totalKnown
+  const progress = Math.max(
+    0,
+    Math.min(state.phase === 'downloading' ? 99 : 100, state.percent ?? 0)
+  )
 
   return (
     <div className={`update-progress${className ? ` ${className}` : ''}`} aria-live="polite">
@@ -167,7 +173,11 @@ export function UpdateProgress({
             : state.message ??
               tr('正在下载更新', 'Downloading update', '正在下載更新')}
         </span>
-        <strong>{Math.round(progress)}%</strong>
+        <strong>
+          {unknownDownloadSize
+            ? tr('大小未知', 'Size unknown', '大小未知')
+            : `${Math.round(progress)}%`}
+        </strong>
       </div>
       <div
         className="update-progress__track"
@@ -175,7 +185,7 @@ export function UpdateProgress({
         aria-label={tr('更新下载进度', 'Update download progress', '更新下載進度')}
         aria-valuemin={0}
         aria-valuemax={100}
-        aria-valuenow={Math.round(progress)}
+        aria-valuenow={unknownDownloadSize ? undefined : Math.round(progress)}
       >
         <span style={{ width: `${progress}%` }} />
       </div>
@@ -184,7 +194,9 @@ export function UpdateProgress({
           <small>{tr('下载已完成', 'Download complete', '下載已完成')}</small>
         ) : (
           <small>
-            {formatBytes(state.transferred)} / {formatBytes(state.total)}
+            {unknownDownloadSize
+              ? `${tr('已下载', 'Downloaded', '已下載')} ${formatBytes(state.transferred)}`
+              : `${formatBytes(state.transferred)} / ${formatBytes(state.total)}`}
             {state.bytesPerSecond ? ` · ${formatBytes(state.bytesPerSecond)}/s` : ''}
           </small>
         )}

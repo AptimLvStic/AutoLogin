@@ -1,0 +1,37 @@
+name: Pull request source
+
+on:
+  pull_request:
+    branches: [dev, main]
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+
+permissions: {}
+
+jobs:
+  check-source:
+    name: Check PR source
+    runs-on: ubuntu-latest
+    env:
+      BASE_BRANCH: ${{ github.event.pull_request.base.ref }}
+      HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+      HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+      BASE_REPOSITORY: ${{ github.repository }}
+    steps:
+      - name: Validate source branch
+        shell: bash
+        run: |
+          case "$BASE_BRANCH" in
+            dev)
+              if [[ "$HEAD_BRANCH" == feature/?* ]]; then
+                exit 0
+              fi
+              echo "::error::Pull requests into dev must come from feature/*."
+              ;;
+            main)
+              if [[ "$HEAD_BRANCH" == dev && "$HEAD_REPOSITORY" == "$BASE_REPOSITORY" ]]; then
+                exit 0
+              fi
+              echo "::error::Pull requests into main must come from this repository's dev branch."
+              ;;
+          esac
+          exit 1

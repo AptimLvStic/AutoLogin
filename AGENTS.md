@@ -17,6 +17,14 @@
 - `dev` 集成验证通过后，发起 `dev` → `main` 的 PR。优先使用 GitHub 的 `Create a merge commit` 合并，保留两条长期分支的共同提交历史。
 - `dev` 和 `main` 的 PR 都必须通过各自的来源检查，并取得至少一名拥有仓库写入权限且非 PR 作者的审查者批准。`Check PR source for dev` 接收 `feature/*` 来源，`Check PR source for main` 接收本仓库的 `dev` 来源。功能分支合并后可删除，保留 `dev` 供后续开发。
 
+### PR 审查
+
+- PR 就绪后查看 Codex Code Review 的结论。需要手动发起或在修复后复查时，在 GitHub PR 评论 `@codex review`。合并前处理阻塞问题、复核最终差异并确认必需检查通过。
+- 仓库所有者 AptimLvStic 发起的 PR 由本人确认后合并。其他作者发起的 PR 必须由 AptimLvStic 对最终变更提交 GitHub `Approve` 后才能合并。Codex 的结论用于辅助审查。
+- 阻塞任何将真实密码、OTP 密钥、Cookie、令牌或用户数据库写入日志、测试夹具、截图或提交的改动。
+- 阻塞任何在数据库读取、解封、保存或迁移失败时覆盖原数据，或破坏原子写入与恢复语义的改动。
+- 阻塞任何允许 PR 通过修改自己的工作流、检查名称或权限来伪造必需合并检查结果的改动。
+
 ## 项目结构
 
 AutoLogin 是面向 Windows 10/11 x64 的本地登录工作台，使用 Tauri 2、React、TypeScript 和 Node.js sidecar。开发环境要求见 `README.md`。

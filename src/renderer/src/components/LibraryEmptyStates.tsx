@@ -53,7 +53,11 @@ export function EmptyState({
   )
 }
 
-export function DatabaseLockedState({
+export function DatabaseLockedState(props: Parameters<typeof DatabaseLockedView>[0]): React.JSX.Element {
+  return <DatabaseLockedView key={props.tab.id} {...props} />
+}
+
+function DatabaseLockedView({
   tab,
   notify,
   onUnlock,

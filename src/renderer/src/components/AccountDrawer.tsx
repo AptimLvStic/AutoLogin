@@ -157,7 +157,7 @@ export function AccountDrawer({
   defaultAutoSubmit = true,
   focusField,
   accounts = [],
-  sites,
+  sites: availableSites,
   groups,
   initialSiteId,
   initialGroup,
@@ -172,27 +172,21 @@ export function AccountDrawer({
 }: AccountDrawerProps): React.JSX.Element {
   const { tr } = useI18n()
   const isBookmark = bookmarkMode
-  const initialSite = sites.find((site) => site.id === (initialSiteId ?? account?.siteId))
-  // 新建账号时如果没有指定站点，默认就是「已有站点」列表里的第一个，
-  // 所以初始值要跟着这个站点走，否则名称/地址为空会被表单校验拦住。
-  const defaultSite = initialSite ?? (account || initialGroup !== undefined ? undefined : sites[0])
+  const sites = useMemo(
+    () => availableSites.filter((site) => site.tabId === tabId),
+    [availableSites, tabId]
+  )
+  const initialSite = account?.site ?? sites.find((site) => site.id === initialSiteId)
   const [siteMode, setSiteMode] = useState<'existing' | 'new'>(
     account || initialSite || (initialGroup === undefined && sites.length > 0) ? 'existing' : 'new'
   )
-  const [selectedSiteId, setSelectedSiteId] = useState(defaultSite?.id ?? '')
-  const [siteName, setSiteName] = useState(
-    account?.site.name ?? defaultSite?.name ?? ''
-  )
-  const [startUrl, setStartUrl] = useState(
-    account?.site.startUrl ?? defaultSite?.startUrl ?? 'https://'
-  )
-  const [siteIcon, setSiteIcon] = useState(
-    account?.site.icon ?? defaultSite?.icon ?? ''
-  )
-  const [autoSubmit, setAutoSubmit] = useState(
-    defaultSite?.autoSubmit ?? defaultAutoSubmit
-  )
-  const [siteGroup, setSiteGroup] = useState(defaultSite?.group ?? initialGroup ?? '')
+  const [selectedSiteId, setSelectedSiteId] = useState(initialSite?.id ?? '')
+  const [siteName, setSiteName] = useState(initialSite?.name ?? '')
+  const [startUrl, setStartUrl] = useState(initialSite?.startUrl ?? 'https://')
+  const [siteIcon, setSiteIcon] = useState(initialSite?.icon ?? '')
+  const [autoSubmit, setAutoSubmit] = useState(initialSite?.autoSubmit ?? defaultAutoSubmit)
+  const [siteGroup, setSiteGroup] = useState(initialSite ? initialSite.group ?? '' : initialGroup ?? '')
+  const linkExistingSite = mode === 'create' && siteMode === 'existing'
   const [username, setUsername] = useState(
     account?.needsUsername ? '' : account?.username ?? ''
   )
@@ -472,8 +466,8 @@ export function AccountDrawer({
     identityDirty
 
   const selectedSite = useMemo(
-    () => sites.find((site) => site.id === selectedSiteId),
-    [selectedSiteId, sites]
+    () => sites.find((site) => site.id === selectedSiteId) ?? (account?.siteId === selectedSiteId ? account.site : undefined),
+    [account, selectedSiteId, sites]
   )
   const groupOptions = useMemo(
     () => [...groups].sort((left, right) => left.path.localeCompare(right.path)),
@@ -864,19 +858,15 @@ export function AccountDrawer({
   }
 
   function chooseExisting(): void {
+    if (siteMode === 'existing') return
     setSiteMode('existing')
-    const site = sites[0]
-    if (site) {
-      setSelectedSiteId(site.id)
-      setSiteName(site.name)
-      setStartUrl(site.startUrl)
-      setSiteIcon(site.icon ?? '')
-      setAutoSubmit(site.autoSubmit)
-      setSiteGroup(site.group ?? '')
-    }
+    handleSiteChange(selectedSiteId)
+    setIconMenuOpen(false)
+    setGroupPickerOpen(false)
   }
 
   function chooseNew(): void {
+    if (siteMode === 'new') return
     setSiteMode('new')
     setSiteName('')
     setStartUrl('https://')
@@ -886,16 +876,16 @@ export function AccountDrawer({
   }
 
   function handleSiteChange(siteId: string): void {
-    setSelectedSiteId(siteId)
-    setSitePickerOpen(false)
     const site = sites.find((entry) => entry.id === siteId)
-    if (site) {
-      setSiteName(site.name)
-      setStartUrl(site.startUrl)
-      setSiteIcon(site.icon ?? '')
-      setAutoSubmit(site.autoSubmit)
-      setSiteGroup(site.group ?? '')
-    }
+    setSelectedSiteId(site?.id ?? '')
+    setSitePickerOpen(false)
+    setSiteName(site?.name ?? '')
+    setStartUrl(site?.startUrl ?? 'https://')
+    setSiteIcon(site?.icon ?? '')
+    setAutoSubmit(site?.autoSubmit ?? defaultAutoSubmit)
+    setSiteGroup(site?.group ?? '')
+    setError('')
+    setFieldErrors({})
   }
 
   async function fetchWebsiteIcon(): Promise<void> {
@@ -972,16 +962,21 @@ export function AccountDrawer({
     }
     setError('')
     setFieldErrors({})
+    if (siteMode === 'existing' && !selectedSite) {
+      setError(tr('请选择站点', 'Select a site.', '請選擇站點'))
+      sitePickerTriggerRef.current?.focus()
+      return
+    }
     const normalizedStartUrl = normalizeOptionalStartUrl(startUrl)
     const nextFieldErrors: { siteName?: string; startUrl?: string } = {}
-    if (!siteName.trim()) {
+    if (!linkExistingSite && !siteName.trim()) {
       nextFieldErrors.siteName = tr(
         '请填写站点名称',
         'Enter a site name.',
         '請填寫站點名稱'
       )
     }
-    if (normalizedStartUrl && !isValidHttpUrl(normalizedStartUrl)) {
+    if (!linkExistingSite && normalizedStartUrl && !isValidHttpUrl(normalizedStartUrl)) {
       nextFieldErrors.startUrl = tr(
         '登录地址需要是有效的 http 或 https 地址',
         'The sign-in URL must be a valid http or https address.',
@@ -990,10 +985,6 @@ export function AccountDrawer({
     }
     if (Object.keys(nextFieldErrors).length > 0) {
       setFieldErrors(nextFieldErrors)
-      return
-    }
-    if (siteMode === 'existing' && !selectedSite) {
-      setError(tr('请选择站点', 'Select a site.', '請選擇站點'))
       return
     }
     if (
@@ -1041,11 +1032,13 @@ export function AccountDrawer({
         if (!selectedSite) throw new Error(tr('请选择站点', 'Select a site.', '請選擇站點'))
         const groupChanged = (selectedSite.group ?? '') !== siteGroup.trim()
         const siteChanged =
-          selectedSite.name !== siteName.trim() ||
-          selectedSite.startUrl !== normalizedStartUrl ||
-          selectedSite.autoSubmit !== autoSubmit ||
-          (selectedSite.icon ?? '') !== siteIcon ||
-          groupChanged
+          !linkExistingSite && (
+            selectedSite.name !== siteName.trim() ||
+            selectedSite.startUrl !== normalizedStartUrl ||
+            selectedSite.autoSubmit !== autoSubmit ||
+            (selectedSite.icon ?? '') !== siteIcon ||
+            groupChanged
+          )
         site =
           !siteChanged
             ? selectedSite
@@ -1797,7 +1790,6 @@ export function AccountDrawer({
   }
 
   function closeRecipeDetails(): void {
-    persistCurrentRecipeDetails(false)
     latestRecipeDetailsRef.current = null
     setRecipeDetails(null)
     setRecipeStepTests({})
@@ -1810,12 +1802,6 @@ export function AccountDrawer({
     recipeDetailsVersionRef.current += 1
     latestRecipeDetailsRef.current = recipe
     setRecipeDetails(recipe)
-  }
-
-  function persistCurrentRecipeDetails(notifySuccess = false): void {
-    const current = latestRecipeDetailsRef.current
-    if (!current) return
-    void persistRecipeSteps(current, current.recipe.steps, { notifySuccess })
   }
 
   /** 流程编辑器回传整组步骤：先落本地草稿，再走既有的串行保存队列。 */
@@ -1883,8 +1869,7 @@ export function AccountDrawer({
 
   function persistRecipeSteps(
     recipe: AccountRecipe,
-    steps: RecipeStep[],
-    options: { notifySuccess?: boolean } = {}
+    steps: RecipeStep[]
   ): Promise<void> {
     if (!account) return Promise.resolve()
     const normalizedSteps = normalizeRecipeStepsForSave(steps)
@@ -1913,12 +1898,7 @@ export function AccountDrawer({
           setRecipeDetails(updatedRecipe)
         }
         await onChanged()
-        if (options.notifySuccess !== false) {
-          notify(
-            'success',
-            tr('录制流程已更新', 'Recorded flow updated.', '錄製流程已更新')
-          )
-        }
+        notify('success', tr('录制流程已更新', 'Recorded flow updated.', '錄製流程已更新'))
       } catch (reason) {
         notify(
           'error',
@@ -2750,6 +2730,7 @@ export function AccountDrawer({
                   title={tr('更换账号图标', 'Change account icon', '更換帳號圖示')}
                   aria-haspopup="menu"
                   aria-expanded={iconMenuOpen}
+                  disabled={linkExistingSite}
                   onClick={() => setIconMenuOpen((current) => !current)}
                 >
                   <SiteMark
@@ -2759,9 +2740,9 @@ export function AccountDrawer({
                       icon: siteIcon || undefined
                     }}
                   />
-                  <span className="account-drawer__icon-badge" aria-hidden="true">
+                  {!linkExistingSite && <span className="account-drawer__icon-badge" aria-hidden="true">
                     <ImagePlus size={11} />
-                  </span>
+                  </span>}
                 </button>
                 <input
                   ref={iconFileRef}
@@ -2955,6 +2936,7 @@ export function AccountDrawer({
                           <button
                             type="button"
                             className={siteMode === 'existing' ? 'is-active' : ''}
+                            aria-pressed={siteMode === 'existing'}
                             onClick={chooseExisting}
                             disabled={sites.length === 0}
                           >
@@ -2963,6 +2945,7 @@ export function AccountDrawer({
                           <button
                             type="button"
                             className={siteMode === 'new' ? 'is-active' : ''}
+                            aria-pressed={siteMode === 'new'}
                             onClick={chooseNew}
                           >
                             {tr('新站点', 'New site', '新站點')}
@@ -3079,6 +3062,36 @@ export function AccountDrawer({
                       </div>
                     )}
 
+                    {!account && !isBookmark && (
+                      <div className="field account-form__span-2">
+                        <div className="drawer-setting-cell__row">
+                          <span className="field__label">{tr('自动提交', 'Auto submit', '自動提交')}</span>
+                          {!linkExistingSite && (
+                            <label className="switch-row__hit">
+                              <input
+                                type="checkbox"
+                                aria-label={tr('自动提交', 'Auto submit', '自動提交')}
+                                aria-describedby="new-account-auto-submit-help"
+                                checked={autoSubmit}
+                                onChange={(event) => setAutoSubmit(event.target.checked)}
+                              />
+                              <span className="switch" aria-hidden="true" />
+                            </label>
+                          )}
+                        </div>
+                        <small id="new-account-auto-submit-help">
+                          {linkExistingSite
+                            ? selectedSite
+                              ? selectedSite.autoSubmit
+                                ? tr('沿用站点设置：已开启。表单填写完整后可自动提交。', 'Uses the site setting: on. Completed forms can submit automatically.', '沿用站點設定：已開啟。表單填寫完整後可自動提交。')
+                                : tr('沿用站点设置：已关闭。请在浏览器中手动提交。', 'Uses the site setting: off. Submit manually in the browser.', '沿用站點設定：已關閉。請在瀏覽器中手動提交。')
+                              : tr('选择已有站点后，可查看它的自动提交设置。', 'Select a saved site to see its auto-submit setting.', '選擇現有站點後，可查看它的自動提交設定。')
+                            : defaultAutoSubmit
+                              ? tr('按应用设置默认开启，可在这里为新站点关闭。遇到验证码时由你手动完成。', 'On by default in app settings. You can turn it off for this new site. Complete captchas manually.', '依應用程式設定預設開啟，可在此為新站點關閉。遇到驗證碼時由你手動完成。')
+                              : tr('按应用设置默认关闭，可在这里为新站点开启。遇到验证码时由你手动完成。', 'Off by default in app settings. You can turn it on for this new site. Complete captchas manually.', '依應用程式設定預設關閉，可在此為新站點開啟。遇到驗證碼時由你手動完成。')}
+                        </small>
+                      </div>
+                    )}
 
                     <label className={`field${fieldErrors.siteName ? ' is-invalid' : ''}`}>
                       <span className="field__label">
@@ -3089,6 +3102,7 @@ export function AccountDrawer({
                         <Globe2 size={17} />
                         <input
                           value={siteName}
+                          readOnly={linkExistingSite}
                           onChange={(event) => {
                             setSiteName(event.target.value)
                             if (fieldErrors.siteName) {
@@ -3116,6 +3130,7 @@ export function AccountDrawer({
                         <input
                           ref={startUrlRef}
                           value={startUrl}
+                          readOnly={linkExistingSite}
                           onChange={(event) => {
                             setStartUrl(event.target.value)
                             if (fieldErrors.startUrl) {
@@ -3145,6 +3160,7 @@ export function AccountDrawer({
                           aria-label={tr('站点分组', 'Site group', '站點分組')}
                           aria-haspopup="listbox"
                           aria-expanded={groupPickerOpen}
+                          disabled={linkExistingSite}
                           onClick={() => {
                             if (!groupPickerOpen) setGroupPickerQuery('')
                             setGroupPickerOpen((current) => !current)
@@ -3604,7 +3620,7 @@ export function AccountDrawer({
                         {tr('登录方式', 'Login method', '登入方式')}
                       </span>
                       <span className="account-form__section-meta">
-                        {tr('4 项设置', '4 settings', '4 項設定')}
+                        {account ? tr('4 项设置', '4 settings', '4 項設定') : tr('3 项设置', '3 settings', '3 項設定')}
                       </span>
                     </div>
                     <div className="account-form__section-body drawer-setting-rows-body">
@@ -3679,34 +3695,35 @@ export function AccountDrawer({
                             </label>
                           </div>
                         </div>
-                        <div className="drawer-setting-cell">
+                        {account && <div className="drawer-setting-cell">
                           <div className="drawer-setting-cell__row">
                             <span className="drawer-setting-cell__label">
                               {tr('自动提交', 'Auto submit', '自動提交')}
                               <InfoTip>
                                 {autoSubmit
                                   ? tr(
-                                      '填好后自动登录；验证码优先本地识别，识别不了才暂停',
-                                      'Signs in after filling; captchas are solved locally first',
-                                      '填好後自動登入；驗證碼優先本地辨識，辨識不了才暫停'
+                                      '该站点的账号填写完整后可自动提交，网站验证码由用户完成',
+                                      'Accounts for this site can submit completed forms automatically. Complete website captchas manually.',
+                                      '此站點的帳號填寫完整後可自動提交，網站驗證碼由使用者完成'
                                     )
                                   : tr(
-                                      '只自动填写，不替你提交；验证码识别后也会先填好',
-                                      'Fills only; never submits. Captchas are filled but left to you',
-                                      '只自動填寫，不替你提交；驗證碼辨識後也會先填好'
+                                      '该站点的账号由用户在浏览器中手动提交',
+                                      'Submit accounts for this site manually in the browser.',
+                                      '此站點的帳號由使用者在瀏覽器中手動提交'
                                     )}
                               </InfoTip>
                             </span>
                             <label className="switch-row__hit">
                               <input
                                 type="checkbox"
+                                aria-label={tr('自动提交', 'Auto submit', '自動提交')}
                                 checked={autoSubmit}
                                 onChange={(event) => setAutoSubmit(event.target.checked)}
                               />
                               <span className="switch" />
                             </label>
                           </div>
-                        </div>
+                        </div>}
                       </div>
 
                       {account && loginStrategy === 'auto' && (

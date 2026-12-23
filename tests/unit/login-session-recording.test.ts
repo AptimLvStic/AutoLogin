@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  matchesSuccessPath,
   LoginSessionManager,
   mergePendingRecipes,
   migratePendingRecipeFiles
@@ -25,9 +26,15 @@ import type {
   VaultData
 } from '../../src/shared/types'
 import type { VaultManager } from '../../src/main/vault'
+import type { ExternalBrowserEvent } from '../../src/main/external-browser'
 
 vi.mock('../../src/main/external-browser', () => ({
   ExternalBrowserHost: class ExternalBrowserHost {}
+}))
+
+vi.mock('../../src/main/browser-discovery', () => ({
+  discoverDefaultBrowser: () => ({ name: 'Synthetic browser' }),
+  assertChromiumBrowser: vi.fn()
 }))
 
 const directories: string[] = []
@@ -162,6 +169,93 @@ function createRecordingManager(): {
 }
 
 describe('login recording completion', () => {
+  it('leaves an old account, site and legacy recipe untouched when recording is cancelled', async () => {
+    const { manager, account, site, vault, directory } = createRecordingManager()
+    site.recipe = { version: 1, startUrl: site.startUrl, steps: [], allowedOrigins: site.allowedOrigins, createdAt: NOW, updatedAt: NOW }
+    const originalAccount = structuredClone(account)
+    const originalSite = structuredClone(site)
+    const draftDirectory = join(directory, 'test-drafts')
+    vault.getSettings().recordingDraftDirectory = draftDirectory
+    const page = {
+      getSnapshot: () => ({ url: site.startUrl, title: site.name, loading: false }),
+      runAgentCommand: vi.fn(async () => null),
+      focus: vi.fn(async () => undefined),
+      close: vi.fn(async () => undefined)
+    }
+    Object.assign(manager, { sharedHost: { createPage: vi.fn(async () => page) } })
+
+    try {
+      await manager.start(account.id, 'record')
+      expect(manager.getState()).toMatchObject({ recording: true })
+      expect(readdirSync(draftDirectory)).toEqual([expect.stringMatching(/\.jsonl$/)])
+      manager.cancelRecording()
+      expect(readdirSync(draftDirectory)).toEqual([])
+      expect(account).toEqual(originalAccount)
+      expect(site).toEqual(originalSite)
+      expect(vault.save).not.toHaveBeenCalled()
+      expect(vault.saveAsync).not.toHaveBeenCalled()
+    } finally {
+      await manager.close()
+    }
+  })
+
+  it.each(['navigation', 'same-document'] as const)('fills after the homepage opens the login form via %s and hands off the captcha once', async (transition) => {
+    vi.useFakeTimers()
+    const { manager, account, site, data } = createRecordingManager()
+    data.settings.captchaOcrEnabled = true
+    site.startUrl = 'https://recording.example/'
+    let url = site.startUrl
+    let formVisible = false
+    let emitEvent: (event: ExternalBrowserEvent) => void = () => undefined
+    const runAgentCommand = vi.fn(async (command: { type: string }) => {
+      switch (command.type) {
+        case 'fill-generic':
+          return { formFound: formVisible, usernameFilled: formVisible, passwordFilled: formVisible, challengeDetected: formVisible, submitted: false }
+        case 'detect-login-form':
+        case 'detect-challenge':
+          return { detected: formVisible }
+        default:
+          return null
+      }
+    })
+    const page = {
+      getSnapshot: () => ({ url, title: site.name, loading: false }),
+      runAgentCommand,
+      close: vi.fn(async () => undefined)
+    }
+    Object.assign(manager, {
+      sharedHost: {
+        createPage: async ({ onEvent }: { onEvent: typeof emitEvent }) => {
+          emitEvent = onEvent
+          return page
+        }
+      }
+    })
+
+    try {
+      await manager.start(account.id, 'login')
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(manager.getState().status).toBe('needs_action')
+      formVisible = true
+      if (transition === 'navigation') {
+        url = `${site.startUrl}login`
+        emitEvent({ type: 'navigation', url })
+        emitEvent({ type: 'loaded', url, title: site.name })
+      }
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(manager.getState().status).toBe('awaiting_manual_challenge')
+      const fillCalls = () => runAgentCommand.mock.calls.filter(([command]) => command.type === 'fill-generic')
+      expect(fillCalls().at(-1)?.[0]).toMatchObject({ username: account.username, password: account.password })
+      const fillCount = fillCalls().length
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(fillCalls()).toHaveLength(fillCount)
+      expect(runAgentCommand.mock.calls.some(([command]) => command.type.startsWith('captcha-'))).toBe(false)
+      expect(manager.getState().status).toBe('awaiting_manual_challenge')
+    } finally {
+      await manager.close()
+    }
+  })
+
   it('登录页面首次未识别表单时先重试，重试耗尽后才提示人工处理', async () => {
     const { manager, emittedStates } = createRecordingManager()
     const result = { formFound: false, usernameFilled: false, passwordFilled: false, challengeDetected: false, submitted: false, confidence: 'low' }
@@ -186,6 +280,7 @@ describe('login recording completion', () => {
 
     expect(result.saved).toBe(true)
     expect(result.recipe?.successCheck).toEqual({
+      exactPath: true,
       urlPrefix: 'https://recording.example/home'
     })
     expect(account.recipes).toHaveLength(1)
@@ -820,4 +915,14 @@ describe('login recording completion', () => {
 
     await vi.advanceTimersByTimeAsync(1_000)
   })
+})
+
+it('distinguishes exact recorded paths and legacy segment prefixes', () => {
+  const root = 'https://example.test/'
+  expect(matchesSuccessPath(root + 'login', root)).toBe(false)
+  expect(matchesSuccessPath(root + 'homepage', root + 'home')).toBe(false)
+  expect(matchesSuccessPath(root + 'home/a', root + 'home', true)).toBe(false)
+  expect(matchesSuccessPath(root + 'home/a', root + 'home')).toBe(true)
+  expect(matchesSuccessPath(root + 'home?a=1', root + 'home', true)).toBe(true)
+  expect(matchesSuccessPath('https://other.test/home', root + 'home')).toBe(false)
 })

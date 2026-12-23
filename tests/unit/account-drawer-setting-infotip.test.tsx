@@ -230,9 +230,10 @@ describe('AccountDrawer 新建账号的初始分组', () => {
     expect(newSite?.classList.contains('is-active')).toBe(true)
   })
 
-  it('没有选中分组时保留已有站点的默认行为', () => {
+  it('没有选中分组时等待选择已有站点', () => {
     renderCreate()
-    expect(document.querySelector('[aria-label="站点分组"]')?.textContent).toContain('其他分组')
+    expect(document.querySelector('[aria-label="站点分组"]')?.textContent).toContain('未分组')
+    expect(document.querySelector('[aria-label="选择站点"]')?.textContent).toContain('请选择已有站点')
     const existing = [...document.querySelectorAll('button')].find((button) => button.textContent === '已有站点')
     expect(existing?.classList.contains('is-active')).toBe(true)
   })

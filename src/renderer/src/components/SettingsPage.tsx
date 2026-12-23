@@ -546,10 +546,6 @@ export function SettingsPage({
     await saveInstant({ hudEnabled: enabled })
   }
 
-  async function changeCaptchaOcrEnabled(enabled: boolean): Promise<void> {
-    await saveInstant({ captchaOcrEnabled: enabled })
-  }
-
   /** 需求 5：登录提交前自动勾选用户协议/隐私协议。 */
   async function changeAutoAcceptAgreements(enabled: boolean): Promise<void> {
     await saveInstant({ autoAcceptAgreements: enabled })
@@ -1742,9 +1738,9 @@ export function SettingsPage({
               <SettingsRow
                 label={tr('自动提交', 'Auto submit', '自動提交')}
                 hint={tr(
-                  '新建账号时「自动提交」开关的默认值：开启后填完账号密码/验证码会自动点提交。只影响新账号，已有账号请在账号里单独设置。',
-                  'Default for the auto-submit switch when creating an account: with it on, the app clicks submit after filling credentials or the captcha. Only affects new accounts; existing accounts keep their own setting.',
-                  '新建帳號時「自動提交」開關的預設值：開啟後填完帳號密碼/驗證碼會自動按提交。只影響新帳號，已有帳號請在帳號裡單獨設定。'
+                  '适用于新建账号。开启后，账号密码填写完整且表单可提交时自动提交。遇到网站验证码时请在浏览器中完成验证。',
+                  'Applies to new accounts. When enabled, the app submits a ready form after filling the credentials. If the site asks for a captcha, complete it in the browser.',
+                  '適用於新建帳號。開啟後，帳號密碼填寫完整且表單可提交時自動提交。遇到網站驗證碼時請在瀏覽器中完成驗證。'
                 )}
               >
                 <label className="switch-row__hit">
@@ -1765,26 +1761,6 @@ export function SettingsPage({
               >
                 <label className="switch-row__hit">
                   <input type="checkbox" checked={settings.showAccountOtp} onChange={(event) => void saveInstant({ showAccountOtp: event.target.checked })} aria-label={tr('在账号列表显示动态码', 'Show codes in account list', '在帳號列表顯示動態碼')} />
-                  <span className="switch" aria-hidden="true" />
-                </label>
-              </SettingsRow>
-              <SettingsRow
-                label={tr('自动识别验证码', 'Fill the captcha automatically', '自動辨識驗證碼')}
-                hint={tr(
-                  '页面上出现图形验证码时，用内置的离线模型认字并自动填入、提交，最多尝试三次（先按小写，被拒再换大写）。认不出来的仍然停下来等你手动输入；图片不会离开这台电脑。',
-                  'When a picture captcha appears, a built-in offline model reads it and fills it in, trying up to three times (lower case first, upper case when rejected). If it cannot read it, AutoLogin still stops and waits for you; the image never leaves this computer.',
-                  '頁面上出現圖形驗證碼時，用內建的離線模型辨識並自動填入、提交，最多嘗試三次（先按小寫，被拒再換大寫）。辨識不出來的仍會停下來等你手動輸入；圖片不會離開這台電腦。'
-                )}
-              >
-                <label className="switch-row__hit">
-                  <input
-                    type="checkbox"
-                    checked={settings.captchaOcrEnabled}
-                    onChange={(event) =>
-                      void changeCaptchaOcrEnabled(event.target.checked)
-                    }
-                    aria-label={tr('自动识别验证码', 'Fill the captcha automatically', '自動辨識驗證碼')}
-                  />
                   <span className="switch" aria-hidden="true" />
                 </label>
               </SettingsRow>
@@ -2740,17 +2716,17 @@ export function SettingsPage({
                   {
                     title: tr('打开网站自动登录', 'Automatic sign-in', '開啟網站自動登入'),
                     copy: tr(
-                      '识别登录表单并自动填好用户名和密码，需要两步验证时也能自动补上。',
-                      'Detects the login form and fills the username and password, including the second factor when needed.',
-                      '辨識登入表單並自動填好使用者名稱和密碼，需要兩步驗證時也能自動補上。'
+                      '识别登录表单并自动填好用户名和密码。',
+                      'Detects the sign-in form and fills in the username and password.',
+                      '辨識登入表單並自動填好使用者名稱和密碼。'
                     )
                   },
                   {
-                    title: tr('离线图片验证码', 'Offline captcha solving', '離線圖片驗證碼'),
+                    title: tr('网站验证码', 'Website captchas', '網站驗證碼'),
                     copy: tr(
-                      '本机 ONNX 模型识别图片验证码，图片不落盘、不出本机。',
-                      'An on-device ONNX model reads image captchas. The image never leaves this machine.',
-                      '本機 ONNX 模型辨識圖片驗證碼，圖片不落盤、不出本機。'
+                      '遇到网站验证码时暂停自动提交，由用户在浏览器中完成验证。',
+                      'Auto-submit pauses so you can complete the captcha in the browser.',
+                      '遇到網站驗證碼時暫停自動提交，由使用者在瀏覽器中完成驗證。'
                     )
                   },
                   {

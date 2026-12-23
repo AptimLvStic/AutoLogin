@@ -178,6 +178,7 @@ export const loginRecipeSchema = z.object({
   steps: z.array(recipeStepSchema).max(30),
   successCheck: z
     .object({
+      exactPath: z.boolean().optional(),
       urlPrefix: httpUrl.optional(),
       selector: selectorSpecSchema.optional()
     })

@@ -34,6 +34,46 @@ afterEach(() => {
 })
 
 describe('AccountDrawer recording save recovery', () => {
+  it('opens and closes an existing flow and cancels the drawer without writing changes', async () => {
+    const { site, account, loginState } = createDrawerFixture()
+    const updateRecipe = vi.fn()
+    const updateAccount = vi.fn()
+    const saveSite = vi.fn()
+    const onClose = vi.fn()
+    const originalUpdatedAt = account.updatedAt
+    account.recipes = [{
+      id: 'existing-flow',
+      name: '示例录制流程',
+      recipe: {
+        version: 1,
+        startUrl: site.startUrl,
+        allowedOrigins: site.allowedOrigins,
+        steps: [{ id: 'username-step', type: 'fillUsername', selector: { candidates: ['#username'] } }],
+        createdAt: originalUpdatedAt,
+        updatedAt: originalUpdatedAt
+      }
+    }]
+    account.activeRecipeId = 'existing-flow'
+    window.autologin = {
+      accounts: { updateRecipe, update: updateAccount, reveal: vi.fn(async () => ({ password: 'fixture-passphrase', expiresAt: Date.now() + 10_000 })) },
+      sites: { save: saveSite }
+    } as unknown as AutologinApi
+    renderDrawer({ site, account, loginState: { ...loginState, recording: false, mode: 'login' }, onClose })
+
+    act(() => findButton(document.body, '编辑').click())
+    const dialog = document.querySelector('.recipe-details-modal')
+    if (!dialog) throw new Error('未打开录制流程详情')
+    act(() => findButton(dialog, '关闭').click())
+    act(() => findButton(document.body, '取消').click())
+    await act(async () => undefined)
+
+    expect(onClose).toHaveBeenCalledOnce()
+    expect(updateRecipe).not.toHaveBeenCalled()
+    expect(updateAccount).not.toHaveBeenCalled()
+    expect(saveSite).not.toHaveBeenCalled()
+    expect(account.updatedAt).toBe(originalUpdatedAt)
+  })
+
   it('shows the failure reason and lets the user close without cancelling recording', async () => {
     const finishRecording = vi.fn(async () => {
       throw new Error('模拟保存失败')

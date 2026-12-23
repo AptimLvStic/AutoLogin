@@ -584,7 +584,8 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
 .account-table-frame--fit-window > .account-table-scroll > .account-list__header,
 .account-table-frame--fit-window > .account-table-scroll > .account-list > .account-row {
   width: max(100%, var(--account-table-min-width));
-  min-width: 0;}
+  min-width: 0;
+  padding-inline: var(--al-space-16);}
 
 .account-table-frame--scrollable > .account-table-scroll > .account-list {
   animation: none;}

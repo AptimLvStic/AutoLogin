@@ -124,7 +124,7 @@ export function BrowserWorkspace({
   const [tabs, setTabs] = useState<EmbeddedBrowserTab[]>([])
   const [activeLabel, setActiveLabel] = useState('')
   const [newTabDraft, setNewTabDraft] = useState(false)
-  const [address, setAddress] = useState('')
+  const [addressDraft, setAddressDraft] = useState<string | null>(null)
   const [loadingTabs, setLoadingTabs] = useState(true)
   const [navigating, setNavigating] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
@@ -152,6 +152,7 @@ export function BrowserWorkspace({
   const handledFocusRequestRef = useRef<number | null>(null)
   focusRequestRef.current = focusRequest
   const active = tabs.find((tab) => tab.label === activeLabel) ?? null
+  const address = addressDraft ?? active?.url ?? ''
   const siteAccounts = active
     ? accounts.filter((item) => item.siteId === active.siteId)
     : []
@@ -168,6 +169,7 @@ export function BrowserWorkspace({
 
   useEffect(() => {
     let cancelled = false
+    let receivedTabEvent = false
     const applyTabs = (next: EmbeddedBrowserTab[]): void => {
       if (cancelled) return
       setTabs(next)
@@ -182,7 +184,9 @@ export function BrowserWorkspace({
     }
     void window.autologin.browser
       .listTabs()
-      .then(applyTabs)
+      .then((next) => {
+        if (!receivedTabEvent) applyTabs(next)
+      })
       .catch((error) => {
         if (!cancelled) {
           notify(
@@ -196,7 +200,10 @@ export function BrowserWorkspace({
       .finally(() => {
         if (!cancelled) setLoadingTabs(false)
       })
-    const unsubscribeTabs = window.autologin.events.onBrowserTabs(applyTabs)
+    const unsubscribeTabs = window.autologin.events.onBrowserTabs((next) => {
+      receivedTabEvent = true
+      applyTabs(next)
+    })
     const unsubscribeNewWindow = window.autologin.events.onBrowserNewWindow(
       (event) => {
         if (cancelled || typeof event.url !== 'string' || !event.url) return
@@ -205,9 +212,11 @@ export function BrowserWorkspace({
           .then((tab) => {
             if (cancelled) return
             setDraftOpen(false)
-            setTabs((current) => mergeTab(current, tab))
+            setTabs((current) =>
+              current.some((entry) => entry.label === tab.label) ? current : [...current, tab]
+            )
             setActiveLabel(tab.label)
-            setAddress(tab.url)
+            setAddressDraft(null)
             notify(
               'info',
               tr(
@@ -265,9 +274,8 @@ export function BrowserWorkspace({
   }, [focusRequest, loadingTabs, notify, onFocusRequestHandled, tabs, tr])
 
   useEffect(() => {
-    if (document.activeElement === addressInputRef.current) return
-    setAddress(active?.url ?? '')
-  }, [active?.label, active?.url])
+    setAddressDraft(null)
+  }, [activeLabel])
 
   // 同一站点可能有多个账号：进入标签页或切换站点时重新取一次，供地址栏右侧选择。
   useEffect(() => {
@@ -445,7 +453,7 @@ export function BrowserWorkspace({
     }
   }
 
-  async function openAddress(value: string, message: string): Promise<void> {
+  async function openAddress(value: string): Promise<void> {
     if (navigating) return
     setNavigating(true)
     try {
@@ -454,10 +462,12 @@ export function BrowserWorkspace({
         ? await window.autologin.browser.navigate(active.label, url)
         : await window.autologin.browser.openUrl(url)
       setDraftOpen(false)
-      setTabs((current) => mergeTab(current, next))
-      setActiveLabel(next.label)
-      setAddress(next.url)
-      notify('success', message)
+      setTabs((current) => {
+        const existing = current.find((entry) => entry.label === next.label)
+        return existing && existing !== active ? current : mergeTab(current, next)
+      })
+      if (!active) setActiveLabel(next.label)
+      setAddressDraft(null)
     } catch (error) {
       notify(
         'error',
@@ -472,10 +482,7 @@ export function BrowserWorkspace({
 
   async function navigate(event: FormEvent<HTMLFormElement>): Promise<void> {
     event.preventDefault()
-    await openAddress(
-      address,
-      tr('页面地址已更新', 'Page address updated.', '頁面位址已更新')
-    )
+    await openAddress(address)
   }
 
   async function reload(): Promise<void> {
@@ -627,7 +634,7 @@ export function BrowserWorkspace({
       activeBeforeDraftRef.current = active?.label ?? ''
       setDraftOpen(true)
       setActiveLabel('')
-      setAddress('')
+      setAddressDraft(null)
       setOverflowOpen(false)
       void window.autologin.browser.hideAll()
     }
@@ -855,7 +862,8 @@ export function BrowserWorkspace({
           <input
             ref={addressInputRef}
             value={address}
-            onChange={(event) => setAddress(event.target.value)}
+            onChange={(event) => setAddressDraft(event.target.value)}
+            onBlur={() => setAddressDraft(null)}
             placeholder={
               active
                 ? tr('输入页面地址', 'Enter page address', '輸入頁面位址')

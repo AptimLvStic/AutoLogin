@@ -1,6 +1,7 @@
 import type { RecipeStep } from '../shared/types'
 import {
   acceptAgreementCheckboxes,
+  canSubmitLoginForm,
   delay,
   executeStep,
   fillGeneric,
@@ -52,6 +53,7 @@ type AgentCommand =
     }
   | { type: 'capture-login-form' }
   | { type: 'detect-challenge' }
+  | { type: 'detect-login-form' }
   | { type: 'captcha-probe' }
   | { type: 'captcha-fill'; value: string; submit: boolean; acceptAgreements?: boolean }
   | { type: 'captcha-submit'; trusted?: boolean; acceptAgreements?: boolean }
@@ -154,6 +156,11 @@ if (!window.__autologinAgent) {
 
     if (command.type === 'capture-login-form') {
       return captureCurrentFormSteps()
+    }
+
+    if (command.type === 'detect-login-form') {
+      const { username, password } = inspectPage()
+      return { detected: Boolean(username && password) }
     }
 
     if (command.type === 'detect-challenge') {
@@ -309,13 +316,13 @@ if (!window.__autologinAgent) {
       let usernameFilled = false
       let passwordFilled = false
 
-      if (usernameInput) {
+      if (usernameInput && command.username.trim() && !usernameInput.matches(':disabled, [readonly]')) {
         fillInput(usernameInput, command.username)
-        usernameFilled = true
+        usernameFilled = usernameInput.value === command.username
       }
-      if (passwordInput) {
+      if (passwordInput && command.password && !passwordInput.matches(':disabled, [readonly]')) {
         fillInput(passwordInput, command.password)
-        passwordFilled = true
+        passwordFilled = passwordInput.value === command.password
       }
 
       const challenge = findChallengeField()
@@ -332,12 +339,13 @@ if (!window.__autologinAgent) {
         }
       }
 
-      const submitted =
+      const shouldSubmit =
         command.autoSubmit &&
         usernameFilled &&
         passwordFilled &&
         submitElement instanceof HTMLElement
-      if (submitted && submitElement) {
+      let submitted = false
+      if (shouldSubmit && submitElement) {
         if (command.acceptAgreements) {
           acceptAgreementCheckboxes()
         }
@@ -346,8 +354,21 @@ if (!window.__autologinAgent) {
           command.acceptAgreements && command.selectors.submit
             ? (findElementBySelector(command.selectors.submit) ?? submitElement)
             : submitElement
-        clickTarget.focus()
-        clickTarget.click()
+        const lateChallenge = findChallengeField()
+        if (lateChallenge) {
+          focusChallenge(lateChallenge)
+          return { formFound: true, usernameFilled, passwordFilled, challengeDetected: true, submitted, confidence: 'high' }
+        }
+        if (
+          usernameInput?.isConnected && usernameInput.value === command.username &&
+          passwordInput?.isConnected && passwordInput.value === command.password &&
+          usernameInput.form === passwordInput.form &&
+          canSubmitLoginForm(clickTarget, passwordInput.form ?? clickTarget.closest('form'))
+        ) {
+          clickTarget.focus()
+          clickTarget.click()
+          submitted = true
+        }
       }
 
       return {
@@ -356,6 +377,7 @@ if (!window.__autologinAgent) {
         passwordFilled,
         challengeDetected: false,
         submitted,
+        blockedSubmit: shouldSubmit && !submitted,
         confidence:
           usernameFilled && passwordFilled && submitElement
             ? 'high'

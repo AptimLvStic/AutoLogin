@@ -146,38 +146,41 @@ export class EmbeddedBrowserController implements EmbeddedBrowserProvider {
     this.tabs.set(result.label, tab)
     this.publish()
 
+    let host: ExternalBrowserHost | undefined
+    let committed = false
+    const onEvent = (event: ExternalBrowserEvent) => {
+      if (event.type === 'navigation' || event.type === 'loaded' || event.type === 'page') {
+        if (!event.url || (!committed && event.url === 'about:blank')) return
+        committed = true
+      }
+      this.handleManualEvent(result.label, event)
+    }
     try {
-      const host = await ExternalBrowserHost.attach({
+      const attachedHost = await ExternalBrowserHost.attach({
         profileDirectory: result.profileDirectory
       })
-      let page: ExternalBrowserPage | null = null
-      page = await host.createPage({
+      host = attachedHost
+      const page = await attachedHost.createPage({
         initialUrl: url,
-        onEvent: (event) => this.handleManualEvent(result.label, event),
+        onEvent,
         onClosed: () => {
           this.manualSessions.delete(result.label)
           this.removeTab(result.label)
-          void host.close().catch(() => undefined)
+          void attachedHost.close().catch(() => undefined)
         }
       })
       if (!this.tabs.has(result.label)) {
         await page.close().catch(() => undefined)
-        await host.close().catch(() => undefined)
         throw new Error('浏览器标签已关闭')
       }
-      this.manualSessions.set(result.label, { host, page })
+      this.manualSessions.set(result.label, { host: attachedHost, page })
       const snapshot = page.getSnapshot()
-      this.update(result.label, {
-        url: snapshot.url || url,
-        pageUrl: snapshot.url || url,
-        pageTitle: snapshot.title || '',
-        title: snapshot.title || siteName,
-        isLoading: snapshot.loading
-      })
+      onEvent({ type: 'page', ...snapshot })
       return { ...this.tabs.get(result.label)! }
     } catch (error) {
       this.removeTab(result.label)
       this.control(result.label, 'close')
+      await host?.close().catch(() => undefined)
       throw error
     }
   }
@@ -276,28 +279,36 @@ export class EmbeddedBrowserController implements EmbeddedBrowserProvider {
       { label, action: 'navigate', url },
       15_000
     )
-    this.update(label, { url, pageUrl: url, pageTitle: '', isLoading: true })
-    return { ...this.tabs.get(label)! }
+    if (this.tabs.get(label) === tab) {
+      this.update(label, this.manualSessions.has(label)
+        ? { isLoading: true }
+        : { url, pageUrl: url, pageTitle: '', isLoading: true })
+    }
+    const current = this.tabs.get(label)
+    if (!current) throw new Error('浏览器标签已关闭')
+    return { ...current }
   }
 
   async back(label: string): Promise<void> {
-    if (!this.tabs.has(label)) throw new Error('浏览器标签不存在')
+    const tab = this.tabs.get(label)
+    if (!tab) throw new Error('浏览器标签不存在')
     await requestNative(
       'embedded-browser-control',
       { label, action: 'back' },
       15_000
     )
-    this.update(label, { pageTitle: '', isLoading: true })
+    if (this.tabs.get(label) === tab) this.update(label, { isLoading: true })
   }
 
   async reload(label: string): Promise<void> {
-    if (!this.tabs.has(label)) throw new Error('浏览器标签不存在')
+    const tab = this.tabs.get(label)
+    if (!tab) throw new Error('浏览器标签不存在')
     await requestNative(
       'embedded-browser-control',
       { label, action: 'reload' },
       15_000
     )
-    this.update(label, { pageTitle: '', isLoading: true })
+    if (this.tabs.get(label) === tab) this.update(label, { isLoading: true })
   }
 
   closeAll(): void {
@@ -332,7 +343,7 @@ export class EmbeddedBrowserController implements EmbeddedBrowserProvider {
         url: event.url,
         pageUrl: event.url,
         pageTitle: event.title,
-        title: event.title,
+        ...(event.title ? { title: event.title } : {}),
         isLoading: event.type === 'page' ? event.loading : false
       })
     }

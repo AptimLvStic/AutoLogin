@@ -61,6 +61,7 @@ export type BrowserAgentCommand =
     }
   | { type: 'capture-login-form' }
   | { type: 'detect-challenge' }
+  | { type: 'detect-login-form' }
   | { type: 'captcha-probe' }
   | { type: 'captcha-fill'; value: string; submit: boolean; acceptAgreements?: boolean }
   | { type: 'captcha-submit'; trusted?: boolean; acceptAgreements?: boolean }
@@ -452,6 +453,20 @@ export class ExternalBrowserHost {
 
   private async acquireTarget(initialUrl?: string): Promise<string> {
     const client = this.requireClient()
+    if (!this.child) {
+      const deadline = Date.now() + 5_000
+      do {
+        const response = await client.send<{ targetInfos?: TargetInfo[] }>('Target.getTargets')
+        const pages = (response.targetInfos ?? []).filter((target) => target.type === 'page')
+        const [target] = pages
+        if (pages.length > 1 || (target && this.targetToPage.has(target.targetId))) {
+          throw new Error('无法唯一识别内置页面')
+        }
+        if (target) return target.targetId
+        await delay(100)
+      } while (Date.now() < deadline)
+      throw new Error('等待内置页面超时')
+    }
     if (!this.initialTargetId) {
       const response = await client.send<{ targetInfos?: TargetInfo[] }>('Target.getTargets')
       const availablePages = (response.targetInfos ?? []).filter(
@@ -574,14 +589,17 @@ export class ExternalBrowserPage {
   ) {}
 
   async initialize(): Promise<void> {
+    const frameTreeEpoch = this.navigationEpoch
     await this.client.send('Page.enable', {}, this.sessionId)
     const frameTree = await this.client.send<FrameTreeResult>(
       'Page.getFrameTree',
       {},
       this.sessionId
     )
-    this.mainFrameId = frameTree.frameTree.frame.id
-    this.snapshot.url = frameTree.frameTree.frame.url || 'about:blank'
+    if (frameTreeEpoch === this.navigationEpoch) {
+      this.mainFrameId = frameTree.frameTree.frame.id
+      this.snapshot.url = frameTree.frameTree.frame.url || 'about:blank'
+    }
 
     await this.client.send('Runtime.enable', {}, this.sessionId)
     try {
@@ -606,8 +624,9 @@ export class ExternalBrowserPage {
     await this.setAutomationActive(true)
     const contextId = await this.waitForAgentContext(5_000).catch(() => null)
     if (contextId !== null) {
+      const epoch = this.navigationEpoch
       const current = await this.evaluateSnapshot(contextId).catch(() => null)
-      if (current) {
+      if (current && epoch === this.navigationEpoch && contextId === this.agentContextId) {
         this.snapshot = {
           url: current.url || this.snapshot.url,
           title: current.title,
@@ -712,6 +731,7 @@ export class ExternalBrowserPage {
       command.type === 'fill-manual' ||
       command.type === 'test-selector' ||
       command.type === 'detect-challenge' ||
+      command.type === 'detect-login-form' ||
       command.type === 'captcha-probe' ||
       command.type === 'captcha-fill' ||
       command.type === 'captcha-submit' ||
@@ -973,6 +993,7 @@ export class ExternalBrowserPage {
       case 'fill-manual':
         return value.formFound === true
       case 'detect-challenge':
+      case 'detect-login-form':
         return value.detected === true
       case 'captcha-submit':
         // 只有真的找到了可点的目标（或已提交）才停止遍历，避免拿错 iframe 的坐标。
@@ -1139,7 +1160,7 @@ export class ExternalBrowserPage {
     try {
       const contextId = await this.waitForAgentContext()
       const snapshot = await this.evaluateSnapshot(contextId)
-      if (epoch !== this.navigationEpoch) {
+      if (epoch !== this.navigationEpoch || contextId !== this.agentContextId) {
         return
       }
       this.snapshot = {
@@ -1149,7 +1170,7 @@ export class ExternalBrowserPage {
       }
       this.emit({ type: 'loaded', url: snapshot.url, title: snapshot.title })
     } catch {
-      if (!this.closed) {
+      if (!this.closed && epoch === this.navigationEpoch) {
         this.snapshot = { ...this.snapshot, loading: false }
         this.emit({
           type: 'page',

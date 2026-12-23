@@ -94,6 +94,54 @@ describe('generic form detection', () => {
     `
     expect(findChallengeField()?.id).toBe('code')
   })
+
+  it('fills the revealed login form without mistaking an unrelated field or a captcha for the username', async () => {
+    document.body.innerHTML = `
+      <input id="newsletter" autocomplete="email" />
+      <button id="open-login">登录</button>
+    `
+    expect(inspectPage().submit).toBeUndefined()
+    document.querySelector('#open-login')?.insertAdjacentHTML('afterend', `
+      <form>
+        <input id="member" required />
+        <input id="password" type="password" required />
+        <input id="captcha" name="loginCode" autocomplete="one-time-code" required />
+        <button type="submit">登录</button>
+      </form>
+    `)
+    const submit = vi.fn((event: Event) => event.preventDefault())
+    document.querySelector('form')?.addEventListener('submit', submit)
+    const result = await fillGeneric(
+      { username: 'synthetic-user', password: 'synthetic-password', autoSubmit: true },
+      { recording: false, onRecordStep: vi.fn(), onChallengeDetected: vi.fn() }
+    )
+    expect(result).toMatchObject({ usernameFilled: true, passwordFilled: true, challengeDetected: true, submitted: false })
+    expect(document.querySelector<HTMLInputElement>('#member')?.value).toBe('synthetic-user')
+    expect(document.querySelector<HTMLInputElement>('#newsletter')?.value).toBe('')
+    expect(document.querySelector<HTMLInputElement>('#captcha')?.value).toBe('')
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { username: '', extraField: '', blockedSubmit: false },
+    { username: 'synthetic-user', extraField: '<input name="tenant" required />', blockedSubmit: true }
+  ])('does not click submit with missing credentials or another invalid required field', async ({ username, extraField, blockedSubmit }) => {
+    document.body.innerHTML = `
+      <form>
+        <input autocomplete="username" required />
+        <input type="password" required />
+        ${extraField}
+        <button type="submit">登录</button>
+      </form>
+    `
+    const click = vi.spyOn(document.querySelector('button')!, 'click')
+    const result = await fillGeneric(
+      { username, password: 'synthetic-password', autoSubmit: true },
+      { recording: false, onRecordStep: vi.fn(), onChallengeDetected: vi.fn() }
+    )
+    expect(result).toMatchObject({ usernameFilled: Boolean(username), submitted: false, blockedSubmit })
+    expect(click).not.toHaveBeenCalled()
+  })
 })
 
 describe('recipe step safety', () => {

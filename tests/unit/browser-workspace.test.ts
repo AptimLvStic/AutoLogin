@@ -29,6 +29,7 @@ const tab: EmbeddedBrowserTab = {
 let container: HTMLDivElement
 let root: Root
 let newWindowListener: ((event: EmbeddedBrowserNewWindowEvent) => void) | null
+let tabsListener: ((tabs: EmbeddedBrowserTab[]) => void) | null
 
 const secondTab: EmbeddedBrowserTab = {
   ...tab,
@@ -61,6 +62,7 @@ beforeEach(() => {
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean })
     .IS_REACT_ACT_ENVIRONMENT = true
   newWindowListener = null
+  tabsListener = null
   vi.clearAllMocks()
   class ResizeObserverStub {
     observe(): void {}
@@ -90,7 +92,10 @@ beforeEach(() => {
         copy: copyAccount
       },
       events: {
-        onBrowserTabs: () => () => undefined,
+        onBrowserTabs: (callback: (tabs: EmbeddedBrowserTab[]) => void) => {
+          tabsListener = callback
+          return () => { tabsListener = null }
+        },
         onBrowserNewWindow: (
           callback: (event: EmbeddedBrowserNewWindowEvent) => void
         ) => {
@@ -115,6 +120,55 @@ afterEach(() => {
 })
 
 describe('BrowserWorkspace', () => {
+  it('keeps the latest address across first open, redirect, refresh and tab switching', async () => {
+    const start = { ...tab, url: 'http://127.0.0.1:19233/start', isLoading: true }
+    const final = {
+      ...start, url: 'http://127.0.0.1:19233/final', pageTitle: '本地模拟页面', isLoading: false
+    }
+    const other = { ...secondTab, url: 'http://127.0.0.1:19233/other' }
+    openUrl.mockImplementationOnce(async () => {
+      tabsListener?.([start])
+      tabsListener?.([final])
+      return start
+    })
+    act(() => {
+      root.render(React.createElement(I18nProvider, {
+        language: 'zh-CN',
+        children: React.createElement(BrowserWorkspace, {
+          notify: () => undefined,
+          onOpenAccounts: () => undefined
+        })
+      }))
+    })
+    await flush()
+
+    const address = container.querySelector<HTMLInputElement>('input[aria-label="页面地址"]')!
+    act(() => {
+      address.focus()
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(address, start.url)
+      address.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => { address.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
+    await flush()
+    expect(openUrl).toHaveBeenCalledWith(start.url)
+    expect(address.value).toBe(final.url)
+
+    reload.mockImplementationOnce(async () => {
+      tabsListener?.([{ ...final, isLoading: true }, other])
+      tabsListener?.([final, other])
+    })
+    act(() => { container.querySelector<HTMLButtonElement>('button[aria-label="刷新页面"]')!.click() })
+    await flush()
+    expect(reload).toHaveBeenCalledWith(final.label)
+    expect(address.value).toBe(final.url)
+
+    act(() => { container.querySelector<HTMLButtonElement>('button[aria-label="second.test"]')!.click() })
+    expect(address.value).toBe(other.url)
+    act(() => { container.querySelector<HTMLButtonElement>('button[aria-label="本地模拟页面"]')!.click() })
+    expect(address.value).toBe(final.url)
+    await flush()
+  })
+
   it('打开页面时选中已有账号标签，而不是固定选第一个标签', async () => {
     const handled = vi.fn()
     loadedTabs = [

@@ -418,6 +418,7 @@ export interface RecordingStepSummary {
 }
 
 export interface RecipeSuccessCheck {
+  exactPath?: boolean
   urlPrefix?: string
   selector?: SelectorSpec
 }

@@ -669,6 +669,7 @@ export function LibraryScreen({
     [
       accountColumnSizing,
       accountTableWidth,
+      accountFitContentWidths,
       view,
       visibleAccountColumns
     ]
@@ -5150,6 +5151,18 @@ export function LibraryScreen({
           <div className="account-context-menu__divider" aria-hidden="true" />
           {view !== 'bookmarks' && (
             <>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  const siteId = accountMenu.account.siteId
+                  setAccountMenu(null)
+                  setDrawer({ mode: 'create', siteId })
+                }}
+              >
+                <Plus size={14} />
+                {tr('为此站点添加账号', 'Add account for this site', '為此站點新增帳號')}
+              </button>
               <button
                 type="button"
                 role="menuitem"

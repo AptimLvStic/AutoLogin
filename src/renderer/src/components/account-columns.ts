@@ -91,8 +91,8 @@ export function accountWindowColumnMinimum(
 ): number {
   if (key === 'actions') return Math.max(112, fitContentWidths.actions)
   if (key === 'group') return Math.max(120, fitContentWidths.group)
-  if (key === 'username') {
-    return Math.max(accountColumnTrackMinimum(track), fitContentWidths.username)
+  if (key === 'site' || key === 'username') {
+    return Math.max(accountColumnTrackMinimum(track), fitContentWidths[key])
   }
   if (key === 'updated') {
     return Math.max(accountColumnTrackMinimum(track), fitContentWidths.updated)
@@ -162,18 +162,16 @@ export function accountColumnTemplate(
   }
   return [
     tracks.checkbox,
-    tracks.site,
+    tracks.site.replace(/\d+px/, `${accountWindowColumnMinimum('site', tracks.site, fitContentWidths)}px`),
     ...columnOrder.filter((key) => visibleColumns.has(key)).map(
-      (key) => key === 'group'
-        ? `minmax(${Math.max(120, fitContentWidths.group)}px, 0.62fr)`
-        : key === 'username'
-          ? `minmax(${Math.max(
-              accountColumnTrackMinimum(tracks.username),
-              fitContentWidths.username
-            )}px, max-content)`
-        : tracks[key]
+      (key) => {
+        const minimum = accountWindowColumnMinimum(key, tracks[key], fitContentWidths)
+        if (key === 'group') return `minmax(${minimum}px, 0.62fr)`
+        if (key === 'username' || key === 'updated') return `${minimum}px`
+        return tracks[key]
+      }
     ),
-    tracks.actions
+    `${accountWindowColumnMinimum('actions', tracks.actions, fitContentWidths)}px`
   ].join(' ')
 }
 
@@ -210,10 +208,22 @@ export function measureAccountColumnWidths(
       .forEach((node) => node.remove())
     clone.style.cssText =
       'display:flex;width:max-content;min-width:0;max-width:none;align-items:center;'
-    probe.append(clone)
+    const name = clone.querySelector<HTMLElement>('.account-name-line strong')
+    if (name) {
+      name.style.cssText = 'width:max-content;min-width:max-content;max-width:none;flex-shrink:0;'
+    }
+    const row = source.parentElement?.cloneNode(false) as HTMLElement | undefined
+    if (!row) return 0
+    row.style.cssText = 'display:block;width:max-content;min-width:0;max-width:none;'
+    row.append(clone)
+    probe.append(row)
     const width = clone.getBoundingClientRect().width
-    clone.remove()
-    return width
+    const displayedName = source.querySelector<HTMLElement>('.account-name-line strong')
+    const expandedSiteWidth = displayedName && displayedName.scrollWidth > displayedName.clientWidth
+      ? source.clientWidth + displayedName.scrollWidth - displayedName.clientWidth
+      : 0
+    row.remove()
+    return Math.max(width, expandedSiteWidth)
   }
 
   try {

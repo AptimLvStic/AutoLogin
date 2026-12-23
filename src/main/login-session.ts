@@ -7,6 +7,7 @@ import {
 import { join, resolve, sep } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 import { recipeStepSchema } from '@shared/schemas'
+import type { FillResult, StepResult } from '@shared/form-detection'
 import type {
   AccountRecipe,
   LoginMode,
@@ -32,14 +33,10 @@ import {
 } from './browser-discovery'
 import {
   ExternalBrowserHost,
-  type CaptchaFillResult,
-  type CaptchaProbeResult,
-  type CaptchaSubmitResult,
   type ExternalBrowserPage,
   type BrowserAgentCommand,
   type ExternalBrowserEvent
 } from './external-browser'
-import { isCaptchaOcrAvailable, recognizeCaptcha } from './captcha-ocr'
 import { appendAppLog } from './app-log'
 import { markStage } from './block-watchdog'
 import type { EmbeddedBrowserProvider } from './embedded-browser'
@@ -47,23 +44,6 @@ import { browserProfileDirectory, partitionDirectory } from './session-index'
 import { VaultManager } from './vault'
 import { addRecordedStep, resolveRecordingDraftDirectory } from './recording-drafts'
 export { resolveRecordingDraftDirectory, migratePendingRecipeFiles, mergePendingRecipes } from './recording-drafts'
-
-interface FillResult {
-  formFound: boolean
-  usernameFilled: boolean
-  passwordFilled: boolean
-  challengeDetected: boolean
-  submitted: boolean
-  confidence: 'high' | 'medium' | 'low'
-}
-
-interface StepResult {
-  stepId: string
-  found: boolean
-  challengeDetected: boolean
-  clicked: boolean
-  manualRequired?: boolean
-}
 
 interface ChallengeResult {
   detected: boolean
@@ -120,10 +100,10 @@ export class LoginSessionManager {
   /** 试跑进度回调：主进程接到后转发给渲染层，渲染层据此画实时日志。 */
   onTrialProgress: ((progress: TrialProgress) => void) | null = null
   private hadSubmission = false
-  private challengeSeen = false
-  private captchaAttempt = 0
-  private captchaInFlight: Promise<boolean> | null = null
-  private captchaSubmitFailed = false
+  private manualChallengeGeneration = -1
+  private waitingForLoginForm = false
+  private deferredFormGeneration = -1
+  private submittedGeneration = -1
   private genericFallbackTried = false
   private autoFillRetries = 0
   private recordingSteps: RecipeStep[] = []
@@ -140,8 +120,6 @@ export class LoginSessionManager {
   private submissionTimer: NodeJS.Timeout | null = null
   private challengeWatchTimer: NodeJS.Timeout | null = null
   private challengeWatchBusy = false
-  private challengeWatchKey = ''
-  private challengeWatchFails = 0
   private sessionToken = 0
   private embeddedLabel: string | null = null
   private finishInFlight: {
@@ -267,7 +245,7 @@ export class LoginSessionManager {
           : '该账号已关闭「纯净浏览器模式」，无法自动代填，请改用批量登录由默认浏览器打开。'
       )
     }
-    if (site.recipe && (account.recipes?.length ?? 0) === 0) {
+    if (mode === 'login' && site.recipe && (account.recipes?.length ?? 0) === 0) {
       const legacyRecipe = {
         id: randomUUID(),
         name: '旧版录制流程',
@@ -291,8 +269,10 @@ export class LoginSessionManager {
     this.stepIndex = 0
     this.manualStepIndex = 0
     this.hadSubmission = false
-    this.challengeSeen = false
-    this.captchaSubmitFailed = false
+    this.manualChallengeGeneration = -1
+    this.waitingForLoginForm = false
+    this.deferredFormGeneration = -1
+    this.submittedGeneration = -1
     this.genericFallbackTried = false
     this.autoFillRetries = 0
     this.recordingSteps = []
@@ -310,12 +290,12 @@ export class LoginSessionManager {
     this.trialRun = null
     this.navigationPending = false
     this.embeddedLabel = null
-    this.challengeWatchKey = ''
     this.stopChallengeWatch()
 
-    account.lastUsedAt = new Date().toISOString()
-    account.updatedAt = account.lastUsedAt
-    this.vault.save({ tabIds: [account.tabId] })
+    if (mode === 'login') {
+      account.lastUsedAt = new Date().toISOString()
+      this.vault.save({ tabIds: [account.tabId] })
+    }
     if (mode === 'record') {
       this.openDraftSession(accountId, site.id, site.startUrl)
       appendAppLog(this.userDataPath, {
@@ -520,6 +500,12 @@ export class LoginSessionManager {
     }
     this.handledGeneration = -1
     this.stepIndex = 0
+    this.manualStepIndex = 0
+    this.hadSubmission = false
+    this.submittedGeneration = -1
+    this.manualChallengeGeneration = -1
+    this.waitingForLoginForm = false
+    this.deferredFormGeneration = -1
     this.genericFallbackTried = false
     this.autoFillRetries = 0
     await this.runCurrentPage()
@@ -708,7 +694,7 @@ export class LoginSessionManager {
       startUrl: recordedSite.startUrl,
       allowedOrigins: [...this.recordingOrigins].filter(Boolean),
       steps: this.recordingSteps,
-      successCheck: reachedDifferentPage ? { urlPrefix: currentUrl } : undefined,
+      successCheck: reachedDifferentPage ? { urlPrefix: currentUrl, exactPath: true } : undefined,
       manualChallenge: this.recordingChallengeDetected,
       createdAt: now,
       updatedAt: now
@@ -723,7 +709,10 @@ export class LoginSessionManager {
     if (!site || !account) {
       throw new Error('站点不存在')
     }
-    const recipes = account.recipes ?? []
+    const savedRecipes = account.recipes ?? []
+    const recipes = savedRecipes.length === 0 && site.recipe
+      ? [{ id: randomUUID(), name: '旧版录制流程', recipe: structuredClone(site.recipe) }]
+      : savedRecipes
     const targetRecipe = this.replaceRecipeId
       ? recipes.find((entry) => entry.id === this.replaceRecipeId)
       : undefined
@@ -1003,7 +992,7 @@ export class LoginSessionManager {
       allowedOrigins: [...this.recordingOrigins].filter(Boolean),
       steps,
       successCheck:
-        currentUrl && currentUrl !== start ? { urlPrefix: currentUrl } : undefined,
+        currentUrl && currentUrl !== start ? { urlPrefix: currentUrl, exactPath: true } : undefined,
       manualChallenge: this.recordingChallengeDetected,
       createdAt: now,
       updatedAt: now
@@ -1234,10 +1223,9 @@ export class LoginSessionManager {
       this.pageGeneration += 1
       this.handledGeneration = -1
       this.autoFillRetries = 0
+      this.waitingForLoginForm = false
       this.clearPageTimer()
       this.clearSubmissionTimer()
-      this.challengeWatchKey = ''
-      this.challengeWatchFails = 0
       if (
         this.mode === 'record' &&
         this.recordingCertificatePending &&
@@ -1321,16 +1309,7 @@ export class LoginSessionManager {
       if (event.event.type === 'record-action') {
         this.recordAction(event.event.step, event.event.frameId)
       } else if (event.event.type === 'challenge-detected') {
-        this.challengeSeen = true
         this.recordingChallengeDetected = true
-        if (this.mode === 'record') {
-          this.emit({
-            status: 'awaiting_manual_challenge',
-            message: '检测到验证码或二次验证，请在默认浏览器中人工完成'
-          })
-        } else {
-          void this.resolveChallenge('检测到验证码或二次验证，请在默认浏览器中人工完成')
-        }
       } else if (event.event.type === 'activity') {
         this.vault.touch()
       }
@@ -1436,7 +1415,7 @@ export class LoginSessionManager {
     }
 
     const successPrefix = recipe?.successCheck?.urlPrefix
-    if (successPrefix && stripQuery(currentUrl).startsWith(successPrefix)) {
+    if (trusted && successPrefix && matchesSuccessPath(currentUrl, successPrefix, recipe?.successCheck?.exactPath)) {
       this.emit({ status: 'authenticated', message: '会话仍然有效，已直接打开站点' })
       return
     }
@@ -1446,6 +1425,18 @@ export class LoginSessionManager {
         status: 'needs_action',
         message: `页面跳转到了未授权域名 ${currentOrigin || ''}，已暂停自动填充`
       })
+      return
+    }
+
+    if (!this.loginUsername().trim()) {
+      this.emit({ status: 'needs_action', message: '该账号缺少用户名，请补全后重试，或在浏览器中手动登录' })
+      return
+    }
+
+    if (this.manualChallengeGeneration >= 0) {
+      if (this.manualChallengeGeneration !== generation) {
+        this.emit({ status: 'needs_action', message: '请在浏览器中确认人工验证和登录结果' })
+      }
       return
     }
 
@@ -1461,8 +1452,8 @@ export class LoginSessionManager {
       }
     }
 
-    const fillResult = await this.fillGeneric(this.site.autoSubmit, false)
-    if (fillResult && !fillResult.formFound && this.autoFillRetries < 2) {
+    const fillResult = await this.fillGeneric(this.site.autoSubmit && !this.hadSubmission, false)
+    if (generation === this.pageGeneration && fillResult && !fillResult.formFound && !fillResult.challengeDetected && this.autoFillRetries < 2) {
       this.autoFillRetries += 1
       this.handledGeneration = -1
       this.schedulePageRun(900)
@@ -1499,13 +1490,9 @@ export class LoginSessionManager {
       ])
       if (outcome.kind === 'navigation' && outcome.navigated) {
         void commandPromise.catch(() => undefined)
-        if (autoSubmit) {
-          this.hadSubmission = true
-          this.emit({ status: 'submitting', message: '已提交登录，正在等待页面响应' })
-          this.startSubmissionWatch()
-        }
         return null
       }
+      if (beforeGeneration !== this.pageGeneration) return null
       const result = requireFillResult(
         outcome.kind === 'result' ? outcome.result : null
       )
@@ -1514,6 +1501,11 @@ export class LoginSessionManager {
         return result
       }
       this.handleFillResult(result)
+      this.waitingForLoginForm = !recording &&
+        !result.passwordFilled &&
+        !result.challengeDetected &&
+        !this.hadSubmission &&
+        this.deferredFormGeneration !== this.pageGeneration
       return result
     } catch {
       this.emit({
@@ -1570,7 +1562,7 @@ export class LoginSessionManager {
         type: 'fill-manual',
         username: this.loginUsername(),
         password: this.account.password,
-        autoSubmit: this.site?.autoSubmit ?? false,
+        autoSubmit: Boolean(this.site?.autoSubmit && !this.hadSubmission),
         acceptAgreements: this.shouldAcceptAgreements(),
         selectors
       })
@@ -1582,13 +1574,9 @@ export class LoginSessionManager {
       ])
       if (outcome.kind === 'navigation' && outcome.navigated) {
         void commandPromise.catch(() => undefined)
-        if (this.site?.autoSubmit) {
-          this.hadSubmission = true
-          this.emit({ status: 'submitting', message: '已提交登录，正在等待页面响应' })
-          this.startSubmissionWatch()
-        }
         return
       }
+      if (beforeGeneration !== this.pageGeneration) return
       this.handleFillResult(
         requireFillResult(outcome.kind === 'result' ? outcome.result : null)
       )
@@ -1652,7 +1640,7 @@ export class LoginSessionManager {
         return
       }
       if (result.challengeDetected) {
-        await this.resolveChallenge('已定位验证码输入框，请在默认浏览器中人工完成验证')
+        this.resolveChallenge('已定位验证码输入框，请在默认浏览器中人工完成验证')
         return
       }
 
@@ -1684,7 +1672,7 @@ export class LoginSessionManager {
     await delay(350)
     try {
       if (await this.sendChallengeCommand()) {
-        await this.resolveChallenge('已定位验证码输入框，请在默认浏览器中人工完成验证')
+        this.resolveChallenge('已定位验证码输入框，请在默认浏览器中人工完成验证')
         return
       }
     } catch {
@@ -1753,7 +1741,7 @@ export class LoginSessionManager {
           return true
         }
         if (result.challengeDetected) {
-          await this.resolveChallenge('已定位验证码输入框，请在默认浏览器中人工完成验证')
+          this.resolveChallenge('已定位验证码输入框，请在默认浏览器中人工完成验证')
           return true
         }
         this.stepIndex += 1
@@ -1771,7 +1759,7 @@ export class LoginSessionManager {
           }
           try {
             if (await this.sendChallengeCommand()) {
-              await this.resolveChallenge('已定位验证码输入框，请在默认浏览器中人工完成验证')
+              this.resolveChallenge('已定位验证码输入框，请在默认浏览器中人工完成验证')
               return true
             }
           } catch {
@@ -1786,7 +1774,7 @@ export class LoginSessionManager {
         await delay(900)
         try {
           if (await this.sendChallengeCommand()) {
-            await this.resolveChallenge('已定位验证码输入框，请在默认浏览器中人工完成验证')
+            this.resolveChallenge('已定位验证码输入框，请在默认浏览器中人工完成验证')
             return true
           }
         } catch {
@@ -1795,7 +1783,7 @@ export class LoginSessionManager {
         const currentUrl = this.browser?.getSnapshot().url ?? ''
         if (
           recipe.successCheck?.urlPrefix &&
-          stripQuery(currentUrl).startsWith(recipe.successCheck.urlPrefix)
+          matchesSuccessPath(currentUrl, recipe.successCheck.urlPrefix, recipe?.successCheck?.exactPath)
         ) {
           this.emit({ status: 'authenticated', message: '登录流程回放完成' })
           return true
@@ -2025,7 +2013,7 @@ export class LoginSessionManager {
       const currentUrl = this.browser.getSnapshot().url || run.report.currentUrl
       const expectedPrefix = recipe.successCheck?.urlPrefix
       const matched = expectedPrefix
-        ? stripQuery(currentUrl).startsWith(expectedPrefix)
+        ? matchesSuccessPath(currentUrl, expectedPrefix, recipe?.successCheck?.exactPath)
         : this.state.status === 'authenticated'
       run.report.currentUrl = currentUrl
       run.report.successCheck = { matched, expectedPrefix, currentUrl }
@@ -2129,265 +2117,59 @@ export class LoginSessionManager {
     return false
   }
 
-  private shouldAutoSubmitChallenge(): boolean {
-    // 录制流程沿用旧行为（识别成功后连带提交），登录流程尊重「自动提交」开关。
-    if (this.mode === 'record') return true
-    return Boolean(this.site?.autoSubmit)
-  }
-
-  private captchaOcrReady(): boolean {
-    return this.vault.getSettings().captchaOcrEnabled && isCaptchaOcrAvailable()
-  }
-
-  private async resolveChallenge(message: string): Promise<boolean> {
-    this.challengeSeen = true
+  private resolveChallenge(message: string): void {
     this.recordingChallengeDetected = true
-    this.captchaSubmitFailed = false
-    const autoSubmit = this.shouldAutoSubmitChallenge()
-    if (!this.captchaInFlight) {
-      this.captchaInFlight = this.tryAutoCaptcha(autoSubmit)
-        .catch(() => false)
-        .finally(() => {
-          this.captchaInFlight = null
-        })
-    }
-    const solved = await this.captchaInFlight
-    if (solved) {
-      if (!autoSubmit) {
-        this.emit({
-          status: 'needs_action',
-          message: '验证码已本地识别并填好，确认后请手动提交'
-        })
-        return true
-      }
-      if (this.captchaSubmitFailed) {
-        // 识别并填好了，但没能点中提交按钮：别谎报「已提交」，交给人工确认。
-        this.emit({
-          status: 'needs_action',
-          message: '验证码已自动填好，但没能点到提交按钮，请手动提交'
-        })
-        return true
-      }
-      if (!this.hadSubmission) {
-        this.hadSubmission = true
-        this.emit({
-          status: 'submitting',
-          message: '验证码已自动填写并提交，正在等待页面响应'
-        })
-      }
-      this.startSubmissionWatch()
-      return true
-    }
+    this.manualChallengeGeneration = this.pageGeneration
+    this.clearSubmissionTimer()
     this.emit({
       status: 'awaiting_manual_challenge',
-      message: this.captchaOcrReady()
-        ? '没能本地识别这个验证码，请手动输入'
-        : message
+      message
     })
-    return false
-  }
-
-  private async tryAutoCaptcha(autoSubmit: boolean): Promise<boolean> {
-    const browser = this.browser
-    if (!browser) return false
-    if (!this.captchaOcrReady()) return false
-    for (let round = 0; round < 3; round += 1) {
-      const probe = await this.probeCaptcha()
-      if (!probe?.detected || !probe.image) return false
-      const imageKey = probe.imageKey ?? ''
-      if (imageKey) this.challengeWatchKey = imageKey
-      let text = ''
-      const inline = this.decodeCaptchaDataUrl(probe.imageDataUrl)
-      try {
-        const png = inline ?? (await browser.captureScreenshotRegion(probe.image))
-        text = await recognizeCaptcha(png, { uppercase: this.captchaAttempt >= 1 })
-      } catch {
-        text = ''
-        if (!inline) return false
-      }
-      if (!text) {
-        await this.runAgentCommand({ type: 'captcha-refresh' }).catch(() => null)
-        await delay(600)
-        continue
-      }
-      this.captchaAttempt += 1
-      this.emit({
-        status: 'filling',
-        message: `已识别验证码，正在自动填写（第 ${this.captchaAttempt} 次）`
-      })
-      const fillOutcome = await this.fillCaptcha(text, autoSubmit)
-      if (!fillOutcome.filled) return false
-      if (!autoSubmit) return true
-      if (!fillOutcome.submitted) {
-        this.captchaSubmitFailed = true
-        return true
-      }
-      const outcome = await this.waitChallengeOutcome(imageKey)
-      if (outcome === 'cleared') return true
-      if (outcome === 'stuck') {
-        await this.runAgentCommand({ type: 'captcha-refresh' }).catch(() => null)
-        await delay(700)
-      }
-    }
-    return false
-  }
-
-  private async waitChallengeOutcome(
-    imageKey: string
-  ): Promise<'cleared' | 'changed' | 'stuck'> {
-    for (let step = 0; step < 10; step += 1) {
-      await delay(450)
-      const probe = await this.probeCaptcha(1)
-      if (!probe) continue
-      if (!probe.detected) return 'cleared'
-      const nextKey = probe.imageKey ?? ''
-      if (!imageKey || nextKey !== imageKey) return 'changed'
-    }
-    return 'stuck'
-  }
-
-  private async probeCaptcha(retries = 5): Promise<CaptchaProbeResult | null> {
-    for (let attempt = 0; attempt < retries; attempt += 1) {
-      try {
-        const result = (await this.runAgentCommand({ type: 'captcha-probe' })) as
-          | CaptchaProbeResult
-          | null
-        if (result) return result
-      } catch {
-        // Page may be mid-navigation; wait and retry.
-      }
-      await delay(350)
-    }
-    return null
-  }
-
-  private decodeCaptchaDataUrl(dataUrl: string | undefined): Buffer | null {
-    if (!dataUrl || !dataUrl.startsWith('data:image/')) return null
-    if (dataUrl.length > 2_000_000) return null
-    const comma = dataUrl.indexOf(',')
-    if (comma < 0) return null
-    try {
-      const buffer = Buffer.from(dataUrl.slice(comma + 1), 'base64')
-      return buffer.length > 200 ? buffer : null
-    } catch {
-      return null
-    }
-  }
-
-  private async fillCaptcha(
-    text: string,
-    submit: boolean
-  ): Promise<{ filled: boolean; submitted: boolean }> {
-    try {
-      const result = (await this.runAgentCommand({
-        type: 'captcha-fill',
-        value: text,
-        // 提交交给 submitCaptchaChallenge：它先用真实鼠标点击，失败再退回页内点击。
-        submit: false
-      })) as CaptchaFillResult | null
-      if (!result?.filled) return { filled: false, submitted: false }
-      if (!submit) return { filled: true, submitted: false }
-      const submitted = await this.submitCaptchaChallenge()
-      return { filled: true, submitted }
-    } catch {
-      return { filled: false, submitted: false }
-    }
-  }
-
-  /**
-   * 验证码填好后触发提交。
-   * 优先让页面给出按钮位置，再由主进程发 CDP 真实鼠标事件（isTrusted 为真，
-   * 也能覆盖 div/span 做的按钮）；拿不到位置才退回页内 JS 点击。
-   */
-  private async submitCaptchaChallenge(): Promise<boolean> {
-    const browser = this.browser
-    if (!browser) return false
-    const acceptAgreements = this.shouldAcceptAgreements()
-    let target: CaptchaSubmitResult | null = null
-    try {
-      target = (await this.runAgentCommand({
-        type: 'captcha-submit',
-        trusted: true,
-        acceptAgreements
-      })) as CaptchaSubmitResult | null
-    } catch {
-      target = null
-    }
-    if (target?.rect) {
-      const clicked = await browser.clickPoint(target.rect)
-      if (clicked) {
-        if (target.pressEnterAfter) {
-          await delay(120)
-          await browser.pressEnter().catch(() => false)
-        } else {
-          await delay(60)
-        }
-        return true
-      }
-    }
-    try {
-      const fallback = (await this.runAgentCommand({
-        type: 'captcha-submit',
-        acceptAgreements
-      })) as CaptchaSubmitResult | null
-      return Boolean(fallback?.submitted)
-    } catch {
-      return false
-    }
   }
 
   private handleFillResult(result: FillResult): void {
+    const missingCredentials = !result.usernameFilled || !result.passwordFilled
     if (result.challengeDetected) {
-      this.challengeSeen = true
-      this.recordingChallengeDetected = true
-      void this.resolveChallenge(
-        '账号密码已填充，请在默认浏览器中人工完成验证码或二次验证'
+      this.resolveChallenge(
+        missingCredentials
+          ? '账号或密码未完整填写，请在浏览器中检查必填项并人工完成验证'
+          : '账号密码已填充，请在浏览器中人工完成验证并提交'
       )
       return
     }
 
     if (result.submitted) {
       this.hadSubmission = true
+      this.submittedGeneration = this.pageGeneration
       this.emit({ status: 'submitting', message: '已提交登录，正在等待页面响应' })
       this.startSubmissionWatch()
       return
     }
 
-    if (result.formFound && (result.usernameFilled || result.passwordFilled)) {
+    if (result.formFound) {
       this.emit({
         status: 'needs_action',
         message:
-          this.mode === 'record'
-            ? '账号密码已填入，请继续在默认浏览器中完成登录'
-            : '账号密码已填充，请确认页面后手动提交'
+          missingCredentials
+            ? '账号或密码未完整填写，请在浏览器中检查必填项'
+            : result.blockedSubmit
+              ? '表单校验未通过或提交按钮不可用，请在浏览器中检查必填项后提交'
+              : this.mode === 'record'
+                ? '账号密码已填入，请继续在默认浏览器中完成登录'
+                : '账号密码已填充，请确认页面后手动提交'
       })
       return
     }
 
-    if (this.hadSubmission || this.challengeSeen) {
+    if (this.submittedGeneration >= 0 && this.submittedGeneration < this.pageGeneration) {
       this.clearSubmissionTimer()
-      this.captchaAttempt = 0
       this.emit({ status: 'authenticated', message: '登录页面已离开，登录流程完成' })
-      return
-    }
-
-    const currentUrl = stripQuery(this.browser?.getSnapshot().url ?? '')
-    const startUrl = stripQuery(this.site?.startUrl ?? '')
-    if (
-      currentUrl &&
-      startUrl &&
-      currentUrl !== startUrl &&
-      isHttpUrl(currentUrl)
-    ) {
-      this.clearSubmissionTimer()
-      this.captchaAttempt = 0
-      this.emit({ status: 'authenticated', message: '已有会话仍然有效，已直接打开站点' })
       return
     }
 
     this.emit({
       status: 'needs_action',
-      message: '未识别到登录表单，可能已经登录或页面结构较特殊'
+      message: '未识别到登录表单，请在浏览器中继续登录或确认结果'
     })
   }
 
@@ -2579,36 +2361,36 @@ export class LoginSessionManager {
       this.challengeWatchTimer = null
     }
     this.challengeWatchBusy = false
-    this.challengeWatchFails = 0
   }
 
   private async tickChallengeWatch(): Promise<void> {
     if (this.challengeWatchBusy || this.destroyed || !this.browser) return
-    if (this.mode !== 'login') return
+    if (this.mode !== 'login' || !this.site || this.navigationPending || this.recipeRunning) return
     if (
       this.state.status !== 'needs_action' &&
-      this.state.status !== 'awaiting_manual_challenge'
+      this.state.status !== 'submitting'
     ) {
       return
     }
-    if (this.captchaInFlight) return
-    // 连续两次识别失败就停手，避免反复刷新验证码打扰用户。
-    if (this.challengeWatchFails >= 2) return
+    const browser = this.browser
+    const generation = this.pageGeneration
+    if (this.manualChallengeGeneration >= 0) return
+    if (!isOriginTrusted(this.site, safeOrigin(browser.getSnapshot().url), this.currentRecipe())) return
     this.challengeWatchBusy = true
     try {
-      const probe = await this.probeCaptcha(1)
-      if (!probe?.detected) return
-      // 用户已经手动输入内容时不再代填。
-      if (probe.value && probe.value.trim()) return
-      // 确认页面真的出现验证码后再检查 OCR 环境，避免无验证码时每次 tick 都做探测。
-      if (!this.captchaOcrReady()) return
-      const key = probe.imageKey ?? ''
-      if (key && key === this.challengeWatchKey) return
-      this.challengeWatchKey = key
-      const solved = await this.resolveChallenge(
-        '检测到验证码，请在默认浏览器中人工完成验证'
-      )
-      this.challengeWatchFails = solved ? 0 : this.challengeWatchFails + 1
+      if (this.waitingForLoginForm) {
+        const result = await this.runAgentCommand({ type: 'detect-login-form' }) as { detected?: boolean } | null
+        if (result?.detected && browser === this.browser && generation === this.pageGeneration && this.waitingForLoginForm) {
+          this.deferredFormGeneration = generation
+          this.waitingForLoginForm = false
+          this.autoFillRetries = 2
+          await this.fillGeneric(Boolean(this.site.autoSubmit), false)
+          return
+        }
+      }
+      if (await this.sendChallengeCommand() && browser === this.browser && generation === this.pageGeneration) {
+        this.resolveChallenge('检测到验证码，请检查账号和密码，并在浏览器中人工完成验证')
+      }
     } catch {
       // 页面可能正在跳转，下一轮再试。
     } finally {
@@ -2800,5 +2582,19 @@ function emptyRecipe(startUrl: string): LoginRecipe {
     steps: [],
     createdAt: now,
     updatedAt: now
+  }
+}
+
+export function matchesSuccessPath(current: string, expected: string, exact = false): boolean {
+  try {
+    const actual = new URL(current)
+    const target = new URL(expected)
+    if (actual.origin !== target.origin || !['https:', 'http:'].includes(actual.protocol)) return false
+    const path = target.pathname.replace(/\/+$/, '')
+    const here = actual.pathname.replace(/\/+$/, '')
+    if (!path || target.hash && target.hash !== actual.hash) return false
+    return here === path || (!exact && here.startsWith(path + '/'))
+  } catch {
+    return false
   }
 }

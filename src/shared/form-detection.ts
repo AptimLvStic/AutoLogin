@@ -17,6 +17,7 @@ export interface FillResult {
   passwordFilled: boolean
   challengeDetected: boolean
   submitted: boolean
+  blockedSubmit?: boolean
   confidence: DetectionConfidence
 }
 
@@ -72,16 +73,16 @@ export async function fillGeneric(
   let usernameFilled = false
   let passwordFilled = false
 
-  if (detection.username) {
+  if (detection.username && options.username.trim()) {
     fillInput(detection.username, options.username)
-    usernameFilled = true
+    usernameFilled = detection.username.value === options.username
     if (hooks.recording) {
       hooks.onRecordStep(inputStep('fillUsername', detection.username))
     }
   }
-  if (detection.password) {
+  if (detection.password && options.password) {
     fillInput(detection.password, options.password)
-    passwordFilled = true
+    passwordFilled = detection.password.value === options.password
     if (hooks.recording) {
       hooks.onRecordStep(inputStep('fillPassword', detection.password))
     }
@@ -108,9 +109,10 @@ export async function fillGeneric(
     autoSubmit: options.autoSubmit,
     confidence: detection.confidence,
     submitDetected: Boolean(detection.submit),
-    credentialsFilled: usernameFilled || passwordFilled
+    credentialsFilled: usernameFilled && passwordFilled
   })
 
+  let submitted = false
   if (shouldSubmit && detection.submit) {
     await delay(260)
     const latest = inspectPage()
@@ -130,16 +132,33 @@ export async function fillGeneric(
         confidence: latest.confidence
       }
     }
-    let submitTarget = latest.submit ?? detection.submit
+    let submitTarget = latest.submit
     if (options.acceptAgreements) {
       const agreement = acceptAgreementCheckboxes()
       if (agreement.checked > 0) {
         await delay(120)
-        submitTarget = inspectPage().submit ?? submitTarget
-        await waitForEnabledControl(submitTarget)
+        submitTarget = inspectPage().submit
+        if (submitTarget) await waitForEnabledControl(submitTarget)
       }
     }
-    clickElement(submitTarget)
+    const ready = inspectPage()
+    if (ready.challenge) {
+      focusChallenge(ready.challenge)
+      if (hooks.recording) {
+        hooks.onRecordStep(inputStep('focusChallenge', ready.challenge))
+      }
+      hooks.onChallengeDetected()
+      return { formFound, usernameFilled, passwordFilled, challengeDetected: true, submitted: false, confidence: ready.confidence }
+    }
+    if (
+      ready.submit &&
+      ready.username?.value === options.username &&
+      ready.password?.value === options.password &&
+      canSubmitLoginForm(ready.submit, ready.form)
+    ) {
+      clickElement(ready.submit)
+      submitted = true
+    }
   }
 
   return {
@@ -147,9 +166,19 @@ export async function fillGeneric(
     usernameFilled,
     passwordFilled,
     challengeDetected: false,
-    submitted: shouldSubmit,
+    submitted,
+    blockedSubmit: shouldSubmit && !submitted,
     confidence: detection.confidence
   }
+}
+
+export function canSubmitLoginForm(target: HTMLElement, form?: HTMLFormElement | null): boolean {
+  return target.isConnected &&
+    !target.matches(':disabled, [aria-disabled="true"]') &&
+    Array.from(form?.elements ?? []).every((control) =>
+      !('validity' in control && 'willValidate' in control && control.willValidate) ||
+      (control as HTMLInputElement).validity.valid
+    )
 }
 
 export function shouldAutoSubmit(input: {
@@ -196,11 +225,13 @@ export function executeStep(
   }
 
   if (step.type === 'fillUsername' && element instanceof HTMLInputElement) {
+    if (!username.trim()) return { stepId: step.id, found: true, challengeDetected: false, clicked: false, manualRequired: true }
     fillInput(element, username)
     return { stepId: step.id, found: true, challengeDetected: false, clicked: false }
   }
 
   if (step.type === 'fillPassword' && element instanceof HTMLInputElement) {
+    if (!password) return { stepId: step.id, found: true, challengeDetected: false, clicked: false, manualRequired: true }
     fillInput(element, password)
     return { stepId: step.id, found: true, challengeDetected: false, clicked: false }
   }
@@ -237,6 +268,9 @@ export function executeStep(
     if (options.acceptAgreements && scoreSubmit(element) >= 4) {
       acceptAgreementCheckboxes()
     }
+    if (scoreSubmit(element) >= 4 && !canSubmitLoginForm(element, element.closest('form'))) {
+      return { stepId: step.id, found: true, challengeDetected: false, clicked: false, manualRequired: true }
+    }
     clickElement(element)
     return { stepId: step.id, found: true, challengeDetected: false, clicked: true }
   }
@@ -249,6 +283,9 @@ export function executeStep(
     ) {
       acceptAgreementCheckboxes()
     }
+    if (step.key === 'Enter' && !canSubmitLoginForm(element, element.closest('form'))) {
+      return { stepId: step.id, found: true, challengeDetected: false, clicked: false, manualRequired: true }
+    }
     window.setTimeout(() => pressElement(element, step.key), DEFERRED_ACTION_DELAY_MS)
     return { stepId: step.id, found: true, challengeDetected: false, clicked: true }
   }
@@ -259,7 +296,7 @@ export function executeStep(
 async function waitForLoginForm(): Promise<Detection> {
   let detection = inspectPage()
   for (let attempt = 0; attempt < 10; attempt += 1) {
-    if (detection.password || detection.challenge || detection.form) {
+    if (detection.username && detection.password) {
       return detection
     }
     await delay(180)
@@ -280,6 +317,7 @@ export function inspectPage(): Detection {
 
   const passwordCandidates = Array.from(document.querySelectorAll('input[type="password"]'))
     .filter(isVisible)
+    .filter((element) => !element.matches(':disabled, [readonly]'))
     .filter((element) => element.getAttribute('autocomplete') !== 'new-password')
     .map((element) => ({
       element: element as HTMLInputElement,
@@ -289,9 +327,13 @@ export function inspectPage(): Detection {
 
   const challenge = findChallengeField()
   const password = passwordCandidates[0]?.element
-  const username = usernameCandidates[0]?.element
-  const form = password?.closest('form') ?? username?.closest('form') ?? null
-  const submit = findSubmitElement(form)
+  const passwordForm = password?.form ?? null
+  const username = usernameCandidates.find(({ element }) =>
+    element !== challenge &&
+    (password ? element.form === passwordForm : element.autocomplete === 'username')
+  )?.element
+  const form = passwordForm ?? username?.form ?? null
+  const submit = password || username || challenge ? findSubmitElement(form) : undefined
   const confidence: DetectionConfidence =
     password && username && submit ? 'high' : password && username ? 'medium' : 'low'
 
@@ -302,6 +344,7 @@ function isUsernameCandidate(element: Element): boolean {
   if (!(element instanceof HTMLInputElement) || element.type === 'password') {
     return false
   }
+  if (element.matches(':disabled, [readonly]')) return false
   const blockedTypes = new Set([
     'hidden',
     'submit',

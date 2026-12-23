@@ -139,13 +139,6 @@ export function SettingsSearch({
         match: ['按网页自动匹配', 'Match from the open page', '依網頁自動比對']
       },
       {
-        id: 'captcha',
-        module: 'browser',
-        label: tr('自动识别验证码', 'Fill the captcha automatically', '自動辨識驗證碼'),
-        keywords: ['自动识别验证码', '验证码', '图形验证码', '离屏识别', 'captcha', 'Fill the captcha automatically'],
-        match: ['自动识别验证码', 'Fill the captcha automatically', '自動辨識驗證碼']
-      },
-      {
         id: 'theme',
         module: 'general',
         label: tr('主题', 'Theme', '主題'),
@@ -261,7 +254,7 @@ export function SettingsSearch({
         id: 'auto-submit',
         module: 'browser',
         label: tr('自动提交', 'Auto submit', '自動提交'),
-        keywords: ['自动提交', '登录提交', 'auto submit', '自動提交'],
+        keywords: ['自动提交', '登录提交', '验证码', '图形验证码', 'auto submit', 'captcha', '自動提交', '驗證碼'],
         match: ['自动提交', 'Auto submit', '自動提交']
       },
       {

@@ -15,7 +15,7 @@
 - 开发新功能前先同步 `origin/dev`，再从它创建独立的 `feature/<功能名>` 分支。开发和提交都在该功能分支进行。
 - 功能完成后，将功能分支推送到 GitHub，发起 `feature/<功能名>` → `dev` 的 PR。按变更范围完成验证，在 PR 中记录变更和验证结果，再合并。
 - `dev` 集成验证通过后，发起 `dev` → `main` 的 PR。优先使用 GitHub 的 `Create a merge commit` 合并，保留两条长期分支的共同提交历史。
-- `dev` 和 `main` 的 PR 都必须通过各自的来源检查，并取得至少一名拥有仓库写入权限且非 PR 作者的审查者批准。`Check PR source for dev` 接收 `feature/*` 来源，`Check PR source for main` 接收本仓库的 `dev` 来源。功能分支合并后可删除，保留 `dev` 供后续开发。
+- `dev` 和 `main` 的 PR 都必须通过专用 GitHub App 发布的 `Trusted PR policy for dev` 或 `Trusted PR policy for main`。`dev` 接收 `feature/*` 来源，`main` 接收本仓库的 `dev` 来源。功能分支合并后可删除，保留 `dev` 供后续开发。检查服务部署和切换步骤见 `docs/PR_MERGE_POLICY.md`。
 
 ### PR 审查
 

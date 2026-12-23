@@ -9,7 +9,7 @@ permissions: {}
 
 jobs:
   check-source:
-    name: Check PR source
+    name: Check PR source for ${{ github.event.pull_request.base.ref }}
     runs-on: ubuntu-latest
     env:
       BASE_BRANCH: ${{ github.event.pull_request.base.ref }}

@@ -1493,6 +1493,7 @@ export interface AutologinApi {
     testSelector: (input: SelectorTestInput) => Promise<SelectorTestResult>
     trialStart: (options?: { openTarget?: boolean; accountId?: string }) => Promise<TrialReport>
     trialContinue: () => Promise<TrialReport>
+    trialCancel: (startedAt: number) => Promise<void>
     clearSession: (accountId: string) => Promise<void>
     getState: () => Promise<LoginViewState>
     setEmbeddedBounds: (bounds: EmbeddedBrowserBounds) => Promise<void>

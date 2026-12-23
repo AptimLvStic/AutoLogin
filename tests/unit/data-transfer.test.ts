@@ -542,6 +542,21 @@ describe('data transfer', () => {
     )
   })
 
+  it('round trips formula-like passwords in encrypted CSV exports', async () => {
+    const vault = emptyVault()
+    vault.sites.push({ id: 'site', tabId: 'local', name: 'Site', startUrl: 'https://example.com', allowedOrigins: ['https://example.com'], autoSubmit: false, createdAt: '1970-01-01T00:00:00.000Z', updatedAt: '1970-01-01T00:00:00.000Z' })
+    const passwords = ['=secret', '+secret', '-secret', '@secret', '\tsecret', "'-secret", 'a"b\nc']
+    for (const [index, password] of passwords.entries()) {
+      vault.accounts.push({ id: String(index), tabId: 'local', siteId: 'site', label: '', username: `user${index}`, password, favorite: false, loginStrategy: 'auto', loginBrowser: 'builtin', createdAt: '1970-01-01T00:00:00.000Z', updatedAt: '1970-01-01T00:00:00.000Z' })
+    }
+    const plaintext = serializeTabCsv(vault, 'local', { spreadsheetSafe: false })
+    const encrypted = await encryptBufferWithPassword(Buffer.from(plaintext), 'testing-password', 'autologin-csv')
+    const path = join(createDirectory(), 'export.csv')
+    writeFileSync(path, encrypted)
+    const parsed = await parseCsvImport(path, 'testing-password')
+    expect(parsed.candidates.map((candidate) => candidate.password)).toEqual(passwords)
+  })
+
   it('imports browser bookmark folders and ignores unsafe URLs', async () => {
     const directory = createDirectory()
     const path = join(directory, 'bookmarks.html')

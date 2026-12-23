@@ -17,6 +17,7 @@ import {
   useRef,
   useState
 } from 'react'
+import type { TrialProgress } from '@shared/types'
 import type { Notify } from './Toast'
 import { createPortal } from 'react-dom'
 import { invoke, isTauri } from '@tauri-apps/api/core'
@@ -1103,6 +1104,31 @@ export function LibraryScreen({
     originTrusted: loginState.originTrusted
   } : null, [loginState])
   const [sideRecordingFinishRequest, setSideRecordingFinishRequest] = useState(0)
+  const [trialProgress, setTrialProgress] = useState<TrialProgress | null>(null)
+  const dismissTrial = async (startedAt: TrialProgress['report']['startedAt']): Promise<void> => {
+    if (trialProgress?.report.startedAt !== startedAt || trialProgress.running) return
+    const phase = trialProgress.report.phase
+    if (phase === 'paused') await window.autologin.login.trialCancel(startedAt)
+    else if (phase !== 'finished') return
+    setTrialProgress((current) =>
+      current?.report.startedAt === startedAt && current.report.phase === phase && !current.running
+        ? null
+        : current
+    )
+  }
+  const trialStartedAt = trialProgress?.report.startedAt
+  useEffect(() => {
+    if (trialStartedAt !== undefined) setLoginRailOpen(true)
+  }, [trialStartedAt])
+  useEffect(() => {
+    const events = window.autologin.events
+    const unsubscribeProgress = events?.onTrialProgress?.(setTrialProgress)
+    const unsubscribeLock = events?.onVaultLocked?.(() => setTrialProgress(null))
+    return () => {
+      unsubscribeProgress?.()
+      unsubscribeLock?.()
+    }
+  }, [])
   async function recordingRailAction(action: 'pause' | 'resume' | 'undo' | 'cancel' | 'username' | 'password' | 'trust' | 'finish'): Promise<void> {
     if (!loginState?.recording || !loginState.accountId) throw new Error(tr('录制已结束', 'Recording has ended', '錄製已結束'))
     const account = allAccounts.find((item) => item.id === loginState.accountId)
@@ -1160,6 +1186,8 @@ export function LibraryScreen({
     open: loginRailOpen,
     statuses: accountStatuses,
     recordingState: recordingRailState,
+    trialProgress,
+    onDismissTrial: dismissTrial,
     onRecordingAction: recordingRailAction,
     batchState,
     batchActive: Boolean(batchState?.active),
@@ -7410,6 +7438,8 @@ export function LibraryScreen({
                 drawerMode={loginRailNarrow}
                 statuses={accountStatuses}
                 recordingState={recordingRailState}
+                trialProgress={trialProgress}
+                onDismissTrial={dismissTrial}
                 onRecordingAction={recordingRailAction}
                 batchActive={Boolean(batchState?.active)}
                 batchState={batchState}

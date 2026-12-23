@@ -371,6 +371,11 @@ export function AccountDrawer({
   const [recipeStepTesting, setRecipeStepTesting] = useState<string | null>(null)
   const [trialReport, setTrialReport] = useState<TrialReport | null>(null)
   const [trialRunning, setTrialRunning] = useState(false)
+  useEffect(() => {
+    if (loginState && !loginState.active) {
+      setTrialReport((report) => report?.phase === 'paused' ? null : report)
+    }
+  }, [loginState])
   const [recordingNow, setRecordingNow] = useState(Date.now())
   const [recordingStartBusy, setRecordingStartBusy] = useState(false)
   const [recordingStatusBusy, setRecordingStatusBusy] = useState(false)
@@ -4312,7 +4317,6 @@ export function AccountDrawer({
             trialRunning={trialRunning}
             onTrialRun={(options) => void runRecipeTrial(options)}
             onTrialContinue={() => void continueRecipeTrial()}
-            onTrialClose={() => setTrialReport(null)}
             onRegenerate={() => setRegenerateRecipe(recipeDetails)}
             footerText={
               recipeBusy

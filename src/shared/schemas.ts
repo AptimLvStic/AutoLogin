@@ -724,6 +724,8 @@ export const loginFinishRecordingSchema = z
 
 export const loginBatchStartSchema = z.array(idSchema).min(1).max(500)
 
+export const loginTrialCancelSchema = z.object({ startedAt: z.number().int().nonnegative() }).strict()
+
 export const loginTrialStartSchema = z
   .object({
     openTarget: z.boolean().optional(),

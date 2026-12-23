@@ -14,12 +14,13 @@ import {
   Play,
   RotateCcw,
   Search,
+  ShieldCheck,
   Square,
   Undo2,
   UserRound,
   X
 } from 'lucide-react'
-import type { AccountLoginStatus, LoginBatchState, LoginViewState } from '@shared/types'
+import type { AccountLoginStatus, LoginBatchState, LoginViewState, TrialProgress } from '@shared/types'
 import {
   buildLoginStatusView,
   type LoginStatusBucket,
@@ -29,6 +30,7 @@ import {
 import { buildCsv } from '../insights-csv'
 import { LoadingSpinner } from './LoadingSpinner'
 import { formatRecordingDuration, recordingDurationSeconds, recordingStepLabel } from './recording-display'
+import './recorder/recorder-editor.css'
 
 type ProductTranslate = (
   zhCN: string,
@@ -45,6 +47,8 @@ interface LoginStatusRailProps {
   drawerMode: boolean
   statuses: AccountLoginStatus[]
   recordingState?: RecordingRailState | null
+  trialProgress?: TrialProgress | null
+  onDismissTrial?: (startedAt: TrialProgress['report']['startedAt']) => void | Promise<void>
   onRecordingAction?: (action: RecordingRailAction) => Promise<void>
   batchActive: boolean
   batchState?: LoginBatchState | null
@@ -201,6 +205,8 @@ export function LoginStatusRail({
   drawerMode,
   statuses,
   recordingState = null,
+  trialProgress = null,
+  onDismissTrial,
   onRecordingAction,
   batchActive,
   batchState = null,
@@ -223,6 +229,20 @@ export function LoginStatusRail({
   const [recordingNow, setRecordingNow] = useState(Date.now())
   const [recordingBusy, setRecordingBusy] = useState(false)
   const [recordingError, setRecordingError] = useState('')
+  const trialStartedAt = trialProgress?.report.startedAt
+  useEffect(() => {
+    if (trialStartedAt !== undefined) setActiveTab('recording')
+  }, [trialStartedAt])
+  const trialReport = trialProgress?.report
+  const [dismissingTrial, setDismissingTrial] = useState(false)
+  const trialPassed = trialReport?.steps.filter((step) => step.status === 'success').length ?? 0
+  const trialTone = trialReport?.phase === 'finished' ? (trialReport.ok ? 'ok' : 'failed')
+    : trialReport?.phase === 'running' ? 'running' : 'manual'
+  const trialLabel = trialReport?.phase === 'finished'
+    ? trialReport.ok ? tr('试跑通过', 'Test passed', '試跑通過') : tr('试跑未通过', 'Test failed', '試跑未通過')
+    : trialReport?.phase === 'paused' ? tr('等待人工操作', 'Waiting for manual action', '等待人工操作')
+      : trialReport?.phase === 'precheck' ? tr('试跑预检', 'Test precheck', '試跑預檢')
+        : tr('试跑中', 'Testing', '試跑中')
   useEffect(() => {
     if (!recordingState?.recording) return
     setRecordingNow(Date.now())
@@ -1030,13 +1050,87 @@ export function LoginStatusRail({
                 {tr('登录状态', 'Login status', '登入狀態')}
               </button>
               <button type="button" role="tab" aria-selected={activeTab === 'recording'} className={activeTab === 'recording' ? 'is-active' : ''} onClick={() => setActiveTab('recording')}>
-                {tr('录制状态', 'Recording status', '錄製狀態')}{recordingState?.recording ? ' · 1' : ''}
+                {tr('录制状态', 'Recording status', '錄製狀態')}
+                {(recordingState?.recording || trialReport) ? ` · ${Number(Boolean(recordingState?.recording)) + Number(Boolean(trialReport))}` : ''}
               </button>
             </div>
 
             {activeTab === 'recording' ? (
-              recordingState?.recording ? (
-                <div className="login-status-rail__recording" role="tabpanel" aria-live="polite">
+              recordingState?.recording || trialReport ? (
+                <div className="login-status-rail__recording" role="tabpanel">
+                  {trialReport && (
+                    <section className="rec-trial login-status-rail__trial" aria-label={tr('试跑状态', 'Test run status', '試跑狀態')}>
+                      <div role="status">
+                        <div className="login-status-rail__recording-heading">
+                          <strong>{tr('录制流程试跑', 'Recording test run', '錄製流程試跑')}</strong>
+                          <span className={`login-status-rail__pill is-${trialTone}`}>{trialLabel}</span>
+                        </div>
+                        <div className="rec-trial__head">
+                          <span className="rec-trial__progress">{tr('已通过 {passed}/{total} 步', '{passed}/{total} steps passed', '已通過 {passed}/{total} 步', { passed: trialPassed, total: trialReport.steps.length })}</span>
+                          {trialReport.currentUrl && <span className="rec-trial__url" title={trialReport.currentUrl}>{trialReport.currentUrl}</span>}
+                        </div>
+                      </div>
+                      {(trialReport.phase === 'finished' || trialReport.phase === 'paused') && !trialProgress?.running && onDismissTrial && (
+                        <div>
+                          <button
+                            type="button"
+                            className="login-status-rail__handled"
+                            disabled={dismissingTrial}
+                            onClick={async () => {
+                              setActionError(null)
+                              setDismissingTrial(true)
+                              try {
+                                await onDismissTrial(trialReport.startedAt)
+                              } catch (error) {
+                                setActionError(actionErrorMessage(error, tr('无法关闭试跑', 'Could not dismiss test run', '無法關閉試跑')))
+                              } finally {
+                                setDismissingTrial(false)
+                              }
+                            }}
+                          >
+                            <Eraser size={13} aria-hidden="true" />
+                            {trialReport.phase === 'paused'
+                              ? tr('结束试跑', 'End test run', '結束試跑')
+                              : tr('清除结果', 'Clear result', '清除結果')}
+                          </button>
+                        </div>
+                      )}
+                      {(trialReport.failureReason || trialReport.blockedReason || trialReport.successCheck?.matched) && (
+                        <div className={`rec-note ${trialReport.failureReason ? 'rec-note--error' : trialReport.successCheck?.matched ? 'rec-note--success' : 'rec-note--info'}`}>
+                          <ShieldCheck size={15} aria-hidden="true" />
+                          <span>{trialReport.failureReason || trialReport.blockedReason || tr('登录结果校验通过', 'Login verification passed', '登入結果校驗通過')}</span>
+                        </div>
+                      )}
+                      <ol className="rec-trial__steps" aria-label={tr('试跑步骤', 'Test steps', '試跑步驟')}>
+                        {trialReport.steps.map((step) => (
+                          <li key={step.index} className={`rec-trial__step is-${step.status}`}>
+                            <span className="rec-trial__dot" aria-hidden="true" />
+                            <span className="rec-trial__index">{String(step.index + 1).padStart(2, '0')}</span>
+                            <span className="rec-trial__label">{step.label}</span>
+                            <span className="rec-trial__status">{{
+                              pending: tr('待执行', 'Pending', '待執行'),
+                              running: tr('执行中', 'Running', '執行中'),
+                              success: tr('已通过', 'Passed', '已通過'),
+                              failed: tr('失败', 'Failed', '失敗'),
+                              manual: tr('需人工', 'Manual', '需人工'),
+                              skipped: tr('跳过', 'Skipped', '略過')
+                            }[step.status]}</span>
+                            {step.detail && <span className="rec-trial__detail">{step.detail}</span>}
+                          </li>
+                        ))}
+                      </ol>
+                      {trialReport.phase === 'paused' && (
+                        <p className="rec-trial__hint">{tr('完成网页中的人工操作后，在流程编辑器顶部点「继续试跑」。', 'After completing the action in the browser, select Continue test at the top of the flow editor.', '完成網頁中的人工操作後，在流程編輯器頂部點「繼續試跑」。')}</p>
+                      )}
+                      {trialReport.log.length > 0 && (
+                        <details>
+                          <summary>{tr('试跑日志', 'Test log', '試跑日誌')}</summary>
+                          <ol className="rec-trial__log">{trialReport.log.slice(-60).map((line, index) => <li key={index}>{line}</li>)}</ol>
+                        </details>
+                      )}
+                    </section>
+                  )}
+                  {recordingState?.recording && <div aria-live="polite">
                   <div className="login-status-rail__recording-heading">
                     <strong>{recordingState.siteName || tr('未命名站点', 'Unnamed site', '未命名站點')}</strong>
                     <span className="login-status-rail__pill is-running">{recordingState.recordingPaused ? tr('已暂停', 'Paused', '已暫停') : tr('录制中', 'Recording', '錄製中')}</span>
@@ -1067,6 +1161,7 @@ export function LoginStatusRail({
                       </div></div>
                     </div>
                   </section>
+                  </div>}
                 </div>
               ) : (
                 <div className="login-status-rail__empty" role="tabpanel"><CircleDashed size={22} aria-hidden="true" /><p>{tr('当前没有正在进行的录制。', 'No recording is in progress.', '目前沒有進行中的錄製。')}</p></div>

@@ -347,7 +347,8 @@ const api: AutologinApi = {
     dismissFinishedAccountStatuses: () => call('login:dismiss-finished-statuses'),
     trialStart: (options): Promise<TrialReport> =>
       call('login:trial-start', options ?? {}),
-    trialContinue: (): Promise<TrialReport> => call('login:trial-continue')
+    trialContinue: (): Promise<TrialReport> => call('login:trial-continue'),
+    trialCancel: (startedAt) => call('login:trial-cancel', { startedAt })
   },
   browser: {
     currentPage: () => call('browser:current-page'),

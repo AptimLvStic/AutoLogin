@@ -1645,6 +1645,9 @@ fn handle_backend_control(
                     .and_then(|path| reveal_path(path.to_string()))
                     .map(|_| Value::Null),
                 "install-update" => install_update(&app, Some(&payload)),
+                "forget-update-installer" => installer_nonce_from_payload(&payload)
+                    .and_then(|nonce| take_registered_installer(&nonce))
+                    .map(|_| json!(true)),
                 "register-update-installer" => register_update_installer(Some(&payload)),
                 // PERF-03：系统代理改由原生 API 读取，避免每个请求 spawn 两次 reg.exe。
                 "read-system-proxy" => read_system_proxy_config(),
@@ -3476,7 +3479,23 @@ pub fn run() {
                         }
                     }
                 }
-                tauri::WindowEvent::CloseRequested { .. } => {
+                tauri::WindowEvent::CloseRequested { api, .. } => {
+                    static CLOSING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+                    api.prevent_close();
+                    if CLOSING.swap(true, Ordering::SeqCst) { return; }
+                    let app = window.app_handle().clone();
+                    tauri::async_runtime::spawn(async move {
+                        let backend = app.state::<BackendState>().0.clone();
+                        match backend.request("app:prepare-exit".into(), vec![], "main".into()).await {
+                            Ok(_) => exit_app(&app),
+                            Err(error) => {
+                                CLOSING.store(false, Ordering::SeqCst);
+                                if let Some(main) = app.get_webview_window("main") {
+                                    let _ = main.eval(&format!("alert({})", json!(format!("保存失败，请重试关闭：{error}"))));
+                                }
+                            }
+                        }
+                    });
                     if let Some(panel) = window.app_handle().get_webview_window("login-status") { let _ = panel.destroy(); }
                     destroy_recording_hud(window.app_handle());
                 }

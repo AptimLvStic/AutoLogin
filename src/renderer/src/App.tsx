@@ -73,6 +73,9 @@ export default function App(): React.JSX.Element {
     )
   }
 
+  const dataEpoch = useRef(0)
+  const [loadFailure, setLoadFailure] = useState('')
+  const [retry, setRetry] = useState(0)
   const [authState, setAuthState] = useState<AuthState>('boot')
   const [vaultStatus, setVaultStatus] = useState<VaultStatus | null>(null)
   const [accounts, setAccounts] = useState<AccountWithSite[]>([])
@@ -172,28 +175,34 @@ export default function App(): React.JSX.Element {
   }, [])
 
   const loadData = useCallback(async (): Promise<void> => {
+    const epoch = dataEpoch.current
     const [nextAccounts, nextSites, nextSettings] = await Promise.all([
       window.autologin.accounts.list(),
       window.autologin.sites.list(),
       window.autologin.settings.get()
     ])
+    if (epoch !== dataEpoch.current) return
     setAccounts(nextAccounts)
     setSites(nextSites)
     setSettings(nextSettings)
   }, [])
 
   const refreshLoginStatus = useCallback(async (): Promise<void> => {
+    const epoch = dataEpoch.current
     const [nextBatch, nextStatuses] = await Promise.all([
       window.autologin.login.getBatchState(),
       window.autologin.login.getAccountStatuses()
     ])
+    if (epoch !== dataEpoch.current) return
     if (loginEventsLockedRef.current) return
     setBatchState(nextBatch)
     setAccountStatuses(nextStatuses)
   }, [])
 
   const refreshVaultStatus = useCallback(async (): Promise<void> => {
+    const epoch = dataEpoch.current
     const status = await window.autologin.vault.status()
+    if (epoch !== dataEpoch.current) return
     setVaultStatus(status)
     setSettings((current) => ({ ...current, autoLockMinutes: status.autoLockMinutes }))
   }, [])
@@ -201,24 +210,30 @@ export default function App(): React.JSX.Element {
   // 软件本身不再有全局主密码：首次启动直接建立明文外壳并进入主界面，
   // 每个数据库的密码只在新建 / 解锁 / 修改时输入。
   const bootstrap = useCallback(async (): Promise<void> => {
+    const epoch = dataEpoch.current
     const [status, version] = await Promise.all([
       window.autologin.vault.status(),
       window.autologin.app.getVersion()
     ])
+    if (epoch !== dataEpoch.current) return
     setAppVersion(version)
     setSettings((current) => ({ ...current, autoLockMinutes: status.autoLockMinutes }))
     const next = status.initialized ? status : await window.autologin.vault.create()
+    if (epoch !== dataEpoch.current) return
     setVaultStatus(next)
     await loadData()
+    if (epoch !== dataEpoch.current) return
     loginEventsLockedRef.current = false
     await refreshLoginStatus()
-    setAuthState('ready')
+    if (epoch === dataEpoch.current) setAuthState('ready')
   }, [loadData, refreshLoginStatus])
 
   useEffect(() => {
     let cancelled = false
+    const startup = ++dataEpoch.current
     void bootstrap().catch((error: unknown) => {
-      if (cancelled) return
+      if (cancelled || startup !== dataEpoch.current) return
+      setLoadFailure(error instanceof Error ? error.message : '无法打开本地数据')
       setAuthState('boot')
       notify(
         'error',
@@ -230,6 +245,12 @@ export default function App(): React.JSX.Element {
 
     const unsubscribeLocked = window.autologin.events.onVaultLocked((event) => {
       if (cancelled) return
+      const epoch = ++dataEpoch.current
+      setAuthState('boot')
+      setLoadFailure('')
+      setAccounts([])
+      setSites([])
+      setVaultStatus(null)
       setLoginState(null)
       setBatchState(null)
       setAccountStatuses([])
@@ -241,7 +262,12 @@ export default function App(): React.JSX.Element {
         refreshVaultStatus(),
         ...(stillUnlocked ? [refreshLoginStatus()] : [])
       ]).then((results) => {
-        if (cancelled || results.every((result) => result.status === 'fulfilled')) return
+        if (cancelled || epoch !== dataEpoch.current) return
+        if (results.every((result) => result.status === 'fulfilled')) {
+          setAuthState('ready')
+          return
+        }
+        setLoadFailure('锁定后刷新失败，请重新载入界面')
         notify('error', translate(languageRef.current,
           '锁定后刷新失败，请重新载入界面',
           'Refresh after locking failed. Reload the interface.',
@@ -265,7 +291,7 @@ export default function App(): React.JSX.Element {
       unsubscribeBatch()
       unsubscribeStatuses()
     }
-  }, [bootstrap, loadData, notify, refreshLoginStatus, refreshVaultStatus])
+  }, [retry, bootstrap, loadData, notify, refreshLoginStatus, refreshVaultStatus])
 
   useEffect(() => {
     let cancelled = false
@@ -835,10 +861,12 @@ export default function App(): React.JSX.Element {
       {authState === 'boot' && (
         <main className="boot-screen">
           <BrandMark />
-          <div className="boot-screen__loader">
+          {loadFailure ? <div role="alert">{loadFailure}
+            <button type="button" onClick={() => { setLoadFailure(''); setRetry(n => n + 1) }}>{tr('重试', 'Retry', '重試')}</button>
+          </div> : <div className="boot-screen__loader">
             <LoadingSpinner size={20} />
             <span>{tr('正在准备本地保险库', 'Preparing your local vault', '正在準備本機保險庫')}</span>
-          </div>
+          </div>}
         </main>
       )}
 

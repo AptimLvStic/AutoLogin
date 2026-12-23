@@ -1,13 +1,13 @@
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { constants, existsSync, copyFileSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { readdir, readFile, rm } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
-import { randomUUID } from 'node:crypto'
+import { basename, join, resolve } from 'node:path'
 import { recipeStepSchema } from '@shared/schemas'
 import { safeOrigin } from '@shared/url'
 import type { LoginRecipe, RecipeStep } from '@shared/types'
 import type { VaultManager } from './vault'
 import { appendAppLog } from './app-log'
 
+export const activeDrafts = new Set<string>()
 const PENDING_RECIPE_DIRECTORY = 'pending-recipes'
 
 export function resolveRecordingDraftDirectory(
@@ -101,11 +101,17 @@ export function migratePendingRecipeFiles(
 
   let migrated = 0
   for (const entry of entries) {
-    if (!entry.endsWith('.json')) continue
+    if (activeDrafts.has(entry.split('.')[0] ?? '') || existsSync(join(target, entry))) continue
+    if (!/\.jsonl?$/.test(entry)) continue
     const sourcePath = join(source, entry)
-    if (!parsePendingRecipeFile(sourcePath)) continue
+    if (entry.endsWith('.jsonl')) {
+      try {
+        const header = JSON.parse(readFileSync(sourcePath, 'utf8').split('\n')[0] ?? '')
+        if (header.kind !== 'header' || !header.accountId || !header.siteId) continue
+      } catch { continue }
+    } else if (!parsePendingRecipeFile(sourcePath)) continue
     mkdirSync(target, { recursive: true })
-    copyFileSync(sourcePath, join(target, entry))
+    copyFileSync(sourcePath, join(target, entry), constants.COPYFILE_EXCL)
     rmSync(sourcePath, { force: true })
     migrated += 1
   }
@@ -135,6 +141,7 @@ async function recoverDraftSession(
     const raw = await readFile(file, 'utf8')
     let steps: RecipeStep[] = []
     const origins = new Set<string>()
+    let siteId = ''
     let accountId = ''
     let startUrl = ''
 
@@ -147,6 +154,7 @@ async function recoverDraftSession(
         continue
       }
       if (entry.kind === 'header') {
+        siteId = entry.siteId ?? ''
         accountId = entry.accountId ?? ''
         startUrl = entry.startUrl ?? ''
         const origin = safeOrigin(startUrl)
@@ -172,7 +180,17 @@ async function recoverDraftSession(
 
     const data = vault.requireData()
     const account = data.accounts.find((item) => item.id === accountId)
-    if (!account) {
+    if (!account || (siteId && account.siteId !== siteId)) {
+      return false
+    }
+    const site = data.sites.find((item) => item.id === account.siteId)
+    if (site?.startUrl && safeOrigin(site.startUrl) === safeOrigin(startUrl)) {
+      startUrl = site.startUrl
+    }
+    const recipeId = basename(file, '.jsonl')
+    if (account.recipes?.some(item => item.id === recipeId)) {
+      await vault.saveAsync({ tabIds: [account.tabId] })
+      await rm(file, { force: true })
       return false
     }
     if ((account.recipes?.length ?? 0) >= 3) {
@@ -180,7 +198,7 @@ async function recoverDraftSession(
     }
 
     const now = new Date().toISOString()
-    const recipeId = randomUUID()
+
     const recipe: LoginRecipe = {
       version: 1,
       startUrl,
@@ -220,7 +238,13 @@ async function recoverDraftSession(
  * 保险库解锁后把遗留的待合并录制流程补回去。
  * 保险库写入卡住或崩溃时，录制结果仍留在 pending-recipes 目录里，不会丢。
  */
-export async function mergePendingRecipes(
+let recoveries = Promise.resolve(0)
+export function mergePendingRecipes(...args: Parameters<typeof recoverPending>): Promise<number> {
+  recoveries = recoveries.catch(() => 0).then(() => recoverPending(...args))
+  return recoveries
+}
+
+async function recoverPending(
   userDataPath: string,
   vault: VaultManager,
   configuredDirectory = vault.getSettings().recordingDraftDirectory
@@ -240,7 +264,8 @@ export async function mergePendingRecipes(
       continue
     }
 
-    for (const entry of entries) {
+    for (const entry of entries.sort()) {
+      if (activeDrafts.has(entry.split('.')[0] ?? '')) continue
       if (entry.endsWith('.jsonl')) {
         const recovered = await recoverDraftSession(join(directory, entry), vault, userDataPath)
         if (recovered) {
@@ -263,7 +288,7 @@ export async function mergePendingRecipes(
         }
         const data = vault.requireData()
         const account = data.accounts.find((item) => item.id === payload.accountId)
-        if (!account) {
+        if (!account || account.siteId !== payload.siteId) {
           continue
         }
         const recipes = account.recipes ?? []
@@ -284,11 +309,13 @@ export async function mergePendingRecipes(
           continue
         }
         if (
-          recipes.some((item) => item.id === payload.recipeId || item.name === payload.name)
+          recipes.some((item) => item.id === payload.recipeId)
         ) {
+          await vault.saveAsync({ tabIds: [account.tabId] })
           await rm(file, { force: true })
           continue
         }
+        if (recipes.length >= 3 || recipes.some(item => item.name === payload.name)) continue
         account.recipes = [
           ...recipes,
           { id: payload.recipeId, name: payload.name, recipe: payload.recipe }

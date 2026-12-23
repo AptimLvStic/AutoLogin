@@ -169,6 +169,98 @@ function createRecordingManager(): {
 }
 
 describe('login recording completion', () => {
+  it('blocks batch login during recording', async () => {
+    const { manager } = createRecordingManager()
+    const close = vi.spyOn(manager, 'close')
+    await expect(manager.prepareForBatchLogin()).rejects.toThrow('录制进行中')
+    await expect(manager.cancelPausedTrial(1)).rejects.toThrow('不在等待人工操作')
+    expect(close).not.toHaveBeenCalled()
+  })
+
+  it('releases a paused trial before allowing batch login and rejects a stale cancellation', async () => {
+    const { manager } = createRecordingManager()
+    let releaseBrowser: () => void = () => undefined
+    const close = vi.fn(() => new Promise<void>((resolve) => { releaseBrowser = resolve }))
+    Object.assign(manager, {
+      state: { ...manager.getState(), recording: false },
+      trialRun: { report: { phase: 'paused', startedAt: 20 }, busy: false },
+      browser: { close }
+    })
+
+    await expect(manager.cancelPausedTrial(10)).rejects.toThrow('不在等待人工操作')
+    await expect(manager.prepareForBatchLogin()).rejects.toThrow('试跑尚未结束')
+    expect(close).not.toHaveBeenCalled()
+
+    const cancelled = manager.cancelPausedTrial(20)
+    const ready = vi.fn()
+    const handoff = manager.prepareForBatchLogin().then(ready)
+    await Promise.resolve()
+    expect(close).toHaveBeenCalledOnce()
+    expect(ready).not.toHaveBeenCalled()
+    releaseBrowser()
+    await Promise.all([cancelled, handoff])
+    expect(ready).toHaveBeenCalledOnce()
+    expect(manager.getState().active).toBe(false)
+  })
+
+  it('resumes after manual captcha, then releases the finished session before batch login', async () => {
+    vi.useFakeTimers()
+    const { manager, site } = createRecordingManager()
+    const successUrl = 'https://recording.example/home'
+    const steps: RecipeStep[] = [
+      { id: 'focus', type: 'focusChallenge', selector: { candidates: ['#captcha'] } },
+      { id: 'submit', type: 'click', selector: { candidates: ['#submit'] } }
+    ]
+    site.recipe = {
+      version: 1, startUrl: site.startUrl, allowedOrigins: site.allowedOrigins,
+      steps, successCheck: { urlPrefix: successUrl }, createdAt: NOW, updatedAt: NOW
+    }
+    let url = site.startUrl
+    const executed: string[] = []
+    let releaseBrowser: () => void = () => undefined
+    const browserClosed = new Promise<void>((resolve) => { releaseBrowser = resolve })
+    const close = vi.fn(() => browserClosed)
+    Object.assign(manager, {
+      state: { ...manager.getState(), recording: false },
+      browser: { getSnapshot: () => ({ url, title: '', loading: false }), close },
+      runAgentCommand: async (command: { type: string; step: RecipeStep }) => {
+        if (command.type !== 'run-step') return null
+        executed.push(command.step.id)
+        return { stepId: command.step.id, found: true, challengeDetected: true, clicked: false }
+      }
+    })
+
+    const started = manager.trialStart()
+    await expect(manager.prepareForBatchLogin()).rejects.toThrow('试跑尚未结束')
+    await vi.runAllTimersAsync()
+    expect((await started).steps.map((step) => step.status)).toEqual(['manual', 'pending'])
+    await expect(manager.prepareForBatchLogin()).rejects.toThrow('试跑尚未结束')
+    expect(close).not.toHaveBeenCalled()
+
+    const resumed = manager.trialContinue()
+    await vi.runAllTimersAsync()
+    expect((await resumed).steps.map((step) => step.status)).toEqual(['success', 'manual'])
+    expect(executed).toEqual(['focus', 'submit'])
+
+    url = successUrl
+    const completed = manager.trialContinue()
+    await vi.runAllTimersAsync()
+    await expect(completed).resolves.toMatchObject({ phase: 'finished', ok: true })
+    expect(executed).toEqual(['focus', 'submit'])
+    expect(manager.getState().active).toBe(true)
+
+    const ready = vi.fn()
+    const first = manager.prepareForBatchLogin().then(ready)
+    const second = manager.prepareForBatchLogin().then(ready)
+    await Promise.resolve()
+    expect(close).toHaveBeenCalledOnce()
+    expect(ready).not.toHaveBeenCalled()
+    releaseBrowser()
+    await Promise.all([first, second])
+    expect(ready).toHaveBeenCalledTimes(2)
+    expect(manager.getState().active).toBe(false)
+  })
+
   it('leaves an old account, site and legacy recipe untouched when recording is cancelled', async () => {
     const { manager, account, site, vault, directory } = createRecordingManager()
     site.recipe = { version: 1, startUrl: site.startUrl, steps: [], allowedOrigins: site.allowedOrigins, createdAt: NOW, updatedAt: NOW }
@@ -194,6 +286,113 @@ describe('login recording completion', () => {
       expect(site).toEqual(originalSite)
       expect(vault.save).not.toHaveBeenCalled()
       expect(vault.saveAsync).not.toHaveBeenCalled()
+    } finally {
+      await manager.close()
+    }
+  })
+
+  it.each(['navigation', 'same-document'] as const)('opens the active recipe start page and fills the form revealed via %s before manual verification', async (transition) => {
+    vi.useFakeTimers()
+    const { manager, account, site } = createRecordingManager()
+    const startUrl = 'https://recording.example/portal/'
+    const steps: RecipeStep[] = [
+      { id: 'open', type: 'click', selector: { candidates: ['#user-menu'] }, navigationExpected: transition === 'navigation' },
+      { id: 'username', type: 'fillUsername', selector: { candidates: ['#username'] } },
+      { id: 'password', type: 'fillPassword', selector: { candidates: ['#password'] } },
+      { id: 'verification', type: 'focusChallenge', selector: { candidates: ['#verification'] } },
+      { id: 'submit', type: 'click', selector: { candidates: ['#submit'] } }
+    ]
+    account.recipes = [{
+      id: 'active-flow',
+      name: '模拟流程',
+      recipe: {
+        version: 1, startUrl, allowedOrigins: site.allowedOrigins, steps,
+        successCheck: { urlPrefix: startUrl.slice(0, -1), exactPath: true },
+        createdAt: NOW, updatedAt: NOW
+      }
+    }]
+    account.activeRecipeId = 'active-flow'
+
+    let url = ''
+    let formVisible = false
+    let emitEvent: (event: ExternalBrowserEvent) => void = () => undefined
+    const runAgentCommand = vi.fn(async (command: { type: string; step?: RecipeStep }) => {
+      if (command.type === 'detect-challenge') return { detected: formVisible }
+      if (command.type !== 'run-step') return null
+      if (command.step === steps[0]) {
+        if (url !== startUrl) return { found: false }
+        formVisible = true
+        if (transition === 'navigation') {
+          url = site.startUrl
+          emitEvent({ type: 'navigation', url })
+          emitEvent({ type: 'loaded', url, title: site.name })
+        }
+        return { found: true, clicked: true }
+      }
+      return { found: formVisible, challengeDetected: command.step?.type === 'focusChallenge' }
+    })
+    const createPage = vi.fn(async ({ initialUrl, onEvent }: { initialUrl: string; onEvent: typeof emitEvent }) => {
+      url = initialUrl
+      emitEvent = onEvent
+      return {
+        getSnapshot: () => ({ url, title: site.name, loading: false }),
+        runAgentCommand,
+        close: vi.fn(async () => undefined)
+      }
+    })
+    Object.assign(manager, { sharedHost: { createPage } })
+
+    try {
+      await manager.start(account.id, 'login')
+      await vi.advanceTimersByTimeAsync(8_000)
+      expect(createPage).toHaveBeenCalledWith(expect.objectContaining({ initialUrl: startUrl }))
+      expect(runAgentCommand.mock.calls.filter(([command]) => command.type === 'run-step').map(([command]) => command.step)).toEqual(steps.slice(0, 4))
+      expect(manager.getState().status).toBe('awaiting_manual_challenge')
+    } finally {
+      await manager.close()
+    }
+  })
+
+  it.each([
+    ['https://recording.example/portal/', 'needs_action'],
+    ['https://recording.example/dashboard', 'authenticated']
+  ] as const)('reports %s after replay as %s', async (resultUrl, expectedStatus) => {
+    vi.useFakeTimers()
+    const { manager, account, site, emittedStates } = createRecordingManager()
+    const startUrl = 'https://recording.example/portal/'
+    let url = startUrl
+    account.recipes = [{
+      id: 'flow',
+      name: '模拟流程',
+      recipe: {
+        version: 1, startUrl, allowedOrigins: site.allowedOrigins,
+        steps: [{ id: 'submit', type: 'click', selector: { candidates: ['#submit'] } }],
+        successCheck: { urlPrefix: resultUrl, exactPath: true },
+        createdAt: NOW, updatedAt: NOW
+      }
+    }]
+    const runAgentCommand = vi.fn(async (command: { type: string }) => {
+      if (command.type !== 'run-step') return { detected: false }
+      url = resultUrl
+      return { found: true, clicked: true }
+    })
+    Object.assign(manager, {
+      sharedHost: {
+        createPage: async () => ({
+          getSnapshot: () => ({ url, title: site.name, loading: false }),
+          runAgentCommand,
+          close: vi.fn(async () => undefined)
+        })
+      }
+    })
+
+    try {
+      await manager.start(account.id, 'login')
+      expect(emittedStates.some((state) => state.status === 'authenticated')).toBe(false)
+      await vi.advanceTimersByTimeAsync(8_000)
+      expect(runAgentCommand.mock.calls.filter(([command]) => command.type === 'run-step')).toHaveLength(1)
+      expect(manager.getState().status).toBe(expectedStatus)
+      expect(emittedStates.some((state) => state.status === 'authenticated')).toBe(expectedStatus === 'authenticated')
     } finally {
       await manager.close()
     }

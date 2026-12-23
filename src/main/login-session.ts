@@ -42,7 +42,7 @@ import { markStage } from './block-watchdog'
 import type { EmbeddedBrowserProvider } from './embedded-browser'
 import { browserProfileDirectory, partitionDirectory } from './session-index'
 import { VaultManager } from './vault'
-import { addRecordedStep, resolveRecordingDraftDirectory } from './recording-drafts'
+import { activeDrafts, addRecordedStep, resolveRecordingDraftDirectory } from './recording-drafts'
 export { resolveRecordingDraftDirectory, migratePendingRecipeFiles, mergePendingRecipes } from './recording-drafts'
 
 interface ChallengeResult {
@@ -90,13 +90,16 @@ export class LoginSessionManager {
   private pageRunTimer: NodeJS.Timeout | null = null
   private certificateCheckTimer: NodeJS.Timeout | null = null
   private stepIndex = 0
+  private recipeEntryUrl = ''
   private manualStepIndex = 0
   private recipeRunning = false
   private trialRun: {
     report: TrialReport
     stepIndex: number
     busy: boolean
+    manualCheckpoint?: 'focus' | 'action'
   } | null = null
+  private batchHandoff: Promise<void> | null = null
   /** 试跑进度回调：主进程接到后转发给渲染层，渲染层据此画实时日志。 */
   onTrialProgress: ((progress: TrialProgress) => void) | null = null
   private hadSubmission = false
@@ -267,6 +270,7 @@ export class LoginSessionManager {
       this.finishStartedAt = 0
     }
     this.stepIndex = 0
+    this.recipeEntryUrl = ''
     this.manualStepIndex = 0
     this.hadSubmission = false
     this.manualChallengeGeneration = -1
@@ -291,6 +295,18 @@ export class LoginSessionManager {
     this.navigationPending = false
     this.embeddedLabel = null
     this.stopChallengeWatch()
+
+    const recipe = this.currentRecipe()
+    const recipeStartUrl = recipe?.startUrl
+    const initialUrl =
+      mode === 'login' &&
+      account.loginStrategy !== 'manual' &&
+      recipe?.steps.length &&
+      recipeStartUrl &&
+      isHttpUrl(recipeStartUrl) &&
+      isOriginTrusted(site, safeOrigin(recipeStartUrl), recipe)
+        ? recipeStartUrl
+        : site.startUrl
 
     if (mode === 'login') {
       account.lastUsedAt = new Date().toISOString()
@@ -317,11 +333,11 @@ export class LoginSessionManager {
         account.loginBrowser === 'builtin'
           ? '正在打开内置浏览器'
           : '正在启动系统默认浏览器',
-      currentUrl: stripQuery(site.startUrl),
-      currentOrigin: safeOrigin(site.startUrl),
+      currentUrl: stripQuery(initialUrl),
+      currentOrigin: safeOrigin(initialUrl),
       pageTitle: site.name,
       isLoading: true,
-      originTrusted: isOriginTrusted(site, safeOrigin(site.startUrl), this.currentRecipe()),
+      originTrusted: isOriginTrusted(site, safeOrigin(initialUrl), recipe),
       recording: mode === 'record',
       recipeExists: Boolean(this.currentRecipe()),
       recordingStepCount: 0,
@@ -342,7 +358,7 @@ export class LoginSessionManager {
         }
         const embedded = await this.embeddedProvider.open({
           accountId: account.id,
-          initialUrl: site.startUrl,
+          initialUrl,
           tabId: account.id,
           siteId: site.id,
           siteName: site.name,
@@ -374,7 +390,7 @@ export class LoginSessionManager {
             headless: this.headlessBrowser,
             proxy: this.vault.getSettings().proxy,
             trustedCertificateSpkiList: this.vault.getSettings().trustedCertificateSpki,
-            initialUrl: site.startUrl,
+            initialUrl,
             pureMode: true
           }))
       }
@@ -397,7 +413,7 @@ export class LoginSessionManager {
 
       let page: ExternalBrowserPage | null = null
       page = await host.createPage({
-        initialUrl: site.startUrl,
+        initialUrl,
         accountId: account.id,
         onEvent: (event) => {
           if (page) {
@@ -474,6 +490,36 @@ export class LoginSessionManager {
     await this.dispose(true, true)
   }
 
+  async prepareForBatchLogin(): Promise<void> {
+    if (this.batchHandoff) return this.batchHandoff
+    if (!this.state.active) return
+    if (this.state.recording) throw new Error('录制进行中，请先结束录制')
+    if (!this.trialRun) throw new Error('登录会话进行中，请先结束当前会话')
+    if (this.trialRun.busy || this.trialRun.report.phase !== 'finished') {
+      throw new Error('试跑尚未结束，请先完成或关闭试跑会话')
+    }
+    await this.releaseTrialSession()
+  }
+
+  async cancelPausedTrial(startedAt: number): Promise<void> {
+    const run = this.trialRun
+    if (!this.state.active || this.state.recording || !run || run.busy ||
+        run.report.startedAt !== startedAt || run.report.phase !== 'paused') {
+      throw new Error('该试跑已不在等待人工操作，请查看当前状态')
+    }
+    this.trialRun = null
+    await this.releaseTrialSession()
+  }
+
+  private async releaseTrialSession(): Promise<void> {
+    this.batchHandoff = this.close()
+    try {
+      await this.batchHandoff
+    } finally {
+      this.batchHandoff = null
+    }
+  }
+
   async detach(): Promise<void> {
     await this.dispose(false)
   }
@@ -500,6 +546,7 @@ export class LoginSessionManager {
     }
     this.handledGeneration = -1
     this.stepIndex = 0
+    this.recipeEntryUrl = ''
     this.manualStepIndex = 0
     this.hadSubmission = false
     this.submittedGeneration = -1
@@ -624,7 +671,7 @@ export class LoginSessionManager {
     const replaceTarget = this.replaceRecipeId
       ? (recordedAccount.recipes ?? []).find((entry) => entry.id === this.replaceRecipeId)
       : undefined
-    const pendingRecipeId = replaceTarget?.id ?? randomUUID()
+    const pendingRecipeId = replaceTarget?.id ?? this.draftSessionId ?? randomUUID()
     if (this.recordingSteps.length > 0) {
       this.writePendingRecipe(
         recordedAccount.id,
@@ -1014,11 +1061,12 @@ export class LoginSessionManager {
       this.draftSessionId = randomUUID()
       this.draftSessionPath = join(directory, `${this.draftSessionId}.jsonl`)
       this.draftPersistedStepCount = 0
+      activeDrafts.add(this.draftSessionId)
       const header = {
         kind: 'header',
         accountId,
         siteId,
-        startUrl,
+        startUrl: safeOrigin(startUrl),
         startedAt: new Date().toISOString()
       }
       writeFileSync(
@@ -1027,7 +1075,8 @@ export class LoginSessionManager {
         { encoding: 'utf8', mode: 0o600 }
       )
     } catch (error) {
-      this.draftSessionId = null
+      if (this.draftSessionId) activeDrafts.delete(this.draftSessionId)
+    this.draftSessionId = null
       this.draftSessionPath = null
       this.draftPersistedStepCount = 0
       appendAppLog(this.userDataPath, {
@@ -1049,7 +1098,7 @@ export class LoginSessionManager {
         `${JSON.stringify({
           kind: 'step',
           step,
-          url: this.browser?.getSnapshot().url ?? this.state.currentUrl
+          url: safeOrigin(this.browser?.getSnapshot().url ?? this.state.currentUrl)
         })}\n`,
         { encoding: 'utf8' }
       )
@@ -1088,6 +1137,7 @@ export class LoginSessionManager {
   }
 
   private detachDraftSession(): void {
+    if (this.draftSessionId) activeDrafts.delete(this.draftSessionId)
     this.draftSessionId = null
     this.draftSessionPath = null
     this.draftPersistedStepCount = 0
@@ -1414,12 +1464,6 @@ export class LoginSessionManager {
       return
     }
 
-    const successPrefix = recipe?.successCheck?.urlPrefix
-    if (trusted && successPrefix && matchesSuccessPath(currentUrl, successPrefix, recipe?.successCheck?.exactPath)) {
-      this.emit({ status: 'authenticated', message: '会话仍然有效，已直接打开站点' })
-      return
-    }
-
     if (!trusted) {
       this.emit({
         status: 'needs_action',
@@ -1689,6 +1733,7 @@ export class LoginSessionManager {
     if (!recipe || !this.site || !this.account || !this.browser || this.recipeRunning) {
       return false
     }
+    this.recipeEntryUrl ||= this.browser.getSnapshot().url
     this.recipeRunning = true
     try {
       while (
@@ -1757,14 +1802,7 @@ export class LoginSessionManager {
             this.schedulePageRun(80)
             return true
           }
-          try {
-            if (await this.sendChallengeCommand()) {
-              this.resolveChallenge('已定位验证码输入框，请在默认浏览器中人工完成验证')
-              return true
-            }
-          } catch {
-            // A challenge check is best-effort; the recipe can still continue.
-          }
+          await delay(160)
         } else {
           await delay(180)
         }
@@ -1783,7 +1821,9 @@ export class LoginSessionManager {
         const currentUrl = this.browser?.getSnapshot().url ?? ''
         if (
           recipe.successCheck?.urlPrefix &&
-          matchesSuccessPath(currentUrl, recipe.successCheck.urlPrefix, recipe?.successCheck?.exactPath)
+          matchesSuccessPath(currentUrl, recipe.successCheck.urlPrefix, recipe.successCheck.exactPath) &&
+          !matchesSuccessPath(currentUrl, this.recipeEntryUrl, true) &&
+          !matchesSuccessPath(currentUrl, recipe.startUrl, true)
         ) {
           this.emit({ status: 'authenticated', message: '登录流程回放完成' })
           return true
@@ -1904,6 +1944,13 @@ export class LoginSessionManager {
     }
     run.report.phase = 'running'
     run.report.log.push(`[${trialClock(Date.now())}] 继续试跑`)
+    if (run.manualCheckpoint) {
+      const index = run.stepIndex
+      run.stepIndex += 1
+      const detail = run.manualCheckpoint === 'focus' ? '已确认填写验证码' : '已确认手动完成此操作'
+      run.manualCheckpoint = undefined
+      this.updateTrialStep(run, index, 'success', detail)
+    }
     return this.advanceTrial()
   }
 
@@ -1965,8 +2012,14 @@ export class LoginSessionManager {
           result.challengeDetected ||
           step.type === 'focusChallenge'
         ) {
-          this.updateTrialStep(run, index, 'manual', '等待人工完成验证码/二次验证')
+          const focus = step.type === 'focusChallenge'
+          run.manualCheckpoint = focus ? 'focus' : result.challengeDetected ? 'action' : undefined
           run.report.phase = 'paused'
+          this.updateTrialStep(run, index, 'manual', focus
+            ? '请在浏览器中填写验证码，然后继续试跑。'
+            : result.challengeDetected
+              ? '请在浏览器中手动完成当前操作（例如提交登录表单），然后继续试跑。'
+              : '请在浏览器中处理当前步骤的必填项或人工输入，然后继续试跑。')
           paused = true
           return run.report
         }
@@ -2163,7 +2216,12 @@ export class LoginSessionManager {
 
     if (this.submittedGeneration >= 0 && this.submittedGeneration < this.pageGeneration) {
       this.clearSubmissionTimer()
-      this.emit({ status: 'authenticated', message: '登录页面已离开，登录流程完成' })
+      const recipe = this.account?.loginStrategy !== 'manual' ? this.currentRecipe() : null
+      if (recipe && this.stepIndex < recipe.steps.length) {
+        this.emit({ status: 'needs_action', message: '录制流程未完整执行，请在浏览器中确认登录结果' })
+      } else {
+        this.emit({ status: 'authenticated', message: '登录页面已离开，登录流程完成' })
+      }
       return
     }
 

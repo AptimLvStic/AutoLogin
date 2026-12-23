@@ -17,9 +17,20 @@ const BACKUP_LOCATION_FILE = 'backup-location.json'
 const BACKUP_LOCATION_BACKUP_FILE = 'backup-location.bak.json'
 const DATA_LOCATION_FILES = [LOCATION_FILE, LOCATION_BACKUP_FILE] as const
 const BACKUP_LOCATION_FILES = [BACKUP_LOCATION_FILE, BACKUP_LOCATION_BACKUP_FILE] as const
-const MANAGED_DATA_ENTRIES = [
-  'vault.enc',
+const CURRENT_VAULT = 'vault.json'
+const LEGACY_VAULT = 'vault.enc'
+const CRITICAL_DATA_FILES = [
+  CURRENT_VAULT,
+  'vault.json.bak',
+  'vault.identities.dpapi',
+  'vault.identities.dpapi.prev',
+  LEGACY_VAULT,
   'vault.enc.bak',
+  'vault.enc.migrated',
+  'login-account-status.json'
+] as const
+const MANAGED_DATA_ENTRIES = [
+  ...CRITICAL_DATA_FILES,
   'backups',
   'session-index.json',
   'BrowserProfiles',
@@ -28,7 +39,6 @@ const MANAGED_DATA_ENTRIES = [
   'pending-recipes',
   'logs'
 ] as const
-const CRITICAL_DATA_FILES = ['vault.enc', 'vault.enc.bak'] as const
 
 interface DataLocationFile {
   version: 1
@@ -214,15 +224,16 @@ export function migrateDataDirectory(
   }
 
   mkdirSync(target, { recursive: true })
-  const occupied = MANAGED_DATA_ENTRIES.some((entry) => existsSync(join(target, entry)))
+  const occupied = hasManagedDataDirectory(target)
+  let previous: string | undefined
   if (occupied) {
     if (!options.replaceExisting) {
       throw new Error('目标目录已包含 AutoLogin 数据，请选择加载旧数据或备份后覆盖')
     }
-    backupTargetData(target)
+    previous = backupTargetData(target)
   }
 
-  const copiedTargetEntries: string[] = []
+  const copiedEntries: string[] = []
   try {
     for (const entry of MANAGED_DATA_ENTRIES) {
       const sourcePath = join(source, entry)
@@ -230,28 +241,38 @@ export function migrateDataDirectory(
         continue
       }
       const targetPath = join(target, entry)
-      copiedTargetEntries.push(targetPath)
+      copiedEntries.push(entry)
       copyVerified(sourcePath, targetPath, options.copyEntry)
     }
     verifyCriticalDataFiles(source, target)
+    if (existsSync(join(target, CURRENT_VAULT))) {
+      const shell = JSON.parse(readFileSync(join(target, CURRENT_VAULT), 'utf8'))
+      if (shell?.schemaVersion !== 2 || !Array.isArray(shell.tabs) || !shell.settings ||
+          !shell.tabBlobs || typeof shell.tabBlobs !== 'object' || Array.isArray(shell.tabBlobs) ||
+          Object.values(shell.tabBlobs).some((blob) => typeof blob !== 'string')) {
+        throw new Error('迁移后的保险库无法加载，已保留原目录')
+      }
+    }
   } catch (error) {
     // The pointer has not moved yet. Remove only this attempt's target copies
     // so the source remains the single authoritative and retryable copy.
-    for (const targetPath of copiedTargetEntries.reverse()) {
+    for (const entry of copiedEntries.reverse()) {
       try {
-        rmSync(targetPath, { recursive: true, force: true })
+        rmSync(join(target, entry), { recursive: true, force: true })
       } catch {
         // Preserve the original copy/verification error.
       }
     }
+    if (previous) restoreTargetData(previous, target)
     throw error
   }
 
+  // 一旦开始写指针，主副本之一可能已生效。写入失败时保留两份完整数据。
   writeDataDirectory(configDirectory, target)
 
   // The pointer is durable at this point. Remove the old managed copy so two
   // locations do not silently diverge after the app restarts.
-  for (const entry of MANAGED_DATA_ENTRIES) {
+  for (const entry of copiedEntries) {
     rmSync(join(source, entry), { recursive: true, force: true, maxRetries: 5, retryDelay: 150 })
   }
   return target
@@ -344,7 +365,7 @@ function isNested(parent: string, child: string): boolean {
 }
 
 function hasVault(directory: string): boolean {
-  return existsSync(join(resolve(directory), 'vault.enc'))
+  return existsSync(join(directory, CURRENT_VAULT)) || existsSync(join(directory, LEGACY_VAULT))
 }
 
 function readLocationPointer(
@@ -381,10 +402,21 @@ function backupTargetData(targetDirectory: string): string {
   const entries = readdirSync(target)
   const backupDirectory = nextBackupDirectory(target)
   mkdirSync(backupDirectory, { recursive: true })
-  for (const entry of entries) {
-    renameSync(join(target, entry), join(backupDirectory, entry))
+  try {
+    for (const entry of entries) {
+      renameSync(join(target, entry), join(backupDirectory, entry))
+    }
+  } catch (error) {
+    restoreTargetData(backupDirectory, target)
+    throw error
   }
   return backupDirectory
+}
+
+function restoreTargetData(backup: string, target: string): void {
+  for (const entry of readdirSync(backup)) {
+    if (!existsSync(join(target, entry))) renameSync(join(backup, entry), join(target, entry))
+  }
 }
 
 function nextBackupDirectory(targetDirectory: string): string {
@@ -409,7 +441,8 @@ function nextBackupDirectory(targetDirectory: string): string {
 
 function vaultFreshness(directory: string): number {
   try {
-    return statSync(join(resolve(directory), 'vault.enc')).mtimeMs
+    const current = join(directory, CURRENT_VAULT)
+    return statSync(existsSync(current) ? current : join(directory, LEGACY_VAULT)).mtimeMs
   } catch {
     return 0
   }

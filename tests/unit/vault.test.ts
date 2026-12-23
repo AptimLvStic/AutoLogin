@@ -199,10 +199,11 @@ describe('VaultManager', () => {
     manager.save()
     await manager.flushShellWrite()
 
-    // 站点与账号仍加密在库里，统一账号则落在外壳明文区：锁库后也读得到、改得了。
+    // 锁库后统一账号仍可从内存读取，但不得写入明文外壳。
     const raw = readFileSync(manager.path, 'utf8')
     expect(raw).not.toContain('never-write-this-in-plaintext')
-    expect(raw).toContain('unified@example.test')
+    expect(raw).not.toContain('unified@example.test')
+    expect(raw).not.toContain('unified-password')
 
     manager.lock()
     expect(manager.status().unlocked).toBe(false)
@@ -235,11 +236,14 @@ describe('VaultManager', () => {
 
     // 旧版本按库各存了一份统一账号：解锁合并时以壳里那份为准，
     // 同 id 的副本、以及「平台 + 用户名」相同的旧副本都不能变成第二条记录。
-    const merge: unknown = Reflect.get(manager, 'mergeSlice')
+    vi.spyOn(manager, 'commitIdentities').mockImplementation(async (next) => {
+      manager.requireData().identities = next
+    })
+    const merge: unknown = Reflect.get(manager, 'migrateSliceIdentities')
     if (typeof merge !== 'function') {
-      throw new Error('VaultManager 缺少 mergeSlice 内部方法')
+      throw new Error('VaultManager 缺少 migrateSliceIdentities 内部方法')
     }
-    merge.call(manager, 'local', {
+    await merge.call(manager, 'local', {
       sites: [],
       accounts: [],
       groupDefinitions: [],

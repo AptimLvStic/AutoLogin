@@ -282,6 +282,63 @@ describe('copyVerified', () => {
     ).toThrow(/复制不完整/)
   })
 
+  it('同时迁移新旧格式、统一账号及登录状态，并可迁回原目录', () => {
+    const pointer = createDirectory()
+    const source = createDirectory()
+    const target = createDirectory()
+    const files = {
+      'vault.json': JSON.stringify({ schemaVersion: 2, tabs: [], settings: {}, tabBlobs: {} }),
+      'vault.json.bak': 'old-shell',
+      'vault.identities.dpapi': 'sealed',
+      'vault.identities.dpapi.prev': 'previous',
+      'login-account-status.json': '{}',
+      'vault.enc': 'legacy'
+    }
+    for (const [name, value] of Object.entries(files)) writeFileSync(join(source, name), value)
+    for (const [from, to] of [[source, target], [target, source]] as const) {
+      migrateDataDirectory(pointer, from, to)
+      expect(readDataDirectory(pointer)).toBe(to)
+      for (const [name, value] of Object.entries(files)) {
+        expect(readFileSync(join(to, name), 'utf8')).toBe(value)
+        expect(existsSync(join(from, name))).toBe(false)
+      }
+    }
+  })
+
+  it.each(['vault.json', 'vault.identities.dpapi'])('检测 %s 同长度损坏，恢复被覆盖目录', (name) => {
+    const pointer = createDirectory()
+    const source = createDirectory()
+    const target = createDirectory()
+    writeDataDirectory(pointer, source)
+    writeFileSync(join(source, name), 'original')
+    writeFileSync(join(target, 'vault.json'), 'existing')
+    expect(hasManagedDataDirectory(target)).toBe(true)
+    expect(() => migrateDataDirectory(pointer, source, target)).toThrow(/已包含/)
+    expect(() => migrateDataDirectory(pointer, source, target, {
+      replaceExisting: true,
+      copyEntry: (_from, to) => writeFileSync(to, 'modified')
+    })).toThrow(/内容校验失败/)
+    expect(readDataDirectory(pointer)).toBe(source)
+    expect(readFileSync(join(source, name), 'utf8')).toBe('original')
+    expect(readFileSync(join(target, 'vault.json'), 'utf8')).toBe('existing')
+  })
+
+  it('当前外壳缺少载荷时不切换指针，修复源文件后可重试', () => {
+    const config = createDirectory()
+    const source = createDirectory()
+    const target = createDirectory()
+    const shell = { schemaVersion: 2, tabs: [], settings: {} }
+    writeDataDirectory(config, source)
+    writeFileSync(join(source, 'vault.json'), JSON.stringify(shell))
+    expect(() => migrateDataDirectory(config, source, target)).toThrow(/无法加载/)
+    expect(readDataDirectory(config)).toBe(source)
+    expect(existsSync(join(target, 'vault.json'))).toBe(false)
+    expect(readFileSync(join(source, 'vault.json'), 'utf8')).toBe(JSON.stringify(shell))
+    writeFileSync(join(source, 'vault.json'), JSON.stringify({ ...shell, tabBlobs: {} }))
+    migrateDataDirectory(config, source, target)
+    expect(readDataDirectory(config)).toBe(target)
+  })
+
   it('迁移中途失败时保留源目录且不写入数据位置指针', () => {
     const pointerDirectory = createDirectory()
     const source = createDirectory()

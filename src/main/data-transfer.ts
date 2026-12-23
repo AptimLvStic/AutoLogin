@@ -535,7 +535,7 @@ export function buildImportPreview(
   }
 }
 
-export function serializeTabCsv(data: VaultData, tabId: string): string {
+export function serializeTabCsv(data: VaultData, tabId: string, options: { spreadsheetSafe?: boolean } = {}): string {
   const tab = data.tabs.find((entry) => entry.id === tabId)
   if (!tab) throw new Error('导出标签页不存在')
   const sites = new Map(
@@ -557,7 +557,9 @@ export function serializeTabCsv(data: VaultData, tabId: string): string {
         account.password,
         String(site.autoSubmit)
       ]
-        .map(escapeCsvCell)
+        .map(options.spreadsheetSafe === false
+          ? (value) => `"${value.replace(/"/g, '""')}"`
+          : escapeCsvCell)
         .join(',')
     })
     .filter((row): row is string => row !== null)

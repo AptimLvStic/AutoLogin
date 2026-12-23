@@ -200,6 +200,9 @@ function trustedEvent(senderLabel?: string): IpcMainInvokeEvent {
   }
 }
 
+const activeRequests = new Set<Promise<unknown>>()
+let exiting = false
+
 export async function dispatchBackendRequest(
   channel: string,
   args: unknown[],
@@ -208,8 +211,21 @@ export async function dispatchBackendRequest(
   if (!isWebviewChannelAllowed(senderLabel, channel, args)) {
     throw new Error('当前窗口无权执行此操作')
   }
+  if (exiting && channel !== 'vault:lock') throw new Error('正在退出，请稍候')
+  if (channel === 'app:prepare-exit') {
+    exiting = true
+    try {
+      await Promise.allSettled([...activeRequests, ...inFlightBackendRequests.values()])
+      return await performBackendRequest(channel, args, senderLabel)
+    } catch (error) {
+      exiting = false
+      throw error
+    }
+  }
   if (!isDedupedBackendChannel(channel)) {
-    return await performBackendRequest(channel, args, senderLabel)
+    const request = performBackendRequest(channel, args, senderLabel)
+    activeRequests.add(request)
+    try { return await request } finally { activeRequests.delete(request) }
   }
   const key = `${channel}\u0000${JSON.stringify(args)}`
   const inFlight = inFlightBackendRequests.get(key)
@@ -1004,7 +1020,7 @@ interface UpdatePackageStream {
   destination: string
   expectedSha512: string
   totalHint?: number
-  token?: { cancelled?: boolean }
+  token?: { cancelled?: boolean, signal?: AbortSignal }
   onProgress?: (progress: UpdateProgress) => void
 }
 
@@ -1132,7 +1148,7 @@ class BackendAutoUpdater extends EventEmitter {
     }
   }
 
-  async downloadUpdate(token?: { cancelled?: boolean }): Promise<void> {
+  async downloadUpdate(token?: { cancelled?: boolean, signal?: AbortSignal }): Promise<void> {
     if (!this.latest) {
       throw new Error('尚未获取更新清单')
     }
@@ -1141,6 +1157,7 @@ class BackendAutoUpdater extends EventEmitter {
     this.installerPath = ''
     this.installerNonce = ''
     const response = await net.fetch(feedDownloadUrl(this.feed, latest), {
+      signal: token?.signal,
       headers: { 'User-Agent': `${appName}/${appVersion}`, 'Accept-Encoding': 'identity' }
     })
     if (!response.ok || !response.body) {
@@ -1170,7 +1187,7 @@ class BackendAutoUpdater extends EventEmitter {
       expectedSha512: latest.sha512,
       totalHint: total,
       token,
-      onProgress: (progress) => this.emit('download-progress', progress)
+      onProgress: (progress) => !token?.cancelled && this.emit('download-progress', progress)
     })
 
     try {
@@ -1184,6 +1201,11 @@ class BackendAutoUpdater extends EventEmitter {
       throw error
     }
 
+    if (token?.cancelled) {
+      await requestNative('forget-update-installer', { nonce }, 5000).catch(() => undefined)
+      await removePartialDownload(destination)
+      throw new Error('更新下载已取消')
+    }
     this.installerPath = destination
     this.installerNonce = nonce
     this.emit('download-progress', {
@@ -1203,7 +1225,10 @@ class BackendAutoUpdater extends EventEmitter {
     }
     // 只传一次性 nonce：Rust 侧消费登记表并重新校验路径、扩展名与哈希来源，
     // 不再接受调用方直接传入的 exe 路径。
-    await requestNative('install-update', { nonce: this.installerNonce }, 15_000)
+    const nonce = this.installerNonce
+    this.installerNonce = ''
+    this.installerPath = ''
+    await requestNative('install-update', { nonce }, 15_000)
   }
 
   on(event: 'download-progress', listener: (progress: UpdateProgress) => void): this
@@ -1217,9 +1242,12 @@ class BackendAutoUpdater extends EventEmitter {
 export const autoUpdater = new BackendAutoUpdater()
 
 export class CancellationToken {
+  private readonly controller = new AbortController()
+  readonly signal = this.controller.signal
   cancelled = false
 
   cancel(): void {
     this.cancelled = true
+    this.controller.abort()
   }
 }

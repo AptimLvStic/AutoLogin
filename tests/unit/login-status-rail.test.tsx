@@ -88,6 +88,8 @@ afterEach(() => {
 })
 
 interface RailHandlers {
+  trialProgress?: ComponentProps<typeof LoginStatusRail>['trialProgress']
+  clearTrial?: ComponentProps<typeof LoginStatusRail>['onDismissTrial']
   retry?: (id: string) => Promise<void>
   retryMany?: (ids: string[]) => Promise<void>
   cancelBatch?: () => Promise<void>
@@ -113,6 +115,8 @@ function renderRail(
         open
         drawerMode={false}
         statuses={statuses}
+        trialProgress={handlers.trialProgress}
+        onDismissTrial={handlers.clearTrial}
         batchState={batchState}
         batchActive={Boolean(batchState?.active)}
         failureThreshold={failureThreshold}
@@ -133,6 +137,57 @@ function renderRail(
     )
   })
 }
+
+it('lets users end a paused trial or clear a finished trial while preserving login records', async () => {
+  const report = {
+    phase: 'paused' as const,
+    ok: false,
+    startedAt: 1,
+    startUrl: '',
+    currentUrl: '',
+    steps: [{
+      index: 0, type: 'focusChallenge' as const, label: '聚焦验证码',
+      detail: '请手动填写验证码', status: 'manual' as const, at: 1
+    }],
+    log: ['等待人工填写']
+  }
+  const loginRecord = status({ accountId: 'account-1', accountLabel: '模拟登录记录' })
+  const clearTrial = vi.fn()
+  renderRail([loginRecord], { trialProgress: { report, running: false }, clearTrial })
+  expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain('录制状态')
+  const panel = container.querySelector('[role="tabpanel"]')!
+  expect(panel.textContent).toContain('等待人工操作')
+  expect(panel.textContent).toContain('请手动填写验证码')
+  expect(panel.querySelector('summary')?.textContent).toBe('试跑日志')
+  expect(panel.querySelector('.rec-trial__step.is-manual .rec-trial__status')?.textContent).toBe('需人工')
+  expect(panel.querySelector('.rec-trial__log')?.textContent).toBe('等待人工填写')
+  const findClearButton = () => Array.from(container.querySelectorAll('button')).find((button) => button.textContent === '清除结果')
+  const findEndButton = () => Array.from(container.querySelectorAll('button')).find((button) => button.textContent === '结束试跑')
+  expect(findClearButton()).toBeUndefined()
+  await act(async () => { fireEvent.click(findEndButton()!) })
+  expect(clearTrial).toHaveBeenCalledExactlyOnceWith(report.startedAt)
+  clearTrial.mockClear()
+  renderRail([loginRecord], {
+    trialProgress: { report: { ...report, phase: 'running' }, running: true },
+    clearTrial
+  })
+  expect(findClearButton()).toBeUndefined()
+  expect(findEndButton()).toBeUndefined()
+  renderRail([loginRecord], {
+    trialProgress: { report: { ...report, phase: 'finished', ok: true, steps: [] }, running: false },
+    clearTrial
+  })
+  expect(container.querySelector('[role="tabpanel"]')?.textContent).toContain('试跑通过')
+  expect(findEndButton()).toBeUndefined()
+  await act(async () => { fireEvent.click(findClearButton()!) })
+  expect(clearTrial).toHaveBeenCalledExactlyOnceWith(report.startedAt)
+
+  renderRail([loginRecord], { trialProgress: null, clearTrial })
+  expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim()).toBe('录制状态')
+  expect(container.querySelector('[role="tabpanel"]')?.textContent).toContain('当前没有正在进行的录制')
+  act(() => fireEvent.click(container.querySelector('[role="tab"]')!))
+  expect(container.textContent).toContain('模拟登录记录')
+})
 
 function batchItem(
   accountId: string,

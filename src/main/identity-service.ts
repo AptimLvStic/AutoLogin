@@ -115,7 +115,7 @@ export function createIdentityService({ getVault, moveAccountsToTrash, toPublicA
     }
   }
 
-  function createIdentity(input: IdentityCreateInput): ReusableIdentityView {
+  async function createIdentity(input: IdentityCreateInput, accountIds: string[] = []): Promise<ReusableIdentityView> {
     const vault = getVault()
     const data = vault.requireData()
     const tabId = input.tabId ?? DEFAULT_ACCOUNT_TAB_ID
@@ -157,18 +157,23 @@ export function createIdentityService({ getVault, moveAccountsToTrash, toPublicA
           }
         : {})
     }
-    data.identities.push(identity)
+    if (accountIds.length) {
+      validateReferences(data, identity, accountIds)
+      identity.lastUsedAt = now
+    }
+    await vault.commitIdentities([...data.identities, identity])
+    if (accountIds.length) linkAccounts(data, identity, accountIds, now)
     vault.save()
     return toIdentityView(identity, data)
   }
 
-  function updateIdentity(
+  async function updateIdentity(
     identityId: string,
     patch: IdentityUpdateInput
-  ): ReusableIdentityView {
+  ): Promise<ReusableIdentityView> {
     const vault = getVault()
     const data = vault.requireData()
-    const identity = findIdentity(data, identityId)
+    const identity = structuredClone(findIdentity(data, identityId))
     const now = new Date().toISOString()
     if (patch.platform !== undefined || patch.platformName !== undefined) {
       const platform = patch.platform ?? identity.platform
@@ -204,18 +209,20 @@ export function createIdentityService({ getVault, moveAccountsToTrash, toPublicA
       }
     }
     identity.updatedAt = now
+    await vault.commitIdentities(data.identities.map((item) => item.id === identityId ? identity : item))
     syncIdentityToAccounts(data, identity, now)
     vault.save()
     return toIdentityView(identity, data)
   }
 
-  function removeIdentity(
+  async function removeIdentity(
     identityId: string,
     mode: 'keep' | 'remove'
-  ): IdentityDeleteResult {
+  ): Promise<IdentityDeleteResult> {
     const vault = getVault()
     const data = vault.requireData()
     const identity = findIdentity(data, identityId)
+    await vault.commitIdentities(data.identities.filter((entry) => entry.id !== identity.id))
     const referenced = data.accounts.filter((account) => account.identityId === identity.id)
     const now = new Date().toISOString()
     if (mode === 'remove' && referenced.length) {
@@ -230,7 +237,6 @@ export function createIdentityService({ getVault, moveAccountsToTrash, toPublicA
         account.updatedAt = now
       }
     }
-    data.identities = data.identities.filter((entry) => entry.id !== identity.id)
     vault.save()
     return { mode, affectedAccounts: referenced.length }
   }
@@ -264,25 +270,34 @@ export function createIdentityService({ getVault, moveAccountsToTrash, toPublicA
     return [...groups.values()].sort((a, b) => b.accountCount - a.accountCount)
   }
 
-  function importIdentity(input: IdentityImportInput): ReusableIdentityView {
-    const view = createIdentity(input)
-    if (input.accountIds?.length) {
-      applyIdentityToAccounts({ identityId: view.id, accountIds: input.accountIds })
-    }
-    const vault = getVault()
-    const data = vault.requireData()
-    return toIdentityView(findIdentity(data, view.id), data)
+  function importIdentity(input: IdentityImportInput): Promise<ReusableIdentityView> {
+    return createIdentity(input, input.accountIds)
   }
 
-  function applyIdentityToAccounts(input: IdentityReferenceInput): AccountWithSite[] {
+  function validateReferences(data: VaultData, identity: ReusableIdentity, accountIds: string[]): void {
+    if (!identity.enabled) throw new Error('统一账号已停用，不能新建引用')
+    const ids = new Set(data.accounts.map((account) => account.id))
+    if (accountIds.some((id) => !ids.has(id))) throw new Error('账号不存在')
+  }
+
+  async function applyIdentityToAccounts(input: IdentityReferenceInput): Promise<AccountWithSite[]> {
     const vault = getVault()
     const data = vault.requireData()
     const identity = findIdentity(data, input.identityId)
-    if (!identity.enabled) throw new Error('统一账号已停用，不能新建引用')
+    validateReferences(data, identity, input.accountIds)
     const now = new Date().toISOString()
+    await vault.commitIdentities(data.identities.map((item) =>
+      item.id === identity.id ? { ...item, lastUsedAt: now } : item
+    ))
+    const result = linkAccounts(data, identity, input.accountIds, now)
+    vault.save()
+    return result
+  }
+
+  function linkAccounts(data: VaultData, identity: ReusableIdentity, accountIds: string[], now: string): AccountWithSite[] {
     const sites = new Map(data.sites.map((site) => [site.id, site]))
     const result: AccountWithSite[] = []
-    for (const accountId of input.accountIds) {
+    for (const accountId of accountIds) {
       const account = data.accounts.find((entry) => entry.id === accountId)
       if (!account) throw new Error('账号不存在')
       if (
@@ -301,8 +316,6 @@ export function createIdentityService({ getVault, moveAccountsToTrash, toPublicA
       const site = sites.get(account.siteId)
       if (site) result.push(toPublicAccount(account, site))
     }
-    identity.lastUsedAt = now
-    vault.save()
     return result
   }
 

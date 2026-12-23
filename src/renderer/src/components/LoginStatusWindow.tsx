@@ -3,7 +3,8 @@ import { invoke, isTauri } from '@tauri-apps/api/core'
 import type {
   AccountLoginStatus,
   AppLanguage,
-  LoginBatchState
+  LoginBatchState,
+  TrialProgress
 } from '@shared/types'
 import { translate } from '../i18n'
 import { LoginStatusRail, type RecordingRailState, type RecordingRailAction } from './LoginStatusRail'
@@ -11,6 +12,7 @@ import { LoginStatusRail, type RecordingRailState, type RecordingRailAction } fr
 type Snapshot = {
   statuses: AccountLoginStatus[]
   recordingState?: RecordingRailState | null
+  trialProgress?: TrialProgress | null
   batchState: LoginBatchState | null
   batchActive: boolean
   failureThreshold: number
@@ -26,6 +28,7 @@ type Action =
   | 'clearHold'
   | 'dismiss'
   | 'dismissFinished'
+  | 'dismissTrial'
   | 'locate'
   | 'focusPage'
   | 'confirmComplete'
@@ -40,6 +43,7 @@ type Message =
       accountId?: string
       accountIds?: string[]
       recordingAction?: RecordingRailAction
+      trialStartedAt?: TrialProgress['report']['startedAt']
       id: number
     }
   | { type: 'result'; id: number; error?: string }
@@ -60,6 +64,7 @@ export function useLoginStatusWindow(options: {
   open: boolean
   statuses: AccountLoginStatus[]
   recordingState?: RecordingRailState | null
+  trialProgress?: TrialProgress | null
   onRecordingAction?: (action: RecordingRailAction) => Promise<void>
   batchState: LoginBatchState | null
   batchActive: boolean
@@ -72,6 +77,7 @@ export function useLoginStatusWindow(options: {
   onClearHold: (id: string) => Promise<void>
   onDismiss: (id: string) => Promise<void>
   onDismissFinished: () => Promise<void>
+  onDismissTrial: (startedAt: TrialProgress['report']['startedAt']) => Promise<void>
   onLocate: (id: string) => void
   onFocusPage: (id: string) => Promise<void>
   onConfirmComplete: (id: string) => Promise<void>
@@ -89,6 +95,7 @@ export function useLoginStatusWindow(options: {
       data: {
         statuses: value.statuses,
         recordingState: value.recordingState,
+        trialProgress: value.trialProgress,
         batchState: value.batchState,
         batchActive: value.batchActive,
         failureThreshold: value.failureThreshold,
@@ -140,6 +147,9 @@ export function useLoginStatusWindow(options: {
           case 'dismissFinished':
             await value.onDismissFinished()
             break
+          case 'dismissTrial':
+            if (message.trialStartedAt !== undefined) await value.onDismissTrial(message.trialStartedAt)
+            break
           case 'locate':
             value.onLocate(message.accountId!)
             break
@@ -180,6 +190,7 @@ export function useLoginStatusWindow(options: {
   }, [
     options.statuses,
     options.recordingState,
+    options.trialProgress,
     options.batchState,
     options.batchActive,
     options.failureThreshold,
@@ -243,7 +254,7 @@ export function LoginStatusWindow(): React.JSX.Element {
 
   const action = (
     name: Action,
-    payload: { accountId?: string; accountIds?: string[]; recordingAction?: RecordingRailAction } = {}
+    payload: { accountId?: string; accountIds?: string[]; recordingAction?: RecordingRailAction; trialStartedAt?: TrialProgress['report']['startedAt'] } = {}
   ): Promise<void> =>
     new Promise((resolve, reject) => {
       const bus = channel.current
@@ -259,6 +270,7 @@ export function LoginStatusWindow(): React.JSX.Element {
         accountId: payload.accountId,
         accountIds: payload.accountIds,
         recordingAction: payload.recordingAction,
+        trialStartedAt: payload.trialStartedAt,
         id
       } satisfies Message)
     })
@@ -276,6 +288,7 @@ export function LoginStatusWindow(): React.JSX.Element {
       drawerMode={false}
       statuses={snapshot.statuses}
       recordingState={snapshot.recordingState}
+      trialProgress={snapshot.trialProgress}
       onRecordingAction={(recordingAction) => action('recording', { recordingAction })}
       batchState={snapshot.batchState}
       batchActive={snapshot.batchActive}
@@ -289,6 +302,7 @@ export function LoginStatusWindow(): React.JSX.Element {
       onClearManualHold={(id) => action('clearHold', { accountId: id })}
       onDismissStatus={(id) => action('dismiss', { accountId: id })}
       onDismissFinished={() => action('dismissFinished')}
+      onDismissTrial={(trialStartedAt) => action('dismissTrial', { trialStartedAt })}
       onLocate={(id) => void action('locate', { accountId: id }).catch(() => undefined)}
       onFocusPage={(id) => action('focusPage', { accountId: id })}
       onConfirmComplete={(id) => action('confirmComplete', { accountId: id })}

@@ -1,3 +1,4 @@
+import { renameSync as replaceExport } from 'node:fs'
 import { createIdentityService } from './identity-service'
 import { createTrashService } from './trash-service'
 import { createGroupService, ensureGroupDefinitions, groupPathExists, getTabGroupOrder } from './group-service'
@@ -68,6 +69,7 @@ import {
   kdbxSelectionImportSchema,
   loginBatchStartSchema,
   loginFinishRecordingSchema,
+  loginTrialCancelSchema,
   loginTrialStartSchema,
   loginStartSchema,
   proxyTestInputSchema,
@@ -294,6 +296,7 @@ const { findIdentity, listIdentities, syncIdentitiesAfterUnlock, createIdentity,
   getVault: () => vault, moveAccountsToTrash, toPublicAccount
 })
 let clipboardClearTimer: NodeJS.Timeout | null = null
+let clipboardSecret: string | null = null
 let configDirectory = ''
 let dataLocationPointerDirectory = ''
 let defaultDataDirectory = ''
@@ -354,6 +357,8 @@ const pendingImportPreviews = new Map<
     sourcePath?: string
     tabPassword?: string
     expiresAt: number
+    vaultInstance: VaultManager
+    lockGeneration: number
   }
 >()
 const pendingNewDatabaseTabIds = new Set<string>()
@@ -372,8 +377,12 @@ function stageImportPreview(input: {
   const token = randomUUID()
   pendingImportPreviews.set(token, {
     ...input,
+    vaultInstance: vault,
+    lockGeneration: vault.getLockGeneration(),
     expiresAt: Date.now() + IMPORT_PREVIEW_TTL_MS
   })
+  const expiration = setTimeout(() => pendingImportPreviews.delete(token), IMPORT_PREVIEW_TTL_MS)
+  expiration.unref()
   return buildImportPreview(input.parsed, input.source, input.fileName, token, {
     createsDatabase: input.mode === 'new'
   })
@@ -460,9 +469,16 @@ app.whenReady().then(() => {
   })
   registerDiagnosticLogging()
   try {
-    backupManager.createFromVault(vault.path)
-  } catch {
+    // 旧版外壳仍含明文统一账号时，不再把它复制到新的启动备份。
+    if (!vault.hasUnsealedLegacyIdentities) backupManager.createFromVault(vault.path)
+  } catch (error) {
     // Startup backups are best-effort and must never block unlocking the app.
+    appendAppLog(dataDirectory, {
+      level: 'error',
+      category: 'backup',
+      message: '启动备份失败，已保留现有备份',
+      details: sanitizeLogDetails(error instanceof Error ? error.message : String(error))
+    })
   }
   initializeAutoUpdater()
   createWindow()
@@ -477,28 +493,6 @@ app.whenReady().then(() => {
 
 app.on('second-instance', () => {
   mainWindow?.focus()
-})
-
-app.on('window-all-closed', () => {
-  void closeLoginManagers()
-  vault?.lock()
-  app.quit()
-})
-
-let quitFlushStarted = false
-app.on('before-quit', (event) => {
-  if (quitFlushStarted) return
-  // 外壳写盘已改为异步队列：退出前必须等最后一次排队的写盘落盘，否则刚保存的数据会丢。
-  quitFlushStarted = true
-  event.preventDefault()
-  void closeLoginManagers()
-    .catch(() => undefined)
-    .then(() => vault?.flushShellWrite())
-    .catch(() => undefined)
-    .then(() => {
-      vault?.lock()
-      app.quit()
-    })
 })
 
 function createWindow(): void {
@@ -593,10 +587,12 @@ function initializeDataStores(): void {
     })
   }
   vault = new VaultManager(dataDirectory, () => {
+    pendingImportPreviews.clear()
     const currentVault = vault
     const unlocked = currentVault.status().unlocked
     const closing = closeLoginManagers()
     if (!unlocked) {
+      void clearCopiedSecret()
       // 全库锁定立即通知界面清空登录区；close() 已静默收口，不会再有旧状态回填。
       sendToRenderer('vault:locked', { unlocked: false })
       return
@@ -627,7 +623,7 @@ function initializeDataStores(): void {
   vault.setSaveListener((data, options) =>
     syncTabSnapshotFiles(data, options?.tabIds)
   )
-  backupManager = new BackupManager(backupDirectory)
+  backupManager = new BackupManager(backupDirectory, configDirectory)
   sessionIndex = new SessionIndex(dataDirectory)
   // 切换数据目录会重建 VaultManager：统一账号的 DPAPI 封存要重新解一遍。
   void vault.loadSealedIdentities().catch((error: unknown) => {
@@ -650,11 +646,7 @@ export async function prepareVaultSecrets(): Promise<void> {
  * 随后的写入还会把「空」当成真实状态，把封存文件覆盖掉。
  */
 async function ensureVaultSecrets(): Promise<void> {
-  try {
-    await vault.loadSealedIdentities()
-  } catch (error) {
-    console.error('统一账号解封失败', error)
-  }
+  await vault.loadSealedIdentities()
 }
 
 function initializeBackupLocation(): void {
@@ -797,12 +789,12 @@ function pruneMissingDatabaseTabs(data: VaultData): void {
   })
 }
 
-function purgeMissingDatabaseTabs(includeVisible = false): void {
+function purgeMissingDatabaseTabs(): void {
   const data = vault.requireData()
   const result = removeMissingDatabaseTabs(
     data,
     (tab) => tabDatabaseFileExists(tab),
-    { hiddenOnly: !includeVisible }
+    { hiddenOnly: true }
   )
   if (result.removedTabs.length === 0) return
   vault.save()
@@ -1012,6 +1004,13 @@ function registerIpc(): void {
     backupDirectory: () => backupDirectory,
     recordingDraftDirectory: () => vault.getSettings().recordingDraftDirectory
   })
+  ipcMain.handle('app:prepare-exit', async (event) => {
+    assertTrustedSender(event)
+    await closeLoginManagers()
+    await clearCopiedSecret()
+    await vault.flushForMigration()
+    vault.lock()
+  })
   ipcMain.handle('vault:status', (event) => {
     assertTrustedSender(event)
     return vault.status()
@@ -1065,7 +1064,12 @@ function registerIpc(): void {
     }
     vault.assertLockGeneration(lockGeneration)
     const status = await vault.unlockTab(parsed.data.tabId, parsed.data.password)
-    syncIdentitiesAfterUnlock()
+    // 解封失败时仍允许打开独立库，不能把暂不可用的统一账号当作已删除。
+    const available = await vault.loadSealedIdentities().then(() => true, () => false)
+    vault.assertLockGeneration(lockGeneration)
+    if (available) syncIdentitiesAfterUnlock()
+    await mergePendingRecipes(dataDirectory, vault)
+    vault.assertLockGeneration(lockGeneration)
     if (kdbxTab && kdbxTab.source !== 'bookmarks') {
       rememberRecentDatabase(
         tabDatabasePath(kdbxTab),
@@ -1649,12 +1653,10 @@ function registerIpc(): void {
       throw new Error(firstIssue(parsed.error))
     }
     await ensureLoginManagersReady()
-    if (loginManager?.getState().active) {
-      throw new Error('录制进行中，请先结束录制')
-    }
     if (!batchManager) {
       throw new Error('批量登录尚未准备好')
     }
+    await loginManager?.prepareForBatchLogin()
     const state = await batchManager.start(parsed.data)
     appendAppLog(dataDirectory, {
       level: 'info',
@@ -1703,6 +1705,13 @@ function registerIpc(): void {
     }
     return loginManager.trialContinue()
   })
+  ipcMain.handle('login:trial-cancel', async (event, payload: unknown) => {
+    assertTrustedSender(event)
+    const parsed = loginTrialCancelSchema.safeParse(payload)
+    if (!parsed.success) throw new Error(firstIssue(parsed.error))
+    if (!loginManager) throw new Error('登录窗口尚未准备好')
+    await loginManager.cancelPausedTrial(parsed.data.startedAt)
+  })
   ipcMain.handle('login:get-batch-state', (event) => {
     assertTrustedSender(event)
     return batchManager?.getState() ?? null
@@ -1748,15 +1757,13 @@ function registerIpc(): void {
     assertTrustedSender(event)
     const accountId = requireId(payload)
     await ensureLoginManagersReady()
-    if (loginManager?.getState().active) {
-      throw new Error('录制进行中，请先结束录制')
-    }
     if (!batchManager) {
       throw new Error('批量登录尚未准备好')
     }
     if (batchManager.getState()?.active) {
       throw new Error('批量登录进行中，请稍后再试')
     }
+    await loginManager?.prepareForBatchLogin()
     const state = await batchManager.start([accountId], { retryHeld: true })
     appendAppLog(dataDirectory, {
       level: 'info',
@@ -1772,15 +1779,13 @@ function registerIpc(): void {
       throw new Error(firstIssue(parsed.error))
     }
     await ensureLoginManagersReady()
-    if (loginManager?.getState().active) {
-      throw new Error('录制进行中，请先结束录制')
-    }
     if (!batchManager) {
       throw new Error('批量登录尚未准备好')
     }
     if (batchManager.getState()?.active) {
       throw new Error('批量登录进行中，请稍后再试')
     }
+    await loginManager?.prepareForBatchLogin()
     const state = await batchManager.start(parsed.data, { retryHeld: true })
     appendAppLog(dataDirectory, {
       level: 'info',
@@ -2016,6 +2021,14 @@ function registerIpc(): void {
     if (!parsed.success) {
       throw new Error(firstIssue(parsed.error))
     }
+    const owner = vault
+    const generation = owner.getLockGeneration()
+    const deadline = Date.now() + 590_000
+    const checkExport = () => {
+      if (owner !== vault || Date.now() >= deadline || owner.requireData() !== data)
+        throw new Error('导出请求已失效，请重新导出')
+      owner.assertLockGeneration(generation)
+    }
     const data = vault.requireData()
     const tab = data.tabs.find((entry) => entry.id === parsed.data.tabId)
     if (!tab) {
@@ -2075,6 +2088,8 @@ function registerIpc(): void {
     if (selection.canceled || !selection.filePath) {
       return { canceled: true }
     }
+    checkExport()
+    if (vault.isTabLocked(tab.id) || !data.tabs.includes(tab)) throw new Error('数据库已关闭或锁定')
 
     if (format === 'autologin') {
       if (!parsed.data.password) {
@@ -2083,10 +2098,12 @@ function registerIpc(): void {
       await vault.exportSnapshotEncryptedTo(
         selection.filePath,
         serializeTabAutologinSnapshot(data, tab.id),
-        parsed.data.password
+        parsed.data.password,
+        checkExport
       )
     } else if (format === 'csv-plain') {
-      writeFileSync(selection.filePath, serializeTabCsv(data, tab.id), {
+      checkExport()
+      atomicExport(selection.filePath, serializeTabCsv(data, tab.id), {
         encoding: 'utf8',
         mode: 0o600
       })
@@ -2095,11 +2112,12 @@ function registerIpc(): void {
         throw new Error('导出 CSV 账号需要设置导出密码')
       }
       const serialized = await encryptBufferWithPassword(
-        Buffer.from(serializeTabCsv(data, tab.id), 'utf8'),
+        Buffer.from(serializeTabCsv(data, tab.id, { spreadsheetSafe: false }), 'utf8'),
         parsed.data.password,
         'autologin-csv'
       )
-      writeFileSync(selection.filePath, serialized, {
+      checkExport()
+      atomicExport(selection.filePath, serialized, {
         encoding: 'utf8',
         mode: 0o600
       })
@@ -2111,9 +2129,11 @@ function registerIpc(): void {
         throw new Error('数据库主密码至少需要 10 个字符')
       }
       const buffer = await serializeTabKdbx(data, tab.id, parsed.data.password)
-      writeFileSync(selection.filePath, Buffer.from(buffer), { mode: 0o600 })
+      checkExport()
+      atomicExport(selection.filePath, Buffer.from(buffer), { mode: 0o600 })
     } else {
-      writeFileSync(selection.filePath, serializeTabBookmarks(data, tab.id), {
+      checkExport()
+      atomicExport(selection.filePath, serializeTabBookmarks(data, tab.id), {
         encoding: 'utf8',
         mode: 0o600
       })
@@ -2154,7 +2174,7 @@ function registerIpc(): void {
     if (selection.canceled || !selection.filePath) {
       return { canceled: true }
     }
-    writeFileSync(selection.filePath, `\uFEFF${CSV_TEMPLATE}\r\n`, {
+    atomicExport(selection.filePath, `\uFEFF${CSV_TEMPLATE}\r\n`, {
       encoding: 'utf8',
       mode: 0o600
     })
@@ -2179,7 +2199,35 @@ function registerIpc(): void {
     }
     if (!mainWindow) return { canceled: true }
     const input = parsed.data
+    const owner = vault
+    const generation = owner.getLockGeneration()
+    const deadline = Date.now() + 29_000
+    const checkExport = () => {
+      if (owner !== vault || Date.now() >= deadline || owner.requireData() !== data)
+        throw new Error('导出请求已失效，请重新导出')
+      owner.assertLockGeneration(generation)
+    }
     const data = vault.requireData()
+    const tab = input.tabId ? data.tabs.find((entry) => entry.id === input.tabId) : undefined
+    const baseName = safeFileBaseName(
+      input.fileName?.replace(/\.(csv|json|md)$/i, '') || `${tab?.name ?? 'AutoLogin 导出'}-${fileDateStamp()}`
+    )
+    const extension = input.format
+    const selection = await dialog.showSaveDialog(mainWindow, {
+      title: '导出账号数据',
+      buttonLabel: '导出',
+      defaultPath: join(app.getPath('documents'), `${baseName}.${extension}`),
+      filters: [
+        {
+          name: input.format === 'csv' ? 'CSV 文件' : input.format === 'json' ? 'JSON 文件' : 'Markdown 报表',
+          extensions: [extension]
+        }
+      ]
+    })
+    if (selection.canceled || !selection.filePath) {
+      return { canceled: true }
+    }
+    checkExport()
     const allowed = input.accountIds ? new Set(input.accountIds) : null
     const accounts = data.accounts.filter(
       (account) =>
@@ -2221,26 +2269,8 @@ function registerIpc(): void {
         : input.format === 'json'
           ? exportRowsToJson(rows, fields)
           : exportRowsToMarkdown(rows, fields)
-    const tab = input.tabId ? data.tabs.find((entry) => entry.id === input.tabId) : undefined
-    const baseName = safeFileBaseName(
-      input.fileName?.replace(/\.(csv|json|md)$/i, '') || `${tab?.name ?? 'AutoLogin 导出'}-${fileDateStamp()}`
-    )
-    const extension = input.format
-    const selection = await dialog.showSaveDialog(mainWindow, {
-      title: '导出账号数据',
-      buttonLabel: '导出',
-      defaultPath: join(app.getPath('documents'), `${baseName}.${extension}`),
-      filters: [
-        {
-          name: input.format === 'csv' ? 'CSV 文件' : input.format === 'json' ? 'JSON 文件' : 'Markdown 报表',
-          extensions: [extension]
-        }
-      ]
-    })
-    if (selection.canceled || !selection.filePath) {
-      return { canceled: true }
-    }
-    writeFileSync(selection.filePath, content, { encoding: 'utf8', mode: 0o600 })
+    checkExport()
+    atomicExport(selection.filePath, content, { encoding: 'utf8', mode: 0o600 })
     appendAppLog(dataDirectory, {
       level: 'success',
       category: 'data',
@@ -2275,7 +2305,7 @@ function registerIpc(): void {
       filters: [{ name: '导出文件', extensions: [extension] }]
     })
     if (selection.canceled || !selection.filePath) return { canceled: true }
-    writeFileSync(selection.filePath, input.content, { encoding: 'utf8', mode: 0o600 })
+    atomicExport(selection.filePath, input.content, { encoding: 'utf8', mode: 0o600 })
     return {
       canceled: false,
       fileName: basename(selection.filePath),
@@ -2367,9 +2397,7 @@ function registerIpc(): void {
         source: 'csv',
         fileName: selection.fileName,
         mode: selection.mode,
-        currentTabId: selection.tabId,
-        sourcePath:
-          selection.mode === 'new' ? normalizeSelectedPath(selection.path) : undefined
+        currentTabId: selection.tabId
       })
       pendingCsvSelections.delete(parsedInput.data.token)
       return preview
@@ -2488,7 +2516,6 @@ function registerIpc(): void {
           pendingDatabaseSelections.delete(parsed.data.token)
           throw new Error('所选数据库文件已被移动或删除，请重新选择')
         }
-        purgeMissingDatabaseTabs(true)
         const existing = findExistingDatabaseTab(
           databasePath,
           selection.kind
@@ -2739,6 +2766,12 @@ function registerIpc(): void {
       if (!pending) {
         throw new Error('导入预览已过期，请重新选择文件')
       }
+      if (pending.vaultInstance !== vault || pending.lockGeneration !== vault.getLockGeneration()) {
+        pendingImportPreviews.delete(parsed.data.token)
+        throw new Error('数据库状态已更改，请重新预览导入')
+      }
+      if (pending.mode === 'current' && pending.currentTabId && vault.isTabLocked(pending.currentTabId))
+        throw new Error('请先解锁目标数据库')
       const selectedIndexes = new Set(parsed.data.selectedIndexes)
       const candidates = pending.parsed.candidates.filter((_candidate, index) =>
         selectedIndexes.has(index)
@@ -2753,6 +2786,7 @@ function registerIpc(): void {
         if (pending.mode === 'new' && !pendingPassword) {
           throw new Error('请先为新的数据库设置密码')
         }
+        pendingImportPreviews.delete(parsed.data.token)
         const result = await applyDataImport(
           { ...pending.parsed, candidates },
           pending.source,
@@ -2947,7 +2981,9 @@ function registerIpc(): void {
   ipcMain.handle('app:restart', async (event) => {
     assertTrustedSender(event)
     await closeLoginManagers()
-    vault?.lock()
+    await clearCopiedSecret()
+    await vault.flushForMigration()
+    vault.lock()
     app.relaunch()
     app.exit(0)
   })
@@ -4411,9 +4447,10 @@ async function applyDataImport(
         : buildAccountTab(
             staged,
             source === 'csv' ? nextLocalDatabaseName(staged) : fileNameWithoutExtension,
-            source,
+            // CSV 只是导入来源，新库只保存预览选中的记录，不保留原文件。
+            source === 'csv' ? 'local' : source,
             sourceColors[source],
-            fileName
+            source === 'csv' ? undefined : fileName
           )
   if (!targetTab) {
     throw new Error('当前数据库不存在，无法导入 CSV')
@@ -4424,14 +4461,13 @@ async function applyDataImport(
   }
   if (mode === 'new') staged.tabs.push(targetTab)
   const merged = mergeImportedLogins(staged, source, parsed, targetTab.id)
-  if (mode === 'new' && options.sourcePath) {
-    ensureOpenedDatabaseFileStored(targetTab, options.sourcePath)
-  }
+  const sourcePath = mode === 'new' && source !== 'csv' ? options.sourcePath : undefined
+  if (sourcePath) ensureOpenedDatabaseFileStored(targetTab, sourcePath)
   repairGroupDefinitions(merged.data)
   data.tabs = merged.data.tabs
-  if (mode === 'new' && options.sourcePath) {
+  if (sourcePath) {
     const stored = data.tabs.find((tab) => tab.id === targetTab.id)
-    if (stored) stampDatabaseSource(stored, options.sourcePath)
+    if (stored) stampDatabaseSource(stored, sourcePath)
   }
   data.sites = merged.data.sites
   data.accounts = merged.data.accounts
@@ -4440,8 +4476,9 @@ async function applyDataImport(
   data.settings.groupOrder = merged.data.settings.groupOrder
   if (mode === 'new' && options.tabPassword && targetTab.source !== 'bookmarks') {
     await vault.adoptTabKey(targetTab.id, options.tabPassword)
+  } else {
+    vault.save()
   }
-  vault.save()
   sessionIndex.replace(data.accounts.map((account) => account.id))
   return merged.result
 }
@@ -5049,7 +5086,6 @@ async function openDatabaseFile(
   if (!existsSync(path)) {
     throw new Error('数据库文件已被移动或删除，请重新定位')
   }
-  purgeMissingDatabaseTabs(true)
   const fileName = basename(path)
   const existing = findExistingDatabaseTab(path, kind)
   if (existing) {
@@ -5179,11 +5215,20 @@ async function copySecret(value: string, clearAfterMilliseconds = 30_000): Promi
   if (clipboardClearTimer) {
     clearTimeout(clipboardClearTimer)
   }
+  clipboardSecret = value
   clipboardClearTimer = setTimeout(() => {
     // 原生侧比对内容后决定是否清空：用户后来复制了别的内容时不要误删。
-    void clipboard.clearIfEquals(value).catch(() => undefined)
+    void clearCopiedSecret()
   }, clearAfterMilliseconds)
   clipboardClearTimer.unref()
+}
+
+async function clearCopiedSecret(): Promise<void> {
+  if (clipboardClearTimer) clearTimeout(clipboardClearTimer)
+  clipboardClearTimer = null
+  const value = clipboardSecret
+  clipboardSecret = null
+  if (value !== null) await clipboard.clearIfEquals(value).catch(() => undefined)
 }
 
 function cleanExpiredKdbxSelections(): void {
@@ -5436,7 +5481,7 @@ async function chooseBackupLocation(): Promise<BackupLocationInfo | null> {
     writeBackupDirectory(configDirectory, target, defaultBackupDirectory)
   }
   backupDirectory = target
-  backupManager = new BackupManager(backupDirectory)
+  backupManager = new BackupManager(backupDirectory, configDirectory)
   return backupLocationInfo()
 }
 
@@ -5489,6 +5534,7 @@ async function applyDataLocationChange(
   await closeLoginManagers()
   vault.lock()
   try {
+    await vault.flushForMigration()
     if (mode === 'load') {
       writeDataDirectory(dataLocationPointerDirectory, target)
     } else {
@@ -5528,6 +5574,7 @@ async function restoreDefaultDataLocation(): Promise<DataLocationInfo> {
   await closeLoginManagers()
   vault.lock()
   try {
+    await vault.flushForMigration()
     migrateDataDirectory(dataLocationPointerDirectory, dataDirectory, target)
     writeDataDirectory(configDirectory, target)
     dataDirectory = target
@@ -5561,7 +5608,7 @@ function restoreDefaultBackupLocation(): BackupLocationInfo {
     writeBackupDirectory(configDirectory, target, defaultBackupDirectory)
   }
   backupDirectory = target
-  backupManager = new BackupManager(backupDirectory)
+  backupManager = new BackupManager(backupDirectory, configDirectory)
   return backupLocationInfo()
 }
 
@@ -5903,6 +5950,7 @@ async function downloadUpdate(): Promise<AppUpdateState> {
   updateDownloadToken = token
   try {
     await autoUpdater.downloadUpdate(token)
+    if (token.cancelled) return getUpdateState()
   } catch (error) {
     if (token.cancelled) {
       if (updateDownloadToken === token) {
@@ -5971,7 +6019,14 @@ async function installUpdate(): Promise<void> {
   }
   await closeLoginManagers()
   vault?.lock()
-  await autoUpdater.quitAndInstall(false, true)
+  try {
+    await clearCopiedSecret()
+    await vault.flushForMigration()
+    await autoUpdater.quitAndInstall(false, true)
+  } catch (error) {
+    publishUpdateState({ ...getUpdateState(), phase: 'error', message: updateErrorMessage(error) })
+    throw error
+  }
 }
 
 function getUpdateState(): AppUpdateState {
@@ -6370,4 +6425,15 @@ function safeLogUrl(value: string): string {
 
 function sanitizeLogDetails(value: string): string {
   return value.replace(/https?:\/\/[^\s]+/gi, (url) => safeLogUrl(url))
+}
+
+function atomicExport(path: string, content: string | Buffer, options: {encoding?: 'utf8', mode: number}): void {
+  const temp = join(dirname(path), '.' + randomUUID() + '.tmp')
+  try {
+    writeFileSync(temp, content, { ...options, flag: 'wx', flush: true })
+    replaceExport(temp, path)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') rmSync(temp, { force: true })
+    throw error
+  }
 }

@@ -9,7 +9,7 @@ import { generateTotp } from './totp'
 export function registerIdentityIpc({assertTrustedSender, ensureVaultSecrets, firstIssue, requireId, requireOptionalTabId, vault, listIdentities, listIdentityCandidates, findIdentity, createIdentity, updateIdentity, removeIdentity, importIdentity, applyIdentityToAccounts, safeLogValue, ensureLoginManagersReady, getIdentityVerifier, log}: {
  assertTrustedSender:(event:IpcMainInvokeEvent)=>void; ensureVaultSecrets:()=>Promise<void>; firstIssue:(error:{issues:Array<{message:string}>})=>string; requireId:(value:unknown)=>string; requireOptionalTabId:(value:unknown)=>string|undefined; vault:()=>VaultManager;
  listIdentities:(tabId?:string)=>ReusableIdentityView[]; listIdentityCandidates:(tabId?:string)=>IdentityImportCandidate[]; findIdentity:(data:VaultData,id:string)=>ReusableIdentity;
- createIdentity:(input:IdentityCreateInput)=>ReusableIdentityView; updateIdentity:(id:string,input:IdentityUpdateInput)=>ReusableIdentityView; removeIdentity:(id:string,mode:'keep'|'remove')=>IdentityDeleteResult; importIdentity:(input:IdentityImportInput)=>ReusableIdentityView; applyIdentityToAccounts:(input:IdentityReferenceInput)=>AccountWithSite[];
+ createIdentity:(input:IdentityCreateInput)=>Promise<ReusableIdentityView>; updateIdentity:(id:string,input:IdentityUpdateInput)=>Promise<ReusableIdentityView>; removeIdentity:(id:string,mode:'keep'|'remove')=>Promise<IdentityDeleteResult>; importIdentity:(input:IdentityImportInput)=>Promise<ReusableIdentityView>; applyIdentityToAccounts:(input:IdentityReferenceInput)=>Promise<AccountWithSite[]>;
  safeLogValue:(value:string)=>string; ensureLoginManagersReady:()=>Promise<void>; getIdentityVerifier:()=>IdentityVerifier|null; log:(entry:{level:'success';category:'data';message:string;details?:string})=>void
 }):void {
   ipcMain.handle('identities:list', async (event, tabId: unknown) => {
@@ -63,7 +63,7 @@ export function registerIdentityIpc({assertTrustedSender, ensureVaultSecrets, fi
     await ensureVaultSecrets()
     const parsed = identityCreateInputSchema.safeParse(payload)
     if (!parsed.success) throw new Error(firstIssue(parsed.error))
-    const identity = createIdentity(parsed.data)
+    const identity = await createIdentity(parsed.data)
     await vault().flushIdentities()
     log({
       level: 'success',
@@ -79,7 +79,7 @@ export function registerIdentityIpc({assertTrustedSender, ensureVaultSecrets, fi
     const id = requireId(identityId)
     const parsed = identityUpdateInputSchema.safeParse(payload)
     if (!parsed.success) throw new Error(firstIssue(parsed.error))
-    const identity = updateIdentity(id, parsed.data)
+    const identity = await updateIdentity(id, parsed.data)
     await vault().flushIdentities()
     log({
       level: 'success',
@@ -95,7 +95,7 @@ export function registerIdentityIpc({assertTrustedSender, ensureVaultSecrets, fi
     const id = requireId(identityId)
     const parsed = identityRemoveInputSchema.safeParse(payload)
     if (!parsed.success) throw new Error(firstIssue(parsed.error))
-    const result = removeIdentity(id, parsed.data.mode)
+    const result = await removeIdentity(id, parsed.data.mode)
     await vault().flushIdentities()
     log({
       level: 'success',
@@ -112,7 +112,7 @@ export function registerIdentityIpc({assertTrustedSender, ensureVaultSecrets, fi
     await ensureVaultSecrets()
     const parsed = identityImportInputSchema.safeParse(payload)
     if (!parsed.success) throw new Error(firstIssue(parsed.error))
-    const identity = importIdentity(parsed.data)
+    const identity = await importIdentity(parsed.data)
     await vault().flushIdentities()
     log({
       level: 'success',
@@ -127,7 +127,7 @@ export function registerIdentityIpc({assertTrustedSender, ensureVaultSecrets, fi
     await ensureVaultSecrets()
     const parsed = identityReferenceInputSchema.safeParse(payload)
     if (!parsed.success) throw new Error(firstIssue(parsed.error))
-    const accounts = applyIdentityToAccounts(parsed.data)
+    const accounts = await applyIdentityToAccounts(parsed.data)
     await vault().flushIdentities()
     log({
       level: 'success',

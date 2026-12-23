@@ -60,6 +60,30 @@ fn to_snake(s: &str) -> String {
 }
 
 /// 把内嵌的 payload（brotli 压缩的 tar）解到目标目录。
+mod replace;
+fn ensure_closed(root: &Path) -> Result<(), String> {
+    let target = root.join(EXE_NAME);
+    if !target.exists() { return Ok(()); }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let status = std::process::Command::new("powershell.exe")
+            .creation_flags(0x08000000)
+            .env("AUTOLOGIN_TARGET_EXE", &target)
+            .args(["-NoProfile", "-NonInteractive", "-Command",
+                r#"$ErrorActionPreference='Stop'
+                foreach ($p in (Get-Process | Where-Object { $_.Path -eq $env:AUTOLOGIN_TARGET_EXE })) {
+                    if (!$p.HasExited) {
+                        [void]$p.CloseMainWindow()
+                        if (!$p.WaitForExit(15000)) { exit 1 }
+                    }
+                }"#])
+            .status().map_err(|e| e.to_string())?;
+        if !status.success() { return Err("请关闭目标目录中的 AutoLogin 后再重试".into()); }
+    }
+    Ok(())
+}
+
 fn extract_payload(
     install_dir: &Path,
     _emit_log: &(dyn Fn(String) + Send + Sync),
@@ -67,6 +91,9 @@ fn extract_payload(
 ) -> Result<(), String> {
     fs::create_dir_all(install_dir).map_err(|e| format!("创建安装目录失败: {e}"))?;
 
+    let stage = install_dir.join(format!(".autologin-stage-{}", std::process::id()));
+    fs::create_dir(&stage).map_err(|e| format!("创建暂存目录失败: {e}"))?;
+    let mut files = Vec::new();
     let mut tar_buf: Vec<u8> = Vec::new();
     {
         let mut reader = brotli_decompressor::Decompressor::new(Cursor::new(PAYLOAD_BYTES), 8192);
@@ -87,7 +114,7 @@ fn extract_payload(
         if !rel_path.components().all(|part| matches!(part, std::path::Component::Normal(_))) {
             return Err("安装文件路径无效".into());
         }
-        let outpath = install_dir.join(&rel_path);
+        let outpath = stage.join(&rel_path);
         let entry_size = entry.size();
         let entry_type = entry.header().entry_type();
         if entry_type.is_dir() {
@@ -97,8 +124,10 @@ fn extract_payload(
                 fs::create_dir_all(parent).map_err(|e| format!("创建 {} 失败: {e}", parent.display()))?;
             }
             let mut file = fs::File::create(&outpath).map_err(|e| format!("写入 {} 失败: {e}", outpath.display()))?;
-            copy(&mut entry, &mut file).map_err(|e| format!("写入 {} 失败: {e}", outpath.display()))?;
-            file.flush().map_err(|e| format!("写入 {} 失败: {e}", outpath.display()))?;
+            let size = copy(&mut entry, &mut file).map_err(|e| format!("写入 {} 失败: {e}", outpath.display()))?;
+            if size != entry_size { return Err("安装文件不完整".into()); }
+            files.push(rel_path);
+            file.sync_all().map_err(|e| format!("写入 {} 失败: {e}", outpath.display()))?;
         }
         written += entry_size;
         let pct = if total > 0 {
@@ -111,6 +140,10 @@ fn extract_payload(
             emit_progress(pct);
         }
     }
+    if !stage.join(EXE_NAME).is_file() { return Err("安装包缺少主程序".into()); }
+    ensure_closed(install_dir)?;
+    replace::apply(install_dir, &stage, &files).map_err(|e| format!("安装失败，恢复文件位于 {}: {e}", stage.display()))?;
+    let _ = fs::remove_dir_all(stage);
     Ok(())
 }
 
@@ -152,15 +185,6 @@ async fn run_installation(
         let emit_progress = move |pct: u32| {
             let _ = app_for_progress.emit("install-progress", pct);
         };
-
-        // 升级时应用可能还在跑，先结束它，否则旧目录里的文件删不掉、也覆盖不了。
-        stop_running_app(EXE_NAME);
-
-        #[cfg(windows)]
-        if let Err(error) = platform::prepare_existing_install(APP_NAME, &emit_log) {
-            let _ = app.emit("install-error", error);
-            return;
-        }
 
         emit_log("正在安装文件…".to_string());
         if let Err(error) = extract_payload(&install_dir, &emit_log, &emit_progress) {
@@ -271,21 +295,6 @@ fn silent_log(message: String) {
     }
 }
 
-#[cfg(windows)]
-fn stop_running_app(exe_name: &str) {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    // /T 连子进程一起结束：应用退出后本地服务 node.exe 仍会占着安装目录里的文件。
-    let _ = std::process::Command::new("taskkill")
-        .args(["/IM", exe_name, "/T", "/F"])
-        .creation_flags(CREATE_NO_WINDOW)
-        .output();
-    thread::sleep(Duration::from_millis(600));
-}
-
-#[cfg(not(windows))]
-fn stop_running_app(_exe_name: &str) {}
-
 fn run_silent_install(app: AppHandle, relaunch: bool) {
     let install_dir = match silent_install_dir_arg().or_else(|| preferred_install_dir(&app)) {
         Some(path) => path,
@@ -296,8 +305,6 @@ fn run_silent_install(app: AppHandle, relaunch: bool) {
         }
     };
     silent_log(format!("静默安装到 {}", install_dir.display()));
-    stop_running_app(EXE_NAME);
-
     if is_demo_mode() {
         silent_log("演示模式：没有 payload，直接退出".to_string());
         app.exit(0);
@@ -306,12 +313,6 @@ fn run_silent_install(app: AppHandle, relaunch: bool) {
 
     let emit_log = |message: String| silent_log(message);
     let emit_progress = |_pct: u32| {};
-    #[cfg(windows)]
-    if let Err(error) = platform::prepare_existing_install(APP_NAME, &emit_log) {
-        silent_log(error);
-        app.exit(1);
-        return;
-    }
     if let Err(error) = extract_payload(&install_dir, &emit_log, &emit_progress) {
         silent_log(format!("静默安装失败: {error}"));
         app.exit(1);
@@ -361,7 +362,12 @@ fn get_operation() -> &'static str {
 async fn run_uninstallation(app: AppHandle) -> Result<(), String> {
     thread::spawn(move || {
         let _ = app.emit("install-log", "正在卸载 AutoLogin…");
-        stop_running_app(EXE_NAME);
+        if let Some(root) = preferred_install_dir(&app) {
+            if let Err(error) = ensure_closed(&root) {
+                let _ = app.emit("install-error", error);
+                return;
+            }
+        }
         #[cfg(windows)]
         let result = platform::uninstall_installed_app(&app, APP_NAME, EXE_NAME);
         #[cfg(not(windows))]

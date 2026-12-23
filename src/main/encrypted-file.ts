@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { closeSync, fsyncSync, mkdirSync, openSync, renameSync, writeSync } from 'node:fs'
+import { closeSync, fsyncSync, mkdirSync, openSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 
 /** 先持久化加密内容，再替换目标；替换失败时保留原文件和临时文件。 */
@@ -8,7 +8,7 @@ export function writeSerializedEnvelope(destination: string, serialized: string)
   mkdirSync(dirname(destination), { recursive: true })
   const file = openSync(tempPath, 'wx', 0o600)
   try {
-    writeSync(file, serialized)
+    writeFileSync(file, serialized)
     fsyncSync(file)
   } finally {
     closeSync(file)

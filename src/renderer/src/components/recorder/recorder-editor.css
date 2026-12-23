@@ -729,10 +729,6 @@
   white-space: nowrap;
 }
 
-.rec-trial__close {
-  margin-left: auto;
-}
-
 .rec-trial__steps {
   display: grid;
   gap: 2px;
@@ -836,14 +832,8 @@
   list-style: none;
 }
 
-.rec-trial__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--al-space-8);
-}
-
 .rec-trial__hint {
+  margin: 0;
   color: var(--al-fg-tertiary);
   font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
 }

@@ -142,6 +142,45 @@ describe('RecorderFlowEditor fallback selector toolbar', () => {
 })
 
 describe('RecorderFlowEditor action layout', () => {
+  it.each([
+    { phase: 'paused' as const, label: '继续试跑' },
+    { phase: 'precheck' as const, label: '打开目标页并试跑' }
+  ])('keeps $label in the toolbar without duplicating the trial report', ({ phase, label }) => {
+    const onTrialContinue = vi.fn()
+    const onTrialRun = vi.fn()
+    act(() => root.render(
+      <I18nProvider language="zh-CN">
+        <RecorderFlowEditor
+          steps={[baseStep]}
+          onChange={() => undefined}
+          selectorTests={{}}
+          selectorTesting={null}
+          onTest={() => undefined}
+          onTrialContinue={onTrialContinue}
+          onTrialRun={onTrialRun}
+          trialReport={{
+            phase, ok: false, startedAt: 0, startUrl: '', currentUrl: '',
+            openTargetNeeded: phase === 'precheck',
+            log: ['等待人工'],
+            steps: [{ index: 0, type: 'click', label: '点击元素', status: 'manual', detail: '请手动提交', at: 0 }]
+          }}
+        />
+      </I18nProvider>
+    ))
+    const button = findButton(label)!
+    expect(button.closest('[role="toolbar"]')).toBeTruthy()
+    expect(container.querySelector('.rec-trial')).toBeNull()
+    expect(container.textContent).not.toContain('等待人工')
+    fireEvent.click(button)
+    if (phase === 'paused') {
+      expect(onTrialContinue).toHaveBeenCalledOnce()
+      expect(onTrialRun).not.toHaveBeenCalled()
+    } else {
+      expect(onTrialRun).toHaveBeenCalledExactlyOnceWith({ openTarget: true })
+      expect(onTrialContinue).not.toHaveBeenCalled()
+    }
+  })
+
   it('groups action type and error handling in one form row', () => {
     renderEditor([baseStep])
 

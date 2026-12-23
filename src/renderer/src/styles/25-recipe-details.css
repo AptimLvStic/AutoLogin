@@ -67,25 +67,6 @@
   box-shadow: var(--al-shadow-1);
 }
 
-.recipe-details-modal .rec-trial {
-  flex: 0 1 auto;
-  min-height: 0;
-  max-height: min(180px, 24dvh);
-  padding-top: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-gutter: stable;
-  box-shadow: var(--al-shadow-1);
-}
-
-.recipe-details-modal .rec-trial__head {
-  position: sticky;
-  top: 0;
-  z-index: var(--al-z-sticky);
-  padding-top: var(--al-space-12);
-  background: var(--al-bg-surface);
-}
-
 .recipe-details-modal .rec-editor__body {
   flex: 1 1 auto;
   min-height: 0;

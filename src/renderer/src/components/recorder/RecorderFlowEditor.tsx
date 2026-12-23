@@ -19,9 +19,7 @@ import { LoadingSpinner } from '../LoadingSpinner'
 import type {
   RecipeStep,
   SelectorTestResult,
-  TrialPhase,
-  TrialReport,
-  TrialStepStatus
+  TrialReport
 } from '@shared/types'
 import { useI18n } from '../../i18n'
 import { ThemedSelect } from '../ThemedSelect'
@@ -69,7 +67,6 @@ export type RecorderFlowEditorProps = {
   /** 试跑暂停在人工环节时继续。 */
   onTrialContinue?: () => void
   /** 关闭试跑报告面板。 */
-  onTrialClose?: () => void
   /** 最近一次试跑的进度；为空表示还没有试跑。 */
   trialReport?: TrialReport | null
   trialRunning?: boolean
@@ -102,7 +99,6 @@ export function RecorderFlowEditor({
   onStop,
   onTrialRun,
   onTrialContinue,
-  onTrialClose,
   trialReport = null,
   trialRunning = false,
   recordedAt,
@@ -120,9 +116,8 @@ export function RecorderFlowEditor({
     : -1
   const activeResult = activeStep ? selectorTests[activeStep.id] : undefined
   const complete = manualStepsAreComplete(steps)
-  const trialStepProgress = trialReport?.steps ?? []
-  const trialDone = trialStepProgress.filter((step) => step.status === 'success').length
-  const trialPhase = trialReport?.phase ?? (trialRunning ? 'running' : null)
+  const canContinueTrial = trialReport?.phase === 'paused' && Boolean(onTrialContinue)
+  const openTrialTarget = trialReport?.phase === 'precheck' && trialReport.openTargetNeeded
 
   function updateStep(
     stepId: string,
@@ -221,48 +216,6 @@ export function RecorderFlowEditor({
       : tr('未设置选择器', 'No selector', '未設定選擇器')
   }
 
-  function trialPhaseLabel(): string {
-    if (trialRunning) return tr('试跑中…', 'Testing…', '試跑中…')
-    switch (trialReport?.phase) {
-      case 'precheck':
-        return tr('等待确认', 'Waiting', '等待確認')
-      case 'paused':
-        return tr('已暂停', 'Paused', '已暫停')
-      case 'finished':
-        return trialReport.ok
-          ? tr('试跑通过', 'Test passed', '試跑通過')
-          : tr('试跑失败', 'Test failed', '試跑失敗')
-      default:
-        return tr('待试跑', 'Ready to test', '待試跑')
-    }
-  }
-
-  function trialPhaseTone(): string {
-    if (trialRunning) return 'rec-badge--mid'
-    if (trialReport?.phase === 'paused') return 'rec-badge--low'
-    if (trialReport?.phase === 'finished') {
-      return trialReport.ok ? 'rec-badge--high' : 'rec-badge--low'
-    }
-    return 'rec-badge--system'
-  }
-
-  function trialStepLabelFor(status: TrialStepStatus): string {
-    switch (status) {
-      case 'running':
-        return tr('执行中', 'Running', '執行中')
-      case 'success':
-        return tr('已通过', 'Passed', '已通過')
-      case 'failed':
-        return tr('失败', 'Failed', '失敗')
-      case 'manual':
-        return tr('需人工', 'Manual', '需人工')
-      case 'skipped':
-        return tr('跳过', 'Skipped', '略過')
-      default:
-        return tr('待执行', 'Pending', '待執行')
-    }
-  }
-
   const fallbackCount = steps.reduce((count, step) => {
     if (step.type === 'acceptCertWarning') return count
     const slots = [1, 2, 3].filter((slot) =>
@@ -352,16 +305,23 @@ export function RecorderFlowEditor({
           <button
             type="button"
             className="button button--small button--primary rec-toolbar__button rec-toolbar__button--trial"
-            onClick={() => onTrialRun?.()}
-            disabled={disabled || trialRunning || steps.length === 0 || !onTrialRun}
-            title={tr('试跑整条流程', 'Test run the flow', '試跑整條流程')}
+            onClick={() => canContinueTrial
+              ? onTrialContinue?.()
+              : onTrialRun?.(openTrialTarget ? { openTarget: true } : undefined)}
+            disabled={disabled || trialRunning || (!canContinueTrial && (steps.length === 0 || !onTrialRun))}
           >
             {trialRunning ? (
               <LoadingSpinner size={13} />
             ) : (
               <Play size={13} />
             )}
-            {trialRunning ? tr('试跑中…', 'Testing…', '試跑中…') : tr('试跑', 'Test run', '試跑')}
+            {trialRunning
+              ? tr('试跑中…', 'Testing…', '試跑中…')
+              : canContinueTrial
+                ? tr('继续试跑', 'Continue test', '繼續試跑')
+                : openTrialTarget
+                  ? tr('打开目标页并试跑', 'Open target page and test', '開啟目標頁並試跑')
+                  : tr('试跑', 'Test run', '試跑')}
           </button>
         </div>
         <div className="rec-toolbar__meta">
@@ -384,152 +344,6 @@ export function RecorderFlowEditor({
           </span>
         </div>
       </div>
-
-      {trialPhase && (
-        <div className={`rec-trial rec-trial--${trialReport?.phase ?? 'running'}`}>
-          <div className="rec-trial__head">
-            <span className={'rec-badge ' + trialPhaseTone()}>
-              {trialRunning && <LoadingSpinner size={12} />}
-              {trialPhaseLabel()}
-            </span>
-            <span className="rec-trial__progress">
-              {tr(
-                '已通过 ' + trialDone + '/' + trialStepProgress.length + ' 步',
-                trialDone + '/' + trialStepProgress.length + ' steps passed',
-                '已通過 ' + trialDone + '/' + trialStepProgress.length + ' 步'
-              )}
-            </span>
-            {trialReport?.currentUrl && (
-              <span className="rec-trial__url" title={trialReport.currentUrl}>
-                {trialReport.currentUrl}
-              </span>
-            )}
-            {onTrialClose && (
-              <button
-                type="button"
-                className="icon-button icon-button--small rec-trial__close"
-                onClick={() => onTrialClose()}
-                aria-label={tr('关闭试跑结果', 'Close test result', '關閉試跑結果')}
-                title={tr('关闭试跑结果', 'Close test result', '關閉試跑結果')}
-              >
-                <Trash2 size={13} />
-              </button>
-            )}
-          </div>
-
-          {trialReport?.blockedReason && (
-            <div className="rec-note rec-note--info">
-              <ShieldCheck size={15} />
-              <span>{trialReport.blockedReason}</span>
-            </div>
-          )}
-          {trialReport?.failureReason && (
-            <div className="rec-note rec-note--error">
-              <ListChecks size={15} />
-              <span>
-                {trialReport.failedIndex !== undefined
-                  ? tr(
-                      '第 ' + (trialReport.failedIndex + 1) + ' 步：' + trialReport.failureReason,
-                      'Step ' + (trialReport.failedIndex + 1) + ': ' + trialReport.failureReason,
-                      '第 ' + (trialReport.failedIndex + 1) + ' 步：' + trialReport.failureReason
-                    )
-                  : trialReport.failureReason}
-              </span>
-            </div>
-          )}
-          {trialReport?.successCheck && (
-            <div
-              className={
-                'rec-note ' +
-                (trialReport.successCheck.matched
-                  ? 'rec-note--success'
-                  : 'rec-note--error')
-              }
-            >
-              <ShieldCheck size={15} />
-              <span>
-                {trialReport.successCheck.matched
-                  ? tr(
-                      '成功校验已通过：地址符合预期',
-                      'Success check passed: URL matches',
-                      '成功校驗已通過：位址符合預期'
-                    )
-                  : tr(
-                      '成功校验未通过：当前地址 ' + trialReport.successCheck.currentUrl,
-                      'Success check failed: current URL is ' + trialReport.successCheck.currentUrl,
-                      '成功校驗未通過：目前位址 ' + trialReport.successCheck.currentUrl
-                    )}
-              </span>
-            </div>
-          )}
-
-          {trialReport?.steps.length ? (
-            <ol className="rec-trial__steps">
-              {trialReport.steps.map((step) => (
-                <li key={step.index} className={'rec-trial__step is-' + step.status}>
-                  <span className="rec-trial__dot" aria-hidden="true" />
-                  <span className="rec-trial__index">
-                    {String(step.index + 1).padStart(2, '0')}
-                  </span>
-                  <span className="rec-trial__label">{step.label}</span>
-                  <span className="rec-trial__status">
-                    {trialStepLabelFor(step.status)}
-                  </span>
-                  {step.detail && (
-                    <span className="rec-trial__detail" title={step.detail}>
-                      {step.detail}
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ol>
-          ) : null}
-
-          {trialReport?.log.length ? (
-            <ol className="rec-trial__log" aria-label={tr('试跑日志', 'Test log', '試跑日誌')}>
-              {trialReport.log.slice(-60).map((entry, index) => (
-                <li key={index}>{entry}</li>
-              ))}
-            </ol>
-          ) : null}
-
-          <div className="rec-trial__actions">
-            {trialReport?.openTargetNeeded && onTrialRun && !trialRunning && (
-              <button
-                type="button"
-                className="button button--primary button--small"
-                onClick={() => onTrialRun({ openTarget: true })}
-              >
-                {tr('打开目标页并试跑', 'Open target page and test', '開啟目標頁並試跑')}
-              </button>
-            )}
-            {trialReport?.phase === 'paused' && onTrialContinue && (
-              <button
-                type="button"
-                className="button button--primary button--small"
-                onClick={() => onTrialContinue()}
-                disabled={trialRunning}
-              >
-                {trialRunning ? (
-                  <LoadingSpinner size={13} />
-                ) : (
-                  <Play size={13} />
-                )}
-                {tr('继续试跑', 'Continue test', '繼續試跑')}
-              </button>
-            )}
-            {trialReport?.phase === 'paused' && (
-              <span className="rec-trial__hint">
-                {tr(
-                  '完成验证码或人工确认后，点“继续试跑”。',
-                  'Finish the challenge or manual step, then continue.',
-                  '完成驗證碼或人工確認後，點「繼續試跑」。'
-                )}
-              </span>
-            )}
-          </div>
-        </div>
-      )}
 
       <div className="rec-editor__body">
         <div className="rec-editor__list" aria-label={tr('步骤列表', 'Step list', '步驟清單')}>

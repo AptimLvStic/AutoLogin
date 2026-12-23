@@ -95,6 +95,29 @@ describe('generic form detection', () => {
     expect(findChallengeField()?.id).toBe('code')
   })
 
+  it('leaves a manually filled captcha unchanged and requires manual submission', () => {
+    document.body.innerHTML = `
+      <form>
+        <input name="username" value="synthetic-user" required />
+        <input name="password" type="password" value="synthetic-password" required />
+        <input id="captcha" autocomplete="one-time-code" required />
+        <button id="submit" type="submit">登录</button>
+      </form>
+    `
+    const captcha = document.querySelector<HTMLInputElement>('#captcha')!
+    const submit = vi.fn()
+    document.querySelector('form')!.addEventListener('submit', submit)
+    captcha.value = 'manual-code'
+    const result = executeStep(
+      { id: 'submit', type: 'click', selector: { candidates: ['#submit'] } },
+      'synthetic-user',
+      'synthetic-password'
+    )
+    expect(result).toMatchObject({ found: true, challengeDetected: true, clicked: false })
+    expect(captcha.value).toBe('manual-code')
+    expect(submit).not.toHaveBeenCalled()
+  })
+
   it('fills the revealed login form without mistaking an unrelated field or a captcha for the username', async () => {
     document.body.innerHTML = `
       <input id="newsletter" autocomplete="email" />

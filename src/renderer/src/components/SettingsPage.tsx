@@ -9,7 +9,8 @@ import {
   Download,
   FolderOpen,
   Globe2,
-  Info,  Monitor,
+  Info,
+  Monitor,
   Moon,
   Network,
   RefreshCw,
@@ -2326,7 +2327,7 @@ export function SettingsPage({
                     <strong>{tr('自动备份', 'Automatic backups', '自動備份')}</strong>
                     <InfoTip setting={tr('自动备份', 'Automatic backups', '自動備份')}>
                       {tr(
-                        '每次启动静默备份，滚动保留最新 3 份',
+                        '保留本配置最近 3 份。设置、书签可能为明文，不含独立封存的统一账号。失败原因见运行日志。',
                         'A silent backup on every launch, keeping the latest three copies',
                         '每次啟動靜默備份，滾動保留最新 3 份'
                       )}
@@ -3025,9 +3026,9 @@ export function SettingsPage({
         <ConfirmDialog
           title={tr('恢复这份备份？', 'Restore this backup?', '還原這份備份？')}
           description={tr(
-            '当前保险库会被所选加密备份替换，应用随后锁定。请使用该备份对应的主密码重新解锁。恢复前的保险库副本会保留在数据目录，文件名以 vault.json.pre-restore- 开头，可能包含未加密数据，请妥善保管。',
-            'The selected backup replaces the current vault and locks the app. Unlock with the backup’s master password. A pre-restore copy remains in the data folder with a vault.json.pre-restore- prefix and may contain unencrypted data; keep it secure.',
-            '目前保險庫會被所選加密備份取代，應用程式隨後鎖定。請使用該備份對應的主密碼重新解鎖。還原前的保險庫副本會保留在資料目錄，檔名以 vault.json.pre-restore- 開頭，可能包含未加密資料，請妥善保管。'
+            '恢复后请分别使用各库密码解锁。设置和书签可能明文可见，统一账号沿用本机数据。恢复前的保险库副本会保留在数据目录，文件名以 vault.json.pre-restore- 开头，可能包含未加密数据，请妥善保管。',
+            'The selected backup replaces the current vault and locks the app. Unlock each database separately. Settings and bookmarks may be plaintext. Local shared credentials are retained. A pre-restore copy remains in the data folder with a vault.json.pre-restore- prefix and may contain unencrypted data; keep it secure.',
+            '目前保險庫會被所選加密備份取代，應用程式隨後鎖定。請分別使用各庫密碼解鎖。設定和書籤可能為明文，統一帳號沿用本機資料。還原前的保險庫副本會保留在資料目錄，檔名以 vault.json.pre-restore- 開頭，可能包含未加密資料，請妥善保管。'
           )}
           confirmLabel={tr('确认恢复', 'Restore backup', '確認還原')}
           busy={restoringBackup}

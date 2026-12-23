@@ -24,6 +24,10 @@ function createDirectory(): string {
   return directory
 }
 
+function shell(value: string): string {
+  return JSON.stringify({ schemaVersion: 2, tabs: [], settings: {}, tabBlobs: {}, value })
+}
+
 describe('BackupManager', () => {
   it('keeps only the latest three encrypted snapshots', () => {
     const directory = createDirectory()
@@ -32,7 +36,7 @@ describe('BackupManager', () => {
     const baseTime = Math.floor(Date.now() / 1000) - 500
 
     for (let index = 0; index < 5; index += 1) {
-      writeFileSync(vaultPath, `encrypted-${index}`, 'utf8')
+      writeFileSync(vaultPath, shell(`encrypted-${index}`), 'utf8')
       const record = manager.createFromVault(vaultPath)
       expect(record).not.toBeNull()
       const path = join(manager.path, record!.fileName)
@@ -44,13 +48,13 @@ describe('BackupManager', () => {
     const contents = backups.map((record) =>
       readFileSync(join(manager.path, record.fileName), 'utf8')
     )
-    expect(contents).toEqual(['encrypted-4', 'encrypted-3', 'encrypted-2'])
+    expect(contents).toEqual([shell('encrypted-4'), shell('encrypted-3'), shell('encrypted-2')])
   })
 
   it('rejects path traversal and resolves managed backup ids', () => {
     const directory = createDirectory()
     const vaultPath = join(directory, 'vault.enc')
-    writeFileSync(vaultPath, 'encrypted', 'utf8')
+    writeFileSync(vaultPath, shell('encrypted'), 'utf8')
     const manager = new BackupManager(join(directory, 'backups'))
     const record = manager.createFromVault(vaultPath)!
 
@@ -69,7 +73,7 @@ describe('BackupManager', () => {
     const directory = createDirectory()
     const backupDirectory = join(createDirectory(), 'selected-backups')
     const vaultPath = join(directory, 'vault.enc')
-    writeFileSync(vaultPath, 'encrypted', 'utf8')
+    writeFileSync(vaultPath, shell('encrypted'), 'utf8')
     const manager = new BackupManager(backupDirectory)
 
     const record = manager.createFromVault(vaultPath)
@@ -77,5 +81,32 @@ describe('BackupManager', () => {
     expect(manager.path).toBe(backupDirectory)
     expect(record).not.toBeNull()
     expect(manager.list()).toHaveLength(1)
+  })
+
+  it('only clears owned snapshots in a shared directory', () => {
+    const dir = createDirectory()
+    const path = join(dir, 'vault.json')
+    writeFileSync(path, shell('mixed'))
+    const a = new BackupManager(dir, 'profile-a')
+    const b = new BackupManager(dir, 'profile-b')
+    const other = b.createFromVault(path)!
+    for (let i = 0; i < 4; i++) a.createFromVault(path)
+    new BackupManager(dir, 'profile-a').clear()
+    expect(b.list().map(record => record.id)).toEqual([other.id])
+    expect(readFileSync(path, 'utf8')).toBe(shell('mixed'))
+  })
+
+  it('preserves existing backups when the vault is malformed', () => {
+    const directory = createDirectory()
+    const vaultPath = join(directory, 'vault.json')
+    const manager = new BackupManager(join(directory, 'backups'))
+    writeFileSync(vaultPath, shell('valid'))
+    const original = manager.createFromVault(vaultPath)!
+    for (const invalid of ['broken', '{"schemaVersion":2,"tabs":[]}', '{']) {
+      writeFileSync(vaultPath, invalid)
+      expect(() => manager.createFromVault(vaultPath)).toThrow()
+    }
+    expect(manager.list().map((entry) => entry.id)).toEqual([original.id])
+    expect(readFileSync(join(manager.path, original.id), 'utf8')).toBe(shell('valid'))
   })
 })

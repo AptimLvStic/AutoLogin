@@ -233,10 +233,32 @@ html[data-color-mode='dark'] .account-drawer-backdrop {
 .identity-card__actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 2px;}
+.identity-manager__scope {
+  color: var(--al-fg-secondary);
+}
+.identity-card__actions .otp-live {
+  gap: var(--al-space-6);
+  color: var(--al-fg-secondary);
+}
+.identity-card__actions :is(.otp-live, .icon-button):focus-visible {
+  box-shadow: var(--al-focus-ring);
+}
 .identity-card__actions .icon-button {
   width: 30px;
   height: 30px;}
+@media (max-width: 760px) {
+  .identity-card__actions {
+    grid-column: 2 / -1;
+  }
+}
+@media (any-pointer: coarse) {
+  .identity-card__actions :is(.otp-live, .icon-button) {
+    min-inline-size: var(--al-space-48);
+    min-block-size: var(--al-space-48);
+  }
+}
 .identity-card__delete:hover {
   background: color-mix(in srgb, var(--al-danger) 9%, transparent);
   color: var(--al-danger);}

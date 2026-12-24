@@ -26,10 +26,12 @@ import type {
   VaultData
 } from '../../src/shared/types'
 import type { VaultManager } from '../../src/main/vault'
-import type { ExternalBrowserEvent } from '../../src/main/external-browser'
+import { ExternalBrowserHost, type ExternalBrowserEvent } from '../../src/main/external-browser'
 
 vi.mock('../../src/main/external-browser', () => ({
-  ExternalBrowserHost: class ExternalBrowserHost {}
+  ExternalBrowserHost: class ExternalBrowserHost {
+    static attach = vi.fn()
+  }
 }))
 
 vi.mock('../../src/main/browser-discovery', () => ({
@@ -220,14 +222,17 @@ describe('login recording completion', () => {
     let releaseBrowser: () => void = () => undefined
     const browserClosed = new Promise<void>((resolve) => { releaseBrowser = resolve })
     const close = vi.fn(() => browserClosed)
+    const runAgentCommand = vi.fn(async (command: { type: string; step?: RecipeStep }) => {
+      if (command.type === 'detect-login-form') return { detected: url !== successUrl }
+      if (command.type === 'detect-challenge') return { detected: url !== successUrl }
+      if (command.type !== 'run-step' || !command.step) return null
+      executed.push(command.step.id)
+      return { stepId: command.step.id, found: true, challengeDetected: true, clicked: false }
+    })
     Object.assign(manager, {
       state: { ...manager.getState(), recording: false },
       browser: { getSnapshot: () => ({ url, title: '', loading: false }), close },
-      runAgentCommand: async (command: { type: string; step: RecipeStep }) => {
-        if (command.type !== 'run-step') return null
-        executed.push(command.step.id)
-        return { stepId: command.step.id, found: true, challengeDetected: true, clicked: false }
-      }
+      runAgentCommand
     })
 
     const started = manager.trialStart()
@@ -246,6 +251,8 @@ describe('login recording completion', () => {
     const completed = manager.trialContinue()
     await vi.runAllTimersAsync()
     await expect(completed).resolves.toMatchObject({ phase: 'finished', ok: true })
+    expect(runAgentCommand.mock.calls.slice(-2).map(([{ type }]) => type))
+      .toEqual(['detect-challenge', 'detect-login-form'])
     expect(executed).toEqual(['focus', 'submit'])
     expect(manager.getState().active).toBe(true)
 
@@ -354,9 +361,11 @@ describe('login recording completion', () => {
   })
 
   it.each([
-    ['https://recording.example/portal/', 'needs_action'],
-    ['https://recording.example/dashboard', 'authenticated']
-  ] as const)('reports %s after replay as %s', async (resultUrl, expectedStatus) => {
+    ['https://recording.example/portal/', false, false, 'needs_action'],
+    ['https://recording.example/dashboard', true, false, 'needs_action'],
+    ['https://recording.example/dashboard', false, true, 'awaiting_manual_challenge'],
+    ['https://recording.example/dashboard', false, false, 'authenticated']
+  ] as const)('checks replay at %s (login form=%s, challenge=%s)', async (resultUrl, formDetected, challengeDetected, expectedStatus) => {
     vi.useFakeTimers()
     const { manager, account, site, emittedStates } = createRecordingManager()
     const startUrl = 'https://recording.example/portal/'
@@ -366,14 +375,21 @@ describe('login recording completion', () => {
       name: '模拟流程',
       recipe: {
         version: 1, startUrl, allowedOrigins: site.allowedOrigins,
-        steps: [{ id: 'submit', type: 'click', selector: { candidates: ['#submit'] } }],
+        steps: [
+          { id: 'submit', type: 'click', selector: { candidates: ['#submit'] } },
+          { id: 'continue', type: 'click', selector: { candidates: ['#continue'] }, navigationExpected: false }
+        ],
         successCheck: { urlPrefix: resultUrl, exactPath: true },
         createdAt: NOW, updatedAt: NOW
       }
     }]
     const runAgentCommand = vi.fn(async (command: { type: string }) => {
-      if (command.type !== 'run-step') return { detected: false }
+      if (command.type === 'detect-cert-warning') return { detected: false }
+      if (command.type === 'detect-login-form') return { detected: formDetected }
+      if (command.type === 'detect-challenge') return { detected: challengeDetected }
+      expect(command.type).toBe('run-step')
       url = resultUrl
+      expect(emittedStates.some((state) => state.status === 'authenticated')).toBe(false)
       return { found: true, clicked: true }
     })
     Object.assign(manager, {
@@ -390,7 +406,16 @@ describe('login recording completion', () => {
       await manager.start(account.id, 'login')
       expect(emittedStates.some((state) => state.status === 'authenticated')).toBe(false)
       await vi.advanceTimersByTimeAsync(8_000)
-      expect(runAgentCommand.mock.calls.filter(([command]) => command.type === 'run-step')).toHaveLength(1)
+      expect(runAgentCommand.mock.calls.filter(([command]) => command.type === 'run-step')).toHaveLength(2)
+      const commands = runAgentCommand.mock.calls.map(([{ type }]) => type)
+      expect(commands[0]).toBe('detect-cert-warning')
+      const replayCommands = commands.filter((type) => type !== 'detect-cert-warning')
+      const expectedReplay = [
+        'run-step', 'run-step', 'detect-challenge',
+        ...(resultUrl !== startUrl && !challengeDetected ? ['detect-login-form'] : [])
+      ]
+      expect(replayCommands.slice(0, expectedReplay.length)).toEqual(expectedReplay)
+      expect(replayCommands.slice(expectedReplay.length).every((type) => type === 'detect-challenge')).toBe(true)
       expect(manager.getState().status).toBe(expectedStatus)
       expect(emittedStates.some((state) => state.status === 'authenticated')).toBe(expectedStatus === 'authenticated')
     } finally {
@@ -398,7 +423,7 @@ describe('login recording completion', () => {
     }
   })
 
-  it.each(['navigation', 'same-document'] as const)('fills after the homepage opens the login form via %s and hands off the captcha once', async (transition) => {
+  it.each(['navigation', 'same-document'] as const)('hands off a form opened by %s after discovery has stopped', async (transition) => {
     vi.useFakeTimers()
     const { manager, account, site, data } = createRecordingManager()
     data.settings.captchaOcrEnabled = true
@@ -435,6 +460,8 @@ describe('login recording completion', () => {
       await manager.start(account.id, 'login')
       await vi.advanceTimersByTimeAsync(3_000)
       expect(manager.getState().status).toBe('needs_action')
+      const fillCalls = () => runAgentCommand.mock.calls.filter(([command]) => command.type === 'fill-generic')
+      const fillCount = fillCalls().length
       formVisible = true
       if (transition === 'navigation') {
         url = `${site.startUrl}login`
@@ -443,13 +470,101 @@ describe('login recording completion', () => {
       }
       await vi.advanceTimersByTimeAsync(2_000)
       expect(manager.getState().status).toBe('awaiting_manual_challenge')
-      const fillCalls = () => runAgentCommand.mock.calls.filter(([command]) => command.type === 'fill-generic')
-      expect(fillCalls().at(-1)?.[0]).toMatchObject({ username: account.username, password: account.password })
-      const fillCount = fillCalls().length
       await vi.advanceTimersByTimeAsync(20_000)
       expect(fillCalls()).toHaveLength(fillCount)
       expect(runAgentCommand.mock.calls.some(([command]) => command.type.startsWith('captcha-'))).toBe(false)
       expect(manager.getState().status).toBe('awaiting_manual_challenge')
+    } finally {
+      await manager.close()
+    }
+  })
+
+  it.each(['missing-username', 'blocked-required-field', 'submitted-redirect', 'manual-step-redirect'] as const)(
+    'does not retry or report success on a subsequent page after %s',
+    async (scenario) => {
+      vi.useFakeTimers()
+      const { manager, account, site, emittedStates } = createRecordingManager()
+      if (scenario === 'missing-username') account.username = ''
+      if (scenario === 'manual-step-redirect') {
+        account.loginStrategy = 'manual'
+        account.manualSteps = [{ id: 'submit', type: 'click', selector: { candidates: ['#submit'] } }]
+      }
+      let url = site.startUrl
+      let onEvent: (event: ExternalBrowserEvent) => void = () => undefined
+      const runAgentCommand = vi.fn(async (command: { type: string }) => {
+        if (command.type === 'run-step') return { found: true, clicked: true }
+        if (command.type !== 'fill-generic') return { detected: false }
+        return {
+            formFound: true, usernameFilled: true, passwordFilled: true, challengeDetected: false,
+            blockedSubmit: scenario === 'blocked-required-field', submitted: scenario === 'submitted-redirect'
+        }
+      })
+      Object.assign(manager, {
+        sharedHost: {
+          createPage: async (options: { onEvent: typeof onEvent }) => {
+            onEvent = options.onEvent
+            return {
+              getSnapshot: () => ({ url, title: site.name, loading: false }),
+              runAgentCommand,
+              close: vi.fn(async () => undefined)
+            }
+          }
+        }
+      })
+      try {
+        await manager.start(account.id, 'login')
+        await vi.advanceTimersByTimeAsync(2_000)
+        url = 'https://recording.example/dashboard'
+        onEvent({ type: 'navigation', url })
+        onEvent({ type: 'loaded', url, title: site.name })
+        await vi.advanceTimersByTimeAsync(15_000)
+        expect(manager.getState().status).toBe('needs_action')
+        expect(emittedStates.some(({ status }) => status === 'authenticated')).toBe(false)
+        expect(runAgentCommand.mock.calls.filter(([{ type }]) => type === 'fill-generic'))
+          .toHaveLength(scenario === 'missing-username' || scenario === 'manual-step-redirect' ? 0 : 1)
+        expect(runAgentCommand.mock.calls.filter(([{ type }]) => type === 'run-step'))
+          .toHaveLength(scenario === 'manual-step-redirect' ? 1 : 0)
+      } finally {
+        await manager.close()
+      }
+    }
+  )
+
+  it('keeps the requested address until the embedded target reports its real page', async () => {
+    vi.useFakeTimers()
+    const { manager, account, site } = createRecordingManager()
+    account.loginBrowser = 'builtin'
+    let url = 'about:blank'
+    let onEvent: (event: ExternalBrowserEvent) => void = () => undefined
+    const update = vi.fn()
+    const host = {
+      createPage: async (options: { onEvent: typeof onEvent }) => {
+        onEvent = options.onEvent
+        return {
+          getSnapshot: () => ({ url, title: site.name, loading: url === 'about:blank' }),
+          runAgentCommand: vi.fn(async () => ({ detected: false })),
+          close: vi.fn(async () => undefined)
+        }
+      },
+      close: vi.fn(async () => undefined)
+    }
+    vi.mocked(ExternalBrowserHost.attach).mockResolvedValueOnce(host as unknown as ExternalBrowserHost)
+    const open = vi.fn(async () => ({ label: 'fixture', profileDirectory: 'fixture' }))
+    Object.assign(manager, { embeddedProvider: { open, update, close: vi.fn() } })
+    try {
+      await manager.start(account.id, 'login')
+      expect(open).toHaveBeenCalledWith(expect.objectContaining({ initialUrl: site.startUrl }))
+      onEvent({ type: 'loaded', url, title: '' })
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(manager.getState()).toMatchObject({ currentUrl: site.startUrl, status: 'opening' })
+      expect(update).not.toHaveBeenCalledWith('fixture', expect.objectContaining({ url: 'about:blank' }))
+
+      url = 'https://recording.example/redirected'
+      onEvent({ type: 'navigation', url })
+      onEvent({ type: 'loaded', url, title: 'Redirected' })
+      expect(update).toHaveBeenLastCalledWith('fixture', expect.objectContaining({ isLoading: false }))
+      expect(update).toHaveBeenCalledWith('fixture', expect.objectContaining({ url, pageUrl: url }))
+      expect(manager.getState().currentUrl).toBe(url)
     } finally {
       await manager.close()
     }
@@ -656,7 +771,7 @@ describe('login recording completion', () => {
     expect(account.recipes?.[0]?.name).toBe('后台收尾')
     expect(manager.getState()).toMatchObject({
       recording: false,
-      status: 'authenticated',
+      status: 'idle',
       message: '录制流程已保存'
     })
     expect(close).not.toHaveBeenCalled()

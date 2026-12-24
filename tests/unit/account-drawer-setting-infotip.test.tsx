@@ -181,7 +181,7 @@ describe('AccountDrawer 登录方式设置项 InfoTip', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('true')
     const bubble = document.querySelector<HTMLElement>('.info-tip__bubble[role="tooltip"]')
     expect(bubble).not.toBeNull()
-    expect(bubble?.textContent).toBe('自动识别优先，识别不了才回退')
+    expect(bubble?.textContent).toBe('仅适用于这个账号。自动识别会运行已启用的录制流程，或在没有录制流程时识别表单。手动配置会使用你设置的步骤或定位器。')
 
     act(() => {
       fireEvent.keyDown(document, { key: 'Escape' })

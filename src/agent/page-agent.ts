@@ -160,7 +160,7 @@ if (!window.__autologinAgent) {
 
     if (command.type === 'detect-login-form') {
       const { username, password } = inspectPage()
-      return { detected: Boolean(username && password) }
+      return { detected: Boolean(password || username?.autocomplete === 'username') }
     }
 
     if (command.type === 'detect-challenge') {

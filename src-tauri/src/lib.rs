@@ -85,7 +85,7 @@ mod tests {
         clipboard_read, clipboard_write, installer_nonce_from_payload,
         is_allowed_open_extension, is_installer_nonce, is_private_network_url,
         is_valid_profile_tab_id, join_profile_directory, register_user_open_root,
-        should_dock_login_status_left, take_registered_installer, validate_installer_path,
+        fit_login_status_bounds, should_dock_login_status_left, take_registered_installer, validate_installer_path,
         verify_authenticode_signature,
     };
     use serde_json::json;
@@ -515,6 +515,22 @@ mod tests {
         assert!(should_dock_login_status_left(260, 120, 330, 330));
         // 两侧空间相同仍默认靠右。
         assert!(!should_dock_login_status_left(200, 200, 330, 330));
+    }
+
+    #[test]
+    fn login_status_stays_inside_the_monitor_work_area() {
+        assert_eq!(
+            fit_login_status_bounds((1810, -50, 330, 1200), (0, 0, 1920, 1040)),
+            (1590, 0, 330, 1040)
+        );
+        assert_eq!(
+            fit_login_status_bounds((-2200, 710, 330, 400), (-1920, 0, 1920, 1040)),
+            (-1920, 640, 330, 400)
+        );
+        assert_eq!(
+            fit_login_status_bounds((810, 20, 330, 600), (800, 0, 240, 900)),
+            (800, 20, 240, 600)
+        );
     }
 }
 
@@ -3376,6 +3392,20 @@ fn fit_maximized_with_login_status(main: &WebviewWindow) -> Result<(), String> {
     result
 }
 
+fn fit_login_status_bounds(
+    (x, y, width, height): (i32, i32, i32, i32),
+    (work_x, work_y, work_width, work_height): (i32, i32, i32, i32),
+) -> (i32, i32, i32, i32) {
+    let width = width.max(1).min(work_width.max(1));
+    let height = height.max(1).min(work_height.max(1));
+    (
+        x.clamp(work_x, work_x + work_width.max(1) - width),
+        y.clamp(work_y, work_y + work_height.max(1) - height),
+        width,
+        height,
+    )
+}
+
 fn position_login_status(app: &tauri::AppHandle) -> Result<(), String> {
     let Some(main) = app.get_webview_window("main") else { return Ok(()); };
     let Some(panel) = app.get_webview_window("login-status") else { return Ok(()); };
@@ -3384,30 +3414,30 @@ fn position_login_status(app: &tauri::AppHandle) -> Result<(), String> {
         return Ok(());
     }
     let (left, top, right, bottom) = visible_window_bounds(&main)?;
-    let (il, it, ir, ib) = window_insets(&panel)?;
     let width = (320.0 * main.scale_factor().map_err(|e| e.to_string())?).round() as i32;
-    update_login_status_side(&main, left, right, width, il, ir)?;
-    // 无边框面板的外框会向主窗方向扩展。让外框从主窗可见边界之后开始，
-    // 保留两侧缩放热区；最大化计算也必须为这段内嵌宽度留出空间。
-    let x = if LOGIN_STATUS_LEFT.load(Ordering::SeqCst) {
-        left - width - ir
-    } else {
-        right + il
+    let monitor = main.current_monitor().map_err(|e| e.to_string())?
+        .or(app.primary_monitor().map_err(|e| e.to_string())?);
+    let place = || -> Result<(), String> {
+        let (il, it, ir, ib) = window_insets(&panel)?;
+        update_login_status_side(&main, left, right, width, il, ir)?;
+        let outer_width = (width + il + ir).max(1);
+        let outer_height = (bottom - top + it + ib).max(1);
+        let x = if LOGIN_STATUS_LEFT.load(Ordering::SeqCst) { left - outer_width } else { right };
+        let bounds = (x, top - it, outer_width, outer_height);
+        let (x, y, width, height) = if let Some(monitor) = &monitor {
+            let area = monitor.work_area();
+            fit_login_status_bounds(bounds, (
+                area.position.x, area.position.y, area.size.width as i32, area.size.height as i32,
+            ))
+        } else {
+            bounds
+        };
+        set_outer_window_size(&panel, width as u32, height as u32)?;
+        panel.set_position(tauri::PhysicalPosition::new(x, y)).map_err(|e| e.to_string())
     };
-    set_outer_window_size(&panel, (width + il + ir).max(1) as u32, (bottom - top + it + ib).max(1) as u32)?;
-    panel.set_position(tauri::PhysicalPosition::new(x - il, top - it)).map_err(|e| e.to_string())?;
+    place()?;
     panel.show().map_err(|e| e.to_string())?;
-    // 新窗口首次显示后 DWM 才可能提供实际边框，重新校准一次。
-    let (il, it, ir, ib) = window_insets(&panel)?;
-    update_login_status_side(&main, left, right, width, il, ir)?;
-    let x = if LOGIN_STATUS_LEFT.load(Ordering::SeqCst) {
-        left - width - ir
-    } else {
-        right + il
-    };
-    set_outer_window_size(&panel, (width + il + ir).max(1) as u32, (bottom - top + it + ib).max(1) as u32)?;
-    panel.set_position(tauri::PhysicalPosition::new(x - il, top - it)).map_err(|e| e.to_string())?;
-    Ok(())
+    place()
 }
 
 #[tauri::command(async)]

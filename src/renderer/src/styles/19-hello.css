@@ -187,3 +187,17 @@
   flex: 0 0 auto;
   align-items: center;
   gap: var(--al-space-12);}
+.database-password-dialog :is(.icon-button, .button):focus-visible {
+  box-shadow: var(--al-focus-ring);
+}
+
+.database-password-dialog .db-password-lead__body p {
+  color: var(--al-fg-secondary);
+}
+
+@media (any-pointer: coarse) {
+  .database-password-dialog :is(.icon-button, .button) {
+    min-inline-size: var(--al-space-48);
+    min-block-size: var(--al-space-48);
+  }
+}

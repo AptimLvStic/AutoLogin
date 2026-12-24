@@ -135,6 +135,7 @@ export function IdentityManager({
   const [otpQrBusy, setOtpQrBusy] = useState(false)
   const [otpQrTarget, setOtpQrTarget] = useState<OtpQrTarget | null>(null)
   const [otpClearConfirm, setOtpClearConfirm] = useState(false)
+  const [editorOtpRevealed, setEditorOtpRevealed] = useState(false)
   const otpQrRequestRef = useRef(0)
   const notifiedVerifyRef = useRef('')
   const toggleBusyIdsRef = useRef(new Set<string>())
@@ -145,7 +146,7 @@ export function IdentityManager({
 
   // 编辑弹框里的动态码走和账号行相同的取码 hook：取一次码后本地每秒自减，只读不续期。
   const editorHasSavedOtp = Boolean(editor?.identityId && editor.hasOtp && !editor.otpClear)
-  const editorOtpActive = Boolean(editor && (editor.otpSecret.trim() || editorHasSavedOtp))
+  const editorOtpActive = Boolean(editor && (editor.otpSecret.trim() || (editorHasSavedOtp && editorOtpRevealed)))
   const editorOtp = useLiveOtp(
     {
       secret: editor?.otpSecret.trim() || undefined,
@@ -201,6 +202,12 @@ export function IdentityManager({
     setOtpQrBusy(false)
     setOtpQrTarget(null)
   }, [editor?.identityId])
+
+  useEffect(() => {
+    if (!editorOtpRevealed) return
+    const timer = window.setTimeout(() => setEditorOtpRevealed(false), 10000)
+    return () => window.clearTimeout(timer)
+  }, [editorOtpRevealed])
 
   const list = useMemo(() => rows ?? [], [rows])
 
@@ -398,6 +405,7 @@ export function IdentityManager({
   function openEdit(identity: ReusableIdentityView): void {
     closeOtpQr()
     setOtpBackupMessage('')
+    setEditorOtpRevealed(false)
     setEditor({
       identityId: identity.id,
       platform: identity.platform,
@@ -521,7 +529,9 @@ export function IdentityManager({
     if (editor.identityId && !editor.password) {
       try {
         const reveal = await window.autologin.identities.reveal(editor.identityId)
-        setEditor({ ...editor, password: reveal.password, passwordFetched: true, revealPassword: true })
+        setEditor((current) => current === editor
+          ? { ...editor, password: reveal.password, passwordFetched: true, revealPassword: true }
+          : current)
       } catch (reason) {
         notify(
           'error',
@@ -535,7 +545,7 @@ export function IdentityManager({
 
   /**
    * 到平台做一次真实登录认证：后端用系统浏览器打开该平台的登录页，自动填一次
-   * 账号密码，然后盯着地址栏判断是否真的登录成功，成功就把时间记进统一账号。
+   * 账号密码。用户确认登录成功后记录验证时间。
    */
   async function startVerify(identity: ReusableIdentityView): Promise<void> {
     if (verifyState?.active) return
@@ -582,7 +592,7 @@ export function IdentityManager({
     }
   }
 
-  /** 验证在跑的时候轮询后端状态，地址一离开登录页就自动收尾。 */
+  /** 验证在跑的时候轮询后端状态。 */
   useEffect(() => {
     if (!verifyState?.active) return
     const timer = window.setInterval(() => {
@@ -636,6 +646,15 @@ export function IdentityManager({
       setEditor({ ...editor, error: tr('请填写平台名称', 'Enter a platform name', '請填寫平台名稱') })
       return
     }
+    const saved = list.find((identity) => identity.id === editor.identityId)
+    const passwordChanged = Boolean(editor.password && !editor.passwordFetched)
+    if (saved && !passwordChanged && !editor.otpClear && !editor.otpSecret.trim() &&
+        editor.platform === saved.platform && editor.platformName.trim() === saved.platformName &&
+        username === saved.username && editor.enabled === saved.enabled &&
+        editor.siteUrl.trim() === (saved.siteUrl ?? '')) {
+      closeEditor()
+      return
+    }
     editorSubmitBusyRef.current = true
     setEditor({ ...editor, busy: true, error: '' })
     try {
@@ -644,7 +663,7 @@ export function IdentityManager({
           platform: editor.platform,
           platformName: editor.platformName.trim() || undefined,
           username,
-          ...(editor.password ? { password: editor.password } : {}),
+          ...(passwordChanged ? { password: editor.password } : {}),
           enabled: editor.enabled,
           siteUrl: editor.siteUrl.trim(),
           ...(editor.otpClear
@@ -893,10 +912,17 @@ export function IdentityManager({
         )}
       </div>
 
+      <p className="identity-manager__scope">
+        {tr(
+          '数据库锁定保护各库中的账号。统一账号由本机 Windows 用户单独保护，锁定数据库后仍可访问。已保存的动态码会在你主动显示后呈现 10 秒。',
+          'Database locks protect the accounts stored in each database. Unified accounts are protected separately by your Windows user account and remain accessible when databases are locked. Saved codes appear for 10 seconds when you reveal them.',
+          '資料庫鎖定保護各庫中的帳號。統一帳號由本機 Windows 使用者單獨保護，鎖定資料庫後仍可存取。已儲存的動態碼會在你主動顯示後呈現 10 秒。'
+        )}
+      </p>
       {error && <p className="form-error">{error}</p>}
 
-      {rows === null && (
-        <p className="identity-manager__empty">
+      {rows === null && !error && (
+        <p className="identity-manager__empty" role="status">
           <LoadingSpinner size={14} /> {tr('加载中…', 'Loading…', '載入中…')}
         </p>
       )}
@@ -941,7 +967,7 @@ export function IdentityManager({
         </>
       )}
 
-      {rows !== null && list.length === 0 && (
+      {rows !== null && !error && list.length === 0 && (
         <div className="identity-empty">
           <span className="identity-empty__mark" aria-hidden="true">
             <KeyRound size={22} />
@@ -1008,13 +1034,6 @@ export function IdentityManager({
                   ) : (
                     <span className="identity-chip identity-chip--off">{tr('已停用', 'Disabled', '已停用')}</span>
                   )}
-                  {identity.hasOtp && identity.enabled && (
-                    <OtpLiveCode
-                      target={{ identityId: identity.id }}
-                      className="identity-chip identity-chip--otp"
-                      label="2FA"
-                    />
-                  )}
                   {identity.verifiedAt && (
                     <span className="identity-chip identity-chip--verified">
                       <ShieldCheck size={11} />
@@ -1052,6 +1071,15 @@ export function IdentityManager({
                 </span>
               </button>
               <div className="identity-card__actions">
+                {identity.hasOtp && identity.enabled && (
+                  <OtpLiveCode
+                    target={{ identityId: identity.id }}
+                    className="identity-chip identity-chip--otp"
+                    masked
+                    revealLabel={tr('显示动态码', 'Show code', '顯示動態碼')}
+                    hideLabel={tr('隐藏动态码', 'Hide code', '隱藏動態碼')}
+                  />
+                )}
                 <button
                   type="button"
                   className="icon-button"
@@ -1206,7 +1234,7 @@ export function IdentityManager({
                           type={editor.revealPassword ? 'text' : 'password'}
                           value={editor.password}
                           onChange={(event) =>
-                            setEditor({ ...editor, password: event.target.value })
+                            setEditor({ ...editor, password: event.target.value, passwordFetched: false })
                           }
                           placeholder={
                             editor.identityId
@@ -1272,6 +1300,18 @@ export function IdentityManager({
                 </section>
 
                 <div className="identity-form__aside">
+                  {editorHasSavedOtp && !editor.otpSecret.trim() && (
+                    <button
+                      type="button"
+                      className="button button--ghost"
+                      aria-pressed={editorOtpRevealed}
+                      onClick={() => setEditorOtpRevealed((current) => !current)}
+                    >
+                      {editorOtpRevealed
+                        ? tr('隐藏动态码', 'Hide code', '隱藏動態碼')
+                        : tr('显示动态码', 'Show code', '顯示動態碼')}
+                    </button>
+                  )}
                   <OtpCard
                     open
                     onToggle={() => undefined}
@@ -1325,9 +1365,9 @@ export function IdentityManager({
                       setOtpClearConfirm(true)
                     }}
                     infoTitle={tr(
-                      '支持 {digits} 位、{period} 秒的 {algorithm} TOTP。密钥只保存在本机加密数据库中，不会上传。',
-                      'Supports {digits}-digit, {period}-second {algorithm} TOTP. The secret stays in the local encrypted vault.',
-                      '支援 {digits} 位、{period} 秒的 {algorithm} TOTP。密鑰只儲存在本機加密資料庫中，不會上傳。',
+                      '支持 {digits} 位、{period} 秒的 {algorithm} TOTP。统一账号密钥由本机 Windows 用户单独保护。',
+                      'Supports {digits}-digit, {period}-second {algorithm} TOTP. Unified account secrets are protected by your local Windows user account.',
+                      '支援 {digits} 位、{period} 秒的 {algorithm} TOTP。統一帳號密鑰由本機 Windows 使用者單獨保護。',
                       {
                         digits: editorOtpConfig.digits,
                         period: editorOtpConfig.period,
@@ -1489,9 +1529,9 @@ export function IdentityManager({
             </div>
             <p className="identity-verify__hint">
               {tr(
-                '会自动填入账号密码；存了 2FA 密钥时验证码也会自动填写。设备确认、短信验证码需要人工完成，完成后点「我已登录成功」。',
-                'The credential is filled in automatically, and so is the 2FA code when a secret is saved. Device prompts and SMS codes need a human; confirm here afterwards.',
-                '會自動填入帳號密碼；存了 2FA 密鑰時驗證碼也會自動填寫。裝置確認、簡訊驗證碼需要人工完成，完成後點「我已登入成功」。'
+                '程序会尝试填写账号密码。请在浏览器中完成验证码或设备确认，确认已登录后点击「我已登录成功」。',
+                'The app attempts to enter your credentials. Complete verification or device prompts in the browser, then choose “I have signed in” once you are signed in.',
+                '程式會嘗試填入帳號密碼。請在瀏覽器中完成驗證碼或裝置確認，確認已登入後點擊「我已登入成功」。'
               )}
             </p>
             <div className="modal-actions identity-verify__actions">
@@ -1500,7 +1540,7 @@ export function IdentityManager({
                   <button type="button" className="button button--ghost" onClick={() => void cancelVerify()}>
                     {tr('取消验证', 'Cancel', '取消驗證')}
                   </button>
-                  <button type="button" className="button button--primary" onClick={() => void confirmVerify()}>
+                  <button type="button" className="button button--primary" disabled={verifyState.status !== 'awaiting'} onClick={() => void confirmVerify()}>
                     <Check size={14} />
                     {tr('我已登录成功', 'I have signed in', '我已登入成功')}
                   </button>

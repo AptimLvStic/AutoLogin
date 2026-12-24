@@ -154,8 +154,7 @@ export function registerIdentityIpc({assertTrustedSender, ensureVaultSecrets, fi
     await ensureVaultSecrets()
     const verifier = getIdentityVerifier()
     if (!verifier) throw new Error('统一账号验证器尚未准备好')
-    const state = verifier.confirm()
-    if (state.status === 'success') await vault().flushIdentities()
+    const state = await verifier.confirm()
     if (state.status === 'success') {
       log({
         level: 'success',

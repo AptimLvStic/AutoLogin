@@ -152,7 +152,7 @@ export function BrowserWorkspace({
   const handledFocusRequestRef = useRef<number | null>(null)
   focusRequestRef.current = focusRequest
   const active = tabs.find((tab) => tab.label === activeLabel) ?? null
-  const address = addressDraft ?? active?.url ?? ''
+  const address = addressDraft ?? (active?.url === 'about:blank' && active.isLoading ? '' : active?.url ?? '')
   const siteAccounts = active
     ? accounts.filter((item) => item.siteId === active.siteId)
     : []

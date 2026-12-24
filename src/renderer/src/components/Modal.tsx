@@ -246,6 +246,7 @@ export function ConfirmPanel({
 
 export function ConfirmDialog({
   title,
+  subtitle,
   description,
   confirmLabel,
   danger = false,
@@ -256,6 +257,7 @@ export function ConfirmDialog({
   closeWhileBusy = false
 }: {
   title: string
+  subtitle?: string
   description: string
   confirmLabel?: string
   danger?: boolean
@@ -268,6 +270,7 @@ export function ConfirmDialog({
   return (
     <ConfirmPanel
       title={title}
+      subtitle={subtitle}
       description={description}
       confirmLabel={confirmLabel}
       danger={danger}

@@ -181,6 +181,25 @@ export function AccountDrawer({
     account || initialSite || (initialGroup === undefined && sites.length > 0) ? 'existing' : 'new'
   )
   const [selectedSiteId, setSelectedSiteId] = useState(initialSite?.id ?? '')
+  const drawerBodyRef = useRef<HTMLDivElement>(null)
+  const loginSectionRef = useRef<HTMLElement>(null)
+  const [hasMoreBelow, setHasMoreBelow] = useState(false)
+  useEffect(() => {
+    const body = drawerBodyRef.current
+    if (!body) return
+    const updateScrollHint = (): void => {
+      setHasMoreBelow(body.scrollHeight - body.scrollTop - body.clientHeight > 2)
+    }
+    updateScrollHint()
+    body.addEventListener('scroll', updateScrollHint, { passive: true })
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updateScrollHint)
+    observer?.observe(body)
+    for (const section of body.children) observer?.observe(section)
+    return () => {
+      body.removeEventListener('scroll', updateScrollHint)
+      observer?.disconnect()
+    }
+  }, [])
   const [siteName, setSiteName] = useState(initialSite?.name ?? '')
   const [startUrl, setStartUrl] = useState(initialSite?.startUrl ?? 'https://')
   const [siteIcon, setSiteIcon] = useState(initialSite?.icon ?? '')
@@ -2843,9 +2862,11 @@ export function AccountDrawer({
               </div>
             </div>
             <button
+              type="button"
               className="icon-button icon-button--small"
               onClick={requestDrawerClose}
               aria-label={tr('关闭', 'Close', '關閉')}
+              title={tr('关闭', 'Close', '關閉')}
             >
               <X size={17} />
             </button>
@@ -2907,10 +2928,22 @@ export function AccountDrawer({
                   relativeLastLogin(account.lastUsedAt)
                 : tr('尚未登录过', 'Never signed in', '尚未登入過')}
             </span>
+            {!isBookmark && (
+              <button
+                type="button"
+                className="button button--ghost button--small account-drawer__login-jump"
+                onClick={() => {
+                  loginSectionRef.current?.focus({ preventScroll: true })
+                  loginSectionRef.current?.scrollIntoView?.({ block: 'start' })
+                }}
+              >
+                {tr('登录方式与提交设置', 'Login method and submission', '登入方式與提交設定')}
+              </button>
+            )}
           </div>
 
           <form className="account-form account-drawer__form" onSubmit={submit}>
-            <div className="account-drawer__body">
+            <div className="account-drawer__body" ref={drawerBodyRef}>
               <section
                 className="account-form__section account-form__section--required"
                 aria-label={tr('基本信息', 'Basic info', '基本資訊')}
@@ -3616,6 +3649,8 @@ export function AccountDrawer({
                 <section
                   className="account-form__section account-form__section--automation is-open"
                   aria-labelledby="account-drawer-automation-title"
+                  ref={loginSectionRef}
+                  tabIndex={-1}
                 >
                     <div className="account-form__section-head account-form__section-head--plain">
                       <span
@@ -3635,9 +3670,9 @@ export function AccountDrawer({
                             {tr('识别方式', 'Detection', '辨識方式')}
                             <InfoTip>
                               {tr(
-                                '自动识别优先，识别不了才回退',
-                                'Auto detect first, fall back when unsure',
-                                '自動辨識優先，辨識不了才回退'
+                                '仅适用于这个账号。自动识别会运行已启用的录制流程，或在没有录制流程时识别表单。手动配置会使用你设置的步骤或定位器。',
+                                'Applies to this account. Auto detect runs the active recording or detects the form if there is no recording. Manual uses your configured steps or selectors.',
+                                '僅適用於這個帳號。自動辨識會執行已啟用的錄製流程，或在沒有錄製流程時辨識表單。手動設定會使用你設定的步驟或定位器。'
                               )}
                             </InfoTip>
                           </span>
@@ -3705,17 +3740,11 @@ export function AccountDrawer({
                             <span className="drawer-setting-cell__label">
                               {tr('自动提交', 'Auto submit', '自動提交')}
                               <InfoTip>
-                                {autoSubmit
-                                  ? tr(
-                                      '该站点的账号填写完整后可自动提交，网站验证码由用户完成',
-                                      'Accounts for this site can submit completed forms automatically. Complete website captchas manually.',
-                                      '此站點的帳號填寫完整後可自動提交，網站驗證碼由使用者完成'
-                                    )
-                                  : tr(
-                                      '该站点的账号由用户在浏览器中手动提交',
-                                      'Submit accounts for this site manually in the browser.',
-                                      '此站點的帳號由使用者在瀏覽器中手動提交'
-                                    )}
+                                {tr(
+                                  '同一站点的账号共用此设置。它控制识别表单和定位器代填后的提交。录制流程和手动步骤会执行各自配置的操作，验证码由你完成。',
+                                  'Accounts on this site share this setting. It controls submission after detected-form or selector-based filling. Recorded flows and manual steps follow their configured actions. Complete verification in the browser.',
+                                  '同一站點的帳號共用此設定。它控制辨識表單和定位器代填後的提交。錄製流程和手動步驟會執行各自設定的操作，驗證碼由你完成。'
+                                )}
                               </InfoTip>
                             </span>
                             <label className="switch-row__hit">
@@ -4091,6 +4120,12 @@ export function AccountDrawer({
             </div>
 
             <div className="account-drawer__footer">
+              {hasMoreBelow && (
+                <span className="account-drawer__scroll-hint">
+                  <ChevronDown size={14} aria-hidden="true" />
+                  {tr('下方还有内容', 'More below', '下方還有內容')}
+                </span>
+              )}
               {hasUnsavedChanges && (
                 <span className="account-drawer__dirty">
                   <span className="account-drawer__dirty-dot" aria-hidden="true" />

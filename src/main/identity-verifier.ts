@@ -1,10 +1,9 @@
 import { join } from 'node:path'
 import type { IdentityVerifyState, ReusableIdentity } from '@shared/types'
-import { identityLoginLooksComplete, identityLoginUrl } from '@shared/identity-login'
+import { identityLoginUrl } from '@shared/identity-login'
 import { assertChromiumBrowser, discoverDefaultBrowser } from './browser-discovery'
 import { ExternalBrowserHost, type ExternalBrowserPage } from './external-browser'
 import { browserProfileDirectory } from './session-index'
-import { generateTotp } from './totp'
 import type { VaultManager } from './vault'
 
 /** 轮询页面地址的间隔；太密会拖慢浏览器。 */
@@ -30,7 +29,7 @@ function platformLabel(identity: ReusableIdentity): string {
 
 /**
  * 统一账号的平台验证：用系统浏览器打开该平台的登录页，自动填一次账号密码，
- * 然后盯着地址栏判断是否真的登录成功，成功就把时间记进统一账号。
+ * 在浏览器里完成登录后，由用户确认验证结果。
  * 这里只做「证明这份凭据能登录」，不产生站点会话。
  */
 export class IdentityVerifier {
@@ -39,13 +38,10 @@ export class IdentityVerifier {
   private timer: NodeJS.Timeout | null = null
   private closeTimer: NodeJS.Timeout | null = null
   private token = 0
+  private confirming: Promise<IdentityVerifyState> | null = null
   private state: IdentityVerifyState = { ...EMPTY_STATE }
-  /** 正在验证的统一账号，用来取二次验证密钥。 */
-  private identity: ReusableIdentity | null = null
   /** 每轮只跑一个 detect-challenge，避免命令叠在一起。 */
   private probing = false
-  /** 同一次验证里自动填过几次验证码，防止在错误的输入框上反复填。 */
-  private otpFills = 0
   private challengeNotified = false
 
   constructor(
@@ -75,8 +71,6 @@ export class IdentityVerifier {
     }
     await this.teardown()
     const token = ++this.token
-    this.identity = identity
-    this.otpFills = 0
     this.challengeNotified = false
     this.set({
       identityId: identity.id,
@@ -140,7 +134,7 @@ export class IdentityVerifier {
         currentUrl: page.getSnapshot().url || loginUrl
       })
       void this.autofill(page, identity, token)
-      this.watch(loginUrl, token)
+      this.watch(token)
       return this.getState()
     } catch (error) {
       if (token === this.token) {
@@ -155,17 +149,34 @@ export class IdentityVerifier {
   }
 
   /** 用户说「我已经登录成功」：不依赖地址判断，直接记录。 */
-  confirm(): IdentityVerifyState {
-    if (!this.state.identityId || this.state.status === 'success') return this.getState()
-    const verifiedAt = this.markVerified(this.state.identityId)
-    this.set({
-      status: 'success',
-      active: false,
-      message: '已记录验证成功',
-      ...(verifiedAt ? { verifiedAt, finishedAt: verifiedAt } : {})
+  async confirm(): Promise<IdentityVerifyState> {
+    if (this.state.status !== 'awaiting') return this.getState()
+    if (this.confirming) return this.confirming
+    const token = this.token
+    const { identityId } = this.state
+    const { identities } = this.vault.requireData()
+    if (!identities.some((identity) => identity.id === identityId)) {
+      throw new Error('统一账号不存在，无法记录验证结果')
+    }
+    const verifiedAt = new Date().toISOString()
+    const pending = this.vault.commitIdentities(identities.map((identity) =>
+      identity.id === identityId ? { ...identity, verifiedAt } : identity
+    )).then(() => {
+      if (token === this.token && this.state.status === 'awaiting') {
+        this.set({
+          status: 'success', active: false, message: '已记录验证成功',
+          verifiedAt, finishedAt: verifiedAt
+        })
+        this.scheduleClose()
+      }
+      return this.getState()
     })
-    this.scheduleClose()
-    return this.getState()
+    this.confirming = pending
+    try {
+      return await pending
+    } finally {
+      if (this.confirming === pending) this.confirming = null
+    }
   }
 
   async cancel(): Promise<IdentityVerifyState> {
@@ -190,29 +201,39 @@ export class IdentityVerifier {
     identity: ReusableIdentity,
     token: number
   ): Promise<void> {
-    for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (!identity.username.trim() || !identity.password) {
+      this.set({ message: '账号或密码缺失，请在浏览器中手动登录' })
+      return
+    }
+    try {
+      await page.waitForLoad(8_000)
+      if (token !== this.token || this.state.status !== 'awaiting' || this.challengeNotified) return
+      const result = await page.runAgentCommand({
+        type: 'fill-generic',
+        username: identity.username,
+        password: identity.password,
+        autoSubmit: true,
+        recording: false,
+        acceptAgreements: this.vault.getSettings().autoAcceptAgreements
+      }) as { submitted?: boolean; challengeDetected?: boolean } | null
       if (token !== this.token || this.state.status !== 'awaiting') return
-      try {
-        await page.waitForLoad(8_000).catch(() => undefined)
-        await page.runAgentCommand({
-          type: 'fill-generic',
-          username: identity.username,
-          password: identity.password,
-          autoSubmit: true,
-          recording: false,
-          acceptAgreements: this.vault.getSettings().autoAcceptAgreements
-        })
-        return
-      } catch {
-        await new Promise((resolve) => setTimeout(resolve, 900))
+      if (result?.challengeDetected) {
+        this.challengeNotified = true
+        this.set({ message: '需要二次验证，请在浏览器中完成验证并确认登录结果' })
+      } else if (!result?.submitted && !this.challengeNotified) {
+        this.set({ message: '未能自动提交，请在浏览器中检查必填项并继续登录' })
+      }
+    } catch {
+      if (token === this.token && this.state.status === 'awaiting' && !this.challengeNotified) {
+        this.set({ message: '未能完成自动填写，请在浏览器中手动登录' })
       }
     }
   }
 
-  private watch(loginUrl: string, token: number): void {
+  private watch(token: number): void {
     const startedAt = Date.now()
     const tick = (): void => {
-      if (token !== this.token) return
+      if (token !== this.token || this.state.status !== 'awaiting') return
       if (Date.now() - startedAt > VERIFY_TIMEOUT_MS) {
         this.finish('failed', '等待超时，请在浏览器里完成登录后重新验证')
         return
@@ -227,61 +248,25 @@ export class IdentityVerifier {
         this.set({ currentUrl: snapshot.url })
       }
       void this.handleChallenge(token)
-      if (identityLoginLooksComplete(loginUrl, snapshot.url)) {
-        const verifiedAt = this.markVerified(this.state.identityId)
-        this.set({
-          status: 'success',
-          active: false,
-          message: '登录成功，已记录这次验证',
-          ...(verifiedAt ? { verifiedAt, finishedAt: verifiedAt } : {})
-        })
-        this.scheduleClose()
-        return
-      }
       this.timer = setTimeout(tick, POLL_INTERVAL_MS)
     }
     this.timer = setTimeout(tick, POLL_INTERVAL_MS)
   }
 
-  /**
-   * 登录页出现验证码 / 二次验证输入框时：统一账号存了 TOTP 密钥就自动算码填进去，
-   * 没存就提示用户在浏览器里手动完成（Google 的设备确认、短信验证码只能人工过）。
-   */
   private async handleChallenge(token: number): Promise<void> {
     const page = this.page
-    const identity = this.identity
-    if (!page || !identity || this.probing || token !== this.token) return
+    if (!page || this.challengeNotified || this.probing || token !== this.token) return
     this.probing = true
     try {
       const probe = (await page.runAgentCommand({ type: 'detect-challenge' })) as
         | { detected?: boolean }
         | undefined
-      if (token !== this.token) return
+      if (token !== this.token || this.state.status !== 'awaiting') return
       if (!probe?.detected) return
-      if (!identity.otpSecret) {
-        if (!this.challengeNotified) {
-          this.challengeNotified = true
-          this.set({
-            message: '需要二次验证：登录页要求验证码或设备确认，请在浏览器里完成后再回到这里',
-            currentUrl: page.getSnapshot().url || this.state.currentUrl
-          })
-        }
-        return
-      }
-      if (this.otpFills >= 3) return
-      this.otpFills += 1
-      const { code } = generateTotp(identity.otpSecret, Date.now(), identity.otpConfig ?? {})
-      const filled = (await page.runAgentCommand({
-        type: 'captcha-fill',
-        value: code,
-        submit: true,
-        acceptAgreements: this.vault.getSettings().autoAcceptAgreements
-      })) as { filled?: boolean; submitted?: boolean } | undefined
-      if (token !== this.token) return
+      this.challengeNotified = true
       this.set({
-        message: filled?.submitted
-          ? '已自动填写二次验证码并提交（第 ' + this.otpFills + ' 次）'
-          : '已自动填写二次验证码，请在浏览器里确认（第 ' + this.otpFills + ' 次）'
+        message: '需要二次验证，请在浏览器中完成验证并确认登录结果',
+        currentUrl: page.getSnapshot().url || this.state.currentUrl
       })
     } catch {
       /* 页面还在跳转时拿不到输入框属正常，下一轮再试 */
@@ -298,21 +283,7 @@ export class IdentityVerifier {
     }, CLOSE_AFTER_SUCCESS_MS)
   }
 
-  private markVerified(identityId: string): string {
-    try {
-      const data = this.vault.requireData()
-      const identity = data.identities.find((entry) => entry.id === identityId)
-      if (!identity) return ''
-      const now = new Date().toISOString()
-      identity.verifiedAt = now
-      this.vault.save()
-      return now
-    } catch {
-      return ''
-    }
-  }
-
-  private finish(status: 'failed' | 'success', message: string): void {
+  private finish(status: 'failed', message: string): void {
     if (this.timer) {
       clearTimeout(this.timer)
       this.timer = null
@@ -328,6 +299,7 @@ export class IdentityVerifier {
 
   private async teardown(): Promise<void> {
     this.token += 1
+    this.confirming = null
     this.probing = false
     if (this.timer) {
       clearTimeout(this.timer)

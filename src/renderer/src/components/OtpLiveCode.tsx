@@ -133,6 +133,8 @@ export function OtpLiveCode({
   onCopy,
   className = '',
   ariaLabel,
+  revealLabel,
+  hideLabel,
   active = true,
   label,
   masked = false
@@ -141,13 +143,15 @@ export function OtpLiveCode({
   onCopy?: () => void
   className?: string
   ariaLabel?: string
+  revealLabel?: string
+  hideLabel?: string
   active?: boolean
   /** 徽标前缀，用来说明这串数字是两步验证动态码（账号表、统一账号卡带，弹窗里贴着「两步验证」就不带）。 */
   label?: string
   masked?: boolean
 }): React.JSX.Element {
-  const code = useLiveOtp(target, active)
   const [revealed, setRevealed] = useState(false)
+  const code = useLiveOtp(target, active && (!revealLabel || revealed))
   useEffect(() => {
     if (!revealed) return
     const timer = window.setTimeout(() => setRevealed(false), 10000)
@@ -165,7 +169,7 @@ export function OtpLiveCode({
     (code ? '' : ' is-pending') +
     (masked && !revealed ? ' is-masked' : '') +
     (className ? ' ' + className : '')
-  if (!onCopy) {
+  if (!onCopy && !revealLabel) {
     return (
       <span className={styles}>
         {body}
@@ -176,14 +180,17 @@ export function OtpLiveCode({
     <button
       type="button"
       className={styles}
-      aria-label={ariaLabel}
+      aria-label={revealed ? hideLabel ?? ariaLabel : revealLabel ?? ariaLabel}
+      aria-description={revealLabel && revealed && code ? formatOtpDigits(code.code) : undefined}
+      aria-pressed={revealLabel ? revealed : undefined}
       onClick={(event) => {
         event.stopPropagation()
-        if (masked) setRevealed(true)
-        onCopy()
+        if (masked) setRevealed((current) => revealLabel ? !current : true)
+        onCopy?.()
       }}
     >
       {body}
+      {revealLabel && <span>{revealed ? hideLabel : revealLabel}</span>}
     </button>
   )
 }

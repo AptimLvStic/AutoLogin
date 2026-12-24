@@ -1739,9 +1739,9 @@ export function SettingsPage({
               <SettingsRow
                 label={tr('自动提交', 'Auto submit', '自動提交')}
                 hint={tr(
-                  '适用于新建账号。开启后，账号密码填写完整且表单可提交时自动提交。遇到网站验证码时请在浏览器中完成验证。',
-                  'Applies to new accounts. When enabled, the app submits a ready form after filling the credentials. If the site asks for a captcha, complete it in the browser.',
-                  '適用於新建帳號。開啟後，帳號密碼填寫完整且表單可提交時自動提交。遇到網站驗證碼時請在瀏覽器中完成驗證。'
+                  '为所有数据库中新建的站点预设自动提交。已有站点沿用各自的设置，同一站点的账号共用该设置。遇到验证码时请在浏览器中完成验证。',
+                  'Sets the auto-submit default for new sites across databases. Existing sites keep their own setting, shared by all accounts on that site. Complete verification in the browser.',
+                  '為所有資料庫中新增的站點預設自動提交。現有站點沿用各自的設定，同一站點的帳號共用該設定。遇到驗證碼時請在瀏覽器中完成驗證。'
                 )}
               >
                 <label className="switch-row__hit">
@@ -2123,7 +2123,7 @@ export function SettingsPage({
       case 'accounts':
         return (
           <div className="settings-card">
-            <IdentityManager tabId={activeTabId} notify={notify} />
+            <IdentityManager key={activeTabId} tabId={activeTabId} notify={notify} />
           </div>
         )
       case 'databases':
@@ -3025,11 +3025,13 @@ export function SettingsPage({
       {confirmBackup && (
         <ConfirmDialog
           title={tr('恢复这份备份？', 'Restore this backup?', '還原這份備份？')}
+          subtitle={`${formatBackupTime(confirmBackup.createdAt, settings.language)} · ${confirmBackup.fileName}`}
           description={tr(
-            '恢复后请分别使用各库密码解锁。设置和书签可能明文可见，统一账号沿用本机数据。恢复前的保险库副本会保留在数据目录，文件名以 vault.json.pre-restore- 开头，可能包含未加密数据，请妥善保管。',
-            'The selected backup replaces the current vault and locks the app. Unlock each database separately. Settings and bookmarks may be plaintext. Local shared credentials are retained. A pre-restore copy remains in the data folder with a vault.json.pre-restore- prefix and may contain unencrypted data; keep it secure.',
-            '目前保險庫會被所選加密備份取代，應用程式隨後鎖定。請分別使用各庫密碼解鎖。設定和書籤可能為明文，統一帳號沿用本機資料。還原前的保險庫副本會保留在資料目錄，檔名以 vault.json.pre-restore- 開頭，可能包含未加密資料，請妥善保管。'
+            '该备份将覆盖当前保险库中的账号数据库、书签和应用设置。备份之后的变更会丢失，进行中的登录会结束，请用备份对应的各库密码重新解锁。统一账号继续使用本机数据。如需回退，请退出 AutoLogin，保留恢复后的 vault.json，再将数据目录中的 vault.json.pre-restore-* 副本复制为 vault.json 后重启。副本可能含未加密的书签和设置，请妥善保管。',
+            'This backup replaces the account databases, bookmarks and app settings in the current vault. Changes made after the backup will be lost. Active sign-ins will end, and each database must be unlocked with its password from the backup. Unified accounts still use local data. To roll back, quit AutoLogin, keep the restored vault.json, then copy the vault.json.pre-restore-* file in the data folder to vault.json and restart. The copy may contain unencrypted bookmarks and settings. Keep it secure.',
+            '此備份將覆蓋目前保險庫中的帳號資料庫、書籤和應用程式設定。備份之後的變更將會遺失，進行中的登入會結束，請用備份對應的各庫密碼重新解鎖。統一帳號繼續使用本機資料。如需回復，請結束 AutoLogin，保留還原後的 vault.json，再將資料目錄中的 vault.json.pre-restore-* 副本複製為 vault.json 後重啟。副本可能含未加密的書籤和設定，請妥善保管。'
           )}
+          danger
           confirmLabel={tr('确认恢复', 'Restore backup', '確認還原')}
           busy={restoringBackup}
           onConfirm={() => void restoreBackup()}

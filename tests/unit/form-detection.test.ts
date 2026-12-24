@@ -146,9 +146,10 @@ describe('generic form detection', () => {
   })
 
   it.each([
-    { username: '', extraField: '', blockedSubmit: false },
-    { username: 'synthetic-user', extraField: '<input name="tenant" required />', blockedSubmit: true }
-  ])('does not click submit with missing credentials or another invalid required field', async ({ username, extraField, blockedSubmit }) => {
+    { username: '', password: 'synthetic-password', extraField: '', blockedSubmit: false },
+    { username: 'synthetic-user', password: '', extraField: '', blockedSubmit: false },
+    { username: 'synthetic-user', password: 'synthetic-password', extraField: '<input name="tenant" required />', blockedSubmit: true }
+  ])('does not click submit with missing credentials or another invalid required field', async ({ username, password, extraField, blockedSubmit }) => {
     document.body.innerHTML = `
       <form>
         <input autocomplete="username" required />
@@ -159,7 +160,7 @@ describe('generic form detection', () => {
     `
     const click = vi.spyOn(document.querySelector('button')!, 'click')
     const result = await fillGeneric(
-      { username, password: 'synthetic-password', autoSubmit: true },
+      { username, password, autoSubmit: true },
       { recording: false, onRecordStep: vi.fn(), onChallengeDetected: vi.fn() }
     )
     expect(result).toMatchObject({ usernameFilled: Boolean(username), submitted: false, blockedSubmit })

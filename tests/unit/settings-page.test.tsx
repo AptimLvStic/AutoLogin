@@ -104,6 +104,58 @@ describe('设置分类', () => {
     expect(openLogsDirectory).toHaveBeenCalledOnce()
   })
 
+  it('在最终确认前显示备份范围、覆盖和回退信息，取消不执行恢复', async () => {
+    const restoreBackup = vi.fn()
+    Object.assign(window.autologin.data, {
+      listBackups: async () => [{
+        id: 'fixture-backup', fileName: 'fixture-backup.json',
+        createdAt: '2026-12-23T00:00:00.000Z', size: 100
+      }],
+      restoreBackup
+    })
+    fireEvent.click(screen.getByRole('tab', { name: '数据与备份' }))
+    fireEvent.click(await screen.findByRole('button', { name: '一键恢复' }))
+    const dialog = within(screen.getByRole('dialog', { name: '恢复这份备份？' }))
+    expect(dialog.getByText('fixture-backup.json', { exact: false })).toBeTruthy()
+    expect(dialog.getByText(/覆盖当前保险库中的账号数据库、书签和应用设置/)).toBeTruthy()
+    expect(dialog.getByText(/vault\.json\.pre-restore-/)).toBeTruthy()
+    expect(restoreBackup).not.toHaveBeenCalled()
+    fireEvent.click(dialog.getByRole('button', { name: '取消' }))
+    expect(restoreBackup).not.toHaveBeenCalled()
+  })
+
+  it('统一账号加载时不显示空态，动态码按需读取，查看和取消不写入', async () => {
+    const fixture = {
+      id: 'fixture-identity', platform: 'custom', platformName: 'Synthetic',
+      username: 'fixture-user', siteUrl: 'https://example.test/login', enabled: true,
+      hasOtp: true, referenceCount: 0,
+      createdAt: '2026-12-22T00:00:00.000Z', updatedAt: '2026-12-22T00:00:00.000Z'
+    }
+    let finishLoad = (_rows: typeof fixture[]): void => {}
+    const getOtp = vi.fn(async () => ({ code: '123456', remaining: 28, period: 30 }))
+    const update = vi.fn()
+    Object.assign(window.autologin.identities, {
+      list: () => new Promise<typeof fixture[]>((resolve) => { finishLoad = resolve }),
+      getOtp,
+      update
+    })
+    fireEvent.click(screen.getByRole('tab', { name: '统一账号' }))
+    expect(screen.getByRole('status').textContent).toContain('加载中')
+    expect(screen.queryByText('123 456')).toBeNull()
+    await act(async () => finishLoad([fixture]))
+    expect(getOtp).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '显示动态码' }))
+    expect(await screen.findByText('123 456')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '隐藏动态码' }))
+    expect(screen.queryByText('123 456')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '编辑 Synthetic · fixture-user' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '保存' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '编辑 Synthetic · fixture-user' }))
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: '取消' }))
+    expect(update).not.toHaveBeenCalled()
+  })
+
   it('自定义悬浮球图标铺满预览区域，默认软件 logo 保持原样', async () => {
     const preview = (): HTMLImageElement | null =>
       document.querySelector('.hud-logo-picker__preview img')

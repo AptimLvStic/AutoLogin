@@ -355,6 +355,7 @@ export const AccountListRow = memo(function AccountListRowInner({
             onMore(event)
           }}
           aria-label={tr('更多操作', 'More actions', '更多操作')}
+          title={tr('更多操作', 'More actions', '更多操作')}
         >
           <MoreHorizontal size={16} />
         </button>

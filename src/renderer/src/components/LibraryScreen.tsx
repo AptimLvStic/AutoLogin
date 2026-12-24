@@ -361,6 +361,8 @@ export function LibraryScreen({
     [formatDate, tr]
   )
   const [tabs, setTabs] = useState<AccountTab[]>([])
+  const [tabListStatus, setTabListStatus] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [tabListRetry, setTabListRetry] = useState(0)
   const [accountTabId, setAccountTabId] = useState(() => {
     // 「启动时恢复上次打开的数据库」关掉时不采用上次的标签页，回落到默认库。
     if (settings.restoreLastDatabase === false) return ''
@@ -1417,16 +1419,16 @@ export function LibraryScreen({
           setBookmarkTabId(nextBookmarkTabs[0]?.id ?? '')
         }
         setDeletedAccounts(nextDeleted)
+        setTabListStatus('ready')
       })
       .catch(() => {
         if (cancelled) return
-        setTabs([])
-        setDeletedAccounts([])
+        setTabListStatus('error')
       })
     return () => {
       cancelled = true
     }
-  }, [accountTabId, activeTabId, bookmarkTabId])
+  }, [accountTabId, activeTabId, bookmarkTabId, tabListRetry])
 
   useEffect(() => {
     let cancelled = false
@@ -6051,7 +6053,7 @@ export function LibraryScreen({
         >
           {isAccountCollectionView && (
             <div className="account-workspace">
-            {!showDatabaseEmptyState && (
+            {tabListStatus === 'ready' && !showDatabaseEmptyState && (
               <>
               <AccountTabs
                 tabs={visibleTabs}
@@ -6124,7 +6126,21 @@ export function LibraryScreen({
               />
               </>
             )}
-            {showDatabaseEmptyState ? (
+            {tabListStatus === 'loading' ? (
+              <p className="database-workspace-empty" role="status">
+                <LoadingSpinner size={16} /> {tr('正在加载数据库…', 'Loading databases…', '正在載入資料庫…')}
+              </p>
+            ) : tabListStatus === 'error' ? (
+              <div className="database-workspace-empty">
+                <p className="form-error" role="alert">{tr('无法加载数据库列表', 'Could not load databases.', '無法載入資料庫清單')}</p>
+                <button type="button" className="button button--ghost" onClick={() => {
+                  setTabListStatus('loading')
+                  setTabListRetry((current) => current + 1)
+                }}>
+                  {tr('重试', 'Retry', '重試')}
+                </button>
+              </div>
+            ) : showDatabaseEmptyState ? (
               <DatabaseWorkspaceEmptyState
                 bookmarkMode={view === 'bookmarks'}
                 creating={tabBusy}

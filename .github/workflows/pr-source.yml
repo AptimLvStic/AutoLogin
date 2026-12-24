@@ -1,0 +1,26 @@
+name: Pull request source
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+
+permissions: {}
+
+jobs:
+  check-source:
+    name: Check PR source for main
+    runs-on: ubuntu-latest
+    env:
+      HEAD_BRANCH: ${{ github.event.pull_request.head.ref }}
+      HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
+      BASE_REPOSITORY: ${{ github.repository }}
+    steps:
+      - name: Validate source branch
+        shell: bash
+        run: |
+          if [[ "$HEAD_BRANCH" == dev && "$HEAD_REPOSITORY" == "$BASE_REPOSITORY" ]]; then
+            exit 0
+          fi
+          echo "::error::Pull requests into main must come from this repository's dev branch."
+          exit 1

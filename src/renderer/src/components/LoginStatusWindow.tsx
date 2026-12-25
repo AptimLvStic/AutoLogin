@@ -7,9 +7,11 @@ import type {
   TrialProgress
 } from '@shared/types'
 import { translate } from '../i18n'
+import type { SmsRelayState } from '@shared/sms-relay'
 import { LoginStatusRail, type RecordingRailState, type RecordingRailAction } from './LoginStatusRail'
 
 type Snapshot = {
+  smsState?: SmsRelayState
   statuses: AccountLoginStatus[]
   recordingState?: RecordingRailState | null
   trialProgress?: TrialProgress | null
@@ -22,6 +24,9 @@ type Snapshot = {
   accountHosts: Record<string, string>
 }
 type Action =
+  | 'copySms'
+  | 'retrySms'
+  | 'openSmsSettings'
   | 'retry'
   | 'retryMany'
   | 'cancelBatch'
@@ -62,6 +67,10 @@ function setWindowVisible(visible: boolean): Promise<void> {
 
 export function useLoginStatusWindow(options: {
   open: boolean
+  smsState?: SmsRelayState
+  onCopySms?: (id: string) => Promise<void>
+  onRetrySms?: () => Promise<void>
+  onOpenSmsSettings?: () => void
   statuses: AccountLoginStatus[]
   recordingState?: RecordingRailState | null
   trialProgress?: TrialProgress | null
@@ -93,6 +102,7 @@ export function useLoginStatusWindow(options: {
     channel.current?.postMessage({
       type: 'snapshot',
       data: {
+        smsState: value.smsState,
         statuses: value.statuses,
         recordingState: value.recordingState,
         trialProgress: value.trialProgress,
@@ -126,6 +136,19 @@ export function useLoginStatusWindow(options: {
       const handler = async (): Promise<void> => {
         const value = current.current
         switch (message.action) {
+          case 'copySms':
+            if (!value.onCopySms || !value.smsState?.entries.some((entry) => entry.id === message.accountId)) {
+              throw new Error('SMS code unavailable')
+            }
+            await value.onCopySms(message.accountId!)
+            break
+          case 'retrySms':
+            if (!value.onRetrySms || !value.smsState?.enabled || value.smsState.listening) throw new Error('SMS listener retry unavailable')
+            await value.onRetrySms()
+            break
+          case 'openSmsSettings':
+            if (value.smsState?.enabled === false) value.onOpenSmsSettings?.()
+            break
           case 'close':
             value.onClose()
             break
@@ -189,6 +212,7 @@ export function useLoginStatusWindow(options: {
     if (isTauri()) sendSnapshot()
   }, [
     options.statuses,
+    options.smsState,
     options.recordingState,
     options.trialProgress,
     options.batchState,
@@ -286,6 +310,10 @@ export function LoginStatusWindow(): React.JSX.Element {
     <LoginStatusRail
       open
       drawerMode={false}
+      smsState={snapshot.smsState}
+      onCopySms={(id) => action('copySms', { accountId: id })}
+      onRetrySms={() => action('retrySms')}
+      onOpenSmsSettings={() => action('openSmsSettings')}
       statuses={snapshot.statuses}
       recordingState={snapshot.recordingState}
       trialProgress={snapshot.trialProgress}

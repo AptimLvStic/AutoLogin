@@ -366,6 +366,39 @@ export function SettingsSearch({
         label: tr('检查更新', 'Check now', '檢查更新'),
         keywords: ['检查更新', '更新', 'Check now', 'check update', 'upgrade'],
         match: ['检查更新', 'Check now', '檢查更新']
+      },
+      {
+        id: 'sms-code-sync',
+        module: 'sms',
+        label: tr('短信验证码', 'SMS codes', '簡訊驗證碼'),
+        keywords: ['短信', '配对密钥', 'Android', 'iPhone', 'SMS', 'pairing key', '簡訊', '配對金鑰'],
+        match: ['接收与配对', 'Reception and pairing', '接收與配對'],
+        scope: 'card'
+      },
+      {
+        id: 'sms-setup-guide',
+        module: 'sms',
+        label: tr('配置指引', 'Setup guide', '設定指南'),
+        keywords: ['短信配置', 'Tailscale', 'Funnel', 'Tasker', '快捷指令', 'Shortcuts', '收件排查', '簡訊設定', '捷徑'],
+        scope: 'card'
+      },
+      {
+        id: 'sms-delivery-check',
+        module: 'sms',
+        label: tr('收件验收', 'Delivery check', '收件驗收'),
+        keywords: ['测试码', '最近收到', 'Test code', '測試碼']
+      },
+      {
+        id: 'sms-local-listener',
+        module: 'sms',
+        label: tr('电脑接收状态', 'PC reception status', '電腦接收狀態'),
+        keywords: ['本机监听', '重试监听', 'Local listener', '本機監聽']
+      },
+      {
+        id: 'sms-pairing-actions',
+        module: 'sms',
+        label: tr('手机配对', 'Phone pairing', '手機配對'),
+        keywords: ['更换密钥', '关闭接收', 'Rotate key', '更換金鑰']
       }
     ]
   }, [tr])

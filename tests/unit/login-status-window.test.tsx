@@ -70,8 +70,14 @@ describe('登录状态独立窗口', () => {
     const cancelBatch = vi.fn(async () => undefined)
     const focusPage = vi.fn(async () => undefined)
     const close = vi.fn()
-    function Main(): React.JSX.Element {
+    const copySms = vi.fn(async () => undefined)
+    const retrySms = vi.fn(async () => undefined)
+    const receivedAt = Date.now()
+    function Main({ hasEntry = true, listening = true }: { hasEntry?: boolean; listening?: boolean }): React.JSX.Element {
       useLoginStatusWindow({ open: true, statuses: [status], batchState: null, batchActive: false, failureThreshold: 3, language: 'zh-CN', onClose: close,
+        smsState: { enabled: true, listening, listenerError: listening ? undefined : 'EADDRINUSE', port: 47653, entries: hasEntry
+          ? [{ id: 'example-sms', source: '示例短信来源', receivedAt, expiresAt: receivedAt + 120_000 }]
+          : [] }, onCopySms: copySms, onRetrySms: retrySms,
         onRetry: retry, onRetryMany: retryMany, onCancelBatch: cancelBatch, onClearHold: async () => undefined, onDismiss: async () => undefined,
         onDismissFinished: async () => undefined, onLocate: () => undefined, accountHosts: { a: '10.10.10.8' }, onFocusPage: focusPage, onConfirmComplete: async () => undefined })
       return <></>
@@ -91,6 +97,25 @@ describe('登录状态独立窗口', () => {
     expect(button).toBeTruthy()
     await act(async () => { fireEvent.click(button!) })
     expect(retry).toHaveBeenCalledWith('a')
+    const smsTab = [...host.querySelectorAll('button[role="tab"]')].find((item) => item.textContent?.startsWith('短信验证码'))!
+    expect(smsTab.querySelector('.login-status-sms-count')?.textContent).toBe('1')
+    await act(async () => { fireEvent.click(smsTab) })
+    expect(host.textContent).toContain('示例短信来源')
+    const copyButton = [...host.querySelectorAll('button')].find((item) => item.textContent === '复制验证码')!
+    await act(async () => { fireEvent.click(copyButton) })
+    expect(copySms).toHaveBeenCalledWith('example-sms')
+    expect(host.textContent).toContain('已复制')
+    await act(async () => { fireEvent.click(host.querySelector('button[aria-label="隐藏此验证码"]')!) })
+    expect(host.textContent).not.toContain('示例短信来源')
+    await act(async () => { fireEvent.click([...host.querySelectorAll('button')].find((item) => item.textContent === '恢复 1 条隐藏验证码')!) })
+    expect(host.textContent).toContain('示例短信来源')
+    await act(async () => { root.render(<><Main hasEntry={false} /><LoginStatusWindow /></>) })
+    expect(host.textContent).toContain('暂无验证码。')
+    expect(host.textContent).not.toContain('示例短信来源')
+    await act(async () => { root.render(<><Main hasEntry={false} listening={false} /><LoginStatusWindow /></>) })
+    expect(host.textContent).toContain('本机端口已被占用')
+    await act(async () => { fireEvent.click([...host.querySelectorAll('button')].find((item) => item.textContent === '重试监听')!) })
+    expect(retrySms).toHaveBeenCalledOnce()
     expect(host.querySelector('button[aria-label="停靠到左侧"]')).toBeNull()
     expect(host.querySelector('button[aria-label="停靠到右侧"]')).toBeNull()
     expect(invoke).toHaveBeenCalledWith('set_login_status_visible', { visible: true })

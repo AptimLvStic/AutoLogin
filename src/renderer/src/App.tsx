@@ -21,6 +21,7 @@ import {
 } from '@shared/theme'
 import { BrandMark } from './components/Brand'
 import { Toast, type Notify, type ToastKind, type ToastState } from './components/Toast'
+import { SmsRelayNotification, useSmsRelayInbox } from './components/SmsRelayInbox'
 import { TooltipLayer } from './components/TooltipLayer'
 import { UpdateDialog } from './components/UpdateDialog'
 import { I18nProvider, translate } from './i18n'
@@ -94,6 +95,7 @@ export default function App(): React.JSX.Element {
   )
   const [dismissedUpdateVersion, setDismissedUpdateVersion] = useState<string | null>(null)
   const [toast, setToast] = useState<ToastState | null>(null)
+  const smsInbox = useSmsRelayInbox(isTauri())
   const toastTimer = useRef<number | null>(null)
   const recordingStartRef = useRef(false)
   const loginEventsLockedRef = useRef(false)
@@ -885,6 +887,7 @@ export default function App(): React.JSX.Element {
           }
         >
           <LibraryScreen
+            smsState={smsInbox.state}
             accounts={accounts}
             sites={sites}
             settings={settings}
@@ -930,6 +933,7 @@ export default function App(): React.JSX.Element {
       )}
 
       {toast && <Toast toast={toast} onClose={() => setToast(null)} />}
+      <SmsRelayNotification {...smsInbox} notify={notify} />
 
       {updateDialogVisible && updateState && (
         <UpdateDialog

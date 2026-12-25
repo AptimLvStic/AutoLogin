@@ -525,11 +525,15 @@ mod tests {
         );
         assert_eq!(
             fit_login_status_bounds((-2200, 710, 330, 400), (-1920, 0, 1920, 1040)),
-            (-1920, 640, 330, 400)
+            (-1920, 710, 330, 330)
         );
         assert_eq!(
             fit_login_status_bounds((810, 20, 330, 600), (800, 0, 240, 900)),
             (800, 20, 240, 600)
+        );
+        assert_eq!(
+            fit_login_status_bounds((0, 230, 320, 1040), (0, 0, 1920, 1040)),
+            (0, 230, 320, 810)
         );
     }
 }
@@ -3397,13 +3401,42 @@ fn fit_login_status_bounds(
     (work_x, work_y, work_width, work_height): (i32, i32, i32, i32),
 ) -> (i32, i32, i32, i32) {
     let width = width.max(1).min(work_width.max(1));
-    let height = height.max(1).min(work_height.max(1));
+    let work_height = work_height.max(1);
+    let minimum_height = height.clamp(1, work_height.min(240));
+    let work_bottom = work_y + work_height;
+    let top = y.clamp(work_y, work_bottom - minimum_height);
+    let height = height.max(1).min(work_bottom - top);
     (
         x.clamp(work_x, work_x + work_width.max(1) - width),
-        y.clamp(work_y, work_y + work_height.max(1) - height),
+        top,
         width,
         height,
     )
+}
+
+#[cfg(windows)]
+fn place_login_status_window(
+    panel: &WebviewWindow,
+    (x, y, width, height): (i32, i32, i32, i32),
+) -> Result<(), String> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER};
+    let hwnd = panel.hwnd().map_err(|error| error.to_string())?;
+    let moved = unsafe {
+        SetWindowPos(hwnd.0, std::ptr::null_mut(), x, y, width, height, SWP_NOACTIVATE | SWP_NOZORDER)
+    };
+    if moved == 0 {
+        return Err(std::io::Error::last_os_error().to_string());
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn place_login_status_window(
+    panel: &WebviewWindow,
+    (x, y, width, height): (i32, i32, i32, i32),
+) -> Result<(), String> {
+    set_outer_window_size(panel, width as u32, height as u32)?;
+    panel.set_position(tauri::PhysicalPosition::new(x, y)).map_err(|error| error.to_string())
 }
 
 fn position_login_status(app: &tauri::AppHandle) -> Result<(), String> {
@@ -3424,7 +3457,7 @@ fn position_login_status(app: &tauri::AppHandle) -> Result<(), String> {
         let outer_height = (bottom - top + it + ib).max(1);
         let x = if LOGIN_STATUS_LEFT.load(Ordering::SeqCst) { left - outer_width } else { right };
         let bounds = (x, top - it, outer_width, outer_height);
-        let (x, y, width, height) = if let Some(monitor) = &monitor {
+        let bounds = if let Some(monitor) = &monitor {
             let area = monitor.work_area();
             fit_login_status_bounds(bounds, (
                 area.position.x, area.position.y, area.size.width as i32, area.size.height as i32,
@@ -3432,10 +3465,10 @@ fn position_login_status(app: &tauri::AppHandle) -> Result<(), String> {
         } else {
             bounds
         };
-        set_outer_window_size(&panel, width as u32, height as u32)?;
-        panel.set_position(tauri::PhysicalPosition::new(x, y)).map_err(|e| e.to_string())
+        place_login_status_window(&panel, bounds)
     };
     place()?;
+    if panel.is_visible().map_err(|e| e.to_string())? { return Ok(()); }
     panel.show().map_err(|e| e.to_string())?;
     place()
 }
@@ -3499,7 +3532,7 @@ pub fn run() {
                 return;
             }
             match event {
-                tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) => {
+                tauri::WindowEvent::Moved(_) | tauri::WindowEvent::Resized(_) | tauri::WindowEvent::ScaleFactorChanged { .. } => {
                     let _ = position_login_status(window.app_handle());
                     if LOGIN_STATUS_VISIBLE.load(Ordering::SeqCst) && !LOGIN_STATUS_FITTING.load(Ordering::SeqCst) {
                         if let Some(main) = window.app_handle().get_webview_window("main") {

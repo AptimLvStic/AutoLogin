@@ -10,6 +10,7 @@ import {
   FolderOpen,
   Globe2,
   Info,
+  MessageSquare,
   Monitor,
   Moon,
   Network,
@@ -74,6 +75,7 @@ import { SettingSaveHint, SettingsDomainCard, SettingsRow, SettingsCardHeading }
 import { IdentityManager } from './IdentityManager'
 import { DatabaseSettings } from './DatabaseSettings'
 import { SettingsSearch } from './SettingsSearch'
+import { SmsRelaySettingsPage } from './SmsRelaySettings'
 import { UpdateProgress } from './UpdateDialog'
 import { LoadingSpinner } from './LoadingSpinner'
 import { ThemedSelect } from './ThemedSelect'
@@ -84,6 +86,7 @@ import {
 import appLogoUrl from '../assets/app-logo.png'
 
 export type SettingsModule =
+  | 'sms'
   | 'general'
   | 'browser'
   | 'security'
@@ -1235,6 +1238,8 @@ export function SettingsPage({
 
   function renderSettingsModule(): React.JSX.Element {
     switch (module) {
+      case 'sms':
+        return <SmsRelaySettingsPage />
       case 'general':
         return (
           <>
@@ -2840,6 +2845,7 @@ export function SettingsPage({
   const modules = {
     general: { label: tr('常规', 'General', '一般設定'), icon: SlidersHorizontal },
     browser: { label: tr('浏览器与登录', 'Browser & sign-in', '瀏覽器與登入'), icon: Globe2 },
+    sms: { label: tr('短信验证码', 'SMS codes', '簡訊驗證碼'), icon: MessageSquare },
     security: { label: tr('安全', 'Security', '安全'), icon: ShieldCheck },
     accounts: { label: tr('统一账号', 'Unified accounts', '統一帳號'), icon: UserRound },
     databases: { label: tr('数据库', 'Databases', '資料庫'), icon: Database },

@@ -394,6 +394,427 @@ html[data-color-mode='dark'] .account-workspace .account-tab.is-active {
   transform: rotate(180deg);
 }
 
+.sms-settings {
+  display: grid;
+  gap: var(--al-space-16);
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.settings-page--controlled.settings-page--sidebar .sms-settings > .settings-card {
+  padding: var(--al-space-16);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);
+}
+
+.sms-settings__status {
+  padding: var(--al-space-4) var(--al-space-8);
+  border: 1px solid var(--al-border-subtle);
+  background: var(--al-bg-subtle);
+  color: var(--al-fg-secondary);
+  overflow-wrap: anywhere;
+}
+
+.sms-settings__status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--al-space-6);
+  border-radius: var(--al-radius-pill);
+}
+
+.sms-settings__status::before {
+  content: '';
+  width: var(--al-space-6);
+  height: var(--al-space-6);
+  flex: none;
+  border-radius: var(--al-radius-pill);
+  background: currentColor;
+}
+
+.sms-settings__status.is-listening {
+  border-color: var(--al-accent-border);
+  background: var(--al-accent-subtle);
+  color: var(--al-fg-primary);
+}
+
+.sms-settings__status.is-warning,
+.sms-settings__notice.is-warning {
+  border-color: var(--al-warning-border);
+  background: var(--al-warning-bg);
+  color: var(--al-warning-strong);
+}
+
+.sms-settings__status.is-error,
+.sms-settings__notice.is-error {
+  border-color: var(--al-danger-border);
+  background: var(--al-danger-bg);
+  color: var(--al-danger-strong);
+}
+
+.sms-settings__status.is-loading {
+  border-color: var(--al-accent-border);
+  background: var(--al-accent-subtle);
+}
+
+.sms-settings__overview {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--al-space-12);
+  margin-block: var(--al-space-16);
+}
+
+.sms-settings__tile,
+.sms-settings__pairing {
+  display: grid;
+  align-content: start;
+  gap: var(--al-space-12);
+  min-width: 0;
+  padding: var(--al-space-16);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);
+}
+
+.sms-settings__tile {
+  background: var(--al-bg-subtle);
+}
+
+.sms-settings__tile h3,
+.sms-settings__pairing h3,
+.sms-settings__diagnostics > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--al-space-8);
+  margin: 0;
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
+}
+
+.sms-settings__tile h3 svg,
+.sms-settings__pairing h3 svg,
+.sms-settings__diagnostics > summary svg {
+  flex: none;
+  width: var(--al-icon-md);
+  height: var(--al-icon-md);
+  color: var(--al-accent);
+}
+
+.sms-settings__tile p,
+.sms-settings__diagnostics p {
+  margin: 0;
+  color: var(--al-fg-secondary);
+}
+
+.sms-settings__actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--al-space-8);
+}
+
+.sms-settings__guide-link {
+  justify-self: start;
+}
+
+.sms-settings__diagnostics {
+  margin-block-end: var(--al-space-12);
+  padding-inline: var(--al-space-12);
+}
+
+.sms-settings__diagnostics[open] {
+  padding-block-end: var(--al-space-12);
+}
+
+.sms-settings__diagnostics > summary svg:last-child {
+  margin-inline-start: auto;
+}
+
+.sms-settings__diagnostics[open] > summary svg:last-child {
+  transform: rotate(180deg);
+}
+
+.sms-settings__notice {
+  display: flex;
+  align-items: center;
+  gap: var(--al-space-8);
+  padding: var(--al-space-8) var(--al-space-12);
+  border: 1px solid var(--al-border-subtle);
+  border-radius: var(--al-radius-control);
+  color: var(--al-fg-secondary);
+}
+
+.sms-settings__key {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: var(--al-space-4);
+}
+
+.sms-settings__key input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  font-family: var(--al-font-mono);
+}
+
+.sms-settings__key button {
+  flex: none;
+}
+
+.sms-settings .settings-row__control {
+  flex-wrap: wrap;
+}
+
+.settings-page--sidebar .sms-guide.settings-card > summary {
+  justify-content: flex-start;
+  border: 0;
+}
+
+.sms-guide summary small {
+  display: block;
+  margin-top: var(--al-space-2);
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-regular);
+}
+
+.sms-guide__chevron {
+  margin-inline-start: auto;
+}
+
+.settings-page--sidebar .sms-guide.settings-card[open] > summary svg:first-child {
+  transform: none;
+}
+
+.sms-guide__steps {
+  display: grid;
+  gap: var(--al-space-16);
+  margin: var(--al-space-12) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sms-guide__navigation {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--al-space-8);
+  margin-block-start: var(--al-space-12);
+}
+
+.sms-guide__navigation > .button {
+  justify-content: flex-start;
+  height: auto;
+  padding: var(--al-space-8);
+  text-align: start;
+  white-space: normal;
+}
+
+.sms-guide__navigation > .button > span {
+  flex: none;
+  padding-inline: var(--al-space-6);
+  border-radius: var(--al-radius-pill);
+  background: var(--al-bg-subtle);
+  color: var(--al-fg-secondary);
+}
+
+.sms-guide__navigation > [aria-current="step"] {
+  background: var(--al-accent-subtle);
+  border-color: var(--al-accent-border);
+  color: var(--al-fg-primary);
+}
+
+.sms-guide__step[hidden] {
+  display: none;
+}
+
+.sms-guide__illustration {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-surface);
+  box-shadow: var(--al-shadow-card);
+}
+
+.sms-guide__illustration figcaption,
+.sms-guide__illustration dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--al-space-8);
+  padding: var(--al-space-8) var(--al-space-16);
+}
+
+.sms-guide__illustration figcaption {
+  background: var(--al-accent-subtle);
+  color: var(--al-fg-primary);
+}
+
+.sms-guide__illustration dl {
+  margin: 0;
+}
+
+.sms-guide__illustration dl > div + div {
+  border-top: 1px solid var(--al-border-subtle);
+}
+
+.sms-guide__illustration dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--al-fg-primary);
+  overflow-wrap: anywhere;
+}
+
+.sms-guide__step {
+  display: grid;
+  min-width: 0;
+  gap: var(--al-space-12);
+  padding: var(--al-space-16);
+  border: 1px solid var(--al-border-subtle);
+  border-radius: var(--al-radius-control);
+  color: var(--al-fg-secondary);
+  line-height: var(--al-leading-base);
+  overflow-wrap: anywhere;
+}
+
+.sms-guide__step :is(h3, h4, p, pre) {
+  margin: 0;
+}
+
+.sms-guide__step :is(h3, h4) {
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-base) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-semibold);
+}
+
+.sms-guide__step h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--al-space-8);
+}
+
+.sms-guide__step h3 svg {
+  flex: none;
+  width: var(--al-icon-md);
+  height: var(--al-icon-md);
+  color: var(--al-accent);
+}
+
+.sms-guide__step pre,
+.sms-guide__platform {
+  padding: var(--al-space-12);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-subtle);
+}
+
+.sms-guide__step pre {
+  white-space: pre-wrap;
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  font-family: var(--al-font-mono);
+}
+
+.sms-guide__snippet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--al-space-8);
+  min-width: 0;
+  margin-block: var(--al-space-4);
+  padding: var(--al-space-8);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-surface);
+}
+
+.sms-guide__snippet > strong {
+  padding-inline-start: var(--al-space-4);
+  color: var(--al-fg-primary);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+}
+
+.sms-guide__snippet pre {
+  grid-column: 1 / -1;
+  overflow: auto;
+  white-space: pre;
+  user-select: text;
+}
+
+.sms-guide__snippet > span {
+  grid-column: 1 / -1;
+}
+
+.sms-guide__platform {
+  display: grid;
+  align-content: start;
+  gap: var(--al-space-8);
+}
+
+.sms-guide__platform ol {
+  display: grid;
+  gap: var(--al-space-8);
+  margin: 0;
+  padding-inline-start: var(--al-space-24);
+}
+
+.sms-guide__step > .segmented-control {
+  justify-self: start;
+}
+
+.sms-guide__advanced {
+  min-width: 0;
+  border-block-start: 1px solid var(--al-border-subtle);
+}
+
+.sms-guide__advanced > summary {
+  padding-block: var(--al-space-8);
+  color: var(--al-fg-primary);
+  cursor: pointer;
+}
+
+.sms-guide__diagnostics {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  gap: var(--al-space-8) var(--al-space-12);
+  margin: 0 0 var(--al-space-12);
+}
+
+.sms-guide__diagnostics dt {
+  font-weight: var(--al-weight-semibold);
+}
+
+.sms-guide__diagnostics dd {
+  margin: 0;
+}
+
+.sms-guide__diagnostics > div {
+  display: contents;
+}
+
+.sms-guide__advanced pre {
+  margin-block-start: var(--al-space-8);
+}
+
+@container (max-width: 42rem) {
+  .sms-settings__overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .sms-guide__navigation > .button > svg {
+    display: none;
+  }
+
+  .settings-page--controlled .sms-settings .settings-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--al-space-8);
+  }
+
+  .settings-page--controlled .sms-settings .settings-row__control {
+    justify-content: flex-start;
+  }
+}
+
 .settings-page--sidebar .identity-empty,
 .settings-page--sidebar .identity-manager__empty {
   border: 0;

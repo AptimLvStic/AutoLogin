@@ -4,7 +4,7 @@ import React, { useState } from 'react'
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_APP_SETTINGS } from '../../src/shared/theme'
-import type { AppSettings } from '../../src/shared/types'
+import type { AppLanguage, AppSettings } from '../../src/shared/types'
 import { I18nProvider } from '../../src/renderer/src/i18n'
 import { SettingsPage, type SettingsModule } from '../../src/renderer/src/components/SettingsPage'
 import { TooltipLayer } from '../../src/renderer/src/components/TooltipLayer'
@@ -13,15 +13,19 @@ const save = vi.fn(async () => {})
 const noop = async (): Promise<void> => {}
 const notify = vi.fn()
 const openLogsDirectory = vi.fn(async () => {})
+const getSmsState = vi.fn()
+const pairSms = vi.fn()
 
 function Settings({
-  settings = DEFAULT_APP_SETTINGS
+  settings = DEFAULT_APP_SETTINGS,
+  language = 'zh-CN'
 }: {
   settings?: AppSettings
+  language?: AppLanguage
 }): React.JSX.Element {
   const [module, setModule] = useState<SettingsModule>('general')
   return (
-    <I18nProvider language="zh-CN">
+    <I18nProvider language={language}>
       <TooltipLayer />
       <SettingsPage
         module={module}
@@ -46,6 +50,8 @@ function Settings({
 }
 
 beforeEach(async () => {
+  getSmsState.mockResolvedValue({ enabled: false, listening: false, port: null, entries: [] })
+  pairSms.mockResolvedValue('synthetic-key-for-ui-test')
   vi.stubGlobal('autologin', {
     app: {
       getDefaultBrowser: async () => ({ name: 'Example' }),
@@ -56,6 +62,11 @@ beforeEach(async () => {
     },
     data: { listBackups: async () => [], databaseLibrary: async () => ({ entries: [] }) },
     identities: { list: async () => [] },
+    smsRelay: {
+      state: getSmsState,
+      pair: pairSms,
+      onChanged: () => () => undefined
+    },
     vault: { status: async () => ({ helloGates: [] }) }
   })
   await act(async () => { render(<Settings />) })
@@ -69,6 +80,123 @@ afterEach(() => {
 })
 
 describe('设置分类', () => {
+  it('opens only the Funnel guide and copies the exact start command', async () => {
+    const writeText = vi.fn(async () => undefined)
+    vi.stubGlobal('navigator', { clipboard: { writeText } })
+    await act(async () => { fireEvent.click(screen.getByRole('tab', { name: '短信验证码' })) })
+    const guide = screen.getByText('配置指引').closest('details')!
+    expect(guide.open).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: '打开指引' }))
+    expect(guide.open).toBe(true)
+    expect(screen.queryByRole('group', { name: '网络配置' })).toBeNull()
+    const snippet = screen.getByText('启动 Funnel', { exact: true }).closest('.sms-guide__snippet') as HTMLElement
+    const setup = snippet.closest('details')!
+    expect(setup.open).toBe(false)
+    expect(screen.getByRole('heading', { name: '1. 复用已有 HTTPS 地址' })).toBeTruthy()
+    fireEvent.click(within(setup).getByText('还没有地址？查看电脑配置'))
+    expect(setup.open).toBe(true)
+    await act(async () => { fireEvent.click(within(snippet).getByRole('button', { name: '复制' })) })
+    expect(writeText).toHaveBeenCalledWith('tailscale funnel --bg --set-path=/sms-code http://127.0.0.1:47653/sms-code')
+    expect(within(snippet).getByRole('status').textContent).toBe('已复制')
+    expect(pairSms).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['zh-CN', '短信验证码', '打开指引', '复用已有 HTTPS 地址', '验证收件', '排查失败与电脑本机测试'],
+    ['en', 'SMS codes', 'Open guide', 'Reuse your HTTPS URL', 'Verify delivery', 'Troubleshooting and local PC test'],
+    ['zh-TW', '簡訊驗證碼', '開啟指南', '沿用既有 HTTPS 位址', '驗證收件', '排查失敗與電腦本機測試']
+  ] as const)('shows the Funnel and two-check guide in %s', async (language, tab, open, heading, verify, troubleshoot) => {
+    cleanup()
+    await act(async () => { render(<Settings language={language} />) })
+    await act(async () => { fireEvent.click(screen.getByRole('tab', { name: tab })) })
+    fireEvent.click(screen.getByRole('button', { name: open }))
+    expect(screen.getByRole('heading', { name: `1. ${heading}` })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: verify }))
+    const verification = screen.getByRole('heading', { level: 3, name: /^3\./ }).closest('li')!
+    expect(verification.textContent).toContain('012345')
+    expect(verification.textContent).toContain('076543')
+    const summary = within(verification).getByText(troubleshoot)
+    const troubleshooting = summary.closest('details')!
+    expect(troubleshooting.open).toBe(false)
+    fireEvent.click(summary)
+    expect(troubleshooting.open).toBe(true)
+    expect(within(troubleshooting).getByText('tailscale funnel --bg --set-path=/sms-code off')).toBeTruthy()
+    fireEvent.click(summary)
+    expect(troubleshooting.open).toBe(false)
+  })
+
+  it('copies a recovered key without rotating it and shows a visible warning before rotation', async () => {
+    const api = window.autologin.smsRelay
+    const readPairingKey = vi.fn(async () => 'synthetic-restored-key')
+    const writeSecret = vi.fn(async () => undefined)
+    Object.assign(api, { readPairingKey })
+    Object.assign(window.autologin, { clipboard: { writeSecret } })
+    getSmsState.mockResolvedValue({ enabled: true, keyRecoverable: true, listening: true, port: 47653, entries: [] })
+    await act(async () => { fireEvent.click(screen.getByRole('tab', { name: '短信验证码' })) })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '复制配对密钥' })) })
+    expect(writeSecret).toHaveBeenCalledWith('synthetic-restored-key')
+    expect(pairSms).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: '更换密钥', exact: true }))
+    expect(screen.getByText(/旧密钥立即失效/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: '确认更换密钥' }).classList.contains('button--danger')).toBe(true)
+  })
+
+  it('keeps pairing intact on unseal failure and shows how many other codes are available', async () => {
+    const receivedAt = Date.now()
+    const entries = ['first', 'last'].map((id) => ({ id, source: '示例系统', receivedAt, expiresAt: receivedAt + 120_000 }))
+    getSmsState.mockResolvedValue({ enabled: true, listening: true, keyRecoverable: true, port: 47653, entries })
+    Object.assign(window.autologin.smsRelay, { readPairingKey: vi.fn(async () => { throw new Error('synthetic failure') }) })
+    await act(async () => { fireEvent.click(screen.getByRole('tab', { name: '短信验证码' })) })
+    expect(screen.getByText(/另有 1 条有效验证码/)).toBeTruthy()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '显示', exact: true })) })
+    expect(screen.getByText(/无法解封密钥/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: '更换密钥', exact: true })).toBeTruthy()
+    expect(pairSms).not.toHaveBeenCalled()
+  })
+
+  it('shows only the selected phone guide and distinguishes listener status from phone delivery', async () => {
+    getSmsState.mockResolvedValue({ enabled: true, listening: true, port: 47653, entries: [] })
+    await act(async () => { fireEvent.click(screen.getByRole('tab', { name: '短信验证码' })) })
+    expect(screen.getByText('仅本机监听就绪')).toBeTruthy()
+    expect(screen.getByText('暂无有效收件，请用手机发送测试码')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: '打开指引' }))
+    expect(screen.queryByRole('group', { name: '手机系统' })).toBeNull()
+    const phoneStep = screen.getByRole('button', { name: '配置手机' })
+    fireEvent.click(phoneStep)
+    expect(phoneStep.getAttribute('aria-current')).toBe('step')
+    expect(screen.queryByRole('group', { name: '网络配置' })).toBeNull()
+    const platform = screen.getByRole('group', { name: '手机系统' })
+    expect(screen.getByText('iPhone · 快捷指令')).toBeTruthy()
+    fireEvent.click(within(platform).getByRole('button', { name: 'Android' }))
+    expect(screen.getByText('Android · Tasker')).toBeTruthy()
+    expect(screen.queryByText('iPhone · 快捷指令')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '验证收件' }))
+    expect(screen.getByRole('heading', { name: '3. 用手机验证收件' })).toBeTruthy()
+    expect(screen.getByText(/用 Perform Task 调用步骤 2 的发送任务/)).toBeTruthy()
+    expect(screen.queryByRole('group', { name: '手机系统' })).toBeNull()
+  })
+
+  it('allows a failed status check to recover without replacing the pairing key', async () => {
+    getSmsState.mockRejectedValueOnce(new Error('synthetic status failure'))
+    await act(async () => { fireEvent.click(screen.getByRole('tab', { name: '短信验证码' })) })
+    expect(screen.getByText('无法读取状态')).toBeTruthy()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '重新检查' })) })
+    expect(screen.getByText('已关闭')).toBeTruthy()
+    expect(pairSms).not.toHaveBeenCalled()
+  })
+
+  it('生成配对密钥后默认遮挡，可手动显示和隐藏', async () => {
+    await act(async () => { fireEvent.click(screen.getByRole('tab', { name: '短信验证码' })) })
+    getSmsState.mockResolvedValue({ enabled: true, listening: true, port: 47653, entries: [] })
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '开启并生成密钥' })) })
+    const key = screen.getByLabelText<HTMLInputElement>('配对密钥')
+    expect(key.type).toBe('password')
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: '显示', exact: true })) })
+    expect(key.type).toBe('text')
+    fireEvent.click(screen.getByRole('button', { name: '隐藏', exact: true }))
+    expect(key.type).toBe('password')
+  })
+
   it('自动锁定可选择从不并保存', async () => {
     fireEvent.click(screen.getByRole('tab', { name: '安全' }))
     const group = screen.getByRole('group', { name: '自动锁定' })
@@ -84,7 +212,7 @@ describe('设置分类', () => {
   })
   it('常规集中展示外观、快捷键和悬浮球，全局恢复默认仅保留一个入口', async () => {
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
-      '常规', '浏览器与登录', '安全', '统一账号', '数据库', '数据与备份', '关于与更新'
+      '常规', '浏览器与登录', '短信验证码', '安全', '统一账号', '数据库', '数据与备份', '关于与更新'
     ])
     const general = within(screen.getByRole('tabpanel', { name: '常规' }))
     expect(general.getByRole('group', { name: '主题' })).toBeTruthy()
@@ -185,6 +313,8 @@ describe('设置分类', () => {
       for (const [term, section, target] of [
         ['自动锁定', '安全', '自动锁定'],
         ['验证码', '浏览器与登录', '自动提交'],
+        ['配对密钥', '短信验证码', '开启并生成密钥'],
+        ['配置指引', '短信验证码', 'tailscale funnel status'],
         ['代理测试', '浏览器与登录', '测试地址'],
         ['悬浮球图标', '常规', '悬浮球图标'],
         ['复制账号', '常规', '复制账号'],

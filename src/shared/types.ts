@@ -4,6 +4,7 @@ import type {
   VaultCryptoProfile,
   VaultKdfPreset
 } from './vault-crypto'
+import type { SmsRelayState } from './sms-relay'
 
 export const AUTO_LOCK_OPTIONS = [5, 10, 15, 30, 0] as const
 export type AutoLockMinutes = (typeof AUTO_LOCK_OPTIONS)[number]
@@ -1376,6 +1377,16 @@ export interface AppUpdateState {
 }
 
 export interface AutologinApi {
+  smsRelay: {
+    state: () => Promise<SmsRelayState>
+    readCode: (id: string) => Promise<string | null>
+    pair: () => Promise<string>
+    readPairingKey: () => Promise<string | null>
+    retry: () => Promise<void>
+    disable: () => Promise<void>
+    copy: (id: string) => Promise<boolean>
+    onChanged: (callback: (receivedId?: string) => void) => () => void
+  }
   vault: {
     status: () => Promise<VaultStatus>
     create: () => Promise<VaultStatus>

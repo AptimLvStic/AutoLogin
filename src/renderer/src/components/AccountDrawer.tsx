@@ -181,25 +181,6 @@ export function AccountDrawer({
     account || initialSite || (initialGroup === undefined && sites.length > 0) ? 'existing' : 'new'
   )
   const [selectedSiteId, setSelectedSiteId] = useState(initialSite?.id ?? '')
-  const drawerBodyRef = useRef<HTMLDivElement>(null)
-  const loginSectionRef = useRef<HTMLElement>(null)
-  const [hasMoreBelow, setHasMoreBelow] = useState(false)
-  useEffect(() => {
-    const body = drawerBodyRef.current
-    if (!body) return
-    const updateScrollHint = (): void => {
-      setHasMoreBelow(body.scrollHeight - body.scrollTop - body.clientHeight > 2)
-    }
-    updateScrollHint()
-    body.addEventListener('scroll', updateScrollHint, { passive: true })
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updateScrollHint)
-    observer?.observe(body)
-    for (const section of body.children) observer?.observe(section)
-    return () => {
-      body.removeEventListener('scroll', updateScrollHint)
-      observer?.disconnect()
-    }
-  }, [])
   const [siteName, setSiteName] = useState(initialSite?.name ?? '')
   const [startUrl, setStartUrl] = useState(initialSite?.startUrl ?? 'https://')
   const [siteIcon, setSiteIcon] = useState(initialSite?.icon ?? '')
@@ -350,6 +331,7 @@ export function AccountDrawer({
   const [showPassword, setShowPassword] = useState(false)
   const [revealedPassword, setRevealedPassword] = useState('')
   const [busy, setBusy] = useState(false)
+  const submitLockedRef = useRef(false)
   const [error, setError] = useState('')
   const [fieldErrors, setFieldErrors] = useState<{
     siteName?: string
@@ -979,6 +961,7 @@ export function AccountDrawer({
 
   async function submit(event: React.FormEvent): Promise<void> {
     event.preventDefault()
+    if (closedRef.current || submitLockedRef.current) return
     // 编辑态未做任何修改时，保存等同于关闭：不写库、不弹「已保存」提示。
     if (mode === 'edit' && !hasUnsavedChanges) {
       closeDrawerNow()
@@ -1031,6 +1014,7 @@ export function AccountDrawer({
       ? tr('保存书签', 'Save bookmark', '儲存書籤')
       : tr('保存账号修改', 'Save account changes', '儲存帳號變更')
     let saveStage = tr('准备保存', 'Preparing to save', '準備儲存')
+    submitLockedRef.current = true
     setBusy(true)
     try {
       let site: Site
@@ -1188,6 +1172,8 @@ export function AccountDrawer({
       }
     } catch (reason) {
       if (closedRef.current) return
+      submitLockedRef.current = false
+      setBusy(false)
       const message = describeOperationFailure(
         saveLabel,
         saveStage,
@@ -1203,8 +1189,6 @@ export function AccountDrawer({
           durationMs: Date.now() - startedAt
         })
         .catch(() => undefined)
-    } finally {
-      if (!closedRef.current) setBusy(false)
     }
   }
 
@@ -2928,22 +2912,10 @@ export function AccountDrawer({
                   relativeLastLogin(account.lastUsedAt)
                 : tr('尚未登录过', 'Never signed in', '尚未登入過')}
             </span>
-            {!isBookmark && (
-              <button
-                type="button"
-                className="button button--ghost button--small account-drawer__login-jump"
-                onClick={() => {
-                  loginSectionRef.current?.focus({ preventScroll: true })
-                  loginSectionRef.current?.scrollIntoView?.({ block: 'start' })
-                }}
-              >
-                {tr('登录方式与提交设置', 'Login method and submission', '登入方式與提交設定')}
-              </button>
-            )}
           </div>
 
           <form className="account-form account-drawer__form" onSubmit={submit}>
-            <div className="account-drawer__body" ref={drawerBodyRef}>
+            <div className="account-drawer__body">
               <section
                 className="account-form__section account-form__section--required"
                 aria-label={tr('基本信息', 'Basic info', '基本資訊')}
@@ -3097,37 +3069,6 @@ export function AccountDrawer({
                               document.body
                             )}
                         </div>
-                      </div>
-                    )}
-
-                    {!account && !isBookmark && (
-                      <div className="field account-form__span-2">
-                        <div className="drawer-setting-cell__row">
-                          <span className="field__label">{tr('自动提交', 'Auto submit', '自動提交')}</span>
-                          {!linkExistingSite && (
-                            <label className="switch-row__hit">
-                              <input
-                                type="checkbox"
-                                aria-label={tr('自动提交', 'Auto submit', '自動提交')}
-                                aria-describedby="new-account-auto-submit-help"
-                                checked={autoSubmit}
-                                onChange={(event) => setAutoSubmit(event.target.checked)}
-                              />
-                              <span className="switch" aria-hidden="true" />
-                            </label>
-                          )}
-                        </div>
-                        <small id="new-account-auto-submit-help">
-                          {linkExistingSite
-                            ? selectedSite
-                              ? selectedSite.autoSubmit
-                                ? tr('沿用站点设置：已开启。表单填写完整后可自动提交。', 'Uses the site setting: on. Completed forms can submit automatically.', '沿用站點設定：已開啟。表單填寫完整後可自動提交。')
-                                : tr('沿用站点设置：已关闭。请在浏览器中手动提交。', 'Uses the site setting: off. Submit manually in the browser.', '沿用站點設定：已關閉。請在瀏覽器中手動提交。')
-                              : tr('选择已有站点后，可查看它的自动提交设置。', 'Select a saved site to see its auto-submit setting.', '選擇現有站點後，可查看它的自動提交設定。')
-                            : defaultAutoSubmit
-                              ? tr('按应用设置默认开启，可在这里为新站点关闭。遇到验证码时由你手动完成。', 'On by default in app settings. You can turn it off for this new site. Complete captchas manually.', '依應用程式設定預設開啟，可在此為新站點關閉。遇到驗證碼時由你手動完成。')
-                              : tr('按应用设置默认关闭，可在这里为新站点开启。遇到验证码时由你手动完成。', 'Off by default in app settings. You can turn it on for this new site. Complete captchas manually.', '依應用程式設定預設關閉，可在此為新站點開啟。遇到驗證碼時由你手動完成。')}
-                        </small>
                       </div>
                     )}
 
@@ -3649,8 +3590,6 @@ export function AccountDrawer({
                 <section
                   className="account-form__section account-form__section--automation is-open"
                   aria-labelledby="account-drawer-automation-title"
-                  ref={loginSectionRef}
-                  tabIndex={-1}
                 >
                     <div className="account-form__section-head account-form__section-head--plain">
                       <span
@@ -3735,7 +3674,7 @@ export function AccountDrawer({
                             </label>
                           </div>
                         </div>
-                        {account && <div className="drawer-setting-cell">
+                        {account ? <div className="drawer-setting-cell">
                           <div className="drawer-setting-cell__row">
                             <span className="drawer-setting-cell__label">
                               {tr('自动提交', 'Auto submit', '自動提交')}
@@ -3757,6 +3696,33 @@ export function AccountDrawer({
                               <span className="switch" />
                             </label>
                           </div>
+                        </div> : <div className="drawer-setting-cell">
+                          <div className="drawer-setting-cell__row">
+                            <span className="drawer-setting-cell__label">{tr('自动提交', 'Auto submit', '自動提交')}</span>
+                            {!linkExistingSite && (
+                              <label className="switch-row__hit">
+                                <input
+                                  type="checkbox"
+                                  aria-label={tr('自动提交', 'Auto submit', '自動提交')}
+                                  aria-describedby="new-account-auto-submit-help"
+                                  checked={autoSubmit}
+                                  onChange={(event) => setAutoSubmit(event.target.checked)}
+                                />
+                                <span className="switch" aria-hidden="true" />
+                              </label>
+                            )}
+                          </div>
+                          <small id="new-account-auto-submit-help">
+                            {linkExistingSite
+                              ? selectedSite
+                                ? selectedSite.autoSubmit
+                                  ? tr('沿用站点设置：已开启。表单填写完整后可自动提交。', 'Uses the site setting: on. Completed forms can submit automatically.', '沿用站點設定：已開啟。表單填寫完整後可自動提交。')
+                                  : tr('沿用站点设置：已关闭。请在浏览器中手动提交。', 'Uses the site setting: off. Submit manually in the browser.', '沿用站點設定：已關閉。請在瀏覽器中手動提交。')
+                                : tr('选择已有站点后，可查看它的自动提交设置。', 'Select a saved site to see its auto-submit setting.', '選擇現有站點後，可查看它的自動提交設定。')
+                              : defaultAutoSubmit
+                                ? tr('按应用设置默认开启，可在这里为新站点关闭。遇到验证码时由你手动完成。', 'On by default in app settings. You can turn it off for this new site. Complete captchas manually.', '依應用程式設定預設開啟，可在此為新站點關閉。遇到驗證碼時由你手動完成。')
+                                : tr('按应用设置默认关闭，可在这里为新站点开启。遇到验证码时由你手动完成。', 'Off by default in app settings. You can turn it on for this new site. Complete captchas manually.', '依應用程式設定預設關閉，可在此為新站點開啟。遇到驗證碼時由你手動完成。')}
+                          </small>
                         </div>}
                       </div>
 
@@ -4120,12 +4086,6 @@ export function AccountDrawer({
             </div>
 
             <div className="account-drawer__footer">
-              {hasMoreBelow && (
-                <span className="account-drawer__scroll-hint">
-                  <ChevronDown size={14} aria-hidden="true" />
-                  {tr('下方还有内容', 'More below', '下方還有內容')}
-                </span>
-              )}
               {hasUnsavedChanges && (
                 <span className="account-drawer__dirty">
                   <span className="account-drawer__dirty-dot" aria-hidden="true" />

@@ -25,6 +25,7 @@ import { LoadingSpinner } from './LoadingSpinner'
 import { Modal } from './Modal'
 import { fileToastActions } from '../toast-actions'
 import { ImportPreviewDialog } from './ImportPreviewDialog'
+import { LedgerMappingDialog } from './LedgerMappingDialog'
 
 const MIN_DATABASE_IMPORT_FEEDBACK_MS = 450
 
@@ -80,6 +81,7 @@ export function AccountTransferControls({
   const [importPreview, setImportPreview] = useState<ImportPreview | null>(null)
   const [importPreviewBusy, setImportPreviewBusy] = useState(false)
   const [csvSelection, setCsvSelection] = useState<CsvFileSelection | null>(null)
+  const [ledgerSelection, setLedgerSelection] = useState<CsvFileSelection | null>(null)
   const [csvPassword, setCsvPassword] = useState('')
   const [csvError, setCsvError] = useState('')
   const [csvBusy, setCsvBusy] = useState(false)
@@ -93,6 +95,7 @@ export function AccountTransferControls({
         kdbxBusy ||
         autologinBusy ||
         csvBusy ||
+        Boolean(ledgerSelection) ||
         Boolean(importPreview) ||
         importPreviewBusy
     )
@@ -104,6 +107,7 @@ export function AccountTransferControls({
     importPreview,
     importPreviewBusy,
     kdbxBusy,
+    ledgerSelection,
     onDatabaseBusyChange
   ])
 
@@ -171,6 +175,10 @@ export function AccountTransferControls({
         setCsvSelection(selection)
         setCsvPassword('')
         setCsvError('')
+        return
+      }
+      if (selection.sheets?.length) {
+        setLedgerSelection(selection)
         return
       }
       const result = await window.autologin.data.importCsv({ token: selection.token })
@@ -492,9 +500,9 @@ export function AccountTransferControls({
                   <FileSpreadsheet size={15} />
                   <span>
                     {tr(
-                      '导入到当前数据库',
-                      'Import into current database',
-                      '匯入到目前資料庫'
+                      '从台账导入到当前数据库',
+                      'Import ledger into current database',
+                      '從台帳匯入到目前資料庫'
                     )}
                   </span>
                 </button>
@@ -507,9 +515,9 @@ export function AccountTransferControls({
                   <Upload size={15} />
                   <span>
                     {tr(
-                      '导入到新数据库',
-                      'Import into new database',
-                      '匯入到新資料庫'
+                      '从台账导入到新数据库',
+                      'Import ledger into a new database',
+                      '從台帳匯入到新資料庫'
                     )}
                   </span>
                 </button>
@@ -782,6 +790,19 @@ export function AccountTransferControls({
           busy={importPreviewBusy}
           onClose={() => void cancelImportPreview()}
           onConfirm={commitImport}
+        />
+      )}
+
+      {ledgerSelection?.sheets && (
+        <LedgerMappingDialog
+          fileName={ledgerSelection.fileName}
+          sheets={ledgerSelection.sheets}
+          onClose={() => setLedgerSelection(null)}
+          onApply={async (mapping) => {
+            const result = await window.autologin.data.importCsv({ token: ledgerSelection.token, mapping })
+            setLedgerSelection(null)
+            if (result) setImportPreview(result)
+          }}
         />
       )}
 

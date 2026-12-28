@@ -1,6 +1,6 @@
 import { readFile, stat } from 'node:fs/promises'
-import { basename } from 'node:path'
-import { randomUUID } from 'node:crypto'
+import { basename, extname } from 'node:path'
+import { createHash, randomUUID } from 'node:crypto'
 import { parse } from 'csv-parse/sync'
 import {
   Consts,
@@ -26,6 +26,8 @@ import { escapeCsvCell } from '@shared/csv'
 import { databaseFileNameFor } from '@shared/database-files'
 import { groupLevel, normalizeGroupPath } from '@shared/group-tree'
 import { accountTagsFromValues } from '@shared/tags'
+import { LEDGER_FIELDS, REQUIRED_LEDGER_FIELDS, type LedgerField, type LedgerMapping, type LedgerSheet } from '@shared/ledger-import'
+import { LEDGER_HEADER_SCAN_ROWS, MAX_LEDGER_COLUMNS, MAX_LEDGER_ROWS, readLedgerWorkbook, type LedgerTable } from './ledger-workbook'
 import type {
   AccountTab,
   AccountTabSource,
@@ -82,6 +84,19 @@ const CSV_HEADER_ALIASES: Record<string, string> = {
   '备注': 'note'
 }
 
+const LEDGER_HEADER_ALIASES: Record<string, LedgerField> = {
+  系统名称: 'siteName', 应用名称: 'siteName', 系统: 'siteName', 網站名稱: 'siteName',
+  站點名稱: 'siteName', 网站名称: 'siteName', 网站: 'siteName', title: 'siteName',
+  访问地址: 'startUrl', 系统地址: 'startUrl', 登录链接: 'startUrl', 网址: 'startUrl', 登录url: 'startUrl',
+  登入位址: 'startUrl', 登入地址: 'startUrl', url: 'startUrl', website: 'startUrl',
+  登录账号: 'username', 登录帐号: 'username', 账号: 'username', 帐号: 'username',
+  使用者名稱: 'username', 帳號: 'username', 用户账号: 'username', login: 'username',
+  登录密码: 'password', 管理密码: 'password', 账号密码: 'password', 口令: 'password',
+  登入密碼: 'password', 密碼: 'password', pwd: 'password',
+  系统分类: 'siteGroup', 类别: 'siteGroup', 分类: 'siteGroup', 分組: 'siteGroup',
+  category: 'siteGroup', group: 'siteGroup'
+}
+
 export interface ImportedLoginCandidate {
   siteName: string
   startUrl: string
@@ -106,21 +121,31 @@ let argon2Configured = false
 export interface CsvFileInspection {
   encrypted: boolean
   size: number
+  fingerprint: string
+  sheets?: LedgerSheet[]
 }
 
 export async function inspectCsvFile(path: string): Promise<CsvFileInspection> {
   const buffer = await readBoundedFile(path)
+  const encrypted = envelopeFormatOfBuffer(buffer) === 'autologin-csv'
   return {
-    encrypted: envelopeFormatOfBuffer(buffer) === 'autologin-csv',
-    size: buffer.byteLength
+    encrypted,
+    size: buffer.byteLength,
+    fingerprint: createHash('sha256').update(buffer).digest('hex'),
+    sheets: encrypted ? undefined : readLedgerTables(path, buffer).map(describeLedgerSheet)
   }
 }
 
 export async function parseCsvImport(
   path: string,
-  password?: string
+  password?: string,
+  mapping?: LedgerMapping,
+  fingerprint?: string
 ): Promise<ParsedImport> {
   const buffer = await readBoundedFile(path)
+  if (fingerprint && createHash('sha256').update(buffer).digest('hex') !== fingerprint) {
+    throw new Error('台账文件已变更，请重新选择后再导入')
+  }
   if (envelopeFormatOfBuffer(buffer) === 'autologin-csv') {
     if (!password) {
       throw new Error('该 CSV 文件已加密，请输入导出时设置的密码')
@@ -138,9 +163,11 @@ export async function parseCsvImport(
       }
       throw error
     }
-    return parseCsvBuffer(plaintext)
+    return parseLedgerTable(readCsvLedger(plaintext))
   }
-  return parseCsvBuffer(buffer)
+  const table = readLedgerTables(path, buffer)[mapping?.sheet ?? 0]
+  if (!table) throw new Error('请选择有效的工作表')
+  return parseLedgerTable(table, mapping)
 }
 
 function envelopeFormatOfBuffer(buffer: Buffer): ExportEnvelopeFormat | null {
@@ -150,52 +177,90 @@ function envelopeFormatOfBuffer(buffer: Buffer): ExportEnvelopeFormat | null {
   return detectEnvelopeFormat(buffer.subarray(0, 256).toString('utf8'))
 }
 
-function parseCsvBuffer(buffer: Buffer): ParsedImport {
+function readCsvLedger(buffer: Buffer): LedgerTable {
   const text = stripCsvCommentLines(decodeCsvBuffer(buffer))
-  let records: Record<string, string>[]
+  for (const delimiter of [',', '\t', ';']) {
+    try {
+      const rows = parse(text, {
+        delimiter, bom: true, skip_empty_lines: true, trim: true,
+        relax_quotes: true, to: MAX_LEDGER_ROWS + 2
+      }) as string[][]
+      if ((rows[0]?.length ?? 0) > 1) return { name: '', rows, firstRow: 1 }
+    } catch {
+      continue
+    }
+  }
+  throw new Error('无法解析 CSV 台账，请检查表头、分隔符和每行列数')
+}
 
-  try {
-    records = parse(text, {
-      bom: true,
-      columns: (header: string[]) =>
-        header.map((value) => {
-          const cleaned = value.trim().replace(/^\uFEFF/, '')
-          return CSV_HEADER_ALIASES[cleaned.toLocaleLowerCase()] ?? cleaned
-        }),
-      skip_empty_lines: true,
-      trim: true,
-      relax_column_count: false,
-      relax_quotes: true
-    }) as Record<string, string>[]
-  } catch (error) {
-    throw new Error(
-      `CSV 格式无效：${error instanceof Error ? error.message : '无法解析文件'}`
-    )
+function readLedgerTables(path: string, buffer: Buffer): LedgerTable[] {
+  const extension = extname(path).toLowerCase()
+  if (extension === '.xlsx' || extension === '.xls') {
+    const tables = readLedgerWorkbook(buffer, extension)
+    if (tables.length === 0) throw new Error('工作簿没有可导入的数据')
+    return tables
   }
+  return [readCsvLedger(buffer)]
+}
 
-  if (records.length === 0) {
-    throw new Error('CSV 文件没有可导入的数据行')
-  }
-  if (records.length > MAX_IMPORT_ROWS) {
-    throw new Error(`单次最多导入 ${MAX_IMPORT_ROWS} 行账号`)
-  }
+function ledgerFieldOf(cell: string): string | undefined {
+  const normalized = cell.normalize('NFKC').toLowerCase().replace(/[\s_-]+/g, '')
+  if (Object.hasOwn(CSV_HEADER_ALIASES, normalized)) return CSV_HEADER_ALIASES[normalized]
+  return Object.hasOwn(LEDGER_HEADER_ALIASES, normalized) ? LEDGER_HEADER_ALIASES[normalized] : undefined
+}
 
-  const headers = new Set(Object.keys(records[0] ?? {}))
-  // 密码列可以没有：导出报表默认不含密码，导回来时按「缺密码」标出来，仍然可以导入。
-  const missing = ['siteName', 'startUrl', 'username'].filter(
-    (header) => !headers.has(header)
-  )
-  if (missing.length > 0) {
-    throw new Error(`CSV 缺少必要列：${missing.join(', ')}`)
+function describeLedgerSheet(table: LedgerTable): LedgerSheet {
+  const firstNonEmpty = table.rows.findIndex((row) => row.some((cell) => cell.trim()))
+  const detectedHeader = table.name ? table.rows.slice(0, LEDGER_HEADER_SCAN_ROWS).findIndex((row) => {
+    const fields = new Set(row.map(ledgerFieldOf))
+    return REQUIRED_LEDGER_FIELDS.every((field) => fields.has(field))
+  }) : -1
+  const headerIndex = detectedHeader >= 0 ? detectedHeader : firstNonEmpty
+  const row = table.rows[headerIndex]
+  if (!row || row.length > MAX_LEDGER_COLUMNS) throw new Error('台账需要有效表头且最多支持 128 列')
+  const headers = row.map((cell) => cell.trim().slice(0, 120))
+  const fields = headers.map(ledgerFieldOf)
+  const suggested: LedgerSheet['suggested'] = {}
+  const ambiguous: LedgerField[] = []
+  for (const field of LEDGER_FIELDS) {
+    const index = fields.indexOf(field)
+    if (index === -1) continue
+    if (index === fields.lastIndexOf(field)) suggested[field] = index
+    else ambiguous.push(field)
   }
+  return {
+    name: table.name, headerRow: headerIndex + table.firstRow, headers, suggested, ambiguous,
+    signature: createHash('sha256').update(JSON.stringify(headers)).digest('hex')
+  }
+}
+
+function parseLedgerTable(table: LedgerTable, mapping?: LedgerMapping): ParsedImport {
+  const { headerRow, headers, suggested, ambiguous } = describeLedgerSheet(table)
+  if (!mapping && ambiguous.length) throw new Error('台账有多个候选列，请确认列映射')
+  const columns = mapping?.columns ?? suggested
+  const indexes = Object.values(columns)
+  if (indexes.some((index) => !Number.isInteger(index) || index < 0 || index >= headers.length) ||
+      new Set(indexes).size !== indexes.length) {
+    throw new Error('请为每个字段选择不同的有效台账列')
+  }
+  if (REQUIRED_LEDGER_FIELDS.some((field) => columns[field] === undefined)) {
+    throw new Error('请指定站点名称、登录地址和用户名对应的列')
+  }
+  const rows = table.rows.slice(headerRow - table.firstRow + 1)
+  if (rows.length > MAX_LEDGER_ROWS) throw new Error(`单次最多导入 ${MAX_LEDGER_ROWS} 行账号`)
 
   const candidates: ImportedLoginCandidate[] = []
   const warnings: string[] = []
   const skipDetails: ImportSkipDetail[] = []
   let skipped = 0
 
-  records.forEach((record, index) => {
-    const rowNumber = index + 2
+  rows.forEach((row, index) => {
+    const record: Record<string, string | undefined> = {}
+    for (const field of LEDGER_FIELDS) {
+      const column = columns[field]
+      if (column !== undefined) record[field] = row[column]
+    }
+    const rowNumber = headerRow + index + 1
     const siteName = clean(record.siteName)
     const rawUrl = clean(record.startUrl)
     const username = clean(record.username)

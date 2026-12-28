@@ -33,7 +33,11 @@ it('CSV 新建库只保存勾选项，迁移后主库和独立快照都能解锁
     const call = (name: string, ...args: unknown[]) => dispatchBackendRequest(name, args, 'main')
     await call('vault:create')
     const selection = await call('data:choose-csv', { mode: 'new', tabId: 'local' }) as CsvFileSelection
-    const preview = await call('data:import-csv', { token: selection.token }) as ImportPreview
+    const sheet = selection.sheets?.[0]
+    expect(sheet?.suggested).toMatchObject({ siteName: 0, startUrl: 1, username: 3 })
+    const preview = await call('data:import-csv', {
+      token: selection.token, mapping: { sheet: 0, columns: sheet?.suggested }
+    }) as ImportPreview
     const result = await call('data:commit-import', {
       token: preview.token, selectedIndexes: [0], databasePassword: password
     }) as DataImportResult

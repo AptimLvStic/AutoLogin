@@ -907,7 +907,19 @@ export const csvImportInputSchema = z
 export const csvSelectionImportSchema = z
   .object({
     token: z.string().regex(/^[a-f0-9-]{36}$/),
-    password: z.string().min(1, '请输入导出时设置的密码').max(256).optional()
+    password: z.string().min(1, '请输入导出时设置的密码').max(256).optional(),
+    mapping: z.strictObject({
+      sheet: z.number().int().min(0).max(31),
+      columns: z.strictObject({
+        siteName: z.number().int().min(0).max(127).optional(),
+        startUrl: z.number().int().min(0).max(127).optional(),
+        username: z.number().int().min(0).max(127).optional(),
+        password: z.number().int().min(0).max(127).optional(),
+        siteGroup: z.number().int().min(0).max(127).optional(),
+        autoSubmit: z.number().int().min(0).max(127).optional(),
+        favorite: z.number().int().min(0).max(127).optional()
+      })
+    }).optional()
   })
   .strict()
 

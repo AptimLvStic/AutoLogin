@@ -333,6 +333,7 @@ const pendingCsvSelections = new Map<
     fileName: string
     size: number
     encrypted: boolean
+    fingerprint: string
     mode: 'current' | 'new'
     tabId: string
     expiresAt: number
@@ -2414,10 +2415,10 @@ function registerIpc(): void {
     if (!mainWindow) return null
     cleanExpiredCsvSelections()
     const selection = await dialog.showOpenDialog(mainWindow, {
-      title: '导入标准 CSV 账号',
+      title: '从密码台账导入账号',
       buttonLabel: '导入',
       properties: ['openFile'],
-      filters: [{ name: 'CSV 文件', extensions: ['csv'] }]
+      filters: [{ name: 'Excel / CSV 台账', extensions: ['xlsx', 'xls', 'csv'] }]
     })
     const selectedPath = selection.filePaths[0]
     if (selection.canceled || !selectedPath) {
@@ -2434,6 +2435,7 @@ function registerIpc(): void {
       fileName: basename(path),
       size: inspection.size,
       encrypted: inspection.encrypted,
+      fingerprint: inspection.fingerprint,
       mode: parsedInput.data.mode,
       tabId: parsedInput.data.tabId,
       expiresAt: Date.now() + 10 * 60 * 1000
@@ -2442,7 +2444,8 @@ function registerIpc(): void {
       token,
       fileName: basename(path),
       size: inspection.size,
-      encrypted: inspection.encrypted
+      encrypted: inspection.encrypted,
+      sheets: inspection.sheets
     }
   })
   ipcMain.handle('data:import-csv', async (event, payload: unknown): Promise<ImportPreview | null> => {
@@ -2459,8 +2462,17 @@ function registerIpc(): void {
     if (selection.encrypted && !parsedInput.data.password) {
       throw new Error('该 CSV 文件已加密，请输入导出时设置的密码')
     }
+    const importVault = vault
+    const generation = importVault.getLockGeneration()
     try {
-      const parsed = await parseCsvImport(selection.path, parsedInput.data.password)
+      const parsed = await parseCsvImport(
+        selection.path, parsedInput.data.password, parsedInput.data.mapping, selection.fingerprint
+      )
+      if (pendingCsvSelections.get(parsedInput.data.token) !== selection) {
+        throw new Error('台账文件选择已过期，请重新选择文件')
+      }
+      if (vault !== importVault) throw new Error('数据库位置已变更，请重新选择台账')
+      importVault.assertLockGeneration(generation)
       const preview = stageImportPreview({
         parsed,
         source: 'csv',

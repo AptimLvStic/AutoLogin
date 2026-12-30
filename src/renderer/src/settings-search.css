@@ -130,6 +130,7 @@
   font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
 }
 
+[data-settings-target]:focus-visible,
 .settings-search-target {
   outline: var(--al-space-2) solid var(--al-accent);
   outline-offset: calc(-1 * var(--al-space-2));

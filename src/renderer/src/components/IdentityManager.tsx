@@ -38,7 +38,7 @@ import { OtpSecretEditor } from './OtpSecretEditor'
 import { parseOtpBackup, serializeOtpBackup } from '@shared/otp-backup'
 import { DEFAULT_OTP_CONFIG } from '@shared/types'
 import { fileToastActions } from '../toast-actions'
-import { OtpLiveCode, OtpRing, formatOtpDigits, useLiveOtp } from './OtpLiveCode'
+import { OtpLiveCode, OtpRing, formatOtpDigits, useLiveOtpState } from './OtpLiveCode'
 import { ThemedSelect } from './ThemedSelect'
 
 const PLATFORM_OPTIONS: Array<{ value: IdentityPlatform; label: string }> = [
@@ -147,7 +147,7 @@ export function IdentityManager({
   // 编辑弹框里的动态码走和账号行相同的取码 hook：取一次码后本地每秒自减，只读不续期。
   const editorHasSavedOtp = Boolean(editor?.identityId && editor.hasOtp && !editor.otpClear)
   const editorOtpActive = Boolean(editor && (editor.otpSecret.trim() || (editorHasSavedOtp && editorOtpRevealed)))
-  const editorOtp = useLiveOtp(
+  const { code: editorOtp, status: editorOtpLoadStatus } = useLiveOtpState(
     {
       secret: editor?.otpSecret.trim() || undefined,
       identityId: editor && !editor.otpSecret.trim() && editorHasSavedOtp ? editor.identityId : undefined
@@ -1335,6 +1335,7 @@ export function IdentityManager({
                     config={editorOtpConfig}
                     configTouched={editor.otpConfigTouched}
                     live={editorOtp}
+                    unavailable={editorOtpLoadStatus === 'ready' ? undefined : editorOtpLoadStatus}
                     onCopyCode={() => void copyEditorOtpCode()}
                     secret={
                       editorHasSavedOtp && !editor.otpEditing

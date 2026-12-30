@@ -155,15 +155,18 @@
 
 .login-status-rail__tabs {
   display: flex;
-  gap: var(--al-space-16);
-  padding: 0 var(--al-space-12);
+  flex-wrap: wrap;
+  gap: var(--al-space-4);
+  padding: var(--al-space-4) var(--al-space-12);
   border-bottom: 1px solid var(--al-border-default);
 }
 
 .login-status-rail__tabs button {
-  padding: var(--al-space-8) 0;
+  min-height: var(--al-tap-min);
+  flex: 1 1 auto;
+  padding: var(--al-space-4) var(--al-space-6);
   border: 0;
-  border-bottom: 2px solid transparent;
+  border-radius: var(--al-radius-control);
   background: transparent;
   color: var(--al-fg-secondary);
   font: inherit;
@@ -171,14 +174,31 @@
 }
 
 .login-status-rail__tabs button.is-active {
-  border-bottom-color: var(--al-accent);
+  background: var(--al-accent-subtle);
   color: var(--al-accent);
   font-weight: var(--al-weight-semibold);
+}
+
+.login-status-rail__tabs button:not(.is-active):hover {
+  background: var(--al-bg-hover);
+  color: var(--al-fg-primary);
 }
 
 .login-status-rail__tabs button:focus-visible {
   outline: none;
   box-shadow: var(--al-focus-ring);
+}
+
+.login-status-rail__tabpanel {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.login-status-rail__tabpanel:focus-visible {
+  outline: var(--al-space-2) solid var(--al-focus-color);
+  outline-offset: calc(-1 * var(--al-space-2));
 }
 
 .login-status-rail__recording {
@@ -876,7 +896,14 @@
   white-space: nowrap;
 }
 
-.login-status-rail__row-line .login-status-rail__time {
+.login-status-rail__row-details {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--al-space-6);
+}
+
+.login-status-rail__row-details .login-status-rail__time {
   flex: 0 0 auto;
   margin-left: auto;
 }
@@ -899,6 +926,10 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
+}
+
+.login-status-rail__row:is(.is-manual, .is-failed) .login-status-rail__reason {
+  color: var(--al-fg-primary);
 }
 
 /* 标准密度把原因展到两行：失败/需人工时要能直接读出为什么。 */

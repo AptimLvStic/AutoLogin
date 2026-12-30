@@ -140,7 +140,8 @@ export async function parseCsvImport(
   path: string,
   password?: string,
   mapping?: LedgerMapping,
-  fingerprint?: string
+  fingerprint?: string,
+  defaultAutoSubmit = true
 ): Promise<ParsedImport> {
   const buffer = await readBoundedFile(path)
   if (fingerprint && createHash('sha256').update(buffer).digest('hex') !== fingerprint) {
@@ -163,11 +164,11 @@ export async function parseCsvImport(
       }
       throw error
     }
-    return parseLedgerTable(readCsvLedger(plaintext))
+    return parseLedgerTable(readCsvLedger(plaintext), undefined, defaultAutoSubmit)
   }
   const table = readLedgerTables(path, buffer)[mapping?.sheet ?? 0]
   if (!table) throw new Error('请选择有效的工作表')
-  return parseLedgerTable(table, mapping)
+  return parseLedgerTable(table, mapping, defaultAutoSubmit)
 }
 
 function envelopeFormatOfBuffer(buffer: Buffer): ExportEnvelopeFormat | null {
@@ -234,7 +235,11 @@ function describeLedgerSheet(table: LedgerTable): LedgerSheet {
   }
 }
 
-function parseLedgerTable(table: LedgerTable, mapping?: LedgerMapping): ParsedImport {
+function parseLedgerTable(
+  table: LedgerTable,
+  mapping: LedgerMapping | undefined,
+  defaultAutoSubmit: boolean
+): ParsedImport {
   const { headerRow, headers, suggested, ambiguous } = describeLedgerSheet(table)
   if (!mapping && ambiguous.length) throw new Error('台账有多个候选列，请确认列映射')
   const columns = mapping?.columns ?? suggested
@@ -249,6 +254,10 @@ function parseLedgerTable(table: LedgerTable, mapping?: LedgerMapping): ParsedIm
   const rows = table.rows.slice(headerRow - table.firstRow + 1)
   if (rows.length > MAX_LEDGER_ROWS) throw new Error(`单次最多导入 ${MAX_LEDGER_ROWS} 行账号`)
 
+  const legacyFields = mapping ? [] : headers.map(ledgerFieldOf)
+  const legacyAutoSubmit = legacyFields.indexOf('autoSubmit')
+  const legacyFavorite = legacyFields.indexOf('favorite')
+  const groupName = optionalGroup(mapping?.groupName)
   const candidates: ImportedLoginCandidate[] = []
   const warnings: string[] = []
   const skipDetails: ImportSkipDetail[] = []
@@ -289,12 +298,12 @@ function parseLedgerTable(table: LedgerTable, mapping?: LedgerMapping): ParsedIm
     candidates.push({
       siteName: resolvedSiteName,
       startUrl: normalizedUrl,
-      siteGroup: optionalGroup(record.siteGroup),
+      siteGroup: groupName ?? optionalGroup(record.siteGroup),
       username,
       password,
       missingFields: fields.missingFields,
-      autoSubmit: parseBoolean(record.autoSubmit, true),
-      favorite: parseBoolean(record.favorite, false),
+      autoSubmit: parseBoolean(row[legacyAutoSubmit], defaultAutoSubmit),
+      favorite: parseBoolean(row[legacyFavorite], false),
       rowNumber
     })
   })

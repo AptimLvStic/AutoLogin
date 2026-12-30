@@ -8,7 +8,7 @@ import type { AccountLoginStatus, LoginBatchState } from '../../src/shared/types
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn(async () => undefined) }))
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke }))
 import { LoginStatusWindow, useLoginStatusWindow } from '../../src/renderer/src/components/LoginStatusWindow'
-import type { RecordingRailState } from '../../src/renderer/src/components/LoginStatusRail'
+import { LoginStatusRail, type RecordingRailState } from '../../src/renderer/src/components/LoginStatusRail'
 
 class TestChannel {
   static all = new Set<TestChannel>()
@@ -30,6 +30,42 @@ const status: AccountLoginStatus = {
 afterEach(() => { TestChannel.all.clear(); invoke.mockClear() })
 
 describe('登录状态独立窗口', () => {
+  it('支持键盘切换任务页签，实时更新时保留零条的已选筛选', async () => {
+    const host = document.createElement('div')
+    document.body.append(host)
+    const root = createRoot(host)
+    const draw = async (statuses: AccountLoginStatus[]) => act(async () => {
+      root.render(<LoginStatusRail open drawerMode={false} statuses={statuses} batchActive={false}
+        tr={(label) => label} locale="zh-CN" onOpenChange={() => undefined}
+        onCopySms={async () => undefined} onRetry={async () => undefined} onClearManualHold={async () => undefined} />)
+    })
+    try {
+      await draw([status])
+      const [login, recording, sms] = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+      expect([login?.tabIndex, recording?.tabIndex, sms?.tabIndex]).toEqual([0, -1, -1])
+      await act(async () => { fireEvent.keyDown(login!, { key: 'ArrowRight' }) })
+      expect(document.activeElement).toBe(recording)
+      expect(recording?.getAttribute('aria-selected')).toBe('true')
+      await act(async () => { fireEvent.keyDown(recording!, { key: 'End' }) })
+      expect(document.activeElement).toBe(sms)
+      expect(document.getElementById(sms!.getAttribute('aria-controls')!)?.getAttribute('aria-labelledby')).toBe(sms!.id)
+      await act(async () => { fireEvent.keyDown(sms!, { key: 'Home' }) })
+      expect(document.activeElement).toBe(login)
+      const failed = host.querySelectorAll<HTMLButtonElement>('.login-status-rail__chip')[1]!
+      await act(async () => { fireEvent.click(failed) })
+      await draw([{ ...status, state: 'authenticated' }])
+      expect(failed.getAttribute('aria-pressed')).toBe('true')
+      expect(failed.querySelector('.n')?.textContent).toBe('0')
+      expect(host.textContent).toContain('清除搜索与筛选')
+      await draw([])
+      expect(failed.getAttribute('aria-pressed')).toBe('true')
+      expect(host.textContent).toContain('清除搜索与筛选')
+    } finally {
+      await act(async () => root.unmount())
+      host.remove()
+    }
+  })
+
   it('同步正在录制的账号和实时状态，结束后显示空状态', async () => {
     ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true
     const recording = { recording: true, recordingPaused: false, accountLabel: '录制账号', siteName: '录制站点', recordingStepCount: 1, recordingSteps: [{ id: 'step-1', type: 'fillUsername' as const, selectorLabel: '#username' }], recordingStartedAt: '2026-01-01T00:00:00Z', currentUrl: '', currentOrigin: '', originTrusted: true }

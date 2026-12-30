@@ -59,6 +59,7 @@ export function OtpCard({
   config,
   configTouched = false,
   live,
+  unavailable,
   onCopyCode,
   secret,
   inheritedLabel,
@@ -80,6 +81,7 @@ export function OtpCard({
   config: OtpConfig
   configTouched?: boolean
   live: OtpCode | null
+  unavailable?: React.ComponentProps<typeof OtpVerification>['unavailable']
   onCopyCode?(): void
   secret?: OtpCardSecretControls
   inheritedLabel?: string
@@ -150,6 +152,7 @@ export function OtpCard({
             <>
               <OtpVerification
                 live={live}
+                unavailable={unavailable}
                 config={config}
                 configTouched={configTouched}
                 onCopyCode={onCopyCode}

@@ -32,8 +32,16 @@ it('CSV 新建库只保存勾选项，迁移后主库和独立快照都能解锁
     await import('../../src/main/index')
     const call = (name: string, ...args: unknown[]) => dispatchBackendRequest(name, args, 'main')
     await call('vault:create')
+    const readSettings = VaultManager.prototype.getSettings
+    vi.spyOn(VaultManager.prototype, 'getSettings').mockImplementation(function (this: InstanceType<typeof VaultManager>) {
+      return { ...readSettings.call(this), defaultAutoSubmit: false }
+    })
     const selection = await call('data:choose-csv', { mode: 'new', tabId: 'local' }) as CsvFileSelection
-    const preview = await call('data:import-csv', { token: selection.token }) as ImportPreview
+    const sheet = selection.sheets?.[0]
+    expect(sheet?.suggested).toMatchObject({ siteName: 0, startUrl: 1, username: 3 })
+    const preview = await call('data:import-csv', {
+      token: selection.token, mapping: { sheet: 0, columns: sheet?.suggested, groupName: '巡检导入' }
+    }) as ImportPreview
     const result = await call('data:commit-import', {
       token: preview.token, selectedIndexes: [0], databasePassword: password
     }) as DataImportResult
@@ -66,6 +74,7 @@ it('CSV 新建库只保存勾选项，迁移后主库和独立快照都能解锁
     expect(existsSync(file)).toBe(true)
     const snapshot = await fresh.readEncryptedSnapshot(file, password)
     for (const db of [fresh.requireData(), snapshot]) {
+      expect(db.sites).toEqual([expect.objectContaining({ autoSubmit: false, group: '巡检导入' })])
       expect(db.accounts.map(item => item.password)).toEqual(['selected-secret'])
     }
     fresh.lock()

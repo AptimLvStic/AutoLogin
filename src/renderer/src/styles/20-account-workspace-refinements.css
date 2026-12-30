@@ -107,6 +107,7 @@
 
   .settings-page--sidebar .settings-row:not(:has(.switch-row__hit)) .settings-row__control {
     justify-content: flex-start;
+    flex-wrap: wrap;
   }
 
   .settings-page--sidebar .settings-slider {

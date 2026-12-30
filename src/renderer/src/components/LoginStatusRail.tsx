@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { SMS_RELAY_CODE_TTL_MS, type SmsRelayState } from '@shared/sms-relay'
+import { SmsRelayCodeCard, smsListenerHint, useSmsClock } from './SmsRelayInbox'
 import {
   AlertTriangle,
   ChevronDown,
@@ -43,6 +45,10 @@ export type RecordingRailState = Pick<LoginViewState, 'recording' | 'recordingPa
 export type RecordingRailAction = 'pause' | 'resume' | 'undo' | 'cancel' | 'username' | 'password' | 'trust' | 'finish'
 
 interface LoginStatusRailProps {
+  smsState?: SmsRelayState
+  onCopySms?: (id: string) => Promise<void>
+  onRetrySms?: () => Promise<void>
+  onOpenSmsSettings?: () => Promise<void>
   open: boolean
   drawerMode: boolean
   statuses: AccountLoginStatus[]
@@ -201,6 +207,10 @@ function actionErrorMessage(error: unknown, fallback: string): string {
 
 /** 账号页右侧的登录状态面板：统一视图、实时队列、单次批量重试与停止批次。 */
 export function LoginStatusRail({
+  smsState,
+  onCopySms,
+  onRetrySms,
+  onOpenSmsSettings,
   open,
   drawerMode,
   statuses,
@@ -225,7 +235,17 @@ export function LoginStatusRail({
   onConfirmComplete,
   accountHosts = {}
 }: LoginStatusRailProps): React.JSX.Element | null {
-  const [activeTab, setActiveTab] = useState<'login' | 'recording'>('login')
+  const tabId = useId()
+  const [selectedTab, setActiveTab] = useState<'login' | 'recording' | 'sms'>('login')
+  const activeTab = selectedTab === 'sms' && !onCopySms ? 'login' : selectedTab
+  const [hiddenSmsIds, setHiddenSmsIds] = useState<string[]>([])
+  const [smsRetry, setSmsRetry] = useState<'idle' | 'pending' | 'error'>('idle')
+  const [smsSettingsError, setSmsSettingsError] = useState(false)
+  const smsKey = (entry: { id: string; receivedAt: number }): string => `${entry.id}:${entry.receivedAt}`
+  const smsNow = useSmsClock(smsState?.entries)
+  const liveSmsEntries = smsState?.entries.filter((entry) => entry.expiresAt > smsNow) ?? []
+  const smsEntries = liveSmsEntries.filter((entry) => !hiddenSmsIds.includes(smsKey(entry)))
+  const hiddenSmsCount = liveSmsEntries.length - smsEntries.length
   const [recordingNow, setRecordingNow] = useState(Date.now())
   const [recordingBusy, setRecordingBusy] = useState(false)
   const [recordingError, setRecordingError] = useState('')
@@ -849,13 +869,15 @@ export function LoginStatusRail({
               {row.bucket === 'running' ? <LoadingSpinner size={10} /> : null}
               {label}
             </span>
+          </div>
+          <div className="login-status-rail__row-details">
+            <span className="login-status-rail__row-meta" title={meta}>
+              {meta || '—'}
+            </span>
             <time className="login-status-rail__time" dateTime={row.updatedAt} title={fullTime}>
               {time}
             </time>
           </div>
-          <span className="login-status-rail__row-meta" title={meta}>
-            {meta || '—'}
-          </span>
           {reason ? (
             <span className="login-status-rail__reason" title={reason}>
               {reason}
@@ -917,7 +939,7 @@ export function LoginStatusRail({
   }
 
   const emptyState =
-    total === 0 ? (
+    total === 0 && filter === 'all' && !debouncedQuery.trim() ? (
       <div className="login-status-rail__empty">
         <CircleDashed size={22} aria-hidden="true" />
         <p>
@@ -1045,19 +1067,78 @@ export function LoginStatusRail({
               </div>}
             </header>
 
-            <div className="login-status-rail__tabs" role="tablist" aria-label={tr('任务类型', 'Task type', '任務類型')}>
-              <button type="button" role="tab" aria-selected={activeTab === 'login'} className={activeTab === 'login' ? 'is-active' : ''} onClick={() => setActiveTab('login')}>
+            <div className="login-status-rail__tabs" role="tablist" aria-label={tr('任务类型', 'Task type', '任務類型')}
+              onKeyDown={(event) => {
+                const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+                const index = tabs.indexOf(event.target as HTMLButtonElement)
+                if (index < 0) return
+                const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+                  : event.key === 'ArrowLeft' ? (index - 1 + tabs.length) % tabs.length
+                  : event.key === 'ArrowRight' ? (index + 1) % tabs.length : -1
+                if (next < 0) return
+                event.preventDefault()
+                tabs[next]?.focus()
+                tabs[next]?.click()
+              }}>
+              <button type="button" role="tab" id={`${tabId}-tab-login`} aria-controls={`${tabId}-panel-login`} tabIndex={activeTab === 'login' ? 0 : -1} aria-selected={activeTab === 'login'} className={activeTab === 'login' ? 'is-active' : ''} onClick={() => setActiveTab('login')}>
                 {tr('登录状态', 'Login status', '登入狀態')}
               </button>
-              <button type="button" role="tab" aria-selected={activeTab === 'recording'} className={activeTab === 'recording' ? 'is-active' : ''} onClick={() => setActiveTab('recording')}>
+              <button type="button" role="tab" id={`${tabId}-tab-recording`} aria-controls={`${tabId}-panel-recording`} tabIndex={activeTab === 'recording' ? 0 : -1} aria-selected={activeTab === 'recording'} className={activeTab === 'recording' ? 'is-active' : ''} onClick={() => setActiveTab('recording')}>
                 {tr('录制状态', 'Recording status', '錄製狀態')}
                 {(recordingState?.recording || trialReport) ? ` · ${Number(Boolean(recordingState?.recording)) + Number(Boolean(trialReport))}` : ''}
               </button>
+              {onCopySms && <button type="button" role="tab" id={`${tabId}-tab-sms`} aria-controls={`${tabId}-panel-sms`} tabIndex={activeTab === 'sms' ? 0 : -1} aria-selected={activeTab === 'sms'} className={activeTab === 'sms' ? 'is-active' : ''} onClick={() => setActiveTab('sms')}>
+                {tr('短信验证码', 'SMS codes', '簡訊驗證碼')}
+                {smsEntries.length > 0 && <span className="login-status-sms-count">{smsEntries.length}</span>}
+              </button>}
             </div>
 
-            {activeTab === 'recording' ? (
+            {(['login', 'recording', ...(onCopySms ? ['sms'] : [])]).filter((tab) => tab !== activeTab).map((tab) => (
+              <div key={tab} role="tabpanel" id={`${tabId}-panel-${tab}`} aria-labelledby={`${tabId}-tab-${tab}`} hidden />
+            ))}
+            <div className="login-status-rail__tabpanel" role="tabpanel" id={`${tabId}-panel-${activeTab}`} aria-labelledby={`${tabId}-tab-${activeTab}`} tabIndex={0}>
+            {activeTab === 'sms' ? (
+              <div className="login-status-rail__recording login-status-sms">
+                {smsState?.listening && <div className="login-status-sms__summary">
+                  <span>{tr('正在接收', 'Listening', '正在接收')}</span>
+                  <span>{tr('验证码保留 {minutes} 分钟', 'Codes last {minutes} minutes', '驗證碼保留 {minutes} 分鐘', { minutes: SMS_RELAY_CODE_TTL_MS / 60_000 })}</span>
+                </div>}
+                {!smsEntries.length && <p>{smsState?.enabled
+                  ? smsState.listening
+                      ? tr('暂无验证码。', 'No codes received.', '暫無驗證碼。')
+                      : smsListenerHint(smsState.listenerError, tr) ?? tr('监听未启动。', 'The listener is not running.', '監聽未啟動。')
+                  : smsState
+                    ? tr('请在设置中开启短信接收。', 'Enable SMS reception in Settings.', '請在設定中開啟簡訊接收。')
+                    : tr('接收状态暂不可用。', 'Reception status is unavailable.', '接收狀態暫不可用。')}</p>}
+                {smsState?.enabled && !smsState.listening && onRetrySms && (
+                  <button type="button" className="button" disabled={smsRetry === 'pending'} onClick={() => {
+                    setSmsRetry('pending')
+                    void onRetrySms().then(() => setSmsRetry('idle'), () => setSmsRetry('error'))
+                  }}>{smsRetry === 'pending' ? tr('正在重试…', 'Retrying…', '正在重試…') : tr('重试监听', 'Retry listener', '重試監聽')}</button>
+                )}
+                {smsRetry === 'error' && !smsState?.listening && <p role="alert">{tr('重试失败，请在设置中查看诊断。', 'Retry failed. See diagnostics in Settings.', '重試失敗，請在設定中查看診斷。')}</p>}
+                {smsState?.enabled === false && onOpenSmsSettings && (
+                  <button type="button" className="button" onClick={() => {
+                    setSmsSettingsError(false)
+                    void onOpenSmsSettings().catch(() => setSmsSettingsError(true))
+                  }}>{tr('打开短信设置', 'Open SMS settings', '開啟簡訊設定')}</button>
+                )}
+                {smsSettingsError && smsState?.enabled === false && <p role="alert">{tr('无法打开设置，请从主窗口进入。', 'Cannot open Settings. Use the main window.', '無法開啟設定，請從主視窗進入。')}</p>}
+                {hiddenSmsCount > 0 && <button type="button" className="button button--ghost" onClick={() => setHiddenSmsIds([])}>
+                  {tr(`恢复 ${hiddenSmsCount} 条隐藏验证码`, `Restore ${hiddenSmsCount} hidden codes`, `恢復 ${hiddenSmsCount} 條隱藏驗證碼`)}
+                </button>}
+                {smsEntries.reverse().map((entry) => (
+                  <SmsRelayCodeCard key={entry.id} entry={entry} locale={locale} tr={tr}
+                    onCopy={() => onCopySms?.(entry.id) ?? Promise.reject()}
+                    onDismiss={() => setHiddenSmsIds((ids) => [
+                      ...ids.filter((id) => liveSmsEntries.some((item) => smsKey(item) === id)),
+                      smsKey(entry)
+                    ])} />
+                ))}
+              </div>
+            ) : activeTab === 'recording' ? (
               recordingState?.recording || trialReport ? (
-                <div className="login-status-rail__recording" role="tabpanel">
+                <div className="login-status-rail__recording">
                   {trialReport && (
                     <section className="rec-trial login-status-rail__trial" aria-label={tr('试跑状态', 'Test run status', '試跑狀態')}>
                       <div role="status">
@@ -1164,7 +1245,7 @@ export function LoginStatusRail({
                   </div>}
                 </div>
               ) : (
-                <div className="login-status-rail__empty" role="tabpanel"><CircleDashed size={22} aria-hidden="true" /><p>{tr('当前没有正在进行的录制。', 'No recording is in progress.', '目前沒有進行中的錄製。')}</p></div>
+                <div className="login-status-rail__empty"><CircleDashed size={22} aria-hidden="true" /><p>{tr('当前没有正在进行的录制。', 'No recording is in progress.', '目前沒有進行中的錄製。')}</p></div>
               )
             ) : <>
 
@@ -1223,7 +1304,7 @@ export function LoginStatusRail({
                 {tr('全部', 'All', '全部')}
                 <span className="n">{total}</span>
               </button>
-              {CHIP_ORDER.filter((bucket) => counts[bucket] > 0).map((bucket) => (
+              {CHIP_ORDER.filter((bucket) => counts[bucket] > 0 || filter === bucket).map((bucket) => (
                 <button
                   key={bucket}
                   type="button"
@@ -1358,6 +1439,7 @@ export function LoginStatusRail({
               </footer>
             ) : null}
             </>}
+            </div>
           </>
         ) : null}
       </aside>

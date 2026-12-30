@@ -131,6 +131,8 @@ import {
   matchesLogDateRange
 } from './LogDateFilter'
 import { LoginStatusRail, LoginStatusToolbarButton } from './LoginStatusRail'
+import type { SmsRelayState } from '@shared/sms-relay'
+import { copySmsCode } from './SmsRelayInbox'
 import { selectLoginStatusPendingCount } from '@shared/login-status-view'
 import {
   ManualStepEditor,
@@ -294,6 +296,7 @@ export function LibraryScreen({
   sites: allSites,
   settings,
   appVersion,
+  smsState,
   updateState,
   batchState,
   loginState,
@@ -324,6 +327,7 @@ export function LibraryScreen({
   sites: Site[]
   settings: AppSettings
   appVersion: string
+  smsState?: SmsRelayState
   updateState: AppUpdateState | null
   batchState: LoginBatchState | null
   loginState: LoginViewState | null
@@ -1186,6 +1190,13 @@ export function LibraryScreen({
 
   useLoginStatusWindow({
     open: loginRailOpen,
+    smsState,
+    onCopySms: copySmsCode,
+    onRetrySms: () => window.autologin.smsRelay.retry(),
+    onOpenSmsSettings: () => {
+      setLoginRailOpen(false)
+      chooseSettingsModule('sms')
+    },
     statuses: accountStatuses,
     recordingState: recordingRailState,
     trialProgress,
@@ -4665,13 +4676,15 @@ export function LibraryScreen({
     >
               {document.getElementById('titlebar-login-status')
                 ? createPortal(
-                    <LoginStatusToolbarButton
-                      open={loginRailOpen}
-                      external={isTauri()}
-                      pending={loginRailPendingCount}
-                      label={tr('任务状态', 'Task status', '任務狀態')}
-                      onToggle={() => setLoginRailOpen((current) => !current)}
-                    />,
+                    <>
+                      <LoginStatusToolbarButton
+                        open={loginRailOpen}
+                        external={isTauri()}
+                        pending={loginRailPendingCount}
+                        label={tr('任务状态', 'Task status', '任務狀態')}
+                        onToggle={() => setLoginRailOpen((current) => !current)}
+                      />
+                    </>,
                     document.getElementById('titlebar-login-status')!
                   )
                 : null}
@@ -7450,6 +7463,10 @@ export function LibraryScreen({
               </footer>
               </div>
               {!isTauri() && <LoginStatusRail
+                smsState={smsState}
+                onCopySms={copySmsCode}
+                onRetrySms={() => window.autologin.smsRelay.retry()}
+                onOpenSmsSettings={async () => chooseSettingsModule('sms')}
                 open={view === 'accounts' && loginRailOpen}
                 drawerMode={loginRailNarrow}
                 statuses={accountStatuses}

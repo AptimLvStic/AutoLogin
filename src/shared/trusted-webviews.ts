@@ -23,7 +23,7 @@ const HUD_CHANNELS = new Set([
 /** 小窗只允许自身功能所需的主进程通道。 */
 export function isWebviewChannelAllowed(label: string | undefined, channel: string, args: unknown[]): boolean {
   if (label === undefined || label === 'main') return true
-  if (label === 'login-status') return channel === 'app:report-ui-failure'
+  if (label === 'login-status') return channel === 'app:report-ui-failure' || channel === 'sms-relay:read-code'
   if (label !== 'recording-hud') return false
   if (channel === 'settings:update') {
     const value = args[0]

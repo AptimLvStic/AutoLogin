@@ -30,6 +30,7 @@ import { registerLogIpc } from './log-ipc'
 import { registerSiteIpc } from './site-ipc'
 import { registerTabIpc } from './tab-ipc'
 import { registerIdentityIpc } from './identity-ipc'
+import { SmsRelay } from './sms-relay'
 import {
   copyFileSync,
   existsSync,
@@ -298,6 +299,7 @@ const { findIdentity, listIdentities, syncIdentitiesAfterUnlock, createIdentity,
 let clipboardClearTimer: NodeJS.Timeout | null = null
 let clipboardSecret: string | null = null
 let configDirectory = ''
+let smsRelay: SmsRelay | undefined
 let dataLocationPointerDirectory = ''
 let defaultDataDirectory = ''
 let dataDirectory = ''
@@ -331,6 +333,7 @@ const pendingCsvSelections = new Map<
     fileName: string
     size: number
     encrypted: boolean
+    fingerprint: string
     mode: 'current' | 'new'
     tabId: string
     expiresAt: number
@@ -449,6 +452,23 @@ app.whenReady().then(() => {
   }
   initializeBackupLocation()
   initializeDataStores()
+  smsRelay = new SmsRelay(
+    join(configDirectory, 'sms-relay.digest'),
+    () => Boolean(mainWindow),
+    (receivedId) => sendToRenderer('sms-relay:changed', receivedId),
+    undefined,
+    (event, reason) => {
+      try {
+        appendAppLog(dataDirectory, {
+          level: reason || event.endsWith('_failed') ? 'warning' : 'info',
+          category: 'sms-relay',
+          message: event,
+          details: reason
+        })
+      } catch {}
+    }
+  )
+  smsRelay.restore()
   startBlockWatchdog((durationMs, trace) => {
     appendAppLog(dataDirectory, {
       level: 'error',
@@ -534,6 +554,7 @@ function createWindow(): void {
   }
 
   window.on('closed', () => {
+    smsRelay?.close()
     void closeLoginManagers()
     mainWindow = null
   })
@@ -551,6 +572,7 @@ function createWindow(): void {
   })
 
   ensureLoginManagers()
+  smsRelay?.start()
 
   registerIpc()
 }
@@ -579,6 +601,7 @@ function registerDiagnosticLogging(): void {
 }
 
 function initializeDataStores(): void {
+  smsRelay?.clearCodes()
   if (removeLegacyAccessLog(dataDirectory)) {
     appendAppLog(dataDirectory, {
       level: 'info',
@@ -998,6 +1021,53 @@ async function settleWithin(promise: Promise<unknown>, milliseconds: number): Pr
 }
 
 function registerIpc(): void {
+  const relay = smsRelay
+  if (relay) {
+    const pairingEntropy = Buffer.from('autologin.sms-relay.v1').toString('base64')
+    const unprotectPairingKey = async (sealed: string): Promise<string> => {
+      const result = await requestNative<{ data: string }>('dpapi-unprotect', { data: sealed, entropy: pairingEntropy })
+      return Buffer.from(result.data, 'base64').toString('utf8')
+    }
+    ipcMain.handle('sms-relay:state', (event) => {
+      assertTrustedSender(event)
+      return relay.state()
+    })
+    ipcMain.handle('sms-relay:read-code', (event, id: unknown) => {
+      assertTrustedSender(event)
+      return relay.getCode(requireId(id))?.code ?? null
+    })
+    ipcMain.handle('sms-relay:pair', (event) => {
+      assertTrustedSender(event)
+      return relay.pairProtected(async (token) => {
+        const result = await requestNative<{ data: string }>('dpapi-protect', {
+          data: Buffer.from(token).toString('base64'), entropy: pairingEntropy
+        })
+        return result.data
+      })
+    })
+    ipcMain.handle('sms-relay:read-pairing-key', (event) => {
+      assertTrustedSender(event)
+      return relay.readPairingKey(unprotectPairingKey)
+    })
+    ipcMain.handle('sms-relay:retry', (event) => {
+      assertTrustedSender(event)
+      relay.start()
+    })
+    ipcMain.handle('sms-relay:disable', (event) => {
+      assertTrustedSender(event)
+      relay.disable()
+    })
+    ipcMain.handle('sms-relay:copy', async (event, id: unknown) => {
+      assertTrustedSender(event)
+      const entryId = requireId(id)
+      const item = relay.getCode(entryId)
+      if (!item) return false
+      await copySecret(item.code, Math.max(1, Math.min(30_000, item.expiresAt - Date.now())))
+      if (relay.getCode(entryId)) return true
+      if (clipboardSecret === item.code) await clearCopiedSecret()
+      return false
+    })
+  }
   registerDirectoryIpc({
     assertTrustedSender,
     dataDirectory: () => dataDirectory,
@@ -2345,10 +2415,10 @@ function registerIpc(): void {
     if (!mainWindow) return null
     cleanExpiredCsvSelections()
     const selection = await dialog.showOpenDialog(mainWindow, {
-      title: '导入标准 CSV 账号',
+      title: '从密码台账导入账号',
       buttonLabel: '导入',
       properties: ['openFile'],
-      filters: [{ name: 'CSV 文件', extensions: ['csv'] }]
+      filters: [{ name: 'Excel / CSV 台账', extensions: ['xlsx', 'xls', 'csv'] }]
     })
     const selectedPath = selection.filePaths[0]
     if (selection.canceled || !selectedPath) {
@@ -2365,6 +2435,7 @@ function registerIpc(): void {
       fileName: basename(path),
       size: inspection.size,
       encrypted: inspection.encrypted,
+      fingerprint: inspection.fingerprint,
       mode: parsedInput.data.mode,
       tabId: parsedInput.data.tabId,
       expiresAt: Date.now() + 10 * 60 * 1000
@@ -2373,7 +2444,8 @@ function registerIpc(): void {
       token,
       fileName: basename(path),
       size: inspection.size,
-      encrypted: inspection.encrypted
+      encrypted: inspection.encrypted,
+      sheets: inspection.sheets
     }
   })
   ipcMain.handle('data:import-csv', async (event, payload: unknown): Promise<ImportPreview | null> => {
@@ -2390,8 +2462,18 @@ function registerIpc(): void {
     if (selection.encrypted && !parsedInput.data.password) {
       throw new Error('该 CSV 文件已加密，请输入导出时设置的密码')
     }
+    const importVault = vault
+    const generation = importVault.getLockGeneration()
     try {
-      const parsed = await parseCsvImport(selection.path, parsedInput.data.password)
+      const parsed = await parseCsvImport(
+        selection.path, parsedInput.data.password, parsedInput.data.mapping, selection.fingerprint,
+        importVault.getSettings().defaultAutoSubmit
+      )
+      if (pendingCsvSelections.get(parsedInput.data.token) !== selection) {
+        throw new Error('台账文件选择已过期，请重新选择文件')
+      }
+      if (vault !== importVault) throw new Error('数据库位置已变更，请重新选择台账')
+      importVault.assertLockGeneration(generation)
       const preview = stageImportPreview({
         parsed,
         source: 'csv',
@@ -3017,6 +3099,7 @@ function registerIpc(): void {
   })
   ipcMain.handle('app:clear-all-data', async (event) => {
     assertTrustedSender(event)
+    smsRelay?.disable()
     const data = vault.peekData()
     const accountIds = new Set([
       ...sessionIndex.list(),

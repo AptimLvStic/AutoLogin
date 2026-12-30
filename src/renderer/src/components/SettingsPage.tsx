@@ -10,6 +10,7 @@ import {
   FolderOpen,
   Globe2,
   Info,
+  MessageSquare,
   Monitor,
   Moon,
   Network,
@@ -74,6 +75,7 @@ import { SettingSaveHint, SettingsDomainCard, SettingsRow, SettingsCardHeading }
 import { IdentityManager } from './IdentityManager'
 import { DatabaseSettings } from './DatabaseSettings'
 import { SettingsSearch } from './SettingsSearch'
+import { SmsRelaySettingsPage } from './SmsRelaySettings'
 import { UpdateProgress } from './UpdateDialog'
 import { LoadingSpinner } from './LoadingSpinner'
 import { ThemedSelect } from './ThemedSelect'
@@ -84,6 +86,7 @@ import {
 import appLogoUrl from '../assets/app-logo.png'
 
 export type SettingsModule =
+  | 'sms'
   | 'general'
   | 'browser'
   | 'security'
@@ -1235,11 +1238,13 @@ export function SettingsPage({
 
   function renderSettingsModule(): React.JSX.Element {
     switch (module) {
+      case 'sms':
+        return <SmsRelaySettingsPage />
       case 'general':
         return (
           <>
             <SettingsDomainCard title={tr('外观', 'Appearance', '外觀')}>
-              <SettingsRow label={tr('主题', 'Theme', '主題')}>
+              <SettingsRow searchId="theme" label={tr('主题', 'Theme', '主題')}>
                 <div
                   className="segmented-control"
                   role="group"
@@ -1274,7 +1279,7 @@ export function SettingsPage({
                   </button>
                 </div>
               </SettingsRow>
-              <SettingsRow label={tr('界面语言', 'Language', '介面語言')}>
+              <SettingsRow searchId="language" label={tr('界面语言', 'Language', '介面語言')}>
                 <ThemedSelect
                   className="settings-row__select"
                   ariaLabel={tr('界面语言', 'Language', '介面語言')}
@@ -1288,6 +1293,7 @@ export function SettingsPage({
                 />
               </SettingsRow>
               <SettingsRow
+                searchId="interface-scale"
                 label={tr('界面缩放', 'Interface scale', '介面縮放')}
                 hint={tr(
                   '调整整个界面和控件的大小。范围 70%–115%。',
@@ -1322,6 +1328,7 @@ export function SettingsPage({
                 </button>
               </SettingsRow>
               <SettingsRow
+                searchId="text-size"
                 label={tr('文字大小', 'Text size', '文字大小')}
                 hint={tr(
                   '只改文字，不改窗口尺寸。范围 90%–120%。',
@@ -1361,6 +1368,7 @@ export function SettingsPage({
               title={tr('快捷键', 'Keyboard shortcuts', '快速鍵')}
             >
               <SettingsRow
+                searchId="shortcuts"
                 label={tr('启用内部快捷键', 'Enable shortcuts', '啟用內部快速鍵')}
                 hint={tr(
                   '复制快捷键只在 AutoLogin 内生效，不占用系统快捷键。',
@@ -1381,6 +1389,7 @@ export function SettingsPage({
                 </label>
               </SettingsRow>
               <SettingsRow
+                searchId="copy-password-shortcut"
                 label={tr('复制密码', 'Copy password', '複製密碼')}
                 hint={tr(
                   '选中一个账号后，将密码复制到系统剪贴板。',
@@ -1407,6 +1416,7 @@ export function SettingsPage({
                 />
               </SettingsRow>
               <SettingsRow
+                searchId="copy-account-shortcut"
                 label={tr('复制账号', 'Copy account', '複製帳號')}
                 hint={tr(
                   '选中一个账号后，将用户名复制到系统剪贴板。',
@@ -1433,6 +1443,7 @@ export function SettingsPage({
                 />
               </SettingsRow>
               <SettingsRow
+                searchId="copy-url-shortcut"
                 label={tr('复制 URL', 'Copy URL', '複製 URL')}
                 hint={tr(
                   '选中一个账号后，将站点 URL 复制到系统剪贴板。',
@@ -1477,6 +1488,7 @@ export function SettingsPage({
               title={tr('悬浮球', 'Floating badge', '懸浮球')}
             >
               <SettingsRow
+                searchId="floating-badge"
                 label={tr('显示悬浮球', 'Show the floating badge', '顯示懸浮球')}
                 hint={tr(
                   '悬浮在桌面上的圆形小图标，点一下就能复制账号密码。关掉后它不再出现，登录时也不弹。',
@@ -1495,6 +1507,7 @@ export function SettingsPage({
                 </label>
               </SettingsRow>
               <SettingsRow
+                searchId="badge-icon"
                 label={tr('悬浮球图标', 'Floating badge icon', '懸浮球圖示')}
                 hint={tr(
                   '默认用软件 logo。想换的话选一张图片，会自动裁掉透明或纯色留白并缩到 192px 存进保险库。',
@@ -1548,6 +1561,7 @@ export function SettingsPage({
                 </div>
               </SettingsRow>
               <SettingsRow
+                searchId="match-from-page"
                 label={tr('按网页自动匹配', 'Match from the open page', '依網頁自動比對')}
                 hint={tr(
                   '开着时，浏览网页会读当前浏览器地址栏，认出是哪个站点就把浮条换成那个站点的账号。',
@@ -1583,6 +1597,7 @@ export function SettingsPage({
               )}
             >
               <SettingsRow
+                searchId="default-sign-in"
                 label={tr('默认登录方式', 'Default browser', '預設登入方式')}
                 hint={tr(
                   '内嵌浏览器可在当前窗口使用，独立浏览器支持已安装的扩展。',
@@ -1618,6 +1633,7 @@ export function SettingsPage({
                 </div>
               </SettingsRow>
               <SettingsRow
+                searchId="browser-executable"
                 label={tr('登录浏览器', 'Sign-in browser', '登入瀏覽器')}
                 hint={tr(
                   '用于纯净模式的独立浏览器登录。更换后保留已打开的窗口；关闭纯净模式时使用系统默认浏览器。',
@@ -1697,6 +1713,7 @@ export function SettingsPage({
                 </div>
               </SettingsRow>
               <SettingsRow
+                searchId="pure-browser"
                 label={tr('纯净浏览器模式', 'Pure browser mode', '純淨瀏覽器模式')}
                 hint={tr(
                   '只决定新建账号的初始值：开启后用带调试端口的 Chromium 打开，可注入脚本自动代填；关闭后只用系统默认浏览器普通打开，无法自动代填。已有账号请在账号侧栏或批量操作里单独改。',
@@ -1717,6 +1734,7 @@ export function SettingsPage({
                 </label>
               </SettingsRow>
               <SettingsRow
+                searchId="auto-accept"
                 label={tr('自动勾选协议', 'Auto-accept agreements', '自動勾選協議')}
                 hint={tr(
                   '点击登录提交前，自动勾选页面上的用户协议、隐私协议等复选框。',
@@ -1737,11 +1755,13 @@ export function SettingsPage({
                 </label>
               </SettingsRow>
               <SettingsRow
+                searchId="auto-submit"
                 label={tr('自动提交', 'Auto submit', '自動提交')}
+                description={tr('仅作为新建站点的默认值。', 'Default for new sites only.', '僅作為新增站點的預設值。')}
                 hint={tr(
-                  '为所有数据库中新建的站点预设自动提交。已有站点沿用各自的设置，同一站点的账号共用该设置。遇到验证码时请在浏览器中完成验证。',
-                  'Sets the auto-submit default for new sites across databases. Existing sites keep their own setting, shared by all accounts on that site. Complete verification in the browser.',
-                  '為所有資料庫中新增的站點預設自動提交。現有站點沿用各自的設定，同一站點的帳號共用該設定。遇到驗證碼時請在瀏覽器中完成驗證。'
+                  '已有站点沿用各自的设置，同一站点的账号共用该设置。遇到验证码时请在浏览器中完成验证。',
+                  'Existing sites keep their own setting, shared by all accounts on that site. Complete verification in the browser.',
+                  '現有站點沿用各自的設定，同一站點的帳號共用該設定。遇到驗證碼時請在瀏覽器中完成驗證。'
                 )}
               >
                 <label className="switch-row__hit">
@@ -1778,7 +1798,7 @@ export function SettingsPage({
                 action={<SettingSaveHint state={saveStates['proxy']} />}
               />
               <div className="settings-domain__rows">
-                <SettingsRow label={tr('代理模式', 'Proxy mode', '代理模式')}>
+                <SettingsRow searchId="proxy-mode" label={tr('代理模式', 'Proxy mode', '代理模式')}>
                   <div
                     className="segmented-control"
                     role="group"
@@ -1801,6 +1821,7 @@ export function SettingsPage({
                   </div>
                 </SettingsRow>
                 <SettingsRow
+                  searchId="proxy-server"
                   label={tr('代理服务器', 'Proxy server', '代理伺服器')}
                   hint={tr(
                     '协议、地址和端口。跟随系统时由操作系统决定。',
@@ -1846,6 +1867,7 @@ export function SettingsPage({
                   </span>
                 </SettingsRow>
                 <SettingsRow
+                  searchId="proxy-bypass"
                   label={tr('绕过代理', 'Bypass list', '略過代理')}
                   hint={tr(
                     '不走代理的地址，用逗号分隔。',
@@ -1865,6 +1887,7 @@ export function SettingsPage({
                   />
                 </SettingsRow>
                 <SettingsRow
+                  searchId="proxy-test"
                   label={tr('测试地址', 'Test URL', '測試網址')}
                   hint={tr(
                     '此地址仅用于连通性测试，不受上方代理模式影响。',
@@ -1977,11 +2000,12 @@ export function SettingsPage({
                 </div>
               </SettingsRow>
               <SettingsRow
+                searchId="auto-lock"
                 label={tr('自动锁定', 'Auto-lock', '自動鎖定')}
-                hint={tr(
-                  '闲置多久后锁定。锁定只隐藏内容，不退出网站。',
-                  'How long to wait before locking. Locking only hides content.',
-                  '閒置多久後鎖定。鎖定只隱藏內容，不登出網站。'
+                description={tr(
+                  '闲置后锁定内容，不退出已登录的网站。',
+                  'Locks content after inactivity without signing out of sites.',
+                  '閒置後鎖定內容，不登出已登入的網站。'
                 )}
               >
                 <div
@@ -2005,6 +2029,7 @@ export function SettingsPage({
                 </div>
               </SettingsRow>
               <SettingsRow
+                searchId="login-failure-threshold"
                 label={tr(
                   '自动登录失败阈值',
                   'Sign-in failure threshold',
@@ -2045,6 +2070,7 @@ export function SettingsPage({
               )}
             >
               <SettingsRow
+                searchId="cipher"
                 label={tr('加密算法', 'Cipher', '加密演算法')}
                 hint={tr(
                   'AES-256-GCM 兼容性最好；ChaCha20-Poly1305 在没有 AES 硬件加速的机器上更快。',
@@ -2070,6 +2096,7 @@ export function SettingsPage({
                 </div>
               </SettingsRow>
               <SettingsRow
+                searchId="key-derivation"
                 label={tr('密钥派生强度', 'Key derivation', '金鑰派生強度')}
                 hint={tr(
                   `argon2id 的内存与轮数：标准 ${VAULT_KDF_PARAMS.standard.memoryKiB / 1024} MiB · ${VAULT_KDF_PARAMS.standard.iterations} 轮，加强 ${VAULT_KDF_PARAMS.hardened.memoryKiB / 1024} MiB · ${VAULT_KDF_PARAMS.hardened.iterations} 轮，极限 ${VAULT_KDF_PARAMS.maximum.memoryKiB / 1024} MiB · ${VAULT_KDF_PARAMS.maximum.iterations} 轮。`,
@@ -2122,7 +2149,7 @@ export function SettingsPage({
         )
       case 'accounts':
         return (
-          <div className="settings-card">
+          <div className="settings-card" data-settings-target="unified-accounts">
             <IdentityManager key={activeTabId} tabId={activeTabId} notify={notify} />
           </div>
         )
@@ -2140,7 +2167,7 @@ export function SettingsPage({
       case 'data':
         return (
           <>
-            <div className="settings-card settings-storage">
+            <div className="settings-card settings-storage" data-settings-target="storage-locations">
               <SettingsCardHeading
                 title={tr('存储位置', 'Storage locations', '儲存位置')}
                 tip={tr(
@@ -2150,7 +2177,7 @@ export function SettingsPage({
                 )}
               />
               <div className="settings-storage__table">
-                <div className="settings-storage__row">
+                <div className="settings-storage__row" data-settings-target="data-and-logs">
                   <div className="settings-storage__what">
                     <strong>{tr('数据与日志', 'Data and logs', '資料與日誌')}</strong>
                     <InfoTip setting={tr('数据与日志', 'Data and logs', '資料與日誌')}>
@@ -2253,7 +2280,7 @@ export function SettingsPage({
 
                 <div className="settings-storage__row">
                   <div className="settings-storage__what">
-                    <strong>{tr('录制副本', 'Recording drafts', '錄製副本')}</strong>
+                    <strong data-settings-target="recording-drafts">{tr('录制副本', 'Recording drafts', '錄製副本')}</strong>
                     <InfoTip setting={tr('录制副本', 'Recording drafts', '錄製副本')}>
                       {tr(
                         '保存前先写一份副本，失败可补回',
@@ -2324,7 +2351,7 @@ export function SettingsPage({
 
                 <div className="settings-storage__row">
                   <div className="settings-storage__what">
-                    <strong>{tr('自动备份', 'Automatic backups', '自動備份')}</strong>
+                    <strong data-settings-target="automatic-backups">{tr('自动备份', 'Automatic backups', '自動備份')}</strong>
                     <InfoTip setting={tr('自动备份', 'Automatic backups', '自動備份')}>
                       {tr(
                         '保留本配置最近 3 份。设置、书签可能为明文，不含独立封存的统一账号。失败原因见运行日志。',
@@ -2450,7 +2477,7 @@ export function SettingsPage({
                 </div>
               )}
 
-              <div className="settings-storage__backups-head">
+              <div className="settings-storage__backups-head" data-settings-target="recent-backups">
                 <div>
                   <strong>{tr('最近的备份', 'Recent backups', '最近的備份')}</strong>
                   <small>
@@ -2523,6 +2550,7 @@ export function SettingsPage({
 
             <SettingsDomainCard>
               <SettingsRow
+                searchId="trash-retention"
                 label={tr('回收站保留天数', 'Trash retention', '資源回收筒保留天數')}
                 hint={tr(
                   '回收站中的账号和书签超过保留天数后会被永久清除。',
@@ -2563,7 +2591,7 @@ export function SettingsPage({
         return (
           <>
             <div className="settings-card about-update">
-              <section className="about-hero" aria-label={tr('产品信息', 'Product information', '產品資訊')}>
+              <section className="about-hero" data-settings-target="version-and-updates" aria-label={tr('产品信息', 'Product information', '產品資訊')}>
                 <img className="about-hero__logo" src={appLogoUrl} alt="" />
                 <div className="about-hero__identity">
                   <h3>AutoLogin</h3>
@@ -2578,6 +2606,7 @@ export function SettingsPage({
                     'Check the official update source without uploading local data.',
                     '從官方更新來源取得版本資訊，不會上傳本機資料。'
                   )}
+                  data-settings-target="check-updates"
                   onClick={() => void checkUpdates()}
                   disabled={checkingUpdates}
                   aria-busy={checkingUpdates}
@@ -2699,7 +2728,7 @@ export function SettingsPage({
                 )}
             </div>
 
-            <details className="settings-card about-intro">
+            <details className="settings-card about-intro" data-settings-target="features">
               <summary>
                 {tr('功能介绍', 'Features', '功能介紹')}
                 <ChevronDown aria-hidden="true" />
@@ -2764,7 +2793,7 @@ export function SettingsPage({
                 ))}
               </ul>
             </details>
-            <details className="settings-card privacy-summary">
+            <details className="settings-card privacy-summary" data-settings-target="privacy-notice">
               <summary>
                 {tr('隐私与数据安全', 'Privacy and data safety', '隱私與資料安全')}
                 <ChevronDown aria-hidden="true" />
@@ -2840,6 +2869,7 @@ export function SettingsPage({
   const modules = {
     general: { label: tr('常规', 'General', '一般設定'), icon: SlidersHorizontal },
     browser: { label: tr('浏览器与登录', 'Browser & sign-in', '瀏覽器與登入'), icon: Globe2 },
+    sms: { label: tr('短信验证码', 'SMS codes', '簡訊驗證碼'), icon: MessageSquare },
     security: { label: tr('安全', 'Security', '安全'), icon: ShieldCheck },
     accounts: { label: tr('统一账号', 'Unified accounts', '統一帳號'), icon: UserRound },
     databases: { label: tr('数据库', 'Databases', '資料庫'), icon: Database },

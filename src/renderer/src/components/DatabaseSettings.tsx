@@ -440,7 +440,7 @@ export function DatabaseSettings({
 
   return (
     <>
-      <div className="settings-card">
+      <div className="settings-card" data-settings-target="database-list">
         <div className="settings-db-settings__head">
           <div>
             <strong>
@@ -796,7 +796,7 @@ export function DatabaseSettings({
       </div>
 
       <div className="settings-card settings-db-settings__switch-card">
-        <div className="switch-row">
+        <div className="switch-row" data-settings-target="restore-last-database">
           <span>
             <strong>
               {tr('启动时恢复上次打开的数据库', 'Restore the last database on launch', '啟動時恢復上次開啟的資料庫')}
@@ -824,7 +824,7 @@ export function DatabaseSettings({
             <span className="switch" aria-hidden="true" />
           </label>
         </div>
-        <div className="switch-row switch-row--isolated">
+        <div className="switch-row switch-row--isolated" data-settings-target="keep-closed-databases">
           <span>
             <strong>
               {tr('关闭标签后仍保留在列表中', 'Keep closed tabs in the list', '關閉標籤後仍保留在清單中')}

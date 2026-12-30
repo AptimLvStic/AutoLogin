@@ -155,15 +155,18 @@
 
 .login-status-rail__tabs {
   display: flex;
-  gap: var(--al-space-16);
-  padding: 0 var(--al-space-12);
+  flex-wrap: wrap;
+  gap: var(--al-space-4);
+  padding: var(--al-space-4) var(--al-space-12);
   border-bottom: 1px solid var(--al-border-default);
 }
 
 .login-status-rail__tabs button {
-  padding: var(--al-space-8) 0;
+  min-height: var(--al-tap-min);
+  flex: 1 1 auto;
+  padding: var(--al-space-4) var(--al-space-6);
   border: 0;
-  border-bottom: 2px solid transparent;
+  border-radius: var(--al-radius-control);
   background: transparent;
   color: var(--al-fg-secondary);
   font: inherit;
@@ -171,14 +174,31 @@
 }
 
 .login-status-rail__tabs button.is-active {
-  border-bottom-color: var(--al-accent);
+  background: var(--al-accent-subtle);
   color: var(--al-accent);
   font-weight: var(--al-weight-semibold);
+}
+
+.login-status-rail__tabs button:not(.is-active):hover {
+  background: var(--al-bg-hover);
+  color: var(--al-fg-primary);
 }
 
 .login-status-rail__tabs button:focus-visible {
   outline: none;
   box-shadow: var(--al-focus-ring);
+}
+
+.login-status-rail__tabpanel {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.login-status-rail__tabpanel:focus-visible {
+  outline: var(--al-space-2) solid var(--al-focus-color);
+  outline-offset: calc(-1 * var(--al-space-2));
 }
 
 .login-status-rail__recording {
@@ -876,7 +896,14 @@
   white-space: nowrap;
 }
 
-.login-status-rail__row-line .login-status-rail__time {
+.login-status-rail__row-details {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--al-space-6);
+}
+
+.login-status-rail__row-details .login-status-rail__time {
   flex: 0 0 auto;
   margin-left: auto;
 }
@@ -899,6 +926,10 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
+}
+
+.login-status-rail__row:is(.is-manual, .is-failed) .login-status-rail__reason {
+  color: var(--al-fg-primary);
 }
 
 /* 标准密度把原因展到两行：失败/需人工时要能直接读出为什么。 */
@@ -1448,4 +1479,138 @@ body.login-status-window .login-status-rail {
 
 body.login-status-window .login-status-rail__row--normal .login-status-rail__row-side {
   display: inline-flex;
+}
+.login-status-sms-card {
+  position: relative;
+  display: grid;
+  gap: var(--al-space-12);
+  padding: var(--al-space-12) var(--al-space-12) var(--al-space-16);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-primary);
+  overflow: hidden;
+}
+
+.login-status-sms {
+  display: grid;
+  align-content: start;
+  gap: var(--al-space-12);
+}
+
+.login-status-sms__summary,
+.login-status-sms-card__meta,
+.login-status-sms-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--al-space-8);
+}
+
+.login-status-sms__summary,
+.login-status-sms-card__meta {
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  overflow-wrap: anywhere;
+}
+
+.login-status-sms__summary > :first-child::before {
+  display: inline-block;
+  width: var(--al-space-6);
+  height: var(--al-space-6);
+  margin-inline-end: var(--al-space-6);
+  border-radius: var(--al-radius-pill);
+  background: var(--al-success);
+  vertical-align: middle;
+  content: '';
+}
+
+.login-status-sms-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--al-space-16);
+  min-height: var(--al-space-16);
+  padding-inline: var(--al-space-4);
+  margin-inline-start: var(--al-space-4);
+  border-radius: var(--al-radius-pill);
+  background: var(--al-accent);
+  color: var(--al-accent-on);
+  font-size: calc(var(--al-text-2xs) * var(--al-font-scale, 1));
+}
+
+.login-status-sms-card__meta > span {
+  padding: var(--al-space-2) var(--al-space-6);
+  border: 1px solid transparent;
+  border-radius: var(--al-radius-pill);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.login-status-sms-card__code {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: var(--al-space-8);
+  justify-self: start;
+  font-family: var(--al-font-mono);
+  font-size: calc(var(--al-text-3xl) * var(--al-font-scale, 1));
+  font-weight: var(--al-weight-bold);
+  line-height: var(--al-leading-tight);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.login-status-sms-card__actions > .button--primary {
+  flex: 1 1 auto;
+}
+
+.login-status-sms-card__actions .button {
+  min-width: calc(var(--al-space-32) + var(--al-space-12));
+  min-height: calc(var(--al-control-h-lg) + var(--al-space-4));
+}
+
+.login-status-sms-card.is-copied {
+  border-color: var(--al-success-border);
+}
+
+.login-status-sms-card.is-copied .button--primary {
+  background: var(--al-success-bg);
+  border-color: var(--al-success-border);
+  color: var(--al-success-strong);
+}
+
+.login-status-sms-card.is-expiring,
+.login-status-sms-card.is-expiring .login-status-sms-card__meta > span {
+  border-color: var(--al-warning-border);
+}
+
+.login-status-sms-card.is-expiring .login-status-sms-card__meta > span {
+  background: var(--al-warning-bg);
+  color: var(--al-warning-strong);
+}
+
+.login-status-sms-card__progress {
+  position: absolute;
+  inset: auto 0 0;
+  height: var(--al-space-4);
+  background: var(--al-bg-subtle);
+}
+
+.login-status-sms-card__progress > span {
+  display: block;
+  height: 100%;
+  background: var(--al-accent);
+}
+
+.login-status-sms-card.is-expiring .login-status-sms-card__progress > span {
+  background: var(--al-warning);
+}
+
+.login-status-sms-card__announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }

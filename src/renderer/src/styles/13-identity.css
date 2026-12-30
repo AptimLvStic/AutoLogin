@@ -75,6 +75,88 @@
   padding: 16px 0 24px;
   background: var(--al-bg-surface);}
 
+.ledger-mapping-dialog__body {
+  display: grid;
+  gap: var(--al-space-16);
+  padding-inline: var(--al-space-32);
+  min-width: 0;
+}
+
+.ledger-mapping-dialog__body p {
+  margin: 0;
+}
+
+.ledger-mapping-dialog__file {
+  display: grid;
+  gap: var(--al-space-4);
+  padding: var(--al-space-12) var(--al-space-16);
+  border: 1px solid var(--al-border-default);
+  border-radius: var(--al-radius-card);
+  overflow-wrap: anywhere;
+}
+
+.ledger-mapping-dialog__file strong,
+.ledger-mapping-dialog__row > span {
+  color: var(--al-fg-primary);
+  font-weight: var(--al-weight-semibold);
+}
+
+.ledger-mapping-dialog__fields {
+  display: grid;
+  gap: var(--al-space-8);
+}
+
+.ledger-mapping-dialog__field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--al-space-4);
+}
+
+.ledger-mapping-dialog__field-label .info-tip__trigger svg {
+  width: var(--al-icon-sm);
+  height: var(--al-icon-sm);
+}
+
+.info-tip__bubble--setting.ledger-mapping-dialog__group-tip {
+  max-width: min(22em, calc(100vw - var(--al-space-24)));
+  padding: var(--al-space-6) var(--al-space-8);
+  border-radius: var(--al-radius-control);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);
+}
+
+.ledger-mapping-dialog__row {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 5fr);
+  align-items: center;
+  gap: var(--al-space-12);
+  overflow-wrap: anywhere;
+}
+
+.ledger-mapping-dialog__row .themed-select__trigger {
+  min-height: var(--al-control-h-lg);
+  padding: var(--al-space-8) var(--al-space-12);
+  border: 1px solid var(--al-border-strong);
+  border-radius: var(--al-radius-control);
+  background: var(--al-bg-surface);
+  color: var(--al-fg-primary);
+}
+
+.ledger-mapping-dialog__row .themed-select__trigger:hover:not(:disabled),
+.ledger-mapping-dialog__row .themed-select__trigger[aria-expanded='true'] {
+  border-color: var(--al-accent);
+}
+
+.ledger-mapping-dialog__row .themed-select__trigger:focus-visible {
+  box-shadow: var(--al-focus-ring);
+}
+
+@media (max-width: 460px) {
+  .ledger-mapping-dialog__body {
+    padding-inline: var(--al-space-16);
+  }
+}
+
 /* Insights datasets, filters and rows */
 .insights-toolbar {
   display: flex;

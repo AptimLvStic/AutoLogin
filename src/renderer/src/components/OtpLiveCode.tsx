@@ -20,12 +20,17 @@ function readCode(target: OtpLiveTarget): Promise<OtpCode> {
  * 取一次动态码，剩余秒数本地每秒自减，只在周期归零时才再走 IPC（和抽屉里的逻辑一致）。
  * 编辑态输入到一半的密钥必然解析失败，失败后停在这一轮不重试，等密钥变化再试。
  */
-export function useLiveOtp(target: OtpLiveTarget, active = true): OtpCode | null {
+export function useLiveOtpState(target: OtpLiveTarget, active = true): {
+  code: OtpCode | null
+  status: 'hidden' | 'loading' | 'ready' | 'error'
+} {
   const { accountId = '', identityId = '', secret = '', config } = target
   const configKey = config ? JSON.stringify(config) : ''
   const [code, setCode] = useState<OtpCode | null>(null)
+  const [hasError, setHasError] = useState(false)
 
   useEffect(() => {
+    setHasError(false)
     if (!active || (!accountId && !identityId && !secret)) {
       setCode(null)
       return
@@ -42,11 +47,14 @@ export function useLiveOtp(target: OtpLiveTarget, active = true): OtpCode | null
       try {
         const next = await readCode({ accountId, identityId, secret, config })
         if (cancelled) return
+        if (!next?.code) throw new Error('OTP unavailable')
         expiresAt = Date.now() + Math.max(1, next.remaining) * 1000
+        setHasError(false)
         setCode(next)
       } catch {
         if (cancelled) return
         setCode(null)
+        setHasError(true)
         if (secret) failed = true
       } finally {
         busy = false
@@ -68,7 +76,13 @@ export function useLiveOtp(target: OtpLiveTarget, active = true): OtpCode | null
     }
   }, [active, accountId, configKey, identityId, secret])
 
-  return code
+  if (!active || (!accountId && !identityId && !secret)) return { code: null, status: 'hidden' }
+  if (code) return { code, status: 'ready' }
+  return { code: null, status: hasError ? 'error' : 'loading' }
+}
+
+export function useLiveOtp(target: OtpLiveTarget, active = true): OtpCode | null {
+  return useLiveOtpState(target, active).code
 }
 
 /** 6 位写成 123 456、8 位写成 1234 5678，和抽屉里的动态码排版一致。 */
@@ -190,7 +204,6 @@ export function OtpLiveCode({
       }}
     >
       {body}
-      {revealLabel && <span>{revealed ? hideLabel : revealLabel}</span>}
     </button>
   )
 }

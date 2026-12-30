@@ -4,7 +4,9 @@ import React, { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AutologinApi, OtpCode, OtpConfig } from '../../src/shared/types'
-import { OtpLiveCode, useLiveOtp } from '../../src/renderer/src/components/OtpLiveCode'
+import { OtpLiveCode, useLiveOtp, useLiveOtpState } from '../../src/renderer/src/components/OtpLiveCode'
+import { OtpVerification } from '../../src/renderer/src/components/OtpVerification'
+import { I18nProvider } from '../../src/renderer/src/i18n'
 
 let container: HTMLDivElement
 let root: Root
@@ -80,6 +82,40 @@ afterEach(() => {
 })
 
 describe('useLiveOtp', () => {
+  it('distinguishes a hidden saved code from loading and a failed request', async () => {
+    const getOtp = vi.fn()
+      .mockRejectedValueOnce(new Error('unavailable'))
+      .mockResolvedValue({ code: '123456', remaining: 30, period: 30, config: CONFIG_30 })
+    Object.assign(window.autologin, { identities: { getOtp } })
+
+    function SavedCode({ revealed }: { revealed: boolean }): React.JSX.Element {
+      const { code, status } = useLiveOtpState({ identityId: 'test-identity' }, revealed)
+      return <OtpVerification live={code} config={CONFIG_30} unavailable={status === 'ready' ? undefined : status} />
+    }
+
+    const render = async (revealed: boolean): Promise<void> => {
+      await act(async () => {
+        root.render(<I18nProvider language="en"><SavedCode revealed={revealed} /></I18nProvider>)
+      })
+    }
+
+    await render(false)
+    expect(container.textContent).toContain('Code hidden')
+    expect(container.querySelector('[aria-busy]')).toBeNull()
+    expect(getOtp).not.toHaveBeenCalled()
+    await render(true)
+    expect(container.textContent).toContain('Generating')
+    await act(async () => vi.advanceTimersByTimeAsync(0))
+    expect(container.textContent).toContain('Could not get the code')
+    expect(container.querySelector('[aria-busy]')).toBeNull()
+    await act(async () => vi.advanceTimersByTimeAsync(1000))
+    expect(container.textContent).toContain('123456')
+    await act(async () => vi.advanceTimersByTimeAsync(1000))
+    expect(container.textContent).toContain('29 seconds until refresh')
+    await render(false)
+    expect(container.textContent).not.toContain('123456')
+  })
+
   it('默认遮罩时点击复制并显示十秒后重新遮罩', async () => {
     const onCopy = vi.fn()
     await act(async () => {

@@ -746,6 +746,16 @@ button[aria-busy='true'] {
   translate: -50% 0;
   animation: toast-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;}
 
+.toast--bottom-right {
+  top: auto;
+  right: var(--al-space-16);
+  bottom: var(--al-space-16);
+  left: var(--al-space-16);
+  width: fit-content;
+  margin-left: auto;
+  translate: none;
+}
+
 .toast__icon {
   display: inline-flex;
   align-items: center;

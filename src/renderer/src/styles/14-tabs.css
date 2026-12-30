@@ -1978,6 +1978,20 @@ html[data-color-mode='dark'] .account-tabs__library[aria-expanded='true'] {
   line-height: var(--al-leading-snug);
 }
 
+.settings-page--sidebar .settings-row__summary {
+  display: grid;
+  min-width: 0;
+  gap: var(--al-space-2);
+  overflow-wrap: anywhere;
+}
+
+.settings-page--sidebar .settings-row__description {
+  margin: 0;
+  color: var(--al-fg-secondary);
+  font-size: calc(var(--al-text-xs) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);
+}
+
 .settings-page .info-tip__trigger {
   width: var(--al-tap-min);
   height: var(--al-tap-min);
@@ -2020,6 +2034,13 @@ html[data-color-mode='dark'] .account-tabs__library[aria-expanded='true'] {
 
 .info-tip__bubble--setting:not([data-placement]) {
   pointer-events: none;
+}
+
+.info-tip__bubble--setting.settings-row-tip {
+  max-width: min(28em, calc(100vw - var(--al-space-24)));
+  padding: var(--al-space-8) var(--al-space-12);
+  font-size: calc(var(--al-text-sm) * var(--al-font-scale, 1));
+  line-height: var(--al-leading-snug);
 }
 
 .settings-page--controlled .settings-row__control {

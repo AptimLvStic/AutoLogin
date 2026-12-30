@@ -208,6 +208,16 @@ function subscribe<T>(channel: string, callback: (payload: T) => void): () => vo
 }
 
 const api: AutologinApi = {
+  smsRelay: {
+    state: () => call('sms-relay:state'),
+    readCode: (id) => call('sms-relay:read-code', id),
+    pair: () => call('sms-relay:pair'),
+    readPairingKey: () => call('sms-relay:read-pairing-key'),
+    retry: () => call('sms-relay:retry'),
+    disable: () => call('sms-relay:disable'),
+    copy: (id) => call('sms-relay:copy', id),
+    onChanged: (callback) => subscribe('sms-relay:changed', callback)
+  },
   vault: {
     status: () => call('vault:status'),
     create: () => call('vault:create'),

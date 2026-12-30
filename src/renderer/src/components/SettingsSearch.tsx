@@ -11,10 +11,8 @@ interface SettingsSearchEntry {
   label: string
   /** 参与搜索的别名，三种语言都放进来，英文、缩写、口语说法都行。 */
   keywords: string[]
-  /** 跳转时用来认行的界面原文；不填就用 label。 */
+  /** 与显示文案不同的搜索别名。 */
   match?: string[]
-  /** 先在卡片里找（数据库列表这类只有卡片标题的设置用）。 */
-  scope?: 'card'
 }
 
 const HIGHLIGHT_CLASS = 'settings-search-target'
@@ -24,61 +22,8 @@ const REVEAL_DELAY_MS = 90
 const REVEAL_RETRY_MS = 140
 const REVEAL_ATTEMPTS = 4
 
-const ROW_SELECTORS = ['.settings-row', '.switch-row', '.settings-storage__row', '.settings-storage__backups-head']
-const SECTION_SELECTORS = ['.privacy-summary', '.about-hero', '.settings-panel']
-
 function normalize(value: string): string {
   return value.replace(/\s+/g, '').toLocaleLowerCase()
-}
-
-function textOf(element: Element): string {
-  return normalize(element.textContent ?? '')
-}
-
-function firstMatch(elements: HTMLElement[], needles: string[]): HTMLElement | null {
-  for (const element of elements) {
-    const text = textOf(element)
-    if (needles.some((needle) => text.includes(needle))) return element
-  }
-  return null
-}
-
-function collect(page: Element, selector: string): HTMLElement[] {
-  return Array.from(page.querySelectorAll<HTMLElement>(selector)).filter(
-    (element) => element.closest('.settings-page__sticky') === null
-  )
-}
-
-/** 只找当前分区里已经渲染出来的元素；找不到就交给调用方重试。 */
-function findSearchTarget(
-  rawNeedles: string[],
-  preferCard: boolean
-): HTMLElement | null {
-  const page = document.querySelector('.settings-page')
-  if (!page) return null
-  const needles = rawNeedles.map(normalize).filter((needle) => needle.length > 0)
-  if (needles.length === 0) return null
-
-  const cards = collect(page, '.settings-card')
-  const cardHit = preferCard ? firstMatch(cards, needles) : null
-  if (cardHit) return cardHit
-
-  for (const selector of ROW_SELECTORS) {
-    const hit = firstMatch(collect(page, selector), needles)
-    if (hit) return hit
-  }
-
-  // 卡片会互相嵌套，取文字最少的那张，命中范围最小。
-  const smallestCard = cards
-    .filter((card) => needles.some((needle) => textOf(card).includes(needle)))
-    .sort((left, right) => (left.textContent?.length ?? 0) - (right.textContent?.length ?? 0))[0]
-  if (smallestCard) return smallestCard
-
-  for (const selector of SECTION_SELECTORS) {
-    const hit = firstMatch(collect(page, selector), needles)
-    if (hit) return hit
-  }
-  return null
 }
 
 export function SettingsSearch({
@@ -92,6 +37,8 @@ export function SettingsSearch({
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [activeIndex, setActiveIndex] = useState(0)
+  const [revealError, setRevealError] = useState('')
+  const composing = useRef(false)
   const rootRef = useRef<HTMLDivElement | null>(null)
   const restoreFocus = useRef(false)
   const inputRef = useRef<HTMLInputElement | null>(null)
@@ -282,8 +229,7 @@ export function SettingsSearch({
         module: 'databases',
         label: tr('数据库列表', 'Database list', '資料庫清單'),
         keywords: ['数据库列表', '库列表', '固定', '移除', 'Database list', 'databases', 'pin', 'remove'],
-        match: ['数据库', 'Databases', '資料庫'],
-        scope: 'card'
+        match: ['数据库', 'Databases', '資料庫']
       },
       {
         id: 'restore-last-database',
@@ -366,6 +312,37 @@ export function SettingsSearch({
         label: tr('检查更新', 'Check now', '檢查更新'),
         keywords: ['检查更新', '更新', 'Check now', 'check update', 'upgrade'],
         match: ['检查更新', 'Check now', '檢查更新']
+      },
+      {
+        id: 'sms-code-sync',
+        module: 'sms',
+        label: tr('短信验证码', 'SMS codes', '簡訊驗證碼'),
+        keywords: ['短信', '配对密钥', 'Android', 'iPhone', 'SMS', 'pairing key', '簡訊', '配對金鑰'],
+        match: ['接收与配对', 'Reception and pairing', '接收與配對']
+      },
+      {
+        id: 'sms-setup-guide',
+        module: 'sms',
+        label: tr('配置指引', 'Setup guide', '設定指南'),
+        keywords: ['短信配置', 'Tailscale', 'Funnel', 'Tasker', '快捷指令', 'Shortcuts', '收件排查', '簡訊設定', '捷徑']
+      },
+      {
+        id: 'sms-delivery-check',
+        module: 'sms',
+        label: tr('收件验收', 'Delivery check', '收件驗收'),
+        keywords: ['测试码', '最近收到', 'Test code', '測試碼']
+      },
+      {
+        id: 'sms-local-listener',
+        module: 'sms',
+        label: tr('电脑接收状态', 'PC reception status', '電腦接收狀態'),
+        keywords: ['本机监听', '重试监听', 'Local listener', '本機監聽']
+      },
+      {
+        id: 'sms-pairing-actions',
+        module: 'sms',
+        label: tr('手机配对', 'Phone pairing', '手機配對'),
+        keywords: ['更换密钥', '关闭接收', 'Rotate key', '更換金鑰']
       }
     ]
   }, [tr])
@@ -373,45 +350,57 @@ export function SettingsSearch({
   const normalizedQuery = normalize(query)
   const results = useMemo<SettingsSearchEntry[]>(() => {
     if (!normalizedQuery) return []
-    return entries.filter((entry) =>
-      [entry.label, ...entry.keywords].some((keyword) => normalize(keyword).includes(normalizedQuery))
-    )
+    const matches = (keyword: string): boolean => normalize(keyword).includes(normalizedQuery)
+    const primary = entries.filter((entry) => [entry.label, ...entry.keywords].some(matches))
+    return [...primary, ...entries.filter((entry) => !primary.includes(entry) && entry.match?.some(matches))]
   }, [entries, normalizedQuery])
 
   const activeEntry = results[Math.min(activeIndex, results.length - 1)] ?? null
 
   const reveal = useCallback((entry: SettingsSearchEntry, attempt: number): void => {
-    const target = findSearchTarget(entry.match ?? [entry.label], entry.scope === 'card')
+    const target = rootRef.current?.closest('.settings-page')
+      ?.querySelector<HTMLElement>(`[data-settings-target="${entry.id}"]`)
     if (!target) {
       if (attempt < REVEAL_ATTEMPTS) {
         revealTimer.current = window.setTimeout(
           () => reveal(entry, attempt + 1),
           REVEAL_RETRY_MS
         )
+      } else {
+        setRevealError(tr('已打开分类，但未找到该设置项。', 'Section opened, but the setting could not be located.', '已開啟分類，但找不到該設定項。'))
       }
       return
     }
     if (highlighted.current && highlighted.current !== target) {
       highlighted.current.classList.remove(HIGHLIGHT_CLASS)
     }
-    if (target instanceof HTMLDetailsElement) target.open = true
+    for (let details = target.closest('details'); details; details = details.parentElement?.closest('details') ?? null) {
+      details.open = true
+    }
     highlighted.current = target
     target.classList.add(HIGHLIGHT_CLASS)
-    target.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    if (target.tabIndex < 0 && !target.hasAttribute('tabindex')) target.tabIndex = -1
+    target.focus({ preventScroll: true })
+    target.scrollIntoView({
+      block: 'center',
+      behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ? 'auto' : 'smooth'
+    })
     revealTimer.current = window.setTimeout(() => {
       target.classList.remove(HIGHLIGHT_CLASS)
       if (highlighted.current === target) highlighted.current = null
     }, HIGHLIGHT_MS)
-  }, [])
+  }, [tr])
 
   const choose = useCallback(
     (entry: SettingsSearchEntry): void => {
-      restoreFocus.current = true
+      setRevealError('')
       setOpen(false)
       setQuery('')
       setActiveIndex(0)
       onModuleChange(entry.module)
       if (revealTimer.current !== null) window.clearTimeout(revealTimer.current)
+      highlighted.current?.classList.remove(HIGHLIGHT_CLASS)
+      highlighted.current = null
       revealTimer.current = window.setTimeout(
         () => reveal(entry, 0),
         REVEAL_DELAY_MS
@@ -452,7 +441,7 @@ export function SettingsSearch({
       setOpen(false)
     }
     function onKeyDown(event: KeyboardEvent): void {
-      if (event.key !== 'Escape') return
+      if (event.key !== 'Escape' || composing.current || event.isComposing || event.keyCode === 229) return
       if (document.querySelector('.modal-backdrop')) return
       restoreFocus.current = true
       setOpen(false)
@@ -493,6 +482,7 @@ export function SettingsSearch({
   }, [])
 
   function onInputKeyDown(event: React.KeyboardEvent<HTMLInputElement>): void {
+    if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
     if (event.key === 'ArrowDown') {
       event.preventDefault()
       if (results.length === 0) return
@@ -602,7 +592,10 @@ export function SettingsSearch({
           autoComplete="off"
           spellCheck={false}
           onFocus={() => setOpen(true)}
+          onCompositionStart={() => { composing.current = true }}
+          onCompositionEnd={() => { composing.current = false }}
           onChange={(event) => {
+            setRevealError('')
             setQuery(event.target.value)
             setActiveIndex(0)
             setOpen(true)
@@ -630,6 +623,7 @@ export function SettingsSearch({
           </span>
         )}
       </div>
+      {revealError && <p className="settings-search__empty" role="status">{revealError}</p>}
 
       {open && normalizedQuery.length > 0 ? (
         <div className="settings-search__panel" role="dialog" aria-label={label}>

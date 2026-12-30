@@ -155,7 +155,7 @@ it('lets users end a paused trial or clear a finished trial while preserving log
   const clearTrial = vi.fn()
   renderRail([loginRecord], { trialProgress: { report, running: false }, clearTrial })
   expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent).toContain('录制状态')
-  const panel = container.querySelector('[role="tabpanel"]')!
+  const panel = container.querySelector('[role="tabpanel"]:not([hidden])')!
   expect(panel.textContent).toContain('等待人工操作')
   expect(panel.textContent).toContain('请手动填写验证码')
   expect(panel.querySelector('summary')?.textContent).toBe('试跑日志')
@@ -177,14 +177,14 @@ it('lets users end a paused trial or clear a finished trial while preserving log
     trialProgress: { report: { ...report, phase: 'finished', ok: true, steps: [] }, running: false },
     clearTrial
   })
-  expect(container.querySelector('[role="tabpanel"]')?.textContent).toContain('试跑通过')
+  expect(container.querySelector('[role="tabpanel"]:not([hidden])')?.textContent).toContain('试跑通过')
   expect(findEndButton()).toBeUndefined()
   await act(async () => { fireEvent.click(findClearButton()!) })
   expect(clearTrial).toHaveBeenCalledExactlyOnceWith(report.startedAt)
 
   renderRail([loginRecord], { trialProgress: null, clearTrial })
   expect(container.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim()).toBe('录制状态')
-  expect(container.querySelector('[role="tabpanel"]')?.textContent).toContain('当前没有正在进行的录制')
+  expect(container.querySelector('[role="tabpanel"]:not([hidden])')?.textContent).toContain('当前没有正在进行的录制')
   act(() => fireEvent.click(container.querySelector('[role="tab"]')!))
   expect(container.textContent).toContain('模拟登录记录')
 })

@@ -10,11 +10,13 @@ export function OtpVerification({
   live,
   config,
   configTouched = false,
+  unavailable = 'loading',
   onCopyCode
 }: {
   live: OtpCode | null
   config: OtpConfig
   configTouched?: boolean
+  unavailable?: 'hidden' | 'loading' | 'error'
   onCopyCode?(): void
 }): React.JSX.Element {
   const { tr } = useI18n()
@@ -29,23 +31,29 @@ export function OtpVerification({
         >
           {live ? (
             live.code.split('').map((digit, index) => <span key={index}>{digit}</span>)
-          ) : (
+          ) : unavailable === 'loading' ? (
             <span className="otp-card__loading" aria-busy="true">
               <LoadingSpinner size={13} />
               {tr('正在生成…', 'Generating…', '正在產生…')}
             </span>
+          ) : (
+            <span className="otp-card__loading" role="status">
+              {unavailable === 'hidden'
+                ? tr('动态码已隐藏', 'Code hidden', '動態碼已隱藏')
+                : tr('无法获取动态码', 'Could not get the code', '無法取得動態碼')}
+            </span>
           )}
         </div>
         <div className="otp-card__metadata">
-          <span
+          {live && <span
             className={'otp-card__countdown' + (live && live.remaining <= 5 ? ' is-expiring' : '')}
             aria-label={tr('剩余秒数', 'Seconds left', '剩餘秒數')}
           >
             <span>
-              {live ? live.remaining : '--'}{' '}
+              {live.remaining}{' '}
               {tr('秒后刷新', 'seconds until refresh', '秒後重新整理')}
             </span>
-          </span>
+          </span>}
           <span
             className={'otp-card__params' + (configTouched ? ' is-manual' : '')}
           >

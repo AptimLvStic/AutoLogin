@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { SMS_RELAY_CODE_TTL_MS, type SmsRelayState } from '@shared/sms-relay'
 import { SmsRelayCodeCard, smsListenerHint, useSmsClock } from './SmsRelayInbox'
@@ -235,7 +235,9 @@ export function LoginStatusRail({
   onConfirmComplete,
   accountHosts = {}
 }: LoginStatusRailProps): React.JSX.Element | null {
-  const [activeTab, setActiveTab] = useState<'login' | 'recording' | 'sms'>('login')
+  const tabId = useId()
+  const [selectedTab, setActiveTab] = useState<'login' | 'recording' | 'sms'>('login')
+  const activeTab = selectedTab === 'sms' && !onCopySms ? 'login' : selectedTab
   const [hiddenSmsIds, setHiddenSmsIds] = useState<string[]>([])
   const [smsRetry, setSmsRetry] = useState<'idle' | 'pending' | 'error'>('idle')
   const [smsSettingsError, setSmsSettingsError] = useState(false)
@@ -867,13 +869,15 @@ export function LoginStatusRail({
               {row.bucket === 'running' ? <LoadingSpinner size={10} /> : null}
               {label}
             </span>
+          </div>
+          <div className="login-status-rail__row-details">
+            <span className="login-status-rail__row-meta" title={meta}>
+              {meta || '—'}
+            </span>
             <time className="login-status-rail__time" dateTime={row.updatedAt} title={fullTime}>
               {time}
             </time>
           </div>
-          <span className="login-status-rail__row-meta" title={meta}>
-            {meta || '—'}
-          </span>
           {reason ? (
             <span className="login-status-rail__reason" title={reason}>
               {reason}
@@ -935,7 +939,7 @@ export function LoginStatusRail({
   }
 
   const emptyState =
-    total === 0 ? (
+    total === 0 && filter === 'all' && !debouncedQuery.trim() ? (
       <div className="login-status-rail__empty">
         <CircleDashed size={22} aria-hidden="true" />
         <p>
@@ -1063,22 +1067,38 @@ export function LoginStatusRail({
               </div>}
             </header>
 
-            <div className="login-status-rail__tabs" role="tablist" aria-label={tr('任务类型', 'Task type', '任務類型')}>
-              <button type="button" role="tab" aria-selected={activeTab === 'login'} className={activeTab === 'login' ? 'is-active' : ''} onClick={() => setActiveTab('login')}>
+            <div className="login-status-rail__tabs" role="tablist" aria-label={tr('任务类型', 'Task type', '任務類型')}
+              onKeyDown={(event) => {
+                const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
+                const index = tabs.indexOf(event.target as HTMLButtonElement)
+                if (index < 0) return
+                const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1
+                  : event.key === 'ArrowLeft' ? (index - 1 + tabs.length) % tabs.length
+                  : event.key === 'ArrowRight' ? (index + 1) % tabs.length : -1
+                if (next < 0) return
+                event.preventDefault()
+                tabs[next]?.focus()
+                tabs[next]?.click()
+              }}>
+              <button type="button" role="tab" id={`${tabId}-tab-login`} aria-controls={`${tabId}-panel-login`} tabIndex={activeTab === 'login' ? 0 : -1} aria-selected={activeTab === 'login'} className={activeTab === 'login' ? 'is-active' : ''} onClick={() => setActiveTab('login')}>
                 {tr('登录状态', 'Login status', '登入狀態')}
               </button>
-              <button type="button" role="tab" aria-selected={activeTab === 'recording'} className={activeTab === 'recording' ? 'is-active' : ''} onClick={() => setActiveTab('recording')}>
+              <button type="button" role="tab" id={`${tabId}-tab-recording`} aria-controls={`${tabId}-panel-recording`} tabIndex={activeTab === 'recording' ? 0 : -1} aria-selected={activeTab === 'recording'} className={activeTab === 'recording' ? 'is-active' : ''} onClick={() => setActiveTab('recording')}>
                 {tr('录制状态', 'Recording status', '錄製狀態')}
                 {(recordingState?.recording || trialReport) ? ` · ${Number(Boolean(recordingState?.recording)) + Number(Boolean(trialReport))}` : ''}
               </button>
-              {onCopySms && <button type="button" role="tab" aria-selected={activeTab === 'sms'} className={activeTab === 'sms' ? 'is-active' : ''} onClick={() => setActiveTab('sms')}>
+              {onCopySms && <button type="button" role="tab" id={`${tabId}-tab-sms`} aria-controls={`${tabId}-panel-sms`} tabIndex={activeTab === 'sms' ? 0 : -1} aria-selected={activeTab === 'sms'} className={activeTab === 'sms' ? 'is-active' : ''} onClick={() => setActiveTab('sms')}>
                 {tr('短信验证码', 'SMS codes', '簡訊驗證碼')}
                 {smsEntries.length > 0 && <span className="login-status-sms-count">{smsEntries.length}</span>}
               </button>}
             </div>
 
+            {(['login', 'recording', ...(onCopySms ? ['sms'] : [])]).filter((tab) => tab !== activeTab).map((tab) => (
+              <div key={tab} role="tabpanel" id={`${tabId}-panel-${tab}`} aria-labelledby={`${tabId}-tab-${tab}`} hidden />
+            ))}
+            <div className="login-status-rail__tabpanel" role="tabpanel" id={`${tabId}-panel-${activeTab}`} aria-labelledby={`${tabId}-tab-${activeTab}`} tabIndex={0}>
             {activeTab === 'sms' ? (
-              <div className="login-status-rail__recording login-status-sms" role="tabpanel" aria-label={tr('短信验证码', 'SMS codes', '簡訊驗證碼')}>
+              <div className="login-status-rail__recording login-status-sms">
                 {smsState?.listening && <div className="login-status-sms__summary">
                   <span>{tr('正在接收', 'Listening', '正在接收')}</span>
                   <span>{tr('验证码保留 {minutes} 分钟', 'Codes last {minutes} minutes', '驗證碼保留 {minutes} 分鐘', { minutes: SMS_RELAY_CODE_TTL_MS / 60_000 })}</span>
@@ -1118,7 +1138,7 @@ export function LoginStatusRail({
               </div>
             ) : activeTab === 'recording' ? (
               recordingState?.recording || trialReport ? (
-                <div className="login-status-rail__recording" role="tabpanel">
+                <div className="login-status-rail__recording">
                   {trialReport && (
                     <section className="rec-trial login-status-rail__trial" aria-label={tr('试跑状态', 'Test run status', '試跑狀態')}>
                       <div role="status">
@@ -1225,7 +1245,7 @@ export function LoginStatusRail({
                   </div>}
                 </div>
               ) : (
-                <div className="login-status-rail__empty" role="tabpanel"><CircleDashed size={22} aria-hidden="true" /><p>{tr('当前没有正在进行的录制。', 'No recording is in progress.', '目前沒有進行中的錄製。')}</p></div>
+                <div className="login-status-rail__empty"><CircleDashed size={22} aria-hidden="true" /><p>{tr('当前没有正在进行的录制。', 'No recording is in progress.', '目前沒有進行中的錄製。')}</p></div>
               )
             ) : <>
 
@@ -1284,7 +1304,7 @@ export function LoginStatusRail({
                 {tr('全部', 'All', '全部')}
                 <span className="n">{total}</span>
               </button>
-              {CHIP_ORDER.filter((bucket) => counts[bucket] > 0).map((bucket) => (
+              {CHIP_ORDER.filter((bucket) => counts[bucket] > 0 || filter === bucket).map((bucket) => (
                 <button
                   key={bucket}
                   type="button"
@@ -1419,6 +1439,7 @@ export function LoginStatusRail({
               </footer>
             ) : null}
             </>}
+            </div>
           </>
         ) : null}
       </aside>

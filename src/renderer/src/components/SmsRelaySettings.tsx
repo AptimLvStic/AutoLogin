@@ -54,7 +54,7 @@ function SmsRelaySetupGuide({ guideRef }: {
     { icon: Terminal, label: tr('验证收件', 'Verify delivery', '驗證收件') },
   ]
   return (
-    <details ref={guideRef} className="settings-card sms-guide">
+    <details ref={guideRef} className="settings-card sms-guide" data-settings-target="sms-setup-guide">
       <summary>
         <BookOpen aria-hidden="true" />
         <span>{tr('配置指引', 'Setup guide', '設定指南')}<small>
@@ -289,9 +289,9 @@ function SmsRelaySettings({ onOpenGuide }: {
           ? tr('监听未启动', 'Listener unavailable', '監聽未啟動')
           : tr('仅本机监听就绪', 'Local listener only', '僅本機監聽就緒')
   return (
-    <SettingsDomainCard title={tr('接收与配对', 'Reception and pairing', '接收與配對')}>
+    <SettingsDomainCard searchId="sms-code-sync" title={tr('接收与配对', 'Reception and pairing', '接收與配對')}>
       <div className="sms-settings__overview">
-      <section className="sms-settings__tile">
+      <section className="sms-settings__tile" data-settings-target="sms-local-listener">
       <h3><Monitor aria-hidden="true" />{tr('电脑接收状态', 'PC reception status', '電腦接收狀態')}</h3>
       <div className="sms-settings__actions">
         <span className={`sms-settings__status is-${tone}`} role="status">{statusLabel}</span>
@@ -304,7 +304,7 @@ function SmsRelaySettings({ onOpenGuide }: {
       <p>{tr('这里只检查电脑监听，不代表手机可连通。', 'This checks the PC listener, not phone connectivity.', '這裡只檢查電腦監聽，不代表手機可連線。')}</p>
       {listenerHint && <p className="sms-settings__notice is-warning" role="status">{listenerHint}</p>}
       </section>
-      <section className="sms-settings__tile">
+      <section className="sms-settings__tile" data-settings-target="sms-delivery-check">
       <h3><Inbox aria-hidden="true" />{tr('收件验收', 'Delivery check', '收件驗收')}</h3>
         <p role="status">{stateError
           ? tr('状态暂不可用', 'Status unavailable', '狀態暫不可用')
@@ -334,7 +334,7 @@ function SmsRelaySettings({ onOpenGuide }: {
         </dl> : <p>{tr('暂无可用的本机失败记录。未到达本机的请求不会出现在这里。', 'No local failures available. Requests that never reached this PC are not shown.', '暫無可用的本機失敗記錄。未到達本機的要求不會顯示。')}</p>}
         <p>{tr('仅在内存中记录响应码、次数和时间，不记录短信、密钥或请求内容。', 'Only status, count, and time are kept in memory. No messages, keys, or request content are recorded.', '僅在記憶體記錄回應碼、次數和時間，不記錄簡訊、金鑰或要求內容。')}</p>
       </details>
-      <section className="sms-settings__pairing">
+      <section className="sms-settings__pairing" data-settings-target="sms-pairing-actions">
       <h3><KeyRound aria-hidden="true" />{tr('配对管理', 'Manage pairing', '管理配對')}</h3>
       {state?.enabled && !stateError && (
         <SettingsRow label={tr('配对密钥', 'Pairing key', '配對金鑰')}

@@ -332,6 +332,7 @@ describe('设置分类', () => {
         act(() => { vi.advanceTimersByTime(100) })
         const panel = screen.getByRole('tabpanel', { name: section })
         expect(panel.querySelector('.settings-search-target')?.textContent).toContain(target)
+        expect(document.activeElement).toBe(panel.querySelector('.settings-search-target'))
       }
       fireEvent.keyDown(input, { key: 'Enter' })
       expect(screen.getByRole('tabpanel', { name: '关于与更新' })).toBeTruthy()
@@ -363,6 +364,27 @@ describe('设置分类', () => {
       expect(save).not.toHaveBeenCalled()
     } finally {
       HTMLElement.prototype.scrollIntoView = previous
+    }
+  })
+
+  it('输入法确认不跳转，目标缺失时提供反馈', async () => {
+    vi.useFakeTimers()
+    const input = screen.getByRole('combobox', { name: '搜索设置' })
+    fireEvent.change(input, { target: { value: '自动锁定' } })
+    fireEvent.compositionStart(input)
+    fireEvent.keyDown(input, { key: 'Enter', isComposing: true })
+    expect(screen.getByRole('option', { name: /自动锁定/ })).toBeTruthy()
+    expect(screen.queryByRole('tabpanel', { name: '安全' })).toBeNull()
+    fireEvent.compositionEnd(input)
+    await act(async () => { fireEvent.keyDown(input, { key: 'Enter' }) })
+    const panel = screen.getByRole('tabpanel', { name: '安全' })
+    const target = panel.querySelector('[data-settings-target="auto-lock"]')!
+    target.removeAttribute('data-settings-target')
+    try {
+      act(() => { vi.advanceTimersByTime(1000) })
+      expect(screen.getByText('已打开分类，但未找到该设置项。')).toBeTruthy()
+    } finally {
+      target.setAttribute('data-settings-target', 'auto-lock')
     }
   })
 

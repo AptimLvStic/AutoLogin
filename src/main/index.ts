@@ -2466,7 +2466,8 @@ function registerIpc(): void {
     const generation = importVault.getLockGeneration()
     try {
       const parsed = await parseCsvImport(
-        selection.path, parsedInput.data.password, parsedInput.data.mapping, selection.fingerprint
+        selection.path, parsedInput.data.password, parsedInput.data.mapping, selection.fingerprint,
+        importVault.getSettings().defaultAutoSubmit
       )
       if (pendingCsvSelections.get(parsedInput.data.token) !== selection) {
         throw new Error('台账文件选择已过期，请重新选择文件')

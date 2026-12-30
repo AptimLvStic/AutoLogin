@@ -39,15 +39,17 @@ export function SettingsDomainCard({
   title,
   tip,
   description,
+  searchId,
   children
 }: {
   title?: string
   tip?: string
   description?: string
+  searchId?: string
   children: React.ReactNode
 }): React.JSX.Element {
   return (
-    <section className="settings-card settings-card--domain">
+    <section className="settings-card settings-card--domain" data-settings-target={searchId}>
       {title && <SettingsCardHeading title={title} tip={tip} description={description} />}
       <div className="settings-domain__rows">{children}</div>
     </section>
@@ -56,20 +58,27 @@ export function SettingsDomainCard({
 
 export function SettingsRow({
   label,
+  description,
   hint,
   dimmed,
+  searchId,
   children
 }: {
   label: string
+  description?: string
   hint?: string
   dimmed?: boolean
+  searchId?: string
   children: React.ReactNode
 }): React.JSX.Element {
   return (
-    <div className={`settings-row${dimmed ? ' settings-row--disabled' : ''}`}>
-      <div className="settings-row__label">
-        <strong>{label}</strong>
-        {hint && <InfoTip setting={label}>{hint}</InfoTip>}
+    <div data-settings-target={searchId} className={`settings-row${dimmed ? ' settings-row--disabled' : ''}`}>
+      <div className="settings-row__summary">
+        <div className="settings-row__label">
+          <strong>{label}</strong>
+          {hint && <InfoTip setting={label} bubbleClassName="settings-row-tip">{hint}</InfoTip>}
+        </div>
+        {description && <p className="settings-row__description">{description}</p>}
       </div>
       <div className="settings-row__control">{children}</div>
     </div>

@@ -1,5 +1,5 @@
 export const LEDGER_FIELDS = [
-  'siteName', 'startUrl', 'username', 'password', 'siteGroup', 'autoSubmit', 'favorite'
+  'siteName', 'startUrl', 'username', 'password', 'siteGroup'
 ] as const
 
 export const REQUIRED_LEDGER_FIELDS = ['siteName', 'startUrl', 'username'] as const
@@ -19,4 +19,5 @@ export interface LedgerSheet {
 export interface LedgerMapping {
   sheet: number
   columns: LedgerColumns
+  groupName?: string
 }

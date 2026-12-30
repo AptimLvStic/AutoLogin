@@ -58,3 +58,28 @@ it('maps nonstandard CSV columns by index and rejects remapping a modified file'
   await expect(parseCsvImport(path, undefined, { sheet: 0, columns }, inspection.fingerprint))
     .rejects.toThrow('文件已变更')
 })
+
+it.each([true, false])('uses the application auto-submit default %s instead of mapped ledger metadata', async (defaultAutoSubmit) => {
+  const path = join(directory, 'metadata.csv')
+  await writeFile(path, `站点名称,登录地址,用户名,自动提交,收藏\n示例,https://example.test/,demo,${!defaultAutoSubmit},true`)
+  const inspection = await inspectCsvFile(path)
+  const columns = inspection.sheets?.[0]?.suggested
+  expect(columns).toEqual({ siteName: 0, startUrl: 1, username: 2 })
+  const result = await parseCsvImport(path, undefined, { sheet: 0, columns: columns! }, inspection.fingerprint, defaultAutoSubmit)
+  expect(result.candidates[0]).toMatchObject({ autoSubmit: defaultAutoSubmit, favorite: false })
+})
+
+it('imports at the top level, uses a selected group column, or applies a manual group override', async () => {
+  const path = join(directory, 'groups.csv')
+  await writeFile(path, '站点名称,登录地址,用户名,分组\n示例,https://example.test/,demo,表格分组')
+  const columns = { siteName: 0, startUrl: 1, username: 2 }
+  const ungrouped = await parseCsvImport(path, undefined, { sheet: 0, columns })
+  expect(ungrouped.candidates[0]?.siteGroup).toBeUndefined()
+  const mappedColumns = { ...columns, siteGroup: 3 }
+  const mapped = await parseCsvImport(path, undefined, { sheet: 0, columns: mappedColumns })
+  expect(mapped.candidates[0]?.siteGroup).toBe('表格分组')
+  for (const selected of [columns, mappedColumns]) {
+    const manual = await parseCsvImport(path, undefined, { sheet: 0, columns: selected, groupName: '手工分组' })
+    expect(manual.candidates[0]?.siteGroup).toBe('手工分组')
+  }
+})

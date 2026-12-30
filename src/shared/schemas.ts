@@ -910,14 +910,13 @@ export const csvSelectionImportSchema = z
     password: z.string().min(1, '请输入导出时设置的密码').max(256).optional(),
     mapping: z.strictObject({
       sheet: z.number().int().min(0).max(31),
+      groupName: groupPathSchema.optional(),
       columns: z.strictObject({
         siteName: z.number().int().min(0).max(127).optional(),
         startUrl: z.number().int().min(0).max(127).optional(),
         username: z.number().int().min(0).max(127).optional(),
         password: z.number().int().min(0).max(127).optional(),
-        siteGroup: z.number().int().min(0).max(127).optional(),
-        autoSubmit: z.number().int().min(0).max(127).optional(),
-        favorite: z.number().int().min(0).max(127).optional()
+        siteGroup: z.number().int().min(0).max(127).optional()
       })
     }).optional()
   })
